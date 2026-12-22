@@ -299,14 +299,3 @@ function LeftBehind({ name, node, docker }: StandbyStatus['previous'][number]) {
     </>
   )
 }
-
-export function HighAvailabilitySetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <>
-      <PrimaryLost ctx={ctx} />
-      <Group>
-        <AvailabilityRows ctx={ctx} />
-      </Group>
-    </>
-  )
-}

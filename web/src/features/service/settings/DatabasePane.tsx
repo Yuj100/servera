@@ -1,15 +1,10 @@
 import { Copy, Pencil } from 'lucide-react'
 import { useState } from 'react'
-import { Group, Groups } from '@/components/Pane'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { copyText } from '@/lib/clipboard'
 import { useIsProjectAdmin } from '@/lib/workspace'
-import { ConnectionSetting, ExtensionsSetting, PoolingSetting } from '../../database/DatabaseSection'
-import { HighAvailabilitySetting } from '../../database/HighAvailability'
-import { MySQLVersionSetting } from '../../database/MySQLVersionSetting'
-import { RedisVersionSetting } from '../../database/RedisVersionSetting'
-import { VersionSetting } from '../../database/VersionSetting'
+import { DatabaseSection } from '../../database/DatabaseSection'
 import { AutoUpdateRows } from './AutoUpdate'
 import { isSet, withValue } from './config'
 import { ImageForm } from './ConnectSource'
@@ -24,36 +19,7 @@ import { useSave, useSettings, useWaiting } from './useSettings'
 /** What only a database has. What it is made of comes from features/database; how it is kept is here. */
 export function DatabasePane() {
   const { ctx } = useSettings()
-  const { service } = ctx.node
-  const engine = service.database?.engine
-  // A standby is a copy (ADR 0032): its password, version and the rest are its database's, set there.
-  if (service.standbyOf) {
-    return (
-      <Groups>
-        <ConnectionSetting ctx={ctx} />
-        <HighAvailabilitySetting ctx={ctx} />
-      </Groups>
-    )
-  }
-  return (
-    <Groups>
-      <ConnectionSetting ctx={ctx} />
-      {engine === 'postgres' && (
-        <>
-          <VersionSetting ctx={ctx} />
-          <HighAvailabilitySetting ctx={ctx} />
-          <PoolingSetting ctx={ctx} />
-          <ExtensionsSetting ctx={ctx} />
-        </>
-      )}
-      {engine === 'redis' && <RedisVersionSetting ctx={ctx} />}
-      {engine === 'mysql' && <MySQLVersionSetting ctx={ctx} />}
-      <Group>
-        <PasswordRow />
-        <Upkeep />
-      </Group>
-    </Groups>
-  )
+  return <DatabaseSection ctx={ctx} password={<PasswordRow />} upkeep={<Upkeep />} />
 }
 
 /** The image it runs, what renews it, and how it starts. */

@@ -4,7 +4,7 @@ import type { ServiceContext } from '../service/ServicePage'
 import { ConnectionRow, PoolingRows } from './ConnectionRows'
 import { ExtensionsRow } from './ExtensionsRow'
 import { AvailabilityRows, PrimaryLost } from './HighAvailability'
-import { VersionRows } from './VersionSetting'
+import { VersionRows } from './VersionRows'
 
 /**
  * What only a database has (experience.md, "Settings"): how it is reached, what it runs, and what
@@ -41,31 +41,5 @@ export function DatabaseSection({ ctx, password, upkeep }: { ctx: ServiceContext
         </Group>
       )}
     </Groups>
-  )
-}
-
-// The same rows, each in a pane of its own.
-
-export function ConnectionSetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Group>
-      <ConnectionRow ctx={ctx} />
-    </Group>
-  )
-}
-
-export function PoolingSetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Group>
-      <PoolingRows ctx={ctx} />
-    </Group>
-  )
-}
-
-export function ExtensionsSetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Group>
-      <ExtensionsRow ctx={ctx} />
-    </Group>
   )
 }

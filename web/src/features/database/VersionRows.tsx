@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Group, Row } from '@/components/Pane'
+import { Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { Choice } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -285,13 +285,5 @@ function RedisVersion({ ctx, info }: { ctx: ServiceContext; info: RedisVersionIn
         onConfirm={() => update.mutate()}
       />
     </>
-  )
-}
-
-export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Group>
-      <VersionRows ctx={ctx} />
-    </Group>
   )
 }

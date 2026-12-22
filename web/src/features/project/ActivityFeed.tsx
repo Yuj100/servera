@@ -149,11 +149,11 @@ function Changes({ of: c, to }: { of: NonNullable<Happening['changes']>[number];
         <p className="truncate font-medium">{c.name}</p>
       )}
       {rows.length > 0 && (
-        <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
+        <dl className="mt-1 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-x-6">
           {rows.map(([name, value], i) => (
             <div key={i} className="contents">
-              <dt className="truncate text-fg-muted">{name}</dt>
-              <dd className="min-w-0 break-words max-sm:mb-1">{value}</dd>
+              <dt className="break-words text-fg-muted">{name}</dt>
+              <dd className="break-words">{value}</dd>
             </div>
           ))}
         </dl>

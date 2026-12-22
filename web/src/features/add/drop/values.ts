@@ -38,7 +38,7 @@ export function asked(planned: Planned, env: Packed['env'], update: boolean): As
   const out: Asked = { fields: [], own: [], optional: [] }
   for (const v of planned.plan.variables) {
     if (news && !news.includes(v.name)) continue
-    if (v.from === 'database') continue // its database is what is chosen
+    if (v.from === 'database' || v.from === 'secret') continue // they follow the database that is chosen
     if (v.own && ownValue(v, planned, env) !== undefined) out.own.push(v)
     else if (v.from !== 'person') continue
     else if (v.optional) out.optional.push(v)
@@ -51,7 +51,7 @@ export function asked(planned: Planned, env: Packed['env'], update: boolean): As
 export function places(planned: Planned, env: Packed['env']): Array<{ kind: string; name: string; among: Where[] }> {
   return planned.plan.databases.map(({ kind, name, elsewhere }) => {
     const there = planned.databases.filter((d) => d.kind === kind).map((d) => ({ id: d.serviceId, name: d.name }))
-    const own = elsewhere && planned.plan.variables.find((v) => v.of === name && v.own && ownValue(v, planned, env))
+    const own = elsewhere && planned.plan.variables.find((v) => v.of === name && v.from === 'database' && v.own && ownValue(v, planned, env))
     return { kind, name, among: [...(own ? [{ id: OWN, name: hostOf(ownValue(own, planned, env)!) }] : []), { id: NEW, name: `A new ${name}` }, ...there] }
   })
 }
@@ -76,7 +76,8 @@ export function choices(planned: Planned, env: Packed['env'], given: { values: R
     for (const { kind, name, among } of places(planned, env)) {
       const at = given.databases[kind] ?? among[0].id
       if (at !== OWN) databases[kind] = at
-      else for (const v of planned.plan.variables) if (v.of === name && v.from === 'database' && v.own) answers[v.name] = ownValue(v, planned, env) ?? ''
+      // With it go the secrets that what is in it was written with.
+      else for (const v of planned.plan.variables) if (v.of === name && v.own) answers[v.name] = ownValue(v, planned, env) ?? ''
     }
   }
   return { answers, databases, start: given.start, without: [...fields, ...own].map((v) => v.name).filter((name) => !answers[name]?.trim()), update }

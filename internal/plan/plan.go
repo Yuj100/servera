@@ -516,6 +516,16 @@ func (p *Plan) values(t *Tree, root string) {
 			p.Databases = append(p.Databases, *d)
 		}
 	}
+	// What is in a database that stays where it is was written with the secrets it has now: with new
+	// ones nobody could sign in, and nothing encrypted could be read again.
+	for i := range p.Variables {
+		v := &p.Variables[i]
+		for _, d := range p.Databases {
+			if v.kept && d.Elsewhere && v.Of == "" && slices.ContainsFunc(v.Apps, func(a string) bool { return slices.Contains(d.Apps, a) }) {
+				v.Of, v.Own = d.Name, true
+			}
+		}
+	}
 	sort.SliceStable(p.Variables, func(i, j int) bool { return rank(p.Variables[i]) < rank(p.Variables[j]) })
 }
 
@@ -582,6 +592,7 @@ func (p *Plan) settle(l envKnown, app int, generic string) (v Variable, kind str
 		}
 		v.Hint = hintOf(l.envLine)
 	}
+	v.kept = l.kept && v.From == FromSecret
 	v.Own = l.kept && (v.From == FromPerson || v.From == FromFolder || v.From == FromDatabase && l.elsewhere)
 	return v, kind, true
 }
@@ -593,7 +604,7 @@ func (p *Plan) add(v Variable, app string) {
 			if !slices.Contains(a.Apps, app) {
 				a.Apps = append(a.Apps, app)
 			}
-			a.Optional, a.Own = a.Optional && v.Optional, a.Own || v.Own
+			a.Optional, a.Own, a.kept = a.Optional && v.Optional, a.Own || v.Own, a.kept || v.kept
 			if a.Hint == "" {
 				a.Hint = v.Hint
 			}

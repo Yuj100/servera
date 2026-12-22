@@ -5,8 +5,9 @@
 CREATE TABLE plans (
     id         uuid        PRIMARY KEY,
     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    plan       jsonb       NOT NULL,
-    source     jsonb       NOT NULL,
+    -- The plan and what it was made of, encrypted: a Compose file may have passwords in it. Empty
+    -- once the plan is applied.
+    sealed     bytea       NOT NULL,
     result     jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL

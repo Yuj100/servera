@@ -1505,7 +1505,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project, or when the folder was dropped before, update says which services a new version would go to. */
+        /** @description Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project or a service, or when the same person dropped the folder before, update says which services a new version would go to. */
         post: operations["createPlan"];
         delete?: never;
         options?: never;
@@ -5718,6 +5718,8 @@ export interface components {
             bundle?: string;
             commit?: string;
             digest?: string;
+            /** @description The folder it is a version of, when Servera worked out how to run it. */
+            folder?: components["schemas"]["FolderSource"];
             image?: string;
             message?: string;
             /** @description The older deployment this one puts back. */
@@ -6008,6 +6010,19 @@ export interface components {
             /** @enum {string} */
             place?: "indexes" | "slow-log" | "scale" | "storage" | "database";
             title: string;
+        };
+        FolderSource: {
+            /**
+             * Format: uuid
+             * @description Who sent it.
+             */
+            by: string;
+            /** @description The hash of its Compose file. */
+            compose?: string;
+            name: string;
+            stack?: string;
+            /** @description The variables it goes without on purpose: they are not asked for again. */
+            without?: string[];
         };
         FormDataSamlACSRequest: {
             RelayState: string;
@@ -7350,6 +7365,8 @@ export interface components {
             update?: components["schemas"]["PlanUpdate"];
         };
         PlanUpdate: {
+            /** @description The address of what the new version replaces. */
+            address?: string;
             /** @description The variables that are new since, and only a person knows. The others keep the values they have. */
             ask: string[];
             environment: string;
@@ -7376,11 +7393,11 @@ export interface components {
             /** @description What the folder says about it. */
             hint?: string;
             name: string;
-            /** @description For database and address: which database or app. */
+            /** @description For database and address: which database or app. For a secret: the database on another server that was written with it. */
             of?: string;
             /** @description The app starts without it: it is not asked for, and may be answered. */
             optional?: boolean;
-            /** @description The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. */
+            /** @description The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. A secret that names a database is what that one was written with: send it only when that database is kept. */
             own?: boolean;
             /** @description Its name says that it is not to be shown. */
             secret?: boolean;
@@ -12150,6 +12167,8 @@ export interface operations {
                 project?: null | string;
                 /** @description An environment of the project; production when it is left out. */
                 environment?: null | string;
+                /** @description A service the folder is a new version of. What else is in the folder is left alone. */
+                service?: null | string;
                 /** @description For a new project. Defaults to the person's first workspace. */
                 workspace?: null | string;
             };

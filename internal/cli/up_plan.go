@@ -56,6 +56,7 @@ type drop struct {
 	planned *planned
 
 	project, environment, workspace string // where it goes; no project is a new one
+	service                         string // it is a new version of this one
 	name                            string // the new project's
 	update                          bool   // a new version of what is there
 	server, message                 string
@@ -70,7 +71,7 @@ var errNoPlans = errors.New("this server does not plan folders yet")
 
 // send has the server look at the packed folder. Nothing is made.
 func (d *drop) send(ctx context.Context) error {
-	resp, err := d.client.req(ctx, http.MethodPost, "/plans"+q("name", d.folder.name, "project", d.project, "environment", d.environment, "workspace", d.workspace),
+	resp, err := d.client.req(ctx, http.MethodPost, "/plans"+q("name", d.folder.name, "project", d.project, "environment", d.environment, "service", d.service, "workspace", d.workspace),
 		bytes.NewReader(d.folder.archive), "application/gzip")
 	if err != nil {
 		return err
@@ -165,7 +166,7 @@ func (d *drop) asks() (fields, own, optional []planner.Variable) {
 	for _, v := range d.planned.Plan.Variables {
 		switch {
 		case d.update && d.planned.Update != nil && !slices.Contains(d.planned.Update.Ask, v.Name):
-		case v.From == planner.FromDatabase: // its database is what is chosen
+		case v.From == planner.FromDatabase, v.From == planner.FromSecret: // they follow the database that is chosen
 		case v.Own && d.folder.value(&d.planned.Plan, v) != "":
 			own = append(own, v)
 		case v.From != planner.FromPerson:
@@ -185,10 +186,10 @@ func (d *drop) elsewhere(db planner.Database) (host string, values map[string]st
 	}
 	values = map[string]string{}
 	for _, v := range d.planned.Plan.Variables {
-		if v.From == planner.FromDatabase && v.Of == db.Name && v.Own {
+		if v.Of == db.Name && v.Own {
 			if s := d.folder.value(&d.planned.Plan, v); s != "" {
 				values[v.Name] = s
-				if host == "" {
+				if host == "" && v.From == planner.FromDatabase {
 					host = databaseHost(s)
 				}
 			}
@@ -246,7 +247,7 @@ func (d *drop) says() (what string, more []string) {
 	}
 	for _, db := range p.Databases {
 		if host, values := d.elsewhere(db); len(values) > 0 && d.databases[db.Kind] == "" {
-			more = append(more, fmt.Sprintf("Its %s is %s, as your .env says.", db.Name, host))
+			more = append(more, fmt.Sprintf("Its %s is %s, with %s from your .env", db.Name, host, strings.Join(slices.Sorted(maps.Keys(values)), ", ")))
 		}
 	}
 	_, own, optional := d.asks()
@@ -272,15 +273,17 @@ func (d *drop) says() (what string, more []string) {
 	return what, more
 }
 
-// upFlags are the flags of `servera up` that matter for a folder no service belongs to yet.
+// upFlags are the flags of `servera up` that matter for a folder that is planned, and the service it
+// is a new version of.
 type upFlags struct {
+	service                          string
 	name, workspace, server, message string
 	variables, without               []string
 	newProject, detach, ci, asJSON   bool
 	yes, verbose                     bool
 }
 
-// upFolder puts a folder online that is not linked to a service: the server says what it becomes,
+// upFolder puts a folder online, as something new or as the next version of what it became: the server says what it becomes,
 // what only the person knows is asked for, and everything is made at once, or nothing.
 func upFolder(ctx context.Context, t targetFlags, dir string, o upFlags, notLinked error) error {
 	cfg, err := LoadConfig()
@@ -291,7 +294,7 @@ func upFolder(ctx context.Context, t targetFlags, dir string, o upFlags, notLink
 	if err != nil {
 		return err
 	}
-	d := &drop{client: cl, name: o.name, server: o.server, message: o.message, without: o.without,
+	d := &drop{client: cl, name: o.name, server: o.server, message: o.message, without: o.without, service: o.service,
 		answers: map[string]string{}, start: map[string]string{}, databases: map[string]string{}}
 	for _, kv := range o.variables {
 		k, v, ok := strings.Cut(kv, "=")
@@ -300,8 +303,7 @@ func upFolder(ctx context.Context, t targetFlags, dir string, o upFlags, notLink
 		}
 		d.answers[k] = v
 	}
-	wd, _ := os.Getwd()
-	link, _, linked := cfg.LinkFor(wd)
+	link, linked := cfg.linkOf(dir)
 	switch {
 	case t.project != "":
 		p, err := cl.ResolveProject(ctx, t.project)
@@ -408,21 +410,7 @@ func (d *drop) link(dir string, res *applied) error {
 		l.ServiceID, l.ServiceName = apps[0].ID, apps[0].Name
 	}
 	cfg.Links[abs] = l
-	for _, a := range apps {
-		cfg.goesWithout(a.ID, d.without)
-	}
 	return cfg.Save()
-}
-
-func (c *Config) goesWithout(serviceID string, names []string) {
-	for _, n := range names {
-		if !slices.Contains(c.Without[serviceID], n) {
-			if c.Without == nil {
-				c.Without = map[string][]string{}
-			}
-			c.Without[serviceID] = append(c.Without[serviceID], n)
-		}
-	}
 }
 
 func nonNil(list []string) []string { return append([]string{}, list...) }
@@ -492,6 +480,10 @@ func (e *thereError) Error() string {
 func (d *drop) settle(isNew, linked, asking bool, notLinked error) error {
 	there := d.planned.Update
 	switch {
+	case d.service != "":
+		if d.update = there != nil; !d.update {
+			return errors.New("this directory is not a new version of that service: what is in it is something else")
+		}
 	case isNew || there == nil:
 		if linked && !isNew && errors.Is(notLinked, errSeveral) {
 			return notLinked

@@ -22,7 +22,7 @@ type Variable struct {
 	Name string   `json:"name"`
 	Apps []string `json:"apps" nullable:"false" description:"The apps that read it, by their names in the plan."`
 	From string   `json:"from" enum:"person,database,address,secret,folder,production" description:"Where its value comes from: person is the only one that is asked for."`
-	Of   string   `json:"of,omitempty" description:"For database and address: which database or app."`
+	Of   string   `json:"of,omitempty" description:"For database and address: which database or app. For a secret: the database on another server that was written with it."`
 	// Value is the value itself (folder, production), or how it is made (Fill).
 	Value    string `json:"value,omitempty" description:"The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes."`
 	Hint     string `json:"hint,omitempty" description:"What the folder says about it."`
@@ -31,7 +31,9 @@ type Variable struct {
 	Optional bool   `json:"optional,omitempty" description:"The app starts without it: it is not asked for, and may be answered."`
 	// Own says that the folder's own .env has a value for it. The value is not here: only the
 	// person's computer has it, and sends it with the answers.
-	Own bool `json:"own,omitempty" description:"The folder's .env has a value for it, which stayed on the person's computer: send it with the answers."`
+	Own bool `json:"own,omitempty" description:"The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. A secret that names a database is what that one was written with: send it only when that database is kept."`
+
+	kept bool // Own, for what is a secret of the app itself
 }
 
 // Database kinds are the names of Servera's database templates.

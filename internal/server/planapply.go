@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -16,12 +17,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/plan"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- Making what a plan says (ADR 0106) ---------------------------------------------------------
@@ -161,58 +163,29 @@ func (s *Server) applyPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var result []byte
-	made := false
-	for try := 0; ; try++ {
-		err = s.store.atomically(ctx, func(ctx context.Context) error {
-			locked, err := s.store.LockPlan(ctx, id, who.UserID)
-			if err != nil {
-				return err
-			}
-			if result = locked.Result; result != nil {
-				return nil // another click was faster
-			}
-			res, err := job.make(ctx)
-			if err != nil {
-				return err
-			}
-			if result, err = json.Marshal(res); err != nil {
-				return err
-			}
-			made = true
-			return s.store.SetPlanResult(ctx, id, result)
-		})
-		if errors.Is(mapErr(err), ErrConflict) && try < 3 {
-			made = false
-			job.undo(ctx)
-			if job.compose != nil {
-				if err = job.prepareCompose(ctx); err != nil {
-					break
-				}
-			}
-			continue // something else took one of its names meanwhile: plan the names again
-		}
-		break
-	}
-	if err != nil {
-		job.undo(ctx)
-		if errors.Is(err, ErrNotFound) && job.project != nil {
-			writeError(w, http.StatusConflict, "the project changed meanwhile: try again")
-			return
-		}
+	// From here on it is made or not, whether or not somebody still waits for the answer: a browser
+	// that is closed while the last word is written would leave nobody knowing which.
+	ctx = context.WithoutCancel(ctx)
+	r = r.WithContext(ctx)
+	result, made, err := job.run(ctx)
+	switch {
+	case errors.Is(err, errNotKnown):
+		s.log.Error("a plan was applied, or not", "plan", id, "err", err)
+		writeError(w, http.StatusServiceUnavailable, "the database did not answer: press Deploy again to see whether it was made")
+		return
+	case errors.Is(err, ErrNotFound) && job.project != nil:
+		writeError(w, http.StatusConflict, "the project changed meanwhile: try again")
+		return
+	case err != nil:
 		s.fail(w, err)
 		return
-	}
-	if !made {
+	case !made: // another click was faster
 		s.answerApplied(w, r, result)
 		return
 	}
-	// It is made: from here on nothing may stop it, a closed browser included.
-	done := context.WithoutCancel(ctx)
 	_ = os.Remove(s.planFile(id))
 	var res planResult
 	_ = json.Unmarshal(result, &res)
-	r = r.WithContext(done)
 	if job.project == nil {
 		s.audit(r, &res.Project, "project.create", "project", &res.Project, map[string]string{"name": job.name})
 	}
@@ -222,8 +195,14 @@ func (s *Server) applyPlan(w http.ResponseWriter, r *http.Request) {
 	for _, d := range job.uploads {
 		s.audit(r, &res.Project, "deployment.upload", "deployment", &d, map[string]any{"bytes": pl.Plan.Bytes})
 	}
+	for id, names := range job.set {
+		s.audit(r, &res.Project, "variables.update", "service", &id, map[string]any{"environment": res.Environment, "set": names, "remove": nil, "seal": nil})
+	}
+	for id, cfg := range job.changed {
+		s.audit(r, &res.Project, "service.config.update", "service", &id, map[string]any{"environment": res.Environment, "config": cfg})
+	}
 	// Every node learns of the new services before any of them starts (announceService).
-	s.hub.PushAll(done)
+	s.hub.PushAll(ctx)
 	s.deployer.kick()
 	if job.src.Repo != "" {
 		s.kickGitHooks()
@@ -231,11 +210,76 @@ func (s *Server) applyPlan(w http.ResponseWriter, r *http.Request) {
 	s.answerApplied(w, r, result)
 }
 
-// answerApplied shows what an applied plan made, as it is now.
+// errNotKnown is an apply whose end nobody knows: the database went away with the last word.
+var errNotKnown = errors.New("not known whether it was made")
+
+// run makes everything in one transaction. made says that it was this run that made it.
+func (j *planJob) run(ctx context.Context) (result []byte, made bool, err error) {
+	once := func() error {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		made = false
+		return j.s.store.atomically(ctx, func(ctx context.Context) error {
+			locked, err := j.s.store.LockPlan(ctx, j.id, j.by)
+			if err != nil {
+				return err
+			}
+			if result = locked.Result; result != nil {
+				return nil
+			}
+			res, err := j.make(ctx)
+			if err != nil {
+				return err
+			}
+			if result, err = json.Marshal(res); err != nil {
+				return err
+			}
+			made = true
+			return j.s.store.SetPlanResult(ctx, j.id, result)
+		})
+	}
+	for try := 0; ; try++ {
+		if err = once(); err == nil {
+			return result, made, nil
+		}
+		// An error of the last word itself says nothing about what the database did with it. The plan
+		// says it: it is locked until that transaction has ended, one way or the other.
+		if made {
+			ask, cancel := context.WithTimeout(ctx, 30*time.Second)
+			after, readErr := j.s.store.LockPlan(ask, j.id, j.by)
+			cancel()
+			if readErr != nil {
+				return nil, false, errors.Join(errNotKnown, err, readErr) // and nothing is taken back
+			}
+			if after.Result != nil {
+				var ours, theirs planResult
+				_ = json.Unmarshal(result, &ours)
+				_ = json.Unmarshal(after.Result, &theirs)
+				return after.Result, ours.Project == theirs.Project && slices.Equal(ours.Deployments, theirs.Deployments), nil
+			}
+		}
+		j.undo(ctx)
+		if !errors.Is(mapErr(err), ErrConflict) || try == 3 {
+			return nil, false, err
+		}
+		// Something else took one of its names meanwhile: plan the names again.
+		if j.compose != nil {
+			if err := j.prepareCompose(ctx); err != nil {
+				return nil, false, err
+			}
+		}
+	}
+}
+
+// answerApplied shows what an applied plan made, as it is now, to somebody who may still see it.
 func (s *Server) answerApplied(w http.ResponseWriter, r *http.Request, raw []byte) {
 	ctx := r.Context()
 	var res planResult
 	if err := json.Unmarshal(raw, &res); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.authorizeProject(r, res.Project, routeAccess(r)); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -282,13 +326,16 @@ type planJob struct {
 
 	name    string // the project's
 	compose *composePreview
-	have    map[string]map[string]bool // the variables that apps which are there already see
-	extra   map[string]string          // answers for variables that nobody planned
+	have    hasVariables
+	without map[string][]string // what the apps that are there go without already
+	extra   map[string]string   // answers for variables that nobody planned
 
 	linked  bool // the folder is among the uploads
 	buckets []BucketInstance
 	made    []Service
 	uploads []uuid.UUID
+	set     map[uuid.UUID][]string            // variables of services that were there
+	changed map[uuid.UUID]model.ServiceConfig // and their settings
 }
 
 func (j *planJob) answered(name string) bool { return strings.TrimSpace(j.in.Answers[name]) != "" }
@@ -296,27 +343,41 @@ func (j *planJob) answered(name string) bool { return strings.TrimSpace(j.in.Ans
 // lacks reports whether a variable is to be set for an app: always for a new one, and for one that
 // is there when it does not have it yet, or when it was answered.
 func (j *planJob) lacks(app, name string) bool {
-	have, there := j.have[app]
-	return !there || !have[name] || j.answered(name)
+	return j.have.lacks(app, name) || j.answered(name)
 }
 
 // prepare finds what is missing, and does what cannot be done inside the transaction.
 func (j *planJob) prepare(ctx context.Context) (missing []missingValue, err error) {
-	j.name = strings.TrimSpace(j.in.Project)
-	if j.name == "" {
-		j.name = j.plan.Name
+	if j.in.Project == "" {
+		j.in.Project = j.plan.Name
 	}
-	if len([]rune(j.name)) > 80 {
-		return nil, validationError{errors.New("name must be 1-80 characters")}
+	if j.name, err = givenName(j.in.Project, projectNameMax); err != nil {
+		return nil, err
+	}
+	if err := (variablesPatch{Set: j.in.Answers, Seal: j.in.Without}).validate(); err != nil {
+		return nil, err
+	}
+	j.in.Message = words.Cut(j.in.Message, 200)
+	if j.plan.Compose != "" {
+		for kind, id := range j.in.Databases {
+			if id != "" && id != "new" {
+				return nil, validationError{fmt.Errorf("databases: %s names its own %s, so none of the project can take its place", j.plan.Compose, kind)}
+			}
+		}
 	}
 	if j.update != nil {
-		if j.have, err = j.s.variablesOf(ctx, j.env.ID, j.update.Services); err != nil {
+		if j.have, j.without, err = j.s.variablesOf(ctx, j.env.ID, j.update.Services); err != nil {
 			return nil, err
 		}
 	}
 	for _, v := range j.plan.Variables {
 		if j.update != nil && v.File == j.plan.Compose && v.File != "" {
-			continue // a value that was written into the services when they were made
+			// Its values were written into the services when they were made: only for what is new in
+			// them is one missing.
+			if slices.Contains(j.update.Ask, v.Name) && !j.answered(v.Name) && !slices.Contains(j.in.Without, v.Name) {
+				missing = append(missing, missingValue{Name: v.Name, Apps: v.Apps, Hint: v.Hint, File: v.File})
+			}
+			continue
 		}
 		if v.From == plan.FromPerson && !v.Optional && !j.answered(v.Name) && !slices.Contains(j.in.Without, v.Name) &&
 			slices.ContainsFunc(v.Apps, func(a string) bool { return j.lacks(a, v.Name) }) {
@@ -330,9 +391,6 @@ func (j *planJob) prepare(ctx context.Context) (missing []missingValue, err erro
 	}
 	j.extra = map[string]string{}
 	for name, value := range j.in.Answers {
-		if !envKeyRe.MatchString(name) {
-			return nil, validationError{fmt.Errorf("%q is not a variable's name", name)}
-		}
 		if !slices.ContainsFunc(j.plan.Variables, func(v plan.Variable) bool { return v.Name == name }) && strings.TrimSpace(value) != "" {
 			j.extra[name] = value
 		}
@@ -342,8 +400,6 @@ func (j *planJob) prepare(ctx context.Context) (missing []missingValue, err erro
 	}
 	return nil, j.prepareCompose(ctx)
 }
-
-var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // undo takes back what a failed apply made outside the database.
 func (j *planJob) undo(ctx context.Context) {
@@ -356,7 +412,7 @@ func (j *planJob) undo(ctx context.Context) {
 		_ = j.s.garage.deleteKey(ctx, b.AccessKeyID)
 		_ = j.s.garage.deleteBucket(ctx, b.GarageBucketID)
 	}
-	j.buckets, j.made, j.uploads = nil, nil, nil
+	j.buckets, j.made, j.uploads, j.set, j.changed = nil, nil, nil, nil, nil
 }
 
 func (j *planJob) upload() string {
@@ -439,14 +495,8 @@ func (m *planMaker) free(name string) string {
 
 func (m *planMaker) apps(ctx context.Context) error {
 	m.of, m.db, m.hosts = map[string]Service{}, map[string]Service{}, map[string]string{}
-	if m.update != nil {
-		for name, id := range m.update.Services {
-			i := slices.IndexFunc(m.existing, func(sv Service) bool { return sv.ID == id })
-			if i < 0 {
-				return ErrNotFound // deleted since the folder was read
-			}
-			m.of[name] = m.existing[i]
-		}
+	if err := m.updated(); err != nil {
+		return err
 	}
 	places := m.places()
 	// Databases first: the apps' variables name them.
@@ -471,7 +521,7 @@ func (m *planMaker) apps(ctx context.Context) error {
 		}
 	}
 	for _, a := range m.plan.Apps {
-		if err := m.variables(ctx, a); err != nil {
+		if err := m.variables(ctx, a, m.plan.Variables); err != nil {
 			return err
 		}
 	}
@@ -483,7 +533,7 @@ func (m *planMaker) apps(ctx context.Context) error {
 	}
 	for _, a := range m.plan.Apps {
 		sv := m.of[a.Name]
-		src, trigger := m.source(), "cli"
+		src, trigger := m.source(a), "cli"
 		if m.src.Repo != "" {
 			src, trigger = DeploymentSource{}, "create"
 		}
@@ -500,150 +550,38 @@ func (m *planMaker) apps(ctx context.Context) error {
 	return nil
 }
 
-// ---- Compose files ------------------------------------------------------------------------------
-
-// prepareCompose plans the file in the project it goes to, with the answers. It asks registries, so
-// it runs before the transaction.
-func (j *planJob) prepareCompose(ctx context.Context) error {
-	existing := []Service{}
-	if j.project != nil {
-		var err error
-		if existing, err = j.s.store.ListServices(ctx, j.project.ID); err != nil {
-			return err
-		}
-	}
-	values := map[string]string{}
-	for _, v := range j.plan.Variables {
-		switch {
-		case v.File != j.plan.Compose, slices.Contains(j.in.Without, v.Name):
-		case j.answered(v.Name):
-			values[v.Name] = j.in.Answers[v.Name]
-		case v.From == plan.FromSecret:
-			made, err := planSecret(v.Value)
-			if err != nil {
-				return err
-			}
-			values[v.Name] = made
-		case v.From == plan.FromAddress:
-			values[v.Name] = composeAddress(v)
-		}
-	}
-	pv, err := j.s.planCompose(j.s.withWorkspaceRegistries(ctx, j.workspace), composeRequest{Content: j.src.Compose, Values: values}, existing)
-	if err != nil {
-		return err
-	}
-	for _, v := range j.plan.Variables {
-		if v.From != plan.FromAddress || v.File != j.plan.Compose {
-			continue
-		}
-		at := ""
-		if i := slices.IndexFunc(pv.Plan.Services, func(s compose.Service) bool { return s.Name == v.Of || s.Title != "" && s.Title == v.Of }); i >= 0 {
-			at = j.at(v, pv.Plan.Services[i].Slug, "")
-		}
-		pv.Plan.Replace(composeAddress(v), at)
-	}
-	for i := range pv.Plan.Services {
-		sv := &pv.Plan.Services[i]
-		sv.Volumes = slices.DeleteFunc(sv.Volumes, func(v compose.Volume) bool { return slices.Contains(j.src.Code[sv.Name], v.Path) })
-	}
-	j.compose = pv
-	return nil
-}
-
-// composeAddress holds the place of an address in a Compose file until its service has a name.
-func composeAddress(v plan.Variable) string { return "__servera_address_" + v.Name + "__" }
-
-// fromCompose makes a Compose file's services, or gives those that are built a new version.
-func (m *planMaker) fromCompose(ctx context.Context) error {
-	if m.update != nil {
-		for _, a := range m.plan.Apps {
-			id, ok := m.update.Services[a.Name]
-			if !ok {
-				continue
-			}
-			i := slices.IndexFunc(m.existing, func(sv Service) bool { return sv.ID == id })
-			if i < 0 {
-				return ErrNotFound
-			}
-			if err := m.deploy(ctx, m.existing[i], m.source(), "cli"); err != nil {
-				return err
-			}
-			m.res.Services = append(m.res.Services, id)
-		}
+// updated finds the services that get a new version.
+func (m *planMaker) updated() error {
+	if m.update == nil {
 		return nil
 	}
-	made, err := m.s.createPlanned(ctx, m.project, m.compose, m.existing, plannedOptions{Prefix: m.name, Node: m.node, Whole: m})
-	if err != nil {
-		return err
-	}
-	m.made = made
-	byName := map[string]Service{} // by the name in the file, which is the app's in the plan
-	for i, cs := range m.compose.Plan.Services {
-		byName[cs.Name] = made[i]
-		if cs.Title != "" {
-			byName[cs.Title] = made[i]
+	for name, id := range m.update.Services {
+		i := slices.IndexFunc(m.existing, func(sv Service) bool { return sv.ID == id })
+		if i < 0 {
+			return ErrNotFound // deleted since the folder was read
 		}
-	}
-	m.of, m.db, m.hosts = map[string]Service{}, map[string]Service{}, map[string]string{}
-	for _, a := range m.plan.Apps {
-		m.of[a.Name] = byName[a.Name]
-		m.res.Services = append(m.res.Services, byName[a.Name].ID)
-	}
-	for _, d := range m.plan.Databases {
-		if i := slices.IndexFunc(made, func(sv Service) bool { return sv.Template == d.Kind }); i >= 0 {
-			m.db[d.Name] = made[i]
-		}
-	}
-	for _, sv := range made {
-		if sv.Kind != "app" {
-			m.res.Services = append(m.res.Services, sv.ID)
-		}
-	}
-	// What its env_file lines name is not in the file's own variables: it goes to the services.
-	for _, a := range m.plan.Apps {
-		domains, err := m.s.store.ListDomains(ctx, m.of[a.Name].ID, m.env.ID)
-		if err != nil {
-			return err
-		}
-		if len(domains) > 0 {
-			m.hosts[a.Name] = domains[0].Hostname
-		}
-	}
-	of := slices.Clone(m.plan.Variables)
-	m.plan.Variables = slices.DeleteFunc(of, func(v plan.Variable) bool { return v.File == m.plan.Compose })
-	for _, a := range m.plan.Apps {
-		a.Port = 0 // the file has said it
-		if err := m.variables(ctx, a); err != nil {
-			return err
-		}
+		m.of[name] = m.existing[i]
 	}
 	return nil
 }
 
-// built completes a Compose service that is built from the folder.
-func (m *planMaker) built(ns *NewService, cs compose.Service) {
-	if cs.Build == nil {
-		return
+// source is the folder as an app's deployment remembers it.
+func (m *planMaker) source(a plan.App) DeploymentSource {
+	f := &FolderSource{Name: m.plan.Name, By: m.by, Stack: a.Stack}
+	if m.src.Compose != "" {
+		f.Compose = hashOf(m.src.Compose)
 	}
-	i := slices.IndexFunc(m.plan.Apps, func(a plan.App) bool { return a.Name == cs.Name || cs.Title != "" && a.Name == cs.Title })
-	if i < 0 {
-		return
+	for _, name := range append(slices.Clone(m.without[a.Name]), m.in.Without...) {
+		if !m.answered(name) && !slices.Contains(f.Without, name) {
+			f.Without = append(f.Without, name)
+		}
 	}
-	from := m.settings(m.plan.Apps[i])
-	ns.Config.Source, ns.Config.Build = from.Source, from.Build
+	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256, Message: m.in.Message, Folder: f}
 }
 
-// deployPlanned deploys a Compose service: from the folder when it is built, from its image
-// otherwise.
-func (m *planMaker) deployPlanned(ctx context.Context, sv Service, cs compose.Service) error {
-	if cs.Build != nil && m.src.Repo == "" {
-		return m.deploy(ctx, sv, m.source(), "cli")
-	}
-	return m.deploy(ctx, sv, DeploymentSource{}, "create")
-}
-
-func (m *planMaker) source() DeploymentSource {
-	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256, Message: m.in.Message}
+func hashOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
 }
 
 // places are where the new cards go on the map, beside what is there.
@@ -793,6 +731,10 @@ func (m *planMaker) app(ctx context.Context, a *plan.App, places map[string][2]f
 			return err
 		}
 		inst.Config.Deploy.PreDeployCommand = a.PreDeploy
+		if m.changed == nil {
+			m.changed = map[uuid.UUID]model.ServiceConfig{}
+		}
+		m.changed[sv.ID] = inst.Config
 		return m.s.store.UpdateInstanceConfig(ctx, sv.ID, m.env.ID, inst.Config)
 	}
 	name := m.free(a.Name)
@@ -828,7 +770,8 @@ func (m *planMaker) address(ctx context.Context, a plan.App) error {
 	return err
 }
 
-func (m *planMaker) variables(ctx context.Context, a plan.App) error {
+// variables sets those of vars that the app lacks, and what was answered for them.
+func (m *planMaker) variables(ctx context.Context, a plan.App, vars []plan.Variable) error {
 	set := map[string]string{}
 	_, there := m.have[a.Name]
 	put := func(k, v string) {
@@ -842,7 +785,7 @@ func (m *planMaker) variables(ctx context.Context, a plan.App) error {
 	if a.Builder == "dockerfile" && a.Port > 0 && !there {
 		put("PORT", strconv.Itoa(a.Port)) // the image says where it listens; one that reads PORT listens there too
 	}
-	for _, v := range m.plan.Variables {
+	for _, v := range vars {
 		if !slices.Contains(v.Apps, a.Name) || !m.lacks(a.Name, v.Name) {
 			continue
 		}
@@ -863,13 +806,24 @@ func (m *planMaker) variables(ctx context.Context, a plan.App) error {
 	}
 	// What nobody planned was given for a reason: a value for every app of the folder.
 	maps.Copy(set, m.extra)
+	return m.store(ctx, a.Name, set)
+}
+
+// store writes an app's variables, and notes them when the app was there: whoever looks at its
+// activity finds who changed them.
+func (m *planMaker) store(ctx context.Context, app string, set map[string]string) error {
 	if len(set) == 0 {
 		return nil
 	}
-	return m.s.store.UpsertVariables(ctx, m.project.ID, m.env.ID, ptr(m.of[a.Name].ID), set, nil)
+	id := m.of[app].ID
+	if _, there := m.have[app]; there {
+		if m.set == nil {
+			m.set = map[uuid.UUID][]string{}
+		}
+		m.set[id] = slices.Compact(slices.Sorted(slices.Values(append(m.set[id], slices.Collect(maps.Keys(set))...))))
+	}
+	return m.s.store.UpsertVariables(ctx, m.project.ID, m.env.ID, &id, set, nil)
 }
-
-func ptr[T any](v T) *T { return &v }
 
 var planPart = regexp.MustCompile(`\{([A-Za-z_]+)\}`)
 

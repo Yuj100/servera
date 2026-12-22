@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -71,6 +73,7 @@ func TestPackFolderKeepsSecretsHere(t *testing.T) {
 		"id_rsa":                  "key",
 		"certs/a.pem":             "-----BEGIN PRIVATE KEY-----\nx",
 		"certs/b.pem":             "-----BEGIN CERTIFICATE-----\nx",
+		"deploy_key":              "-----BEGIN OPENSSH PRIVATE KEY-----\nx",
 		"config/master.key":       "abc\n",
 		"node_modules/x/index.js": "x",
 		".git/config":             "x",
@@ -101,7 +104,7 @@ func TestPackFolderKeepsSecretsHere(t *testing.T) {
 	}
 	slices.Sort(left)
 	if want := []string{".env secret", ".env.development secret", ".env.local secret", ".git/ history", "certs/a.pem secret", "config/master.key secret",
-		"debug.log ignored", "env/ installed", "id_rsa secret", "node_modules/ installed", "rust/target/ built"}; !slices.Equal(left, want) {
+		"debug.log ignored", "deploy_key secret", "env/ installed", "id_rsa secret", "node_modules/ installed", "rust/target/ built"}; !slices.Equal(left, want) {
 		t.Errorf("stays: %q\nwant %q", left, want)
 	}
 	if want := map[string]map[string]string{"": {"STRIPE_KEY": "sk_test_2", "PORT": "3000", "RAILS_MASTER_KEY": "abc"}}; !reflect.DeepEqual(f.env, want) {
@@ -124,9 +127,11 @@ type plans struct {
 	applied []map[string]any
 	plan    func(*planned)
 	old     bool
-	sets    []map[string]any
 	config  map[string]any
 	uploads int
+	runs    map[string]any // the service's deployment
+	asked   []url.Values   // the query of every plan
+	sent    []byte         // the last folder
 }
 
 func planServer(t *testing.T, dir string) *plans {
@@ -149,7 +154,12 @@ func planServer(t *testing.T, dir string) *plans {
 		case s.old && strings.HasPrefix(p, "/plans"):
 			answer(w, 404, map[string]any{"error": "not found"})
 		case p == "/plans":
+			s.asked = append(s.asked, r.URL.Query())
+			s.sent, _ = io.ReadAll(r.Body)
 			out := planned{ID: "p1", Plan: *made, Address: true}
+			if r.URL.Query().Get("service") == "s1" {
+				_ = json.Unmarshal([]byte(`{"update":{"projectId":"pr1","project":"shop","environmentId":"e1","environment":"production","services":{"shop":"s1"},"ask":[]}}`), &out)
+			}
 			if s.plan != nil {
 				s.plan(&out)
 			}
@@ -158,31 +168,26 @@ func planServer(t *testing.T, dir string) *plans {
 			var in struct {
 				Answers map[string]string
 				Without []string
+				Update  bool
 			}
 			raw, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(raw, &in)
 			all := map[string]any{}
 			_ = json.Unmarshal(raw, &all)
 			for _, v := range made.Variables {
-				if v.From == planner.FromPerson && !v.Optional && in.Answers[v.Name] == "" && !slices.Contains(in.Without, v.Name) {
+				if !in.Update && v.From == planner.FromPerson && !v.Optional && in.Answers[v.Name] == "" && !slices.Contains(in.Without, v.Name) {
 					answer(w, 422, map[string]any{"error": "missing: " + v.Name + ` (.env.example says "` + v.Hint + `")`, "code": "missing", "missing": []any{map[string]any{"name": v.Name}}})
 					return
 				}
 			}
 			s.applied = append(s.applied, all)
+			s.runs = map[string]any{"id": "d1", "status": "active", "source": map[string]any{"upload": "p1", "folder": map[string]any{"name": "shop"}}}
 			answer(w, 201, map[string]any{"project": map[string]any{"id": "pr1", "name": "shop"}, "environment": map[string]any{"id": "e1", "name": "production"},
 				"services": []any{service, map[string]any{"id": "db", "name": "postgres", "kind": "database"}}, "deployments": []any{map[string]any{"id": "d1", "serviceId": "s1", "status": "queued"}}})
 		case strings.HasSuffix(p, "/canvas"):
-			answer(w, 200, map[string]any{"services": []any{map[string]any{"service": service, "config": s.config, "domains": []any{map[string]any{"hostname": "shop.example.com"}}}}})
+			answer(w, 200, map[string]any{"services": []any{map[string]any{"service": service, "config": s.config, "deployment": s.runs, "domains": []any{map[string]any{"hostname": "shop.example.com"}}}}})
 		case p == "/projects/pr1":
 			answer(w, 200, map[string]any{"project": map[string]any{"id": "pr1", "name": "shop"}, "environments": []any{map[string]any{"id": "e1", "name": "production"}}})
-		case p == "/services/s1/variables" && r.Method == http.MethodPatch:
-			in := map[string]any{}
-			_ = json.NewDecoder(r.Body).Decode(&in)
-			s.sets = append(s.sets, in)
-			answer(w, 200, map[string]any{})
-		case p == "/services/s1/variables":
-			answer(w, 200, map[string]any{"resolved": map[string]string{"THERE": "1"}, "sealed": []string{"HIDDEN"}})
 		case strings.HasPrefix(p, "/deployments/") && strings.Count(p, "/") == 2:
 			answer(w, 200, map[string]any{"deployment": map[string]any{"id": path.Base(p), "serviceId": "s1", "status": "active"}})
 		case p == "/services/s1/uploads":
@@ -231,22 +236,51 @@ func TestUpAsksBeforeAnythingIsMade(t *testing.T) {
 	if got := s.applied[0]["answers"]; !reflect.DeepEqual(got, map[string]any{"STRIPE_SECRET_KEY": "sk"}) {
 		t.Errorf("answers %v", got)
 	}
-	// It is linked now: the next one is a new version of the service.
-	if err := quietUp(t); err != nil || s.uploads != 1 || len(s.applied) != 1 {
-		t.Errorf("the next one: %v, %d uploads, %d made", err, s.uploads, len(s.applied))
+	// It is linked now: the next one is a new version of the service, and planned like the first.
+	if err := quietUp(t, "--variable", "MORE=1"); err != nil || s.uploads != 0 || len(s.applied) != 2 || s.applied[1]["update"] != true || s.asked[len(s.asked)-1].Get("service") != "s1" {
+		t.Errorf("the next one: %v, %d uploads, made %v", err, s.uploads, s.applied)
+	}
+	if err := quietUp(t, "--no-gitignore"); err == nil || !strings.Contains(err.Error(), ".serveraignore") {
+		t.Errorf("--no-gitignore was passed over: %v", err)
+	}
+	// One that was made another way goes as it always did.
+	s.runs = map[string]any{"id": "d9", "status": "active", "source": map[string]any{"upload": "u1"}}
+	if err := quietUp(t); err != nil || s.uploads != 1 || len(s.applied) != 2 {
+		t.Errorf("a service of its own: %v, %d uploads, %d made", err, s.uploads, len(s.applied))
+	}
+}
+
+// Every version is packed by the same rules, and wherever the command is called from.
+func TestTheNextVersionKeepsSecretsHereToo(t *testing.T) {
+	files := map[string]string{".env": "STRIPE_SECRET_KEY=sk_mine\n", "deploy_key": "-----BEGIN RSA PRIVATE KEY-----\nx"}
+	maps.Copy(files, shopFiles)
+	dir := writeFolder(t, files)
+	s := planServer(t, dir)
+	t.Chdir(filepath.Dir(dir))
+	for i := range 2 {
+		if err := quietUp(t, "shop"); err != nil || len(s.applied) != i+1 || s.uploads != 0 {
+			t.Fatalf("version %d: %v, %d made, %d uploads", i+1, err, len(s.applied), s.uploads)
+		}
+		got := inArchive(t, s.sent)
+		if got[".env"] != "STRIPE_SECRET_KEY=[kept]\n" || got["deploy_key"] != "" || len(got) != 4 {
+			t.Errorf("version %d sent %q", i+1, got)
+		}
+	}
+	if s.applied[1]["update"] != true {
+		t.Errorf("the link of the directory was not found from outside: %v", s.applied[1])
 	}
 }
 
 func TestUpUsesTheOwnEnv(t *testing.T) {
-	files := map[string]string{".env": "STRIPE_SECRET_KEY=sk_mine\nDATABASE_URL=postgres://me:pw@db.example.com/shop\n"}
-	for k, v := range shopFiles {
-		files[k] = v
-	}
+	files := map[string]string{".env": "STRIPE_SECRET_KEY=sk_mine\nENCRYPTION_KEY=mine\nDATABASE_URL=postgres://me:pw@db.example.com/shop\n"}
+	maps.Copy(files, shopFiles)
+	files["index.js"] += "\nprocess.env.ENCRYPTION_KEY"
 	s := planServer(t, writeFolder(t, files))
 	if err := quietUp(t); err != nil || len(s.applied) != 1 {
 		t.Fatalf("%v, %d made", err, len(s.applied))
 	}
-	want := map[string]any{"STRIPE_SECRET_KEY": "sk_mine", "DATABASE_URL": "postgres://me:pw@db.example.com/shop"}
+	// What its database was written with goes along, and only with that database.
+	want := map[string]any{"STRIPE_SECRET_KEY": "sk_mine", "ENCRYPTION_KEY": "mine", "DATABASE_URL": "postgres://me:pw@db.example.com/shop"}
 	if got := s.applied[0]["answers"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("answers %v, want %v", got, want)
 	}
@@ -296,13 +330,19 @@ func TestDeployDirectorySaysWhatIsMissingFirst(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 
-	// Linked now, and what it goes without is remembered; the database is still not connected.
-	_, err = deployDirectory(ctx, deployDirIn{})
-	if err == nil || !strings.HasPrefix(err.Error(), "missing: DATABASE_URL (from its Postgres") || strings.Contains(err.Error(), "STRIPE") || s.uploads != 0 {
-		t.Fatalf("%v", err)
+	// Linked now: the server knows what it goes without, and what its service lacks.
+	if _, err = deployDirectory(ctx, deployDirIn{Variables: map[string]string{"MORE": "1"}}); err != nil || s.uploads != 0 || len(s.applied) != 2 || s.applied[1]["update"] != true {
+		t.Fatalf("%v, %d uploads, %v", err, s.uploads, s.applied)
 	}
-	if _, err = deployDirectory(ctx, deployDirIn{Variables: map[string]string{"DATABASE_URL": "${{postgres.DATABASE_URL}}"}}); err != nil || s.uploads != 1 || len(s.sets) != 1 {
-		t.Fatalf("%v, %d uploads, %v", err, s.uploads, s.sets)
+	// A service that nobody deployed yet gets what the directory needs too.
+	s.runs = nil
+	if _, err = deployDirectory(ctx, deployDirIn{}); err != nil || s.uploads != 0 || len(s.applied) != 3 {
+		t.Fatalf("%v, %d uploads, %v", err, s.uploads, s.applied)
+	}
+	// One that was made another way is deployed as it is, whatever the directory reads.
+	s.runs = map[string]any{"id": "d9", "status": "active", "source": map[string]any{"upload": "u1"}}
+	if _, err = deployDirectory(ctx, deployDirIn{}); err != nil || s.uploads != 1 || len(s.applied) != 3 {
+		t.Fatalf("%v, %d uploads", err, s.uploads)
 	}
 }
 

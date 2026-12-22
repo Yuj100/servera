@@ -31,6 +31,8 @@ export interface Drop {
 }
 
 const ARCHIVE = /\.(?:zip|tar\.gz|tgz)$/i
+/** What runs although it is one file. */
+const PAGE = /\.html?$/i
 /** The most the server takes, packed. */
 const MOST = 1024 ** 3
 
@@ -66,10 +68,11 @@ export function useDrop(): Drop {
       const stop = (work.current = new AbortController())
       const { file, folder } = what
       const packed = file && ARCHIVE.test(file.name) ? file : undefined
-      const name = packed ? packed.name.replace(ARCHIVE, '') : folder?.name || (file && !/\.html?$/i.test(file.name) ? file.name.replace(/\.[^.]+$/, '') : 'website')
+      const name = packed ? packed.name.replace(ARCHIVE, '') : folder?.name || (file && !PAGE.test(file.name) ? file.name : 'website')
       const show = (s: DropState) => !stop.signal.aborted && setState(s)
       show({ at: 'working', name, says: 'Reading it', done: 0 })
       try {
+        if (file && !packed && !PAGE.test(file.name)) throw new PackError(`${file.name} alone does not run. Drop the folder it belongs to, or a .zip of that.`)
         let made: Packed
         if (packed) made = { name, body: new Blob([packed], { type: /zip$/i.test(packed.name) ? 'application/zip' : 'application/gzip' }), files: 0, left: [], env: {} }
         else {

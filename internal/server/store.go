@@ -316,6 +316,8 @@ type DeploymentSource struct {
 	// Upload is a source archive sent with `servera up`.
 	Upload       string `json:"upload,omitempty"`
 	UploadSHA256 string `json:"uploadSha256,omitempty"`
+	// Folder is where the archive came from, when Servera planned it (ADR 0106).
+	Folder *FolderSource `json:"folder,omitempty" description:"The folder it is a version of, when Servera worked out how to run it."`
 	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031; one
 	// deployed anyway, ADR 0105): nothing is built when the image can be copied to the node.
 	ReuseOf string `json:"reuseOf,omitempty"`

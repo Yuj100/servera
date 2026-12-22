@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,9 +33,11 @@ const howToGive = "\nAsk the person for it and call deploy-directory again with 
 
 func deployDirectory(ctx context.Context, in deployDirIn) (any, error) {
 	dir := firstNonEmpty(in.Path, ".")
-	tg, err := resolve(ctx, in.flags(), true)
+	flags := in.flags()
+	flags.dir = dir
+	tg, err := resolve(ctx, flags, true)
 	if in.New || errors.Is(err, errNotLinked) || in.Service == "" && (errors.Is(err, errNoServices) || errors.Is(err, errSeveral)) {
-		return deployFolder(ctx, in, dir, err)
+		return deployFolder(ctx, in, dir, nil, err)
 	}
 	if err != nil {
 		return nil, err
@@ -56,8 +56,14 @@ func deployDirectory(ctx context.Context, in deployDirIn) (any, error) {
 			return nil, err
 		}
 	}
-	if err := needsNothing(ctx, tg, dir, in); err != nil {
-		return nil, err
+	if sv := tg.service; sv.ofFolder() || sv.Service.Kind == "app" && sv.Config.Source.Type == "" && sv.Deployment == nil {
+		out, err := deployFolder(ctx, in, dir, tg, nil)
+		if !errors.Is(err, errNoPlans) {
+			return out, err
+		}
+	}
+	if len(in.Without) > 0 {
+		return nil, errors.New("without is for a directory whose needs Servera works out: " + tg.service.Service.Name + " was made another way, and is deployed as it is")
 	}
 	if len(in.Variables) > 0 {
 		if err := tg.client.Do(ctx, http.MethodPatch, "/services/"+tg.service.Service.ID+"/variables"+tg.envQ(), map[string]any{"set": in.Variables}, nil); err != nil {
@@ -82,73 +88,8 @@ func (in deployDirIn) patience() time.Duration {
 	return toolWait
 }
 
-// needsNothing answers what the directory needs and the service does not have. The planner is in this
-// program too, so nothing is sent for it.
-func needsNothing(ctx context.Context, tg *target, dir string, in deployDirIn) error {
-	f, err := packFolder(dir)
-	if err != nil {
-		return err
-	}
-	p := planner.Make(f.name, planner.NewTree(f.read), planner.Options{})
-	root := strings.Trim(strings.TrimPrefix(tg.service.Config.Source.RootDir, "./"), "/")
-	app := ""
-	for _, a := range p.Apps {
-		if len(p.Apps) == 1 || a.RootDir != "" && a.RootDir == root || a.Dir != "" && a.Dir == root {
-			app = a.Name
-			break
-		}
-	}
-	if app == "" || p.Compose != "" {
-		return nil // which of its apps this service is cannot be told
-	}
-	var have variablesResponse
-	if err := tg.client.Do(ctx, http.MethodGet, "/services/"+tg.service.Service.ID+"/variables"+tg.envQ(), nil, &have); err != nil {
-		return err
-	}
-	set := map[string]bool{}
-	for k := range have.Resolved {
-		set[k] = true
-	}
-	for _, k := range have.Sealed {
-		set[k] = true
-	}
-	for _, v := range have.Variables {
-		set[v.Key] = true
-	}
-	without := in.Without
-	if tg.cfg != nil {
-		without = append(slices.Clone(without), tg.cfg.Without[tg.service.Service.ID]...)
-	}
-	var lacks []string
-	for _, v := range p.Variables {
-		if set[v.Name] || in.Variables[v.Name] != "" || v.Optional || !slices.Contains(v.Apps, app) || slices.Contains(without, v.Name) {
-			continue
-		}
-		switch v.From {
-		case planner.FromPerson:
-			if v.Hint != "" && v.File != "" {
-				lacks = append(lacks, fmt.Sprintf("%s (%s says %q)", v.Name, v.File, v.Hint))
-			} else {
-				lacks = append(lacks, v.Name)
-			}
-		case planner.FromDatabase:
-			lacks = append(lacks, fmt.Sprintf("%s (from its %s: deploy-template makes one, and ${{NAME.VARIABLE}} refers to it)", v.Name, v.Of))
-		}
-	}
-	if len(lacks) > 0 {
-		return errors.New("missing: " + strings.Join(lacks, ", ") + howToGive)
-	}
-	if len(in.Without) > 0 && tg.cfg != nil {
-		if cfg, err := LoadConfig(); err == nil {
-			cfg.goesWithout(tg.service.Service.ID, in.Without)
-			_ = cfg.Save()
-		}
-	}
-	return nil
-}
-
-// deployFolder makes what a directory needs that no service belongs to yet.
-func deployFolder(ctx context.Context, in deployDirIn, dir string, notLinked error) (any, error) {
+// deployFolder makes what a directory needs, as something new or as a new version of a service.
+func deployFolder(ctx context.Context, in deployDirIn, dir string, of *target, notLinked error) (any, error) {
 	cfg, err := LoadConfig()
 	if err != nil {
 		return nil, err
@@ -162,10 +103,11 @@ func deployFolder(ctx context.Context, in deployDirIn, dir string, notLinked err
 	if d.folder, err = packFolder(dir); err != nil {
 		return nil, err
 	}
-	wd, _ := os.Getwd()
-	link, _, linked := cfg.LinkFor(wd)
+	link, linked := cfg.linkOf(dir)
 	linked = linked && in.Project == "" && !in.New
 	switch {
+	case of != nil:
+		d.project, d.environment, d.service, d.server = of.project.ID, of.env.ID, of.service.Service.ID, ""
 	case in.Project != "":
 		p, err := cl.ResolveProject(ctx, in.Project)
 		if err != nil {
@@ -188,7 +130,7 @@ func deployFolder(ctx context.Context, in deployDirIn, dir string, notLinked err
 			"with new and project to add it to a project, or with service for a new version of a service", d.folder.name, p.Summary)
 	}
 	if err := d.send(ctx); err != nil {
-		if errors.Is(err, errNoPlans) {
+		if errors.Is(err, errNoPlans) && of == nil {
 			return nil, errors.New("this server is too old to plan a directory: use create-project and create-service, then deploy-directory with service")
 		}
 		return nil, err

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -71,6 +72,15 @@ func (f *planFixture) member(t *testing.T, role string) string {
 	f.exec(t, `INSERT INTO users (id,email,name,password_hash) VALUES ($1,$2,'Somebody','unused')`, id, id.String()+"@example.com")
 	f.exec(t, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,$3)`, f.ws, id, role)
 	return f.token(t, id)
+}
+
+// user is whose token it is.
+func (f *planFixture) user(t *testing.T, tok string) (id uuid.UUID) {
+	t.Helper()
+	if err := f.store.db.QueryRow(t.Context(), `SELECT user_id FROM api_tokens WHERE token_hash=$1`, hashToken(tok)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func (f *planFixture) exec(t *testing.T, sql string, args ...any) {
@@ -220,9 +230,9 @@ func TestADroppedFolderIsMadeWhole(t *testing.T) {
 	if raw, _ := os.ReadFile(f.s.planFile(pl.ID)); len(raw) == 0 || bytes.Contains(unzip(t, raw), []byte("sk_live")) {
 		t.Error("the kept folder is empty or has a secret in it")
 	}
-	var stored string
-	if err := f.store.db.QueryRow(ctx, `SELECT plan::text||source::text FROM plans WHERE id=$1`, pl.ID).Scan(&stored); err != nil || strings.Contains(stored, "sk_live") {
-		t.Errorf("the plan has a secret in it: %v", err)
+	locked, err := f.store.LockPlan(ctx, pl.ID, f.user(t, f.owner))
+	if raw, _ := json.Marshal(locked); err != nil || !strings.Contains(string(raw), "STRIPE_SECRET_KEY") || strings.Contains(string(raw), "sk_live") {
+		t.Errorf("the plan has a secret in it, or nothing: %v %s", err, raw)
 	}
 
 	before := f.rows(t)
@@ -456,6 +466,264 @@ func TestWhoMayDrop(t *testing.T) {
 	}
 	if code := f.apply(t, member, pl.ID, applyPlanRequest{ProjectID: &other.ID}, nil); code != http.StatusNotFound {
 		t.Errorf("a restricted token wrote to another project: %d", code)
+	}
+	// What was made is answered again only to somebody who may still see it.
+	pl = f.plan(t, f.owner, "", page)
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{}, &made); code != http.StatusCreated {
+		t.Fatalf("the owner: %d", code)
+	}
+	one, viewing := "srv_"+uuid.NewString(), "srv_"+uuid.NewString()
+	role := "viewer"
+	if _, err := f.store.CreateScopedToken(t.Context(), f.user(t, f.owner), "one", hashToken(one), "srv_", nil, []uuid.UUID{other.ID}, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.CreateScopedToken(t.Context(), f.user(t, f.owner), "viewing", hashToken(viewing), "srv_", &role, nil, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.apply(t, one, pl.ID, applyPlanRequest{}, nil); code != http.StatusNotFound {
+		t.Errorf("a token of another project saw what was made: %d", code)
+	}
+	if code := f.apply(t, viewing, pl.ID, applyPlanRequest{}, nil); code != http.StatusForbidden {
+		t.Errorf("a token that may only look applied a plan again: %d", code)
+	}
+	left := f.member(t, "member")
+	pl = f.plan(t, left, "", page)
+	if code := f.apply(t, left, pl.ID, applyPlanRequest{}, &made); code != http.StatusCreated {
+		t.Fatalf("a member: %d", code)
+	}
+	f.exec(t, `DELETE FROM workspace_members WHERE user_id=$1`, f.user(t, left))
+	if code := f.apply(t, left, pl.ID, applyPlanRequest{}, nil); code != http.StatusNotFound {
+		t.Errorf("somebody who left saw what was made: %d", code)
+	}
+}
+
+// The database says that it failed, or nothing at all, while it did what it was told.
+func TestTheLastWordIsAskedFor(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	pl := f.plan(t, f.owner, "", packed(t, "site", map[string]string{"index.html": "<h1>Hi</h1>"}))
+	f.exec(t, `CREATE FUNCTION slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$`)
+	f.exec(t, `CREATE CONSTRAINT TRIGGER slow AFTER INSERT ON projects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slow()`)
+	ctx, leave := context.WithCancel(t.Context())
+	time.AfterFunc(400*time.Millisecond, leave)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/plans/"+pl.ID.String()+"/apply", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.owner)
+	f.mux.ServeHTTP(httptest.NewRecorder(), req)
+	if got := f.files(t, f.s.uploadDir()); len(got) != 1 || f.count(t, `SELECT count(*) FROM deployments WHERE status='queued'`) != 1 || f.count(t, `SELECT count(*) FROM audit_log WHERE action='deployment.upload'`) != 1 {
+		t.Errorf("the browser went away while it was written: uploads %v", got)
+	}
+
+	// Now the connection dies instead: nobody hears the end of it.
+	pl = f.plan(t, f.owner, "", packed(t, "site", map[string]string{"index.html": "<h1>Hi</h1>"}))
+	time.AfterFunc(400*time.Millisecond, func() {
+		_, _ = f.store.db.Exec(context.Background(), `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state='active' AND query ILIKE 'commit%'`)
+	})
+	var out struct{ Error string }
+	code := f.apply(t, f.owner, pl.ID, applyPlanRequest{}, &out)
+	made := f.count(t, `SELECT count(*) FROM deployments WHERE source->>'upload'=$1`, pl.ID.String())
+	_, gone := os.Stat(filepath.Join(f.s.uploadDir(), pl.ID.String()+".tar.gz"))
+	if (made == 1) != (gone == nil) {
+		t.Errorf("%d %q: %d deployments, and its folder: %v", code, out.Error, made, gone)
+	}
+	f.exec(t, `DROP TRIGGER slow ON projects`)
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{}, nil); code != http.StatusCreated || f.count(t, `SELECT count(*) FROM deployments WHERE source->>'upload'=$1`, pl.ID.String()) != 1 {
+		t.Errorf("Deploy again: %d", code)
+	}
+}
+
+func TestWhatIsWrittenIsChecked(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	folder := packed(t, "shop", map[string]string{"package.json": `{"scripts":{"start":"node i.js"}}`, "i.js": "1", ".env.example": "STRIPE_SECRET_KEY=\n"})
+	for name, in := range map[string]applyPlanRequest{
+		"a value of 65 KiB": {Answers: map[string]string{"STRIPE_SECRET_KEY": strings.Repeat("x", 65<<10)}},
+		"a long name":       {Answers: map[string]string{"STRIPE_SECRET_KEY": "1", strings.Repeat("A", 300): "1"}},
+		"no name":           {Answers: map[string]string{"STRIPE_SECRET_KEY": "1", "A-B": "1"}},
+		"a line break":      {Project: "a\nb", Answers: map[string]string{"STRIPE_SECRET_KEY": "1"}},
+		"no ink":            {Project: "\u200b", Answers: map[string]string{"STRIPE_SECRET_KEY": "1"}},
+	} {
+		if code := f.apply(t, f.owner, f.plan(t, f.owner, "", folder).ID, in, nil); code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	var made appliedPlan
+	pl := f.plan(t, f.owner, "", folder)
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Message: strings.Repeat("m", 9999), Answers: map[string]string{"STRIPE_SECRET_KEY": "one"}}, &made); code != http.StatusCreated || len(made.Deployments[0].Source.Message) > 210 {
+		t.Fatalf("a long message: %d", code)
+	}
+	f.exec(t, `DELETE FROM audit_log`)
+	pl = f.plan(t, f.owner, "?service="+made.Services[0].ID.String(), folder)
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true, Answers: map[string]string{"STRIPE_SECRET_KEY": "two"}}, &made); code != http.StatusCreated {
+		t.Fatalf("update: %d", code)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action='variables.update' AND target_id=$1 AND data->'set'='["STRIPE_SECRET_KEY"]' AND data::text NOT LIKE '%two%'`, made.Services[0].ID); n != 1 {
+		t.Errorf("the changed variable was noted %d times", n)
+	}
+}
+
+// A new version is offered only of what the same person sent under the same name.
+func TestWhoseFolderItIs(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	node := map[string]string{"package.json": `{"scripts":{"start":"node i.js"}}`, "i.js": "1", ".env.example": "RESEND_API_KEY=\n"}
+	page := map[string]string{"index.html": "<h1>Hi</h1>"}
+	mate := f.member(t, "member")
+	// The address of the project is taken by somebody else's, which must not matter.
+	other := uuid.New()
+	f.exec(t, `INSERT INTO workspaces (id,name,slug) VALUES ($1,'Other','other')`, other)
+	if _, _, err := f.store.CreateProject(t.Context(), other, "shop", ""); err != nil {
+		t.Fatal(err)
+	}
+	var made appliedPlan
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=shop", packed(t, "shop", node)).ID, applyPlanRequest{Without: []string{"RESEND_API_KEY"}}, &made); code != http.StatusCreated {
+		t.Fatalf("apply: %d", code)
+	}
+	again := f.plan(t, f.owner, "?name=shop", packed(t, "shop", node))
+	if again.Update == nil || again.Update.Services["shop"] != made.Services[0].ID || !strings.HasSuffix(again.Update.Address, ".apps.test") {
+		t.Fatalf("the same folder again: %+v", again.Update)
+	}
+	if len(again.Update.Ask) != 0 {
+		t.Errorf("asked again for what it goes without: %v", again.Update.Ask)
+	}
+	for range 2 { // it is remembered from one version to the next
+		if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=shop", packed(t, "shop", node)).ID, applyPlanRequest{Update: true}, nil); code != http.StatusCreated {
+			t.Fatalf("without the key once more: %d", code)
+		}
+	}
+	if u := f.plan(t, mate, "?name=shop", packed(t, "shop", node)).Update; u != nil {
+		t.Errorf("a colleague's app would be replaced: %+v", u)
+	}
+	if u := f.plan(t, f.owner, "?name=shop", packed(t, "shop", page)).Update; u != nil {
+		t.Errorf("a page would replace the app: %+v", u)
+	}
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=website", packed(t, "website", page)).ID, applyPlanRequest{}, nil); code != http.StatusCreated {
+		t.Fatalf("a page: %d", code)
+	}
+	if u := f.plan(t, f.owner, "?name=website", packed(t, "website", page)).Update; u != nil {
+		t.Errorf("another page would replace the first: %+v", u)
+	}
+}
+
+// A service that is named gets the new version, whatever the folder is called.
+func TestAFolderForOneService(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	files := map[string]string{}
+	for _, app := range []string{"api", "web"} {
+		files[app+"/package.json"] = `{"name":"` + app + `","scripts":{"start":"node i.js"}}`
+		files[app+"/i.js"], files[app+"/.env.example"] = "1", strings.ToUpper(app)+"_API_KEY=\n"
+	}
+	files["package.json"], files["package-lock.json"] = `{"private":true,"workspaces":["api","web"]}`, "{}"
+	var made appliedPlan
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=both", packed(t, "both", files)).ID, applyPlanRequest{Answers: map[string]string{"API_API_KEY": "a", "WEB_API_KEY": "w"}}, &made); code != http.StatusCreated || len(made.Services) != 2 {
+		t.Fatalf("apply: %d %+v", code, made.Services)
+	}
+	web := made.Services[slices.IndexFunc(made.Services, func(sv Service) bool { return sv.Name == "web" })]
+	pl := f.plan(t, f.owner, "?service="+web.ID.String(), packed(t, "elsewhere", files))
+	if pl.Update == nil || !mapsEqual(pl.Update.Services, map[string]uuid.UUID{"web": web.ID}) || len(pl.Plan.Apps) != 1 || len(pl.Plan.Variables) != 1 || !strings.Contains(strings.Join(pl.Plan.Notes, " "), "api of this folder stays as it is") {
+		t.Fatalf("update %+v of %+v", pl.Update, pl.Plan)
+	}
+	var again appliedPlan
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true}, &again); code != http.StatusCreated || len(again.Deployments) != 1 || again.Deployments[0].ServiceID != web.ID {
+		t.Fatalf("%d %+v", code, again.Deployments)
+	}
+	if code := f.call(t, f.owner, "/plans?service="+uuid.NewString(), packed(t, "x", files), "application/gzip", nil); code != http.StatusNotFound {
+		t.Errorf("a service that is not there: %d", code)
+	}
+	f.exec(t, `UPDATE service_instances SET config=jsonb_set(config,'{source}','{"type":"image","image":"nginx"}') WHERE service_id=$1`, web.ID)
+	if code := f.call(t, f.owner, "/plans?service="+web.ID.String(), packed(t, "x", files), "application/gzip", nil); code != http.StatusConflict {
+		t.Errorf("a service with an image: %d", code)
+	}
+}
+
+// Somebody who sends many folders waits for himself, not everybody for him.
+func TestPeopleTakeTurns(t *testing.T) {
+	t.Parallel()
+	busy := uuid.New()
+	first, err := planTurn(t.Context(), busy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first()
+	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := planTurn(short, busy); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second folder of one person was read beside the first: %v", err)
+	}
+	long, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	second, err := planTurn(long, uuid.New())
+	if err != nil {
+		t.Fatalf("somebody else waited: %v", err)
+	}
+	second()
+}
+
+func TestAStackAgain(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	files := map[string]string{
+		"compose.yaml": "services:\n  web:\n    build: .\n    ports: ['3000:3000']\n    env_file: .env\n    environment:\n      MODE: a\n      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@db:5432/postgres\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n",
+		"Dockerfile":   "FROM node:24\nCMD node i.js\n", "i.js": "1", ".env.example": "STRIPE_SECRET_KEY=\n",
+	}
+	var made, again appliedPlan
+	pl := f.plan(t, f.owner, "?name=stack", packed(t, "stack", files))
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Without: names(pl.Plan.Variables)}, &made); code != http.StatusCreated {
+		t.Fatalf("apply: %d", code)
+	}
+	web := made.Services[slices.IndexFunc(made.Services, func(sv Service) bool { return sv.Kind == "app" })]
+	first := f.values(t, made.Environment.ID, web)
+
+	pl = f.plan(t, f.owner, "?name=stack", packed(t, "stack", files))
+	if pl.Update == nil || len(pl.Update.Ask) != 0 || strings.Contains(strings.Join(pl.Plan.Notes, " "), "has changed") {
+		t.Fatalf("the same stack: %+v, notes %v", pl.Update, pl.Plan.Notes)
+	}
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true, Answers: map[string]string{"STRIPE_SECRET_KEY": "sk_live"}}, &again); code != http.StatusCreated || len(again.Services) != 1 {
+		t.Fatalf("%d %+v", code, again.Services)
+	}
+	now := f.values(t, made.Environment.ID, web)
+	if now["STRIPE_SECRET_KEY"] != "sk_live" || now["DATABASE_URL"] != first["DATABASE_URL"] {
+		t.Errorf("after an answer: %v, was %v", now, first)
+	}
+
+	// The file has something new: a value that only a person knows, a setting, a service.
+	files["compose.yaml"] = strings.Replace(files["compose.yaml"], "MODE: a\n", "MODE: b\n      REGION: eu\n      RESEND_API_KEY: ${RESEND_API_KEY:?}\n", 1) + "  cache:\n    image: redis:8\n"
+	pl = f.plan(t, f.owner, "?name=stack", packed(t, "stack", files))
+	if pl.Update == nil || !slices.Equal(pl.Update.Ask, []string{"RESEND_API_KEY"}) || !strings.Contains(strings.Join(pl.Plan.Notes, " "), "New in it: ") {
+		t.Fatalf("a changed stack: %+v, notes %v", pl.Update, pl.Plan.Notes)
+	}
+	var miss missingValues
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true}, &miss); code != http.StatusUnprocessableEntity || len(miss.Missing) != 1 || miss.Missing[0].Name != "RESEND_API_KEY" {
+		t.Fatalf("without the new value: %d %+v", code, miss)
+	}
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true, Answers: map[string]string{"RESEND_API_KEY": "re_1"}}, &again); code != http.StatusCreated {
+		t.Fatalf("with it: %d", code)
+	}
+	now = f.values(t, made.Environment.ID, web)
+	if now["RESEND_API_KEY"] != "re_1" || now["REGION"] != "eu" || now["MODE"] != "a" || now["DATABASE_URL"] != first["DATABASE_URL"] {
+		t.Errorf("after the change: %v", now)
+	}
+	if n := f.count(t, `SELECT count(*) FROM services`); n != 2 {
+		t.Errorf("%d services, want the two that were there", n)
+	}
+}
+
+func TestAStackBringsItsDatabase(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	var first appliedPlan
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "", sampleFolder(t, "nextjs-prisma")).ID, applyPlanRequest{Without: []string{"STRIPE_SECRET_KEY"}}, &first); code != http.StatusCreated {
+		t.Fatalf("apply: %d", code)
+	}
+	stack := packed(t, "stack", map[string]string{"compose.yaml": "services:\n  web:\n    build: .\n    environment:\n      DATABASE_URL: postgres://postgres:pw@db:5432/postgres\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: pw\n", "Dockerfile": "FROM node:24\n"})
+	pl := f.plan(t, f.owner, "?project="+first.Project.ID.String(), stack)
+	if len(pl.Databases) != 0 {
+		t.Errorf("databases were offered that are not used: %+v", pl.Databases)
+	}
+	in := applyPlanRequest{ProjectID: &first.Project.ID, Databases: map[string]string{"postgres": first.Services[1].ID.String()}}
+	if code := f.apply(t, f.owner, pl.ID, in, nil); code != http.StatusUnprocessableEntity {
+		t.Errorf("another database was taken in silence: %d", code)
 	}
 }
 

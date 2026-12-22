@@ -37,9 +37,6 @@ type Config struct {
 	URL   string          `json:"url"`
 	Token string          `json:"token"`
 	Links map[string]Link `json:"links,omitempty"` // absolute directory → link
-	// Without are the variables that a service goes without on purpose, by the service's ID: they are
-	// not asked for again.
-	Without map[string][]string `json:"without,omitempty"`
 }
 
 func configPath() string {
@@ -104,6 +101,18 @@ func (c *Config) LinkFor(dir string) (Link, string, bool) {
 		}
 		dir = parent
 	}
+}
+
+// linkOf is the link of the directory a command is about, else that of the one it is called in.
+func (c *Config) linkOf(dir string) (Link, bool) {
+	if dir != "" {
+		if l, _, ok := c.LinkFor(dir); ok {
+			return l, true
+		}
+	}
+	wd, _ := os.Getwd()
+	l, _, ok := c.LinkFor(wd)
+	return l, ok
 }
 
 // ---- API client ---------------------------------------------------------------------------
@@ -359,6 +368,10 @@ type Deployment struct {
 		Message string `json:"message"`
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
+		// Folder is there when Servera planned the folder it is a version of (ADR 0106).
+		Folder *struct {
+			Name string `json:"name"`
+		} `json:"folder"`
 	} `json:"source"`
 	Config *struct {
 		Source struct {
@@ -410,7 +423,6 @@ type CanvasService struct {
 	Config struct {
 		Source struct {
 			Type    string `json:"type"`
-			RootDir string `json:"rootDir"`
 			Runtime string `json:"runtime"`
 			Mode    string `json:"mode"`
 		} `json:"source"`
@@ -434,6 +446,12 @@ type CanvasService struct {
 		State    string `json:"state"`
 		Restarts int    `json:"restarts"`
 	} `json:"replicas"`
+}
+
+// ofFolder reports whether the service runs a folder that Servera planned (ADR 0106): its next
+// version is planned too, by the same rules.
+func (s *CanvasService) ofFolder() bool {
+	return s.Service.Kind == "app" && s.Config.Source.Type == "" && s.Deployment != nil && s.Deployment.Source.Folder != nil
 }
 
 type LogLine struct {

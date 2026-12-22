@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -37,17 +38,40 @@ const (
 	planLife    = time.Hour
 	plansKept   = 5       // of one person; an older one makes room
 	planReserve = 1 << 30 // of the disk, for everything else that lives on it
+	planTime    = 3 * time.Minute
 )
 
 // planSlots bounds how many folders are read at once: reading one is work for the processor, and a
-// person's folder must not slow down everybody's dashboard.
-var planSlots = make(chan struct{}, 2)
+// person's folder must not slow down everybody's dashboard. planTurns gives each person one of them:
+// somebody who sends ten folders holds up nobody else.
+var (
+	planSlots = make(chan struct{}, 2)
+	planTurns sync.Map // of user ids, to chan struct{}
+)
+
+// planTurn waits until a folder of this person may be read.
+func planTurn(ctx context.Context, user uuid.UUID) (done func(), err error) {
+	turn, _ := planTurns.LoadOrStore(user, make(chan struct{}, 1))
+	own := turn.(chan struct{})
+	select {
+	case own <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	select {
+	case planSlots <- struct{}{}:
+		return func() { <-planSlots; <-own }, nil
+	case <-ctx.Done():
+		<-own
+		return nil, ctx.Err()
+	}
+}
 
 var planRoutes = []route{
 	{Method: http.MethodPost, Path: "/plans", Access: accessMember, NoAsk: onlyAdds, Status: http.StatusCreated,
 		Description: "Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. " +
 			"The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; " +
-			"of a .env only the names of its variables are used. With a project, or when the folder was dropped before, update says which services a new version would go to.",
+			"of a .env only the names of its variables are used. With a project or a service, or when the same person dropped the folder before, update says which services a new version would go to.",
 		Request: createPlanRequest{}, Response: planResponse{}, RequestContentType: "application/gzip,application/zip,application/json", Handler: (*Server).createPlan},
 	{Method: http.MethodPost, Path: "/plans/{planID}/apply", Access: accessMember, NoAsk: shipsCode, Status: http.StatusCreated,
 		Description: "Make everything the plan names (project, services, databases, variables) and deploy it, or make nothing. " +
@@ -59,6 +83,7 @@ type createPlanRequest struct {
 	Name          string     `query:"name" json:"-" description:"The folder's name."`
 	ProjectID     *uuid.UUID `query:"project" json:"-" description:"The project it is meant for; without one, a new project."`
 	EnvironmentID *uuid.UUID `query:"environment" json:"-" description:"An environment of the project; production when it is left out."`
+	ServiceID     *uuid.UUID `query:"service" json:"-" description:"A service the folder is a new version of. What else is in the folder is left alone."`
 	WorkspaceID   *uuid.UUID `query:"workspace" json:"-" description:"For a new project. Defaults to the person's first workspace."`
 	planRepository
 }
@@ -96,6 +121,16 @@ type planUpdate struct {
 	Environment   string               `json:"environment"`
 	Services      map[string]uuid.UUID `json:"services" nullable:"false" description:"The service of each app that is already there, by the app's name in the plan."`
 	Ask           []string             `json:"ask" nullable:"false" description:"The variables that are new since, and only a person knows. The others keep the values they have."`
+	Address       string               `json:"address,omitempty" description:"The address of what the new version replaces."`
+}
+
+// FolderSource says which folder an upload is a version of. The next version is recognized by it.
+type FolderSource struct {
+	Name    string    `json:"name"`
+	By      uuid.UUID `json:"by" description:"Who sent it."`
+	Stack   string    `json:"stack,omitempty"`
+	Compose string    `json:"compose,omitempty" description:"The hash of its Compose file."`
+	Without []string  `json:"without,omitempty" description:"The variables it goes without on purpose: they are not asked for again."`
 }
 
 // planSource is what a plan was made of.
@@ -111,11 +146,11 @@ type planSource struct {
 }
 
 type storedPlan struct {
-	ID      uuid.UUID
+	ID      uuid.UUID `json:"-"`
 	Plan    plan.Plan
 	Source  planSource
-	Result  []byte
-	Expires time.Time
+	Result  []byte    `json:"-"`
+	Expires time.Time `json:"-"`
 }
 
 func (s *Server) planDir() string { return filepath.Join(s.cfg.DataDir, "plans") }
@@ -192,7 +227,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	var in createPlanRequest
 	q := r.URL.Query()
 	in.Name = q.Get("name")
-	for key, to := range map[string]**uuid.UUID{"project": &in.ProjectID, "environment": &in.EnvironmentID, "workspace": &in.WorkspaceID} {
+	for key, to := range map[string]**uuid.UUID{"project": &in.ProjectID, "environment": &in.EnvironmentID, "service": &in.ServiceID, "workspace": &in.WorkspaceID} {
 		if v := q.Get(key); v != "" {
 			id, err := uuid.Parse(v)
 			if err != nil {
@@ -201,6 +236,18 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 			}
 			*to = &id
 		}
+	}
+	var target *Service
+	if in.ServiceID != nil {
+		sv, err := s.store.GetService(r.Context(), *in.ServiceID)
+		if err == nil && (sv.Kind != "app" || in.ProjectID != nil && *in.ProjectID != sv.ProjectID) {
+			err = ErrNotFound
+		}
+		if err != nil {
+			s.refusePlan(w, r, err)
+			return
+		}
+		target, in.ProjectID = &sv, &sv.ProjectID
 	}
 	p, env, ws, err := s.planTarget(r, routeAccess(r), in.ProjectID, in.EnvironmentID, in.WorkspaceID)
 	if err != nil {
@@ -238,47 +285,71 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	select {
-	case planSlots <- struct{}{}:
-		defer func() { <-planSlots }()
-	case <-r.Context().Done():
+	done, err := planTurn(r.Context(), principal(r.Context()).UserID)
+	if err != nil {
+		s.refusePlan(w, r, err)
 		return
 	}
+	defer done()
 	made, err := s.makePlan(r.Context(), id, raw, in.Name, &src)
+	kept := false
+	defer func() {
+		if !kept {
+			_ = os.Remove(s.planFile(id))
+		}
+	}()
 	if err != nil {
-		_ = os.Remove(s.planFile(id))
 		s.refusePlan(w, r, err)
 		return
 	}
 	out := planResponse{ID: id, ExpiresAt: time.Now().Add(planLife), Plan: *made, Databases: []planChoice{}, Address: s.baseDomain() != ""}
-	if src.Repo == "" {
-		if out.Update, err = s.updateOf(r, p, env, ws, made); err != nil {
-			_ = os.Remove(s.planFile(id))
+	if src.Repo == "" && made.Kind != plan.KindUnclear {
+		if out.Update, err = s.updateOf(r.Context(), p, env, ws, target, made, &src); err != nil {
 			s.fail(w, err)
 			return
 		}
 	}
-	src.Update = out.Update
-	if p != nil {
+	src.Update, out.Plan = out.Update, *made
+	if p != nil && made.Compose == "" { // the services of a Compose file name its own databases
 		if out.Databases, err = s.databasesFor(r.Context(), p.ID, made); err != nil {
-			_ = os.Remove(s.planFile(id))
 			s.fail(w, err)
 			return
 		}
 	}
 	gone, err := s.store.CreatePlan(r.Context(), storedPlan{ID: id, Plan: *made, Source: src, Expires: out.ExpiresAt}, principal(r.Context()).UserID)
 	if err != nil {
-		_ = os.Remove(s.planFile(id))
 		s.fail(w, err)
 		return
 	}
+	kept = true
 	for _, old := range gone {
 		_ = os.Remove(s.planFile(old))
 	}
 	writeJSON(w, http.StatusCreated, out)
 }
 
-var errPlanSpace = errors.New("the server's disk is too full for this folder")
+var (
+	errPlanSpace = errors.New("the server's disk is too full for this folder")
+	errPlanSlow  = errors.New("reading this folder takes too long: name what the app does not need in a .gitignore")
+)
+
+// roomyWriter writes as long as the disk has room for everything else that lives on it: how large
+// something is to become is often known only at its end, and others write at the same time.
+type roomyWriter struct {
+	io.Writer
+	dir   string
+	since int
+}
+
+func (w *roomyWriter) Write(p []byte) (int, error) {
+	if w.since += len(p); w.since > 16<<20 {
+		w.since = 0
+		if free, ok := freeSpace(w.dir); ok && free < planReserve {
+			return 0, errPlanSpace
+		}
+	}
+	return w.Writer.Write(p)
+}
 
 // receivePlan writes what was sent to a file, as far as the limits and the disk allow.
 func (s *Server) receivePlan(name string, body io.Reader, size int64) error {
@@ -292,12 +363,12 @@ func (s *Server) receivePlan(name string, body io.Reader, size int64) error {
 	if err != nil {
 		return err
 	}
-	n, err := io.Copy(f, io.LimitReader(body, archive.MaxPacked+1))
+	n, err := io.Copy(&roomyWriter{Writer: f, dir: s.planDir()}, io.LimitReader(body, archive.MaxPacked+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	switch {
-	case errors.Is(err, syscall.ENOSPC):
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, errPlanSpace):
 		return errPlanSpace
 	case err != nil:
 		return errUnfinished
@@ -329,6 +400,8 @@ func (s *Server) refusePlan(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case r.Context().Err() != nil: // whoever sent it is gone
 		writeError(w, http.StatusBadRequest, errUnfinished.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		writeError(w, http.StatusUnprocessableEntity, errPlanSlow.Error())
 	case errors.Is(err, archive.ErrRefused):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, errUnfinished):
@@ -346,6 +419,8 @@ func (s *Server) refusePlan(w http.ResponseWriter, r *http.Request, err error) {
 
 // makePlan reads the folder, decides what becomes of it, and keeps what a build needs.
 func (s *Server) makePlan(ctx context.Context, id uuid.UUID, raw, name string, src *planSource) (*plan.Plan, error) {
+	ctx, cancel := context.WithTimeout(ctx, planTime)
+	defer cancel()
 	in, err := os.Open(raw)
 	if err != nil {
 		return nil, err
@@ -405,7 +480,7 @@ func (s *Server) makePlan(ctx context.Context, id uuid.UUID, raw, name string, s
 	if err != nil {
 		return nil, err
 	}
-	err = folder.Write(ctx, io.MultiWriter(out, h), also)
+	err = folder.Write(ctx, io.MultiWriter(&roomyWriter{Writer: out, dir: s.planDir()}, h), also)
 	if err == nil {
 		err = out.Sync()
 	}
@@ -461,15 +536,21 @@ func sameEngine(have, want string) bool {
 	return have != "" && name(have) == name(want)
 }
 
-// updateOf finds the services an earlier drop of the same folder made: in the project it was dropped
-// on, or, when it was dropped where a new project would be made, in the project of its name.
-func (s *Server) updateOf(r *http.Request, p *Project, env *Environment, ws uuid.UUID, made *plan.Plan) (*planUpdate, error) {
-	ctx := r.Context()
-	if len(made.Apps) == 0 {
-		return nil, nil
-	}
-	if p == nil {
-		found, err := s.store.ProjectOfFolder(ctx, ws, model.Slugify(made.Name))
+// noName are what folders are called that say nothing about what is in them: another one of that name
+// is more likely something else than a new version. The dashboard calls a lone page "website".
+var noName = map[string]bool{"website": true, "site": true, "www": true, "html": true, "web": true, "app": true, "dist": true, "build": true, "out": true, "public": true, "src": true,
+	"new-folder": true, "untitled-folder": true, "downloads": true, "desktop": true, "project": true, "test": true}
+
+// updateOf finds the services this folder is a new version of: the one that is named, those of the
+// project it was dropped on, or, when it was dropped where a new project would be made, those that
+// the same person's folder of the same name went to.
+func (s *Server) updateOf(ctx context.Context, p *Project, env *Environment, ws uuid.UUID, target *Service, made *plan.Plan, src *planSource) (*planUpdate, error) {
+	home := p == nil
+	if home {
+		if len(made.Apps) == 0 || noName[model.Slugify(made.Name)] {
+			return nil, nil
+		}
+		found, err := s.store.ProjectOfFolder(ctx, ws, principal(ctx).UserID, made.Name)
 		if errors.Is(err, ErrNotFound) {
 			return nil, nil
 		}
@@ -487,86 +568,158 @@ func (s *Server) updateOf(r *http.Request, p *Project, env *Environment, ws uuid
 		return nil, err
 	}
 	u := &planUpdate{ProjectID: p.ID, Project: p.Name, EnvironmentID: env.ID, Environment: env.Name, Services: map[string]uuid.UUID{}, Ask: []string{}}
-	taken := map[uuid.UUID]bool{}
-	for _, a := range made.Apps {
-		if a.Image != "" {
-			continue
+	was := map[uuid.UUID]*FolderSource{}
+	for _, sv := range uploaded {
+		was[sv.ID] = sv.Folder
+	}
+	if target != nil {
+		name, err := s.onlyFor(ctx, made, *target, env.ID)
+		if err != nil {
+			return nil, err
 		}
-		for _, sv := range uploaded {
-			if !taken[sv.ID] && sv.RootDir == a.RootDir && (sv.Slug == model.Slugify(a.Name) || strings.EqualFold(sv.Name, a.Name)) {
-				u.Services[a.Name], taken[sv.ID] = sv.ID, true
-				break
+		u.Services[name] = target.ID
+	} else {
+		taken := map[uuid.UUID]bool{}
+		for _, a := range made.Apps {
+			if a.Image != "" {
+				continue
+			}
+			for _, sv := range uploaded {
+				if home && (sv.Folder == nil || sv.Folder.Name != made.Name || sv.Folder.Stack != a.Stack) {
+					continue // the project is this person's folder, but this app of it is not
+				}
+				if !taken[sv.ID] && sv.RootDir == a.RootDir && isCalled(sv.Name, sv.Slug, a.Name) {
+					u.Services[a.Name], taken[sv.ID] = sv.ID, true
+					break
+				}
 			}
 		}
 	}
 	if len(u.Services) == 0 {
 		return nil, nil
 	}
-	if made.Compose != "" {
-		// A stack gets a new version only when nothing in its file is new: what is there cannot be
-		// told apart from what would have to be made.
-		all, err := s.store.ListServices(ctx, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, a := range made.Apps {
-			if _, ok := u.Services[a.Name]; !ok && !slices.ContainsFunc(all, func(sv Service) bool { return strings.EqualFold(sv.Name, a.Name) || sv.Slug == model.Slugify(a.Name) }) {
-				return nil, nil
-			}
-		}
-		for _, d := range made.Databases {
-			if !slices.ContainsFunc(all, func(sv Service) bool { return sv.Kind == "database" && sameEngine(sv.Template, d.Kind) }) {
-				return nil, nil
-			}
-		}
-		return u, nil
-	}
-	have, err := s.variablesOf(ctx, env.ID, u.Services)
+	have, _, err := s.variablesOf(ctx, env.ID, u.Services)
 	if err != nil {
 		return nil, err
 	}
+	if made.Compose != "" {
+		if same, err := s.composeUpdate(ctx, u, made, src, was, have); err != nil || !same {
+			return nil, err
+		}
+	}
 	for _, v := range made.Variables {
-		if v.From == plan.FromPerson && !v.Optional && slices.ContainsFunc(v.Apps, func(a string) bool { return !have[a][v.Name] }) {
+		if v.From == plan.FromPerson && !v.Optional && (made.Compose == "" || v.File != made.Compose) && slices.ContainsFunc(v.Apps, func(a string) bool { return have.lacks(a, v.Name) }) {
 			u.Ask = append(u.Ask, v.Name)
+		}
+	}
+	for _, a := range made.Apps {
+		id, ok := u.Services[a.Name]
+		if !ok || u.Address != "" {
+			continue
+		}
+		domains, err := s.store.ListDomains(ctx, id, env.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(domains) > 0 {
+			u.Address = domains[0].Hostname
 		}
 	}
 	return u, nil
 }
 
-// variablesOf lists the names of the variables each app already sees: its own and the shared ones.
-func (s *Server) variablesOf(ctx context.Context, envID uuid.UUID, services map[string]uuid.UUID) (map[string]map[string]bool, error) {
-	out := map[string]map[string]bool{}
+// isCalled reports whether a service has the name of an app: its card may be called something else
+// by now, its name on the network stays.
+func isCalled(name, slug, app string) bool {
+	return strings.EqualFold(name, app) || slug == model.Slugify(app)
+}
+
+// onlyFor cuts the plan down to the one app that is a new version of a service, and says its name.
+func (s *Server) onlyFor(ctx context.Context, p *plan.Plan, sv Service, envID uuid.UUID) (string, error) {
+	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
+	if err != nil {
+		return "", err
+	}
+	if inst.Config.Source.Type != "" {
+		return "", conflictError{fmt.Errorf("%s does not run what is sent to it: it is deployed from its repository or image", sv.Name)}
+	}
+	root := strings.Trim(strings.TrimPrefix(inst.Config.Source.RootDir, "./"), "/")
+	apps := slices.DeleteFunc(slices.Clone(p.Apps), func(a plan.App) bool { return a.Image != "" })
+	var others []string
+	for _, a := range apps {
+		others = append(others, a.Name)
+	}
+	for _, fits := range []func(plan.App) bool{
+		func(plan.App) bool { return true },
+		func(a plan.App) bool { return a.RootDir == root },
+		func(a plan.App) bool { return isCalled(sv.Name, sv.Slug, a.Name) },
+	} {
+		if rest := slices.DeleteFunc(slices.Clone(apps), func(a plan.App) bool { return !fits(a) }); len(rest) > 0 {
+			apps = rest
+		}
+		if len(apps) == 1 {
+			break
+		}
+	}
+	if len(apps) != 1 {
+		return "", validationError{fmt.Errorf("there is %s in this folder, and nothing says which of them is %s", strings.Join(others, " and "), sv.Name)}
+	}
+	name := apps[0].Name
+	if len(others) > 1 {
+		p.Notes = append(p.Notes, fmt.Sprintf("Only %s gets a new version: %s of this folder stays as it is.", sv.Name, strings.Join(slices.DeleteFunc(others, func(n string) bool { return n == name }), " and ")))
+	}
+	p.Apps, p.Summary = apps, apps[0].Stack
+	p.Variables = slices.DeleteFunc(p.Variables, func(v plan.Variable) bool { return !slices.Contains(v.Apps, name) })
+	for i := range p.Variables {
+		p.Variables[i].Apps = []string{name}
+	}
+	p.Databases = slices.DeleteFunc(p.Databases, func(d plan.Database) bool { return !slices.Contains(d.Apps, name) })
+	return name, nil
+}
+
+// hasVariables are the variables that apps which are there need nothing for: those they see, their
+// own and the shared ones, and those they go without on purpose.
+type hasVariables map[string]map[string]bool
+
+func (h hasVariables) lacks(app, name string) bool { return !h[app][name] }
+
+func (s *Server) variablesOf(ctx context.Context, envID uuid.UUID, services map[string]uuid.UUID) (hasVariables, map[string][]string, error) {
+	out, without := hasVariables{}, map[string][]string{}
 	shared, err := s.store.ListVariables(ctx, envID, nil, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for app, id := range services {
 		out[app] = map[string]bool{}
 		own, err := s.store.ListVariables(ctx, envID, &id, false)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, v := range append(own, shared...) {
 			out[app][v.Key] = true
 		}
+		was, err := s.store.FolderOf(ctx, id, envID)
+		if err != nil {
+			return nil, nil, err
+		}
+		without[app] = was.Without
+		for _, name := range was.Without {
+			out[app][name] = true
+		}
 	}
-	return out, nil
+	return out, without, nil
 }
 
 // ---- store --------------------------------------------------------------------------------------
 
 // CreatePlan keeps a plan, and drops the person's oldest beyond the few that are kept.
 func (s *Store) CreatePlan(ctx context.Context, p storedPlan, userID uuid.UUID) (gone []uuid.UUID, err error) {
-	made, err := json.Marshal(p.Plan)
-	if err != nil {
-		return nil, err
-	}
-	src, err := json.Marshal(p.Source)
+	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO plans (id,user_id,plan,source,expires_at) VALUES ($1,$2,$3,$4,$5)`, p.ID, userID, made, src, p.Expires); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO plans (id,user_id,sealed,expires_at) VALUES ($1,$2,$3,$4)`, p.ID, userID, s.box.Seal(raw, p.ID[:]), p.Expires); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `DELETE FROM plans WHERE id IN (SELECT id FROM plans WHERE user_id=$1 AND result IS NULL ORDER BY created_at DESC, id DESC OFFSET $2) RETURNING id`, userID, plansKept)
@@ -580,20 +733,23 @@ func (s *Store) CreatePlan(ctx context.Context, p storedPlan, userID uuid.UUID) 
 }
 
 // LockPlan reads a person's plan and holds it for the transaction the context carries: a second
-// apply waits here, and then sees what the first one made.
+// apply waits here, and then sees what the first one made. One that was applied has only its result.
 func (s *Store) LockPlan(ctx context.Context, id, userID uuid.UUID) (storedPlan, error) {
 	p := storedPlan{ID: id}
-	var made, src []byte
-	err := s.db.QueryRow(ctx, `SELECT plan,source,result,expires_at FROM plans WHERE id=$1 AND user_id=$2 AND expires_at>now() FOR UPDATE`, id, userID).
-		Scan(&made, &src, &p.Result, &p.Expires)
-	if err != nil {
+	var sealed []byte
+	err := s.db.QueryRow(ctx, `SELECT sealed,result FROM plans WHERE id=$1 AND user_id=$2 AND expires_at>now() FOR UPDATE`, id, userID).Scan(&sealed, &p.Result)
+	if err != nil || p.Result != nil {
 		return p, mapErr(err)
 	}
-	return p, errors.Join(json.Unmarshal(made, &p.Plan), json.Unmarshal(src, &p.Source))
+	raw, err := s.box.Open(sealed, id[:])
+	if err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal(raw, &p)
 }
 
 func (s *Store) SetPlanResult(ctx context.Context, id uuid.UUID, result []byte) error {
-	_, err := s.db.Exec(ctx, `UPDATE plans SET result=$2 WHERE id=$1`, id, result)
+	_, err := s.db.Exec(ctx, `UPDATE plans SET result=$2, sealed='' WHERE id=$1`, id, result)
 	return err
 }
 
@@ -603,24 +759,40 @@ type uploadedService struct {
 	Name    string
 	Slug    string
 	RootDir string
+	Folder  *FolderSource // of its last upload; nil when Servera did not plan that one
 }
 
-const isUploaded = `sv.deleted_at IS NULL AND sv.kind='app' AND coalesce(i.config->'source'->>'type','')=''
-	AND EXISTS (SELECT 1 FROM deployments d WHERE d.service_id=sv.id AND coalesce(d.source->>'upload','')<>'')`
-
+// UploadedServices are the apps of an environment that run what was sent to them.
 func (s *Store) UploadedServices(ctx context.Context, projectID, envID uuid.UUID) ([]uploadedService, error) {
-	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug, coalesce(i.config->'source'->>'rootDir','') FROM services sv
-		JOIN service_instances i ON i.service_id=sv.id AND i.environment_id=$2 WHERE sv.project_id=$1 AND `+isUploaded+` ORDER BY sv.created_at`, projectID, envID)
+	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug, coalesce(i.config->'source'->>'rootDir',''), d.source->'folder' FROM services sv
+		JOIN service_instances i ON i.service_id=sv.id AND i.environment_id=$2
+		JOIN LATERAL (SELECT source FROM deployments WHERE service_id=sv.id AND environment_id=$2 AND coalesce(source->>'upload','')<>'' ORDER BY created_at DESC LIMIT 1) d ON true
+		WHERE sv.project_id=$1 AND sv.deleted_at IS NULL AND sv.kind='app' AND coalesce(i.config->'source'->>'type','')='' ORDER BY sv.created_at`, projectID, envID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[uploadedService])
 }
 
-// ProjectOfFolder is the workspace's project that an earlier drop of the folder made.
-func (s *Store) ProjectOfFolder(ctx context.Context, ws uuid.UUID, slug string) (Project, error) {
-	return scanProject(s.db.QueryRow(ctx, `SELECT `+projectCols+` FROM projects WHERE workspace_id=$1 AND slug=$2 AND deleted_at IS NULL
-		AND EXISTS (SELECT 1 FROM services sv JOIN service_instances i ON i.service_id=sv.id WHERE sv.project_id=projects.id AND `+isUploaded+`)`, ws, slug))
+// FolderOf is the folder a service's last upload is a version of; an empty one when that is not known.
+func (s *Store) FolderOf(ctx context.Context, serviceID, envID uuid.UUID) (out FolderSource, err error) {
+	var f *FolderSource
+	err = mapErr(s.db.QueryRow(ctx, `SELECT source->'folder' FROM deployments WHERE service_id=$1 AND environment_id=$2 AND coalesce(source->>'upload','')<>''
+		ORDER BY created_at DESC LIMIT 1`, serviceID, envID).Scan(&f))
+	if errors.Is(err, ErrNotFound) {
+		return out, nil
+	}
+	if f != nil {
+		out = *f
+	}
+	return out, err
+}
+
+// ProjectOfFolder is the workspace's project that a person's folder of this name went to last.
+func (s *Store) ProjectOfFolder(ctx context.Context, ws, user uuid.UUID, name string) (Project, error) {
+	return scanProject(s.db.QueryRow(ctx, `SELECT `+projectCols+` FROM projects WHERE id = (SELECT p.id FROM deployments d
+		JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL JOIN projects p ON p.id=sv.project_id AND p.deleted_at IS NULL
+		WHERE p.workspace_id=$1 AND d.source->'folder'->>'by'=$2 AND d.source->'folder'->>'name'=$3 ORDER BY d.created_at DESC LIMIT 1)`, ws, user.String(), name))
 }
 
 // prunePlans forgets the plans whose hour is over, and removes every folder that belongs to none:

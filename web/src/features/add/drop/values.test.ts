@@ -64,6 +64,15 @@ describe('where a database is', () => {
     expect(choices(p, { '': { DATABASE_URL: address } }, { ...nothing, databases: { postgres: NEW } }, false)).toMatchObject({ databases: { postgres: NEW }, answers: {} })
   })
 
+  it('takes along the secrets it was written with, and leaves them behind with it', () => {
+    const p = planned([person('ENCRYPTION_KEY', { from: 'secret', of: 'Postgres', own: true }), { ...DATABASE, own: true }], {}, { databases: [{ ...postgres.databases[0], elsewhere: true }] })
+    const env = { '': { DATABASE_URL: 'postgres://db.example.com/shop', ENCRYPTION_KEY: 'mine' } }
+    expect(asked(p, env, false)).toEqual({ fields: [], own: [], optional: [] })
+    expect(places(p, env)[0].among[0]).toEqual({ id: OWN, name: 'db.example.com' })
+    expect(choices(p, env, nothing, false).answers).toEqual({ DATABASE_URL: 'postgres://db.example.com/shop', ENCRYPTION_KEY: 'mine' })
+    expect(choices(p, env, { ...nothing, databases: { postgres: NEW } }, false).answers).toEqual({})
+  })
+
   it('never shows the password of an address', () => {
     const p = planned([{ ...DATABASE, own: true }], {}, { databases: [{ ...postgres.databases[0], elsewhere: true }] })
     for (const address of ['postgres://u:secret@h.example.com/x', 'mongodb+srv://u:secret@c0.example.net/x', 'host=db password=secret', 'postgres://u:sec/ret@h/x'])

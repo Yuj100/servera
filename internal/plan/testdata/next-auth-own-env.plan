@@ -10,5 +10,5 @@ AUTH_GITHUB_ID: asked (has one in .env)
 AUTH_GITHUB_SECRET: asked (has one in .env)
 PAGE_SIZE: asked (has one in .env)
 FEATURE_CHAT: optional
-AUTH_SECRET: secret hex:32
+AUTH_SECRET: secret Postgres hex:32 (has one in .env)
 DATABASE_URL: database Postgres {DATABASE_URL} (has one in .env)

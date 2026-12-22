@@ -48,7 +48,7 @@ func upCmd() *cobra.Command {
 			"In a directory that is not linked yet, Servera looks at what is in it and says what it becomes:\n" +
 			"its apps, the databases they need, their addresses and secrets. It asks only for the values\n" +
 			"nobody else can know (those in your .env are used), makes everything at once, or nothing, and\n" +
-			"links the directory. Without a terminal it ends with what is missing before anything is made;\n" +
+			"links the directory, so that the next one is a new version. Without a terminal it ends with what is missing before anything is made;\n" +
 			"give it with --variable KEY=VALUE, or go without it with --without KEY.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
@@ -62,10 +62,18 @@ func upCmd() *cobra.Command {
 			if asJSON {
 				ci = true
 			}
+			t.dir = dir
 			tg, err := resolve(ctx, t, true)
-			if newProject || errors.Is(err, errNotLinked) || t.service == "" && (errors.Is(err, errNoServices) || errors.Is(err, errSeveral)) {
+			again := err == nil && tg.service.ofFolder()
+			if again || newProject || errors.Is(err, errNotLinked) || t.service == "" && (errors.Is(err, errNoServices) || errors.Is(err, errSeveral)) {
 				o := upFlags{name: name, workspace: workspace, server: server, message: message, variables: variables, without: without,
 					newProject: newProject, detach: detach, ci: ci, asJSON: asJSON, yes: yes, verbose: verbose}
+				if noGitignore {
+					return errors.New("--no-gitignore is for a service that was not made from a directory: name what should go along in a .serveraignore, such as !dist/")
+				}
+				if again && !newProject {
+					o.service = tg.service.Service.ID
+				}
 				up := upFolder(ctx, t, dir, o, err)
 				if !errors.Is(up, errNoPlans) {
 					return up
@@ -83,7 +91,7 @@ func upCmd() *cobra.Command {
 				return err
 			}
 			if len(variables) > 0 || len(without) > 0 {
-				return errors.New("--variable and --without are for a directory that is not online yet: this one is " + tg.service.Service.Name + ", set its variables with `servera variable set`")
+				return errors.New("--variable and --without are for a directory whose needs Servera works out: this one goes to " + tg.service.Service.Name + ", set its variables with `servera variable set`")
 			}
 			if !asJSON && !ci && !detach && !verbose && moving() {
 				return upForPeople(ctx, tg, dir, message, !noGitignore)

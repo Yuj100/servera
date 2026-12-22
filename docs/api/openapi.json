@@ -4057,7 +4057,7 @@
     },
     "/plans": {
       "post": {
-        "description": "Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project, or when the folder was dropped before, update says which services a new version would go to.",
+        "description": "Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project or a service, or when the same person dropped the folder before, update says which services a new version would go to.",
         "operationId": "createPlan",
         "parameters": [
           {
@@ -4088,6 +4088,19 @@
             "description": "An environment of the project; production when it is left out.",
             "schema": {
               "description": "An environment of the project; production when it is left out.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "description": "A service the folder is a new version of. What else is in the folder is left alone.",
+            "schema": {
+              "description": "A service the folder is a new version of. What else is in the folder is left alone.",
               "format": "uuid",
               "type": [
                 "null",
@@ -20065,6 +20078,10 @@
           "digest": {
             "type": "string"
           },
+          "folder": {
+            "$ref": "#/components/schemas/FolderSource",
+            "description": "The folder it is a version of, when Servera worked out how to run it."
+          },
           "image": {
             "type": "string"
           },
@@ -21154,6 +21171,37 @@
         "required": [
           "level",
           "title"
+        ],
+        "type": "object"
+      },
+      "FolderSource": {
+        "properties": {
+          "by": {
+            "description": "Who sent it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "compose": {
+            "description": "The hash of its Compose file.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          },
+          "without": {
+            "description": "The variables it goes without on purpose: they are not asked for again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "by"
         ],
         "type": "object"
       },
@@ -25829,6 +25877,10 @@
       },
       "PlanUpdate": {
         "properties": {
+          "address": {
+            "description": "The address of what the new version replaces.",
+            "type": "string"
+          },
           "ask": {
             "description": "The variables that are new since, and only a person knows. The others keep the values they have.",
             "items": {
@@ -25902,7 +25954,7 @@
             "type": "string"
           },
           "of": {
-            "description": "For database and address: which database or app.",
+            "description": "For database and address: which database or app. For a secret: the database on another server that was written with it.",
             "type": "string"
           },
           "optional": {
@@ -25910,7 +25962,7 @@
             "type": "boolean"
           },
           "own": {
-            "description": "The folder's .env has a value for it, which stayed on the person's computer: send it with the answers.",
+            "description": "The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. A secret that names a database is what that one was written with: send it only when that database is kept.",
             "type": "boolean"
           },
           "secret": {

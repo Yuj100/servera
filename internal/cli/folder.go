@@ -164,6 +164,16 @@ func (w *folderWriter) file(full, p, at string, e fs.DirEntry) error {
 		why = planner.WhyIgnored
 	case data != nil && planner.MayHoldKey(p) && planner.HoldsKey(data):
 		why = planner.WhySecret
+	case small:
+		begins := data
+		if begins == nil {
+			if begins, err = head(full); err != nil {
+				return err
+			}
+		}
+		if planner.StartsAsKey(begins) {
+			why = planner.WhySecret
+		}
 	}
 	if why != "" {
 		w.leave(p, why)
@@ -177,6 +187,16 @@ func (w *folderWriter) file(full, p, at string, e fs.DirEntry) error {
 		return w.write(full, p, info, nil, filepath.ToSlash(to))
 	}
 	return w.write(full, p, info, data, "")
+}
+
+// head is how a file begins.
+func head(full string) ([]byte, error) {
+	f, err := os.Open(full)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, planner.KeyStart))
 }
 
 // write puts one file in the archive; without data it is read from the disk.

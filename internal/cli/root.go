@@ -121,6 +121,7 @@ func hidden(c *cobra.Command) *cobra.Command {
 
 type targetFlags struct {
 	project, environment, service string
+	dir                           string // the directory it is about, when that is not the current one
 }
 
 func addTargetFlags(c *cobra.Command, t *targetFlags, withService bool) {
@@ -164,8 +165,7 @@ func resolve(ctx context.Context, t targetFlags, needService bool) (*target, err
 	if err != nil {
 		return nil, err
 	}
-	wd, _ := os.Getwd()
-	link, _, linked := cfg.LinkFor(wd)
+	link, linked := cfg.linkOf(t.dir)
 	out := &target{cfg: cfg, client: cl}
 	switch {
 	case t.project != "":

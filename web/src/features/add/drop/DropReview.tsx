@@ -57,7 +57,7 @@ function says(state: DropState, update: boolean): string | undefined {
   if (!update || !there) return plan.summary
   // On the projects page the project is what is recognised; on its map, the app.
   const what = state.place.projectId ? Object.keys(there.services).join(' and ') : there.project
-  return `A new version of ${what}${there.environment === 'production' ? '' : ` in ${there.environment}`}`
+  return `A new version of ${what}${there.environment === 'production' ? '' : ` in ${there.environment}`}${there.address ? `, ${there.address}` : ''}`
 }
 
 function Way({ done, says }: { done: number; says: string }) {
@@ -103,8 +103,9 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
   useEffect(() => {
     const first = body.current?.querySelector<HTMLElement>('[data-asked]')
     if (first) first.focus()
-    else body.current?.querySelector<HTMLElement>('[type=submit]')?.focus({ focusVisible: false })
-  }, [])
+    // Enter puts something new online, but does not replace what is there: that is read first.
+    else if (!update) body.current?.querySelector<HTMLElement>('[type=submit]')?.focus({ focusVisible: false })
+  }, [update])
 
   const missing = fields.filter((v) => !values[v.name]?.trim())
   const still = starts.filter((a) => !start[a.name]?.trim())
@@ -135,7 +136,8 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
     <Value key={v.name} variable={v} among={plan.apps.length} value={values[v.name] ?? ''} needed={needed} known={[...fields, ...own, ...optional]} onGive={set} onKeyDown={onEnter} />
   )
 
-  // The .env is named where its values are; what else is secret is said on its own.
+  // The .env is named where its values are; what else is secret is said on its own. An archive was sent
+  // as it is (`files` is 0), and the server left them out.
   const stayed = [...new Set([...packed.left, ...plan.left].filter((l) => l.why === 'secret' && l.path && !(own.length && /(?:^|\/)\.env[^/]*$/i.test(l.path))).map((l) => l.path!))]
   const unreachable = !planned.address && plan.apps.some((a) => a.answers)
   const notes = [...plan.notes, ...(unreachable ? ['It gets an address when this Servera has a domain.'] : [])]
@@ -186,7 +188,7 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
               </Disclosure>
             )}
             {stayed.length > 0 && (
-              <Disclosure title={`${pluralize(stayed.length, 'file')} with secrets stayed on your computer`} inset="">
+              <Disclosure title={`${pluralize(stayed.length, 'file')} with secrets ${packed.files ? 'stayed on your computer' : 'left out'}`} inset="">
                 <ul className="flex flex-col gap-1 font-mono text-caption wrap-anywhere text-fg-muted">
                   {stayed.map((p) => (
                     <li key={p}>{p}</li>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BackPlan, DataLoss } from '@/lib/types'
-import { lossOfCopy, lossRow, openLosses, planWords, tableName } from './losses'
+import { backIn, endedByCopy, lossOfCopy, lossRow, openLosses, planWords, tableName } from './losses'
 
 const NOW = new Date(2026, 11, 22, 14, 5).getTime()
 const loss = (over: Partial<DataLoss> = {}): DataLoss => ({
@@ -60,7 +60,13 @@ describe('a loss on the database’s page', () => {
     const all = [loss(), loss({ id: 'l2', quiet: true }), loss({ id: 'l3', state: 'dismissed' }), loss({ id: 'l4', state: 'copied', endedWhy: 'looked', serviceId: 'other', copy: copy('ready') })]
     expect(openLosses(all, 'db').map((l) => l.id)).toEqual(['l1'])
     expect(lossOfCopy(all, 'cp')?.id).toBe('l4')
-    expect(lossOfCopy([loss({ copy: copy('ready'), endedWhy: 'back' })], 'cp')).toBeUndefined()
+    const back = [loss({ copy: copy('ready'), endedWhy: 'back' })]
+    expect([lossOfCopy(back, 'cp'), endedByCopy(back, 'cp'), endedByCopy(back, 'db'), endedByCopy(all, 'cp')]).toEqual([undefined, back[0], undefined, undefined])
+    expect(['14 tables disappeared from postgres', 'The table users in postgres lost its rows', 'The database shop disappeared from postgres'].map((title) => backIn(loss({ title })))).toEqual([
+      'The lost tables are back in postgres',
+      'The lost table is back in postgres',
+      'The lost database is back in postgres',
+    ])
     expect(lossOfCopy([loss({ copy: copy('preparing') })], 'cp')).toBeUndefined()
   })
 })

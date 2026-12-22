@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CircleCheck, Database } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
+import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { Dot, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
-import { keys, useLosses } from '@/lib/queries'
+import { keys, useCanvas, useLosses } from '@/lib/queries'
 import { sentence } from '@/lib/sentence'
 import type { DataLoss } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
@@ -23,17 +24,30 @@ import { useLossNews } from './useLossNews'
  * (ADR 0107). First they are opened in a copy, then brought back from it.
  */
 export function LostTables({ ctx }: { ctx: ServiceContext }) {
-  const { id } = ctx.node.service
-  const all = useLosses(ctx.projectId, ctx.environment.id, true).data
-  useLossNews(ctx, all)
-  const open = openLosses(all ?? [], id)
-  if (open.length === 0) return null
+  const { projectId, environment, node } = ctx
+  const losses = useLosses(projectId, environment.id, true)
+  const admin = useIsProjectAdmin(projectId)
+  const services = useCanvas(projectId, environment.id).data?.services
+  const [done, setDone] = useState<string>()
+  const [asking, setAsking] = useState(false)
+  const offer = useCallback((copy: string) => {
+    setDone(copy)
+    setAsking(true)
+  }, [])
+  useLossNews(ctx, losses.data, admin ? offer : undefined)
+  const open = openLosses(losses.data ?? [], node.service.id)
+  const copy = services?.find((s) => s.service.id === done)?.service
   return (
-    <Group>
-      {open.map((l) => (
-        <Loss key={l.id} loss={l} ctx={ctx} />
-      ))}
-    </Group>
+    <>
+      {open.length > 0 && (
+        <Group>
+          {open.map((l) => (
+            <Loss key={l.id} loss={l} ctx={ctx} />
+          ))}
+        </Group>
+      )}
+      <DeleteServiceDialog service={copy ?? null} projectId={projectId} open={asking && !!copy} onOpenChange={setAsking} />
+    </>
   )
 }
 

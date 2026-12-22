@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
+import { useVisits } from '@/features/search/visits'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
@@ -13,7 +14,8 @@ import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
-// Both are read once they are asked for: a page does not wait for a dialog nobody opened.
+// A page waits for neither, but Search is read along with it: it gets the first letter typed after ⌘K.
+void import('@/features/search/SearchDialog').catch(() => {})
 const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
 const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
 
@@ -26,7 +28,7 @@ type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 export function AppShell() {
   const [layer, setLayer] = useState<Layer | null>(null)
   // A dialog stays once it was opened, so that it can leave the way it came.
-  const [opened, setOpened] = useState<Layer[]>([])
+  const [opened, setOpened] = useState<Layer[]>(['search'])
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
@@ -37,6 +39,7 @@ export function AppShell() {
   useLiveChanges()
   useDeletedNews()
   useJoinedNote()
+  useVisits()
 
   const show = useCallback((l: Layer) => {
     setOpened((o) => (o.includes(l) ? o : [...o, l]))

@@ -25884,6 +25884,13 @@
           },
           "volume": {
             "type": "boolean"
+          },
+          "volumes": {
+            "description": "Its volumes in every environment, so that Search finds them by name.",
+            "items": {
+              "$ref": "#/components/schemas/VolumePreview"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -27809,6 +27816,27 @@
           "node",
           "removed",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "VolumePreview": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "environmentId"
         ],
         "type": "object"
       },

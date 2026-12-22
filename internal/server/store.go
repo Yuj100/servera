@@ -804,7 +804,15 @@ type ServicePreview struct {
 	CanvasX float64 `json:"canvasX"`
 	CanvasY float64 `json:"canvasY"`
 	// Volume says that it keeps data on a volume, which hangs under its card.
-	Volume bool `json:"volume"`
+	Volume  bool            `json:"volume"`
+	Volumes []VolumePreview `json:"volumes,omitempty" description:"Its volumes in every environment, so that Search finds them by name."`
+}
+
+// VolumePreview is a volume of a service in the projects list.
+type VolumePreview struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
 // ProjectPreviews returns, per project, its services as its card draws them; withStates says how each is.
@@ -813,7 +821,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
 		coalesce(src.type, ''), coalesce(src.repo, ''),
 		sv.canvas_x, sv.canvas_y,
-		EXISTS (SELECT 1 FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL)
+		coalesce((SELECT json_agg(json_build_object('id', v.id, 'name', v.name, 'environmentId', v.environment_id) ORDER BY v.created_at)
+			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]')
 		FROM services sv
 		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
 			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
@@ -825,7 +834,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volume) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
+			p.Volume = len(p.Volumes) > 0
 			out[id] = append(out[id], p)
 		}
 	}

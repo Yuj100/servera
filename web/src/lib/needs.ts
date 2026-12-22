@@ -1,7 +1,7 @@
-// The one state and the one list of what needs a person (ADR 0101): what the bar says, and the order
-// its rows stand in.
-import type { Need, NeedsList } from './types'
-import { needsWord, rankWords, type Word } from './words'
+// The one state and the one list of what needs a person (ADR 0101): what the bar says, and what its
+// list shows.
+import type { Need, NeedFact, NeedsList } from './types'
+import { needsWord, type Word } from './words'
 
 /** What the state control says. A list that could not be read says so, whatever it said before. */
 export function stateWord(list: NeedsList | undefined, failed: boolean): Word {
@@ -9,20 +9,26 @@ export function stateWord(list: NeedsList | undefined, failed: boolean): Word {
   return needsWord(list.state, list.count, list.rows.some((r) => r.rank === 'broken'))
 }
 
-export interface NeedGroup {
-  rank: Need['rank']
-  label: string
-  rows: Need[]
+/** What needs someone: what is broken before what waits, and in a project its own before the others. */
+export function troubles(list: NeedsList, projectId?: string): Need[] {
+  return (['broken', 'waiting'] as const).flatMap((rank) => {
+    const rows = list.rows.filter((r) => r.rank === rank)
+    const own = rows.filter((r) => projectId && r.projectId === projectId)
+    return [...own, ...rows.filter((r) => !own.includes(r))]
+  })
 }
 
-/** The rows under their headings, worst first; in a project its own come first. */
-export function needGroups(rows: Need[], projectId?: string): NeedGroup[] {
-  return (['broken', 'waiting', 'idea'] as const).flatMap((rank) => {
-    const all = rows.filter((r) => r.rank === rank)
-    if (all.length === 0) return []
-    const own = all.filter((r) => projectId && r.projectId === projectId)
-    return [{ rank, label: rankWords[rank].label, rows: [...own, ...all.filter((r) => !own.includes(r))] }]
-  })
+/** The one thing worth doing, only while nothing needs anyone. */
+export const suggestion = (list: NeedsList): Need | undefined => (list.state === 'fine' ? list.rows.find((r) => r.rank === 'idea') : undefined)
+
+/** What makes "All fine" true. How much traffic there is does not, unless that cannot be told. */
+export const proof = (list: NeedsList): NeedFact[] => list.facts.filter((f) => f.id !== 'requests' || !f.fresh)
+
+/** Why, and what it is in, on one quiet line; the open project need not be named. */
+export function quietLine(row: Need, projectId?: string): string {
+  const own = !!projectId && row.projectId === projectId
+  const where = own ? row.where?.split(' · ').slice(1).join(' · ') : row.where
+  return [row.detail?.replace(/\.$/, ''), where].filter(Boolean).join(' · ')
 }
 
 /** A row's place in this dashboard: the path of the address the server gives it. */

@@ -8,7 +8,7 @@ serves `web/dist` with an SPA fallback), so there is no separate web server to r
 
 React 19 + TypeScript (strict), Vite, Tailwind CSS v4, TanStack Router (code-based routes)
 and TanStack Query, `@xyflow/react` for the project canvas, Radix primitives (dialog,
-dropdown menu, tabs, tooltip), `cmdk` for the command palette, `sonner` for toasts,
+dropdown menu, tabs, tooltip), `cmdk` for the repository picker, `sonner` for toasts,
 `lucide-react` icons and Inter (self-hosted through `@fontsource-variable/inter`).
 
 ## Development
@@ -70,6 +70,7 @@ src/
     railway/    the import from Railway (what follows it is on the project's map)
     service/    service side panel and its tabs (deployments, logs, variables,
                 metrics, settings, backups)
+    search/     Search: what there is to find and to do, and in which order
     settings/   the installation's and the user's settings
     variables/  the list of variables, a service's own or the ones a project shares
     volume/     a volume's panel and backups

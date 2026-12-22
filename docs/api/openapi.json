@@ -22428,6 +22428,12 @@
           "projectName": {
             "type": "string"
           },
+          "repo": {
+            "type": "string"
+          },
+          "serviceIcon": {
+            "type": "string"
+          },
           "serviceId": {
             "format": "uuid",
             "type": [
@@ -22435,7 +22441,16 @@
               "string"
             ]
           },
+          "serviceKind": {
+            "type": "string"
+          },
           "serviceName": {
+            "type": "string"
+          },
+          "serviceTemplate": {
+            "type": "string"
+          },
+          "sourceType": {
             "type": "string"
           },
           "usedBytes": {
@@ -22453,7 +22468,11 @@
           "environmentId",
           "environmentName",
           "serviceId",
-          "serviceName"
+          "serviceName",
+          "serviceKind",
+          "serviceTemplate",
+          "serviceIcon",
+          "sourceType"
         ],
         "type": "object"
       },

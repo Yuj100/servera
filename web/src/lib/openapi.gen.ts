@@ -6414,9 +6414,14 @@ export interface components {
             /** Format: uuid */
             projectId: string;
             projectName: string;
+            repo?: string;
+            serviceIcon: string;
             /** Format: uuid */
             serviceId: null | string;
+            serviceKind: string;
             serviceName: string;
+            serviceTemplate: string;
+            sourceType: string;
             /** Format: int64 */
             usedBytes: number;
         };

@@ -34,7 +34,7 @@ export function imageOf(d: Deployment): string {
 const UNNAMED = 'Function code'
 
 /** What the server calls a version that was sent to it, when nobody wrote what it is (plans.go, uploadChange). */
-const NAMED_BY_SERVERA = /^Uploaded | (changed|added|deleted)$/
+const NAMED_BY_SERVERA = /^Uploaded\b|^\d+ files changed$|^(\S+|.+\.\w+) (changed|added|deleted)$/
 
 /** A value longer than this is not read in a title. */
 const SHORT = 32

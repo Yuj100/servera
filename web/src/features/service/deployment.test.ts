@@ -80,7 +80,9 @@ describe('what was deployed', () => {
     expect(titleOf(again, 'you', [again])).toBe('Put back: Fix the total')
     // One that was sent is called by what it brought, which is not what putting it back does.
     const sent = (message: string) => deployment({ id: 'a', trigger: 'cli', createdAt: '2026-12-22T17:04:00', source: { upload: 'u', message } })
-    expect(['server.js changed', 'Uploaded shop', 'Fix the price'].map((m) => titleOf(second, 'you', [second, sent(m)]))).toEqual(['Put back: 22 Dec, 17:04', 'Put back: 22 Dec, 17:04', 'Put back: Fix the price'])
+    const back = (message: string) => titleOf(second, 'you', [second, sent(message)])
+    for (const named of ['server.js changed', 'Dockerfile added', 'price list.csv deleted', '3 files changed', 'Uploaded shop', 'Uploaded']) expect(back(named)).toBe('Put back: 22 Dec, 17:04')
+    for (const own of ['Fix the price', 'The price changed']) expect(back(own)).toBe(`Put back: ${own}`)
   })
 
   test('an image without its registry and digest', () => {

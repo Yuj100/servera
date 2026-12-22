@@ -3,7 +3,8 @@
 Most work on Servera can be done by an AI coding agent: Claude Code, Cursor, VS Code, Codex,
 Gemini CLI, Windsurf or any agent that runs commands and starts MCP servers. The agent uses the
 `servera` CLI's MCP server ([MCP guide](mcp.md)) with the rights of whoever signs it in, so
-everything it does is what that person could do, and shows in the dashboard like their own changes.
+everything it does is what that person could do, and the activity log says which agent did it. What
+would lose data or open it to strangers waits for that person's yes ([Ask first](ask-first.md)).
 
 **Settings → You → Agents and Tokens** has everything below, filled in with your installation's address.
 
@@ -22,8 +23,9 @@ Ask me before deleting anything.
 
 The agent installs the CLI, starts the sign-in and waits for you to approve it in the dashboard
 (the sign-in code is typed there, never carried by a link), registers the MCP server, and does the
-rest. The page says when it has signed in, and the agent is in the list under its own name:
-"Claude Code on <hostname>".
+rest. In a folder that is linked to a project, the page that approves it also asks what it is for: this
+project only, for 30 days, or everything you can. The page says when it has signed in, and the agent is
+in the list under its own name: "Claude Code on <hostname>".
 
 ## By hand
 
@@ -85,6 +87,9 @@ An agent that finds these files knows how the project is deployed, and so does t
 
 - An agent has at most the rights of the person or token it signs in with. A restricted token
   cannot create projects, import from Railway, manage tokens or change installation settings.
+- Deleting a database, a volume or a project, restoring over data, SQL that writes and
+  opening a database to the internet wait for your yes, whether the agent asks by itself or not.
+  [Ask first](ask-first.md) has the whole list, and what it does not stop.
 - Tools that delete are marked destructive so agents ask first, and deleting a project,
   environment or service also needs its name typed again.
 - **Sign Out…** in the agent's ⋯ menu under **Agents and Tokens** stops it at once; for a token you

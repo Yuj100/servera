@@ -210,7 +210,7 @@ func (s *Server) wakeService(w http.ResponseWriter, r *http.Request) {
 }
 
 var sleepRoutes = []route{
-	{Method: http.MethodPost, Path: "/services/{serviceID}/wake", Access: accessMember,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/wake", Access: accessMember, NoAsk: changesBack,
 		Description: "Wakes a preview's app that sleeps; its first request would too.",
 		Request:     serviceEnvParams{}, Status: http.StatusNoContent, Handler: (*Server).wakeService},
 }

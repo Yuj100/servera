@@ -2709,8 +2709,19 @@ func (s *Store) Audit(ctx context.Context, workspaceID *uuid.UUID, actorID *uuid
 	if raw == nil || string(raw) == "null" {
 		raw = []byte("{}")
 	}
-	_, _ = s.db.Exec(ctx, `INSERT INTO audit_log (id,workspace_id,actor_id,actor_kind,action,target_kind,target_id,data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		ids.New(), workspaceID, actorID, actorKind, action, targetKind, targetID, raw)
+	// With a token: which one, and what its holder says it is (ADR 0108). A revoked token is gone, so
+	// its name is written down too.
+	var token *uuid.UUID
+	var tokenName, agent *string
+	if p := principal(ctx); p != nil && p.Scope != nil && actorID != nil && *actorID == p.UserID {
+		token, tokenName = &p.Scope.TokenID, &p.Scope.Name
+		if p.Agent != "" {
+			agent = &p.Agent
+		}
+	}
+	_, _ = s.db.Exec(ctx, `INSERT INTO audit_log (id,workspace_id,actor_id,actor_kind,action,target_kind,target_id,data,token_id,token_name,agent_name)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		ids.New(), workspaceID, actorID, actorKind, action, targetKind, targetID, raw, token, tokenName, agent)
 }
 
 // StandbyPrimaries are the databases (service, environment) that have a standby (ADR 0032).

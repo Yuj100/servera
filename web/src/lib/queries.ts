@@ -13,6 +13,9 @@ export const keys = {
   devices: ['account', 'devices'] as const,
   passkeys: ['account', 'passkeys'] as const,
   cliLogin: (code: string) => ['cli-login', code] as const,
+  /** What waits for a person's yes (ADR 0108). A question's own key starts with it. */
+  approvals: ['approvals'] as const,
+  approval: (id: UUID) => ['approvals', id] as const,
   invitation: (token: string) => ['invitation', token] as const,
   /** Who opened the invitation. Not `me`: a 401 here means nobody is signed in, and the app drops `me` on a 401. */
   invitationAccount: (token: string) => ['invitation', token, 'me'] as const,

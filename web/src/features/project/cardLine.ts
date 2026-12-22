@@ -48,6 +48,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^server offline: the (?:server|node) holding this service's volume .*/, 'The server its volume is on does not answer'],
   [/^server offline: .*/, 'No server could take it'],
   [/^container exited .*/, 'It stopped while starting'],
+  [/^the container could not start\b.*/, 'The container could not start'],
   [/^the container crashed .*/, 'It keeps stopping while it starts'],
   [/^(?:not healthy before timeout: )?port (\d+) .*/, 'Nothing answers on port $1'],
   [/^not healthy before timeout: health check .*:(\d+): connect: connection refused.*/, 'Nothing answers on port $1'],

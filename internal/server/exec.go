@@ -98,6 +98,10 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "no such replica")
 		return
 	}
+	r, ok := s.askFirst(w, r, askExec)
+	if !ok {
+		return
+	}
 	cols, _ := strconv.Atoi(q.Get("cols"))
 	rows, _ := strconv.Atoi(q.Get("rows"))
 	s.audit(r, &sv.ProjectID, "service.exec", "service", &sv.ID, map[string]any{"mode": q.Get("mode"), "cmd": cmd})
@@ -109,11 +113,33 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	defer ws.CloseNow()
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Hour)
 	defer cancel()
+	// A session ends when its token is revoked, and one in a database with its yes: after an hour, or
+	// when a person takes it back (ADR 0108). Only the command does: the connection still says why.
+	work, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	yes, asked := approvedBy(r.Context())
+	if p := principal(r.Context()); p.Kind == "token" {
+		go func() {
+			look := time.NewTicker(2 * time.Second)
+			defer look.Stop()
+			for {
+				select {
+				case <-work.Done():
+					return
+				case <-look.C:
+					if why := s.store.sessionOver(work, p.Scope.TokenID, yes); why != nil {
+						stop(why)
+						return
+					}
+				}
+			}
+		}()
+	}
 
 	out := make(chan execMsg, 256)
-	send, wait, err := s.hub.Interactive(ctx, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
+	send, wait, err := s.hub.Interactive(work, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
 		Container: workloadName(sv.Slug, dep.ID, replica), Cmd: cmd, TTY: q.Get("tty") != "0",
-		Cols: uint(max(cols, 0)), Rows: uint(max(rows, 0)),
+		Cols: uint(max(cols, 0)), Rows: uint(max(rows, 0)), LeaveNothing: asked,
 	}, func(lines []protocol.LogLine) {
 		for _, l := range lines {
 			t := "stdout"
@@ -172,7 +198,9 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 			for len(out) > 0 {
 				_ = wsjson.Write(ctx, ws, <-out)
 			}
-			if !res.OK {
+			if over := new(sessionEnd); errors.As(context.Cause(work), over) {
+				_ = wsjson.Write(ctx, ws, execMsg{Type: "error", Message: over.Error()})
+			} else if !res.OK {
 				_ = wsjson.Write(ctx, ws, execMsg{Type: "error", Message: res.Error})
 			} else {
 				var er protocol.ExecResult
@@ -185,6 +213,30 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// sessionEnd is why an open session may not go on.
+type sessionEnd struct{ error }
+
+// sessionOver tells why the token or the yes behind an open session does not stand any more; nil while
+// both do, and while that cannot be read.
+func (s *Store) sessionOver(ctx context.Context, token uuid.UUID, yes approval) error {
+	var signedIn, allowed, hourOver bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens t JOIN users u ON u.id=t.user_id
+				WHERE t.id=$1 AND (t.expires_at IS NULL OR t.expires_at > now()) AND u.disabled_at IS NULL),
+			EXISTS (SELECT 1 FROM approvals WHERE id=$2 AND state='allowed'),
+			EXISTS (SELECT 1 FROM approvals WHERE id=$2 AND state='allowed' AND expires_at <= now())`, token, yes.ID).Scan(&signedIn, &allowed, &hourOver)
+	switch {
+	case hourOver, yes.ID != uuid.Nil && !yes.ExpiresAt.After(time.Now()): // the second also when that could not be read
+		return sessionEnd{errors.New("the hour this was allowed for is over: run it again to ask again")}
+	case err != nil:
+		return nil
+	case !signedIn:
+		return sessionEnd{errors.New("this token was revoked")}
+	case yes.ID != uuid.Nil && !allowed:
+		return sessionEnd{errors.New("the yes for this was taken back. Do not try another way.")}
+	}
+	return nil
 }
 
 // ---- restart, down, environment and volume deletion, cron -----------------------------------------

@@ -22,6 +22,6 @@ var observabilityRoutes = []route{
 		Request:     activityRequest{}, Response: activityResponse{}, Handler: (*Server).environmentActivity},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/dashboard", Access: accessViewer,
 		Request: projectEnvParams{}, Response: dashboardResponse{}, Handler: (*Server).getDashboard},
-	{Method: http.MethodPut, Path: "/projects/{projectID}/dashboard", Access: accessMember,
+	{Method: http.MethodPut, Path: "/projects/{projectID}/dashboard", Access: accessMember, NoAsk: changesBack,
 		Request: putDashboardRequest{}, Response: dashboardResponse{}, Handler: (*Server).putDashboard},
 }

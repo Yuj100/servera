@@ -42,7 +42,7 @@ func TestStartLoginWithAnOlderServer(t *testing.T) {
 		_, _ = io.WriteString(w, `{"deviceCode":"d","userCode":"ABCD-EFGH"}`)
 	}))
 	defer srv.Close()
-	start, err := startLogin(context.Background(), &Client{URL: srv.URL, HTTP: srv.Client()}, "laptop", "Codex")
+	start, err := startLogin(context.Background(), &Client{URL: srv.URL, HTTP: srv.Client()}, "laptop", "Codex", "p1")
 	if err != nil || start.UserCode != "ABCD-EFGH" {
 		t.Fatalf("start %+v, %v", start, err)
 	}

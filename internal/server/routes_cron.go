@@ -43,7 +43,7 @@ var cronRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/cron-runs", Access: accessViewer,
 		Description: "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
 		Request:     listCronRunsRequest{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember, NoAsk: changesBack,
 		Description: "Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs.",
 		Request:     serviceEnvParams{}, Response: stopCronResponse{}, Status: http.StatusAccepted, Handler: (*Server).stopCronRun},
 }

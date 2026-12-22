@@ -44,6 +44,13 @@ you, and a way back for a week from every delete.
   is broken, or shows a secret, visitors keep the version they had, and you read which page it is and
   what the app printed. **Deploy Anyway** is there when you know better.
   ([guide](docs/guides/first-visitor.md))
+- **Ask first.** What would lose data or open it to strangers waits for your yes when an agent or a script
+  asks for it: deleting a database, a volume or a project, restoring over data, SQL that writes, opening a
+  database to the internet, keeping fewer backups. The question comes to your phone and the dashboard, with
+  what Servera measured, and the command goes on by itself after you allow it. A yes can be taken back.
+  ([guide](docs/guides/ask-first.md), which also says what it does not stop)
+- **An agent on one project.** Signing in with `servera login` in a project's folder can be for an agent that
+  sees only that project, for 30 days. The Activity Log says which agent did what, and who answered it.
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports, so deleting no longer asks you to type a name. **Put Back** is in
   the message after a delete, and later under **Recently Deleted** on the Projects page, in
@@ -188,6 +195,11 @@ you, and a way back for a week from every delete.
 - **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
 - **A server that did not follow an update** was counted like one that did. Its reason is there while the
   others go on.
+
+### Upgrade notes
+
+- The tokens you have keep working as they did, your agent's too: they do not ask. Sign its command line in
+  again (`servera login`) to have it ask first, or choose **Ask First** in its menu under **Agents and Tokens**.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

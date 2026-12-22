@@ -154,7 +154,11 @@ Sunday", "Every disk has room". A fact that is too old loses its check and says 
 seen. Under them stands **one** suggestion, the most useful one, with **Not Now** to put it aside for
 30 days. Suggestions never stand beside trouble.
 
-A dot is green, red (something is broken now), amber (something waits) or grey (nobody can say).
+An agent's question ([ADR 0108](../adr/0108-ask-first.md)) is a row of this list and has a page of its own,
+outside the bar like the entrance: what it wants in one sentence, what Servera measured, **Don't Allow** and
+**Allow Once**.
+
+A dot is green, red (something is broken now, or an agent waits for an answer), amber (something waits) or grey (nobody can say).
 
 ### Projects
 
@@ -460,6 +464,7 @@ formatters write, differs.
 | **Sign In**, **Sign Out** | Log in, Unpair |
 | **Switch** (moving a domain to here), **Move Back** | Cutover |
 | **Access** (what a token or person may do) | Permissions, Scopes |
+| **Allow**, **Don't Allow**, **Take Back** (what an agent or a terminal asks), **Ask First** and **Does Not Ask** (a token) | Approve, Deny, Confirm |
 | **Page**, **dialog**, **menu** | Panel, inspector, drawer, modal |
 
 ### Writing

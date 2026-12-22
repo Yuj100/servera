@@ -417,9 +417,12 @@ func verifyChecksum(path, want string) error {
 
 // execIn runs a command inside a running container, optionally feeding stdin.
 func (r *Runtime) execIn(ctx context.Context, containerName string, cmd []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
-	ex, err := r.docker.ExecCreate(ctx, containerName, client.ExecCreateOptions{
-		Cmd: cmd, AttachStdout: true, AttachStderr: true, AttachStdin: stdin != nil,
-	})
+	return r.execWith(ctx, containerName, client.ExecCreateOptions{Cmd: cmd}, stdin, stdout, stderr)
+}
+
+func (r *Runtime) execWith(ctx context.Context, containerName string, opts client.ExecCreateOptions, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	opts.AttachStdin, opts.AttachStdout, opts.AttachStderr = stdin != nil, true, true
+	ex, err := r.docker.ExecCreate(ctx, containerName, opts)
 	if err != nil {
 		return -1, err
 	}

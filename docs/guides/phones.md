@@ -56,6 +56,9 @@ deploy or backup, a takeover, an alert of a service), and, if you administer the
 server going offline, a disk filling up or failing. **Send a Test**, in the same dialog, checks the
 whole way.
 
+A question that [waits for your yes](ask-first.md) always comes, whatever you chose: one notification at a
+time, however many an agent asks. An app that cannot answer yet says to answer in the dashboard.
+
 Each phone sets its own notifications, for each installation it is paired with. A phone receives a
 project's events only while you are a member of its workspace; removing you, or signing the phone
 out, stops them at once. The phone's ⋯ menu under **Where you are signed in** says whether it gets

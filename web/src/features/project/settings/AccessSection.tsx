@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
+import { useAskFirst } from '@/features/agents/useAskFirst'
 import { MenuFacts } from '@/features/settings/MenuFacts'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
@@ -11,7 +12,7 @@ import { useFresh } from '@/lib/motion'
 import { useRevokeToken, useTokens } from '@/lib/queries'
 import { GroupWaits } from './GroupWaits'
 import { TokenDialog } from './TokenDialog'
-import { factsOf, tokensOf, type TokenRow } from './tokens'
+import { doesNotAsk, factsOf, noteOf, tokensOf, type TokenRow } from './tokens'
 
 const FIRST = 8
 
@@ -25,6 +26,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const making = useDialog()
   const revoking = useDialog<TokenRow>()
   const revoke = useRevokeToken()
+  const askFirst = useAskFirst()
   if (!data) return <GroupWaits title="Tokens" error={error} onRetry={() => void refetch()} />
 
   const rows = tokensOf(data, projectId, now)
@@ -38,8 +40,8 @@ export function AccessSection({ projectId }: { projectId: string }) {
         <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
           <Row
             title={t.name}
-            note={t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`}
-            tone="warning"
+            note={noteOf({ ...t, doesNotAsk: doesNotAsk(t) })}
+            tone={t.state === 'soon' ? 'warning' : undefined}
             value={
               t.state === 'expired' ? (
                 <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
@@ -62,9 +64,12 @@ export function AccessSection({ projectId }: { projectId: string }) {
                     Remove
                   </MenuItem>
                 ) : (
-                  <MenuItem danger icon={<Trash2 />} onSelect={() => revoking.show(t)}>
-                    Revoke…
-                  </MenuItem>
+                  <>
+                    {t.role !== 'viewer' && askFirst.item(t.name, [t])}
+                    <MenuItem danger icon={<Trash2 />} onSelect={() => revoking.show(t)}>
+                      Revoke…
+                    </MenuItem>
+                  </>
                 )}
               </>
             }
@@ -77,6 +82,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
       <ActionRow icon={<Plus />} onPress={() => making.show()}>
         Create Token
       </ActionRow>
+      {askFirst.question}
       <TokenDialog key={making.key} projectId={projectId} open={making.open} onClose={making.close} onMade={markFresh} />
       <ConfirmDialog
         open={revoking.open}

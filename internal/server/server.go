@@ -132,6 +132,7 @@ type Server struct {
 	store          *Store
 	hub            *Hub
 	live           liveFeed // changes the dashboard follows (livechanges.go)
+	telling        sync.Map // people whose phones are being told of a question (approvals.go)
 	logFeed        logFeed
 	logNotify      logNotifier   // optional override (e.g. Postgres LISTEN/NOTIFY); defaults to &s.logFeed
 	logFallback    time.Duration // optional fallback interval for runtimeLogs; defaults to runtimeLogFallbackInterval
@@ -316,6 +317,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.rereadLogLevels(ctx)
 	go s.runPlatformMonitor(ctx)
 	go s.runNeeds(ctx)
+	go s.runApprovals(ctx)
 	go s.runPhoneSweep(ctx)
 	go s.runLiveActivities(ctx)
 	go s.runRecovery(ctx)

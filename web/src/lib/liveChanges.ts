@@ -19,6 +19,7 @@ const installationKeys: Record<string, string[]> = {
   system: ['system'],
   notification_channel: ['settings'],
   needs: ['needs'],
+  approval: ['approvals', 'needs'],
 }
 
 export function useLiveChanges() {

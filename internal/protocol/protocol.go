@@ -1275,6 +1275,9 @@ type ExecTTYRequest struct {
 	TTY       bool     `json:"tty"`
 	Cols      uint     `json:"cols,omitempty"`
 	Rows      uint     `json:"rows,omitempty"`
+	// LeaveNothing: whatever the command started ends with the session, also in the background (ADR
+	// 0108). An agent from before this only lets go of the command.
+	LeaveNothing bool `json:"leaveNothing,omitempty"`
 }
 
 // Input is stdin data, a terminal resize or end-of-input for an interactive request.

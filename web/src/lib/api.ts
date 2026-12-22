@@ -274,6 +274,11 @@ export const api = {
   cliLoginApprove: (input: Schemas['CliLoginApproveRequest']) =>
     request<void>('POST', '/cli/login/approve', { body: input }),
 
+  // what an API token asks a person first (ADR 0108)
+  approvals: () => request<Schemas['Approval'][]>('GET', '/approvals'),
+  approval: (id: UUID) => request<Schemas['Approval']>('GET', `/approvals/${id}`),
+  answerApproval: (id: UUID, allow: boolean) => request<Schemas['Approval']>('POST', `/approvals/${id}/${allow ? 'allow' : 'refuse'}`),
+
   // catalog
   templates: () => request<Template[]>('GET', '/templates'),
   // Only instance administrators receive server details.
@@ -620,6 +625,8 @@ export const api = {
   tokens: () => request<APIToken[]>('GET', '/tokens'),
   createToken: (input: Schemas['CreateTokenRequest']) =>
     request<Schemas['CreateTokenResponse']>('POST', '/tokens', { body: input }),
+  /** Whether what would lose data or open it to strangers waits for a yes (ADR 0108). */
+  updateToken: (id: UUID, input: Schemas['UpdateTokenRequest']) => request<APIToken>('PATCH', `/tokens/${id}`, { body: input }),
   deleteToken: (id: UUID) => request<void>('DELETE', `/tokens/${id}`),
   drills: (id: UUID, environmentId: UUID) =>
     request<RestoreDrill[]>('GET', `/services/${id}/backups/drills`, { query: env(environmentId) }),

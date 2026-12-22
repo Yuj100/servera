@@ -811,7 +811,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(ctx, nil, &p.UserID, p.actorKind(), "auth.passkey.remove", "user", &p.UserID, p.byToken(map[string]string{"ip": s.clientIP(r), "passkey": key.Name}))
+	s.store.Audit(ctx, nil, &p.UserID, p.actorKind(), "auth.passkey.remove", "user", &p.UserID, map[string]string{"ip": s.clientIP(r), "passkey": key.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -826,16 +826,16 @@ var passkeyRoutes = []route{
 	{Method: http.MethodGet, Path: "/account/passkeys", Access: accessSignedIn,
 		Description: "Requires a dashboard session or a paired app's token. The account's passkeys, with those made at an address the dashboard no longer has.",
 		Response:    accountPasskeys{}, Handler: (*Server).listPasskeys},
-	{Method: http.MethodPost, Path: "/account/passkeys/options", Access: accessSignedIn,
+	{Method: http.MethodPost, Path: "/account/passkeys/options", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session. Checks the password, and the second step, and gives the browser what it needs to make a passkey: it works once, for five minutes.",
 		Request:     passkeyConfirm{}, Response: passkeyOptions{}, Handler: (*Server).passkeyAddOptions},
-	{Method: http.MethodPost, Path: "/account/passkeys", Access: accessSignedIn,
+	{Method: http.MethodPost, Path: "/account/passkeys", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session. Keeps the passkey the browser made.",
 		Request:     addPasskeyRequest{}, Response: Passkey{}, Status: http.StatusCreated, Handler: (*Server).addPasskey},
-	{Method: http.MethodPatch, Path: "/account/passkeys/{passkeyID}", Access: accessSignedIn,
+	{Method: http.MethodPatch, Path: "/account/passkeys/{passkeyID}", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session or a paired app's token.",
 		Request:     renamePasskeyRequest{}, Response: Passkey{}, Handler: (*Server).renamePasskey},
-	{Method: http.MethodDelete, Path: "/account/passkeys/{passkeyID}", Access: accessSignedIn,
+	{Method: http.MethodDelete, Path: "/account/passkeys/{passkeyID}", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it.",
 		Request:     removePasskeyRequest{}, Status: http.StatusNoContent, Handler: (*Server).removePasskey},
 }

@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { freePlaces } from '@/features/project/canvasLayout'
-import { api, errorMessage } from '@/lib/api'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import type { ServiceTab } from '@/lib/places'
 import { canvasQuery, keys, projectQuery } from '@/lib/queries'
 import type { CreateServiceInput, FunctionRuntime, Service, Stack, Template, UUID } from '@/lib/types'
@@ -76,11 +76,22 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
       const names = there.map((s) => s.service.name)
       const places = freePlaces(there, things.length)
       const services: Service[] = []
+      // Nobody typed these names, so one that is taken where the map does not show it (in another
+      // environment, or since a moment ago) is no reason to stop: the next one is tried.
+      const create = async (thing: New, at: { x: number; y: number }): Promise<Service> => {
+        for (let tries = 1; ; tries++) {
+          const name = freeName(thing.name, names)
+          names.push(name)
+          try {
+            return await api.createService(projectId, { ...thing, name, canvasX: at.x, canvasY: at.y })
+          } catch (err) {
+            if (!isApiError(err) || err.status !== 409 || tries === 5) throw err
+          }
+        }
+      }
       for (const [i, thing] of things.entries()) {
-        const name = freeName(thing.name, names)
-        names.push(name)
         try {
-          services.push(await api.createService(projectId, { ...thing, name, canvasX: places[i].x, canvasY: places[i].y }))
+          services.push(await create(thing, places[i]))
         } catch (err) {
           // What is there already is deployed and shown; nothing is made twice by trying again.
           if (!services.length) throw err

@@ -22,7 +22,7 @@ var envSyncRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/environments/compare", Access: accessViewer,
 		Description: "What differs between two environments: each service's settings with both values, and variables by name.",
 		Request:     envCompareRequest{}, Response: envComparison{}, Handler: (*Server).compareEnvironments},
-	{Method: http.MethodPost, Path: "/projects/{projectID}/environments/sync", Access: accessMember,
+	{Method: http.MethodPost, Path: "/projects/{projectID}/environments/sync", Access: accessMember, Ask: askSync,
 		Description: "Copies the chosen settings and variables of one environment into another. Nothing is deployed.",
 		Request:     envSyncRequest{}, Response: envSyncResponse{}, Handler: (*Server).syncEnvironments},
 }

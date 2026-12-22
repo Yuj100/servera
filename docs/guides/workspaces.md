@@ -117,7 +117,8 @@ and deploys it, and the MCP server's `list-workspaces` tool lists yours. The API
 **Settings → People → Activity Log** lists every change made in the workspace, newest first: who did
 what, to which service or setting, in which project, and when
 ([ADR 0054](../adr/0054-audit-log.md)). Owners and admins see it. What an agent or a script did
-stands under the name of its [token](api-tokens.md). **Filter** narrows it by person and by kind
+stands under the name of its [token](api-tokens.md), and what [waited for a yes](ask-first.md) is there
+with its answer. **Filter** narrows it by person and by kind
 (services, deployments, variables, domains, databases…); an entry opens to what it recorded: names
 and settings, never secret values. For the installation's administrator, its own entries are in the
 same list: sign-ins, servers, settings and upgrades.

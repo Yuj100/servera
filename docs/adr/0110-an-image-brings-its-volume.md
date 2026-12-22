@@ -32,3 +32,4 @@ chose, moved or deleted stays their decision. Folders for passing things (`/tmp`
 - A service with a volume stops for a moment when it is deployed and stays on one server, as with any
   volume; one with several volumes cannot be moved yet.
 - To run several replicas, the volume is deleted first.
+- An app built from a repository is not looked at: whoever writes its Dockerfile can add the volume.

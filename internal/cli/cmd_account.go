@@ -96,17 +96,21 @@ type loginStart struct {
 	ExpiresIn  int    `json:"expiresIn"`
 }
 
-// startLogin asks for a login to approve, for this computer and the agent on it, if one runs this.
-func startLogin(ctx context.Context, anon *Client, host, agent string) (start loginStart, err error) {
+// startLogin asks for a login to approve, for this computer, the agent on it if one runs this, and the
+// project linked to the folder: the approval page offers to limit an agent to it (ADR 0108).
+func startLogin(ctx context.Context, anon *Client, host, agent, project string) (start loginStart, err error) {
 	who := map[string]string{"client": host}
 	if agent != "" {
 		who["agent"] = agent
 	}
+	if project != "" {
+		who["projectId"] = project
+	}
 	err = anon.Do(ctx, http.MethodPost, "/cli/login", who, &start)
 	var ae *APIError
-	if agent != "" && errors.As(err, &ae) && strings.Contains(ae.Message, "unknown field") {
+	if len(who) > 1 && errors.As(err, &ae) && strings.Contains(ae.Message, "unknown field") {
 		// An older server names the login after the computer alone.
-		return startLogin(ctx, anon, host, "")
+		return startLogin(ctx, anon, host, "", "")
 	}
 	return start, err
 }
@@ -115,7 +119,14 @@ func startLogin(ctx context.Context, anon *Client, host, agent string) (start lo
 func deviceLogin(ctx context.Context, base string, browserless bool) (string, error) {
 	host, _ := os.Hostname()
 	anon := &Client{URL: base, HTTP: &http.Client{Timeout: 30 * time.Second}}
-	start, err := startLogin(ctx, anon, host, runningAgent(os.Getenv))
+	project := ""
+	if cfg, err := LoadConfig(); err == nil && cfg.URL == base {
+		wd, _ := os.Getwd()
+		if link, _, ok := cfg.LinkFor(wd); ok {
+			project = link.ProjectID
+		}
+	}
+	start, err := startLogin(ctx, anon, host, agentName(ctx), project)
 	if err != nil {
 		return "", fmt.Errorf("cannot reach %s: %w", base, err)
 	}

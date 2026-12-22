@@ -86,6 +86,7 @@ type Principal struct {
 	UserID uuid.UUID
 	Kind   string      // session or token
 	Scope  *TokenScope // tokens only
+	Agent  string      // what a token's holder says it is, such as "Claude Code" (ADR 0108); never trusted
 }
 
 func principal(ctx context.Context) *Principal {
@@ -104,7 +105,11 @@ func (s *Server) authenticate(r *http.Request) (*Principal, error) {
 		if err != nil {
 			return nil, errors.New("invalid token")
 		}
-		return &Principal{UserID: uid, Kind: "token", Scope: scope}, nil
+		p := &Principal{UserID: uid, Kind: "token", Scope: scope}
+		if !scope.Device {
+			p.Agent = cleanAgent(r.Header.Get(agentHeader))
+		}
+		return p, nil
 	}
 	c, err := r.Cookie(sessionCookieName(r))
 	if err != nil {

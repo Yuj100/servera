@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/spf13/cobra"
 )
@@ -28,22 +27,10 @@ import (
 // execStream runs a non-interactive command in the service and copies its stdout to w.
 func execStream(ctx context.Context, tg *target, command []string, w io.Writer) (int, string, error) {
 	raw, _ := json.Marshal(command)
-	params := url.Values{"environment": {tg.env.ID}, "mode": {"cmd"}, "cmd": {string(raw)}, "tty": {"0"}}
-	u := strings.Replace(tg.client.URL, "http", "ws", 1) + "/api/v1/services/" + tg.service.Service.ID + "/exec?" + params.Encode()
-	ws, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tg.client.Token}}})
+	ws, err := dialExec(ctx, tg, url.Values{"mode": {"cmd"}, "cmd": {string(raw)}, "tty": {"0"}})
 	if err != nil {
-		if resp != nil && resp.Body != nil {
-			body, _ := io.ReadAll(resp.Body)
-			var e struct {
-				Error string `json:"error"`
-			}
-			if json.Unmarshal(body, &e) == nil && e.Error != "" {
-				return -1, "", errors.New(e.Error)
-			}
-		}
 		return -1, "", err
 	}
-	ws.SetReadLimit(16 << 20)
 	defer ws.CloseNow()
 	_ = wsjson.Write(ctx, ws, execMsg{Type: "eof"})
 	var stderr bytes.Buffer

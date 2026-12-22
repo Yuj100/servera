@@ -58,6 +58,11 @@ Read-only tools are annotated `readOnlyHint`, destructive ones `destructiveHint`
 ask before running them. Deleting a project, environment or service also needs `confirmName`
 (the name typed again).
 
+What would lose data or open it to strangers waits for a person's yes on their phone or in the dashboard,
+whatever the client does ([Ask first](ask-first.md)). The tool waits up to ten minutes, says where the
+question is as its progress, and then answers with the result, or with `Refused. Do not try another
+way.` A client that gives up earlier can call the tool again after the yes.
+
 | Area | Tools |
 |---|---|
 | Account | `whoami`, `list-workspaces`, `get-status` (is everything fine, and [what needs a person](needs.md)) |
@@ -99,8 +104,9 @@ Notes on a few of them:
   `wait: true` waits up to 50 seconds for the end of one that is still on its way.
 - **`exec-command`** runs a command in the running container (`["sh","-c","ls /app"]`) and returns
   stdout, stderr and the exit code; output is capped at 256 KiB per stream.
-- **Postgres tools** run SQL with `psql` inside the database container. Index tools use
-  `CONCURRENTLY` so writes are not blocked, and accept only plain identifiers.
+- **Postgres tools** that read (`get-database-stats`, `audit-database`, the lists) use a read-only query and
+  never ask. Those that change something run SQL with `psql` inside the database container, which waits for a
+  yes. Index tools use `CONCURRENTLY` so writes are not blocked, and accept only plain identifiers.
 - **`restore-database-to-time`** never touches the original database: it restores into a new
   service, which you then point your app at
   (see [backups](backups.md#the-apps-that-use-a-restored-database)).
@@ -112,8 +118,10 @@ Notes on a few of them:
 The server can do whatever its API token can. Give agents a scoped token
 (`servera token create agent --project shop --role member`, see [API tokens](api-tokens.md)) through
 `SERVERA_TOKEN` instead of your own login, keep destructive tool confirmations on in your client,
-and remember that `list-variables` and `describe-database` return secrets. Every change is in the
-[Activity Log](workspaces.md#activity-log) under the token's name, with whose token it is.
+and remember that `list-variables` and `describe-database` return secrets: an agent that has a
+database's password needs no tool to change it ([what Ask first does not stop](ask-first.md#what-it-does-not-stop)).
+Every change is in the [Activity Log](workspaces.md#activity-log) under the token's name, with whose token
+it is.
 
 ## Testing
 

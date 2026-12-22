@@ -6,6 +6,12 @@ receives, are under **Variables** in the project's Settings and work the same wa
 with the same name as a shared one wins. Changes apply on the next deploy:
 [review and deploy them](changes.md) together, with a note.
 
+### Shared variables and databases
+
+Shared variables are for apps. A database does not receive one whose name makes a program run other code:
+`PATH`, `HOME`, `LD_PRELOAD`, `NODE_OPTIONS`, `PYTHONPATH`, `BASH_ENV` and the like, and names that end in `_ARGS`
+or `_EXTRA_FLAGS`. Set it on the database itself when it needs one; an agent [asks first](ask-first.md).
+
 ## Edit them
 
 Values are hidden. Press one to see it and to change it where it stands: Enter, or leaving the

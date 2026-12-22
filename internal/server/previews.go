@@ -617,7 +617,7 @@ func (s *Server) removePreview(ctx context.Context, p Project, row Preview, why 
 func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview, change string) string {
 	envID := *row.EnvironmentID
 	svcs, _ := s.store.ListServices(ctx, p.ID)
-	latest, _ := s.store.LatestDeployments(ctx, envID)
+	latest, _ := s.store.LatestOutcomes(ctx, envID)
 	status := map[uuid.UUID]DeploymentStatus{}
 	broken := map[uuid.UUID]string{} // what the first visit found wrong (ADR 0105)
 	for _, d := range latest {

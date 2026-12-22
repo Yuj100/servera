@@ -71,36 +71,39 @@ export function WaitingChanges({
       {shown && (
         <PopoverRoot open={deploy.problems.length > 0 && !leaves} onOpenChange={(open) => !open && deploy.forget()}>
           <PopoverAnchor asChild>
-            <div className={cn(changesPill, leaves && 'animate-sink')} inert={leaves} onAnimationEnd={(e) => leaves && e.target === e.currentTarget && setShown(undefined)}>
-              <span aria-hidden className="size-2 shrink-0 rounded-full bg-change" />
-              <span role="status" className="mr-3 ml-1.5 truncate font-medium tabular-nums">
-                {shown.says}
-              </span>
-              {shown.review && (
-                <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
-                  Review
-                </Button>
-              )}
-              {mayDeploy && (
-                <Tooltip content="Deploy ⇧↵">
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      loading={deploy.isPending}
-                      // What it opens is only why it did not work.
-                      aria-haspopup={undefined}
-                      aria-expanded={undefined}
-                      aria-keyshortcuts="Shift+Enter"
-                      onClick={run}
-                      // Its word makes room for the wait, so the pill keeps its width.
-                      className={cn('relative', deploy.isPending && 'text-transparent [&>svg]:absolute [&>svg]:text-accent-fg')}
-                    >
-                      Deploy
-                    </Button>
-                  </PopoverTrigger>
-                </Tooltip>
-              )}
+            <div className={cn(changesPill, leaves && 'animate-sink')} onAnimationEnd={(e) => leaves && e.target === e.currentTarget && setShown(undefined)}>
+              {/* On its way out it still takes what is pressed on it, so that nothing under it is. */}
+              <div inert={leaves} className="contents">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-change" />
+                <span role="status" className="mr-3 ml-1.5 truncate font-medium tabular-nums">
+                  {shown.says}
+                </span>
+                {shown.review && (
+                  <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
+                    Review
+                  </Button>
+                )}
+                {mayDeploy && (
+                  <Tooltip content="Deploy ⇧↵">
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={deploy.isPending}
+                        // What it opens is only why it did not work.
+                        aria-haspopup={undefined}
+                        aria-expanded={undefined}
+                        aria-keyshortcuts="Shift+Enter"
+                        onClick={run}
+                        // Its word makes room for the wait, so the pill keeps its width.
+                        className={cn('relative', deploy.isPending && 'text-transparent [&>svg]:absolute [&>svg]:text-accent-fg')}
+                      >
+                        Deploy
+                      </Button>
+                    </PopoverTrigger>
+                  </Tooltip>
+                )}
+              </div>
             </div>
           </PopoverAnchor>
           <PopoverContent side="top" align="center" focusPanel className="w-auto max-w-80 px-5 py-4">

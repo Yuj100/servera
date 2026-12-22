@@ -1,0 +1,508 @@
+#!/usr/bin/env node
+// Passkeys end to end (ADR 0111): the real server on a throwaway PostgreSQL, and the real pages in a hidden
+// Chrome whose passkeys come from a virtual authenticator (DevTools protocol, WebAuthn domain). Nothing of
+// the person's browser or keychain is touched.
+//
+//   node scripts/passkey-test.mjs            needs Docker, Go, Node 22+, Chrome and a built web/dist
+//   CHROME=/path/to/chrome PORT=8260 SHOTS=/some/dir node scripts/passkey-test.mjs
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const dir = mkdtempSync(join(tmpdir(), 'servera-passkeys-'))
+const CHROME = process.env.CHROME ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome')
+const SHOTS = process.env.SHOTS
+const PASSWORD = 'correct-horse-battery'
+const OWNER = 'owner@example.com'
+const MEMBER = 'member@example.com'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let passed = 0
+const failures = []
+function check(what, ok, saw) {
+  if (ok) {
+    passed++
+    console.log(`ok    ${what}`)
+  } else {
+    failures.push(what)
+    console.log(`FAIL  ${what}${saw === undefined ? '' : `\n      saw: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`}`)
+  }
+}
+async function until(what, fn, ms = 10_000) {
+  const end = Date.now() + ms
+  let last
+  while (Date.now() < end) {
+    last = await fn().catch((err) => void (last = String(err)))
+    if (last) return last
+    await sleep(60)
+  }
+  throw new Error(`waited ${ms / 1000} s for ${what}`)
+}
+const freePort = (from) =>
+  new Promise((resolve) => {
+    const s = createServer()
+    s.once('error', () => resolve(freePort(from + 1)))
+    s.listen(from, '127.0.0.1', () => s.close(() => resolve(from)))
+  })
+
+// ---- the server ------------------------------------------------------------------------------------------
+
+const cleanups = []
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
+const container = docker('run', '--detach', '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=postgres', 'postgres:18-alpine')
+cleanups.push(() => docker('rm', '--force', '--volumes', container))
+const sql = (q) => docker('exec', container, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-Atc', q)
+
+const PORT = await freePort(Number(process.env.PORT ?? 8260))
+const HERE = `http://localhost:${PORT}`
+const setupToken = randomBytes(16).toString('hex')
+let server
+async function startServer() {
+  server = spawn(join(dir, 'servera-server'), [], {
+    env: {
+      PATH: process.env.PATH,
+      HOME: dir,
+      SERVERA_DATABASE_URL: `postgres://postgres:postgres@${docker('port', container, '5432/tcp')}/postgres?sslmode=disable`,
+      SERVERA_SECRET_KEY: secret,
+      SERVERA_SETUP_TOKEN: setupToken,
+      SERVERA_LISTEN: `127.0.0.1:${PORT}`,
+      SERVERA_STORAGE_GATEWAY_LISTEN: `127.0.0.1:${GATEWAY}`,
+      SERVERA_DATA_DIR: join(dir, 'data'),
+      SERVERA_DOOR: 'none',
+      SERVERA_PANEL_DOMAIN: 'servera.k7f3q.example.test',
+      SERVERA_BASE_DOMAIN: 'k7f3q.example.test',
+      SERVERA_UPDATE_CHECK: 'off',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let log = ''
+  server.stdout.on('data', (d) => (log += d))
+  server.stderr.on('data', (d) => (log += d))
+  await until('the server', () => fetch(`${HERE}/api/v1/setup`).then((r) => r.ok), 30_000).catch((err) => {
+    throw new Error(`${err.message}\n${log.slice(-2000)}`)
+  })
+}
+const stopServer = () =>
+  new Promise((done) => {
+    const s = server
+    if (!s || s.exitCode !== null || s.signalCode !== null) return done()
+    const hard = setTimeout(() => s.kill('SIGKILL'), 5000)
+    s.once('exit', () => (clearTimeout(hard), done()))
+    s.kill('SIGTERM')
+  })
+cleanups.push(stopServer)
+const secret = randomBytes(32).toString('base64')
+const GATEWAY = await freePort(PORT + 1)
+
+// ---- the browser -------------------------------------------------------------------------------------------
+
+/** One page with cookies and an authenticator of its own. */
+class Page {
+  static async open(chrome) {
+    const { browserContextId } = await chrome.send('Target.createBrowserContext')
+    const { targetId } = await chrome.send('Target.createTarget', { url: 'about:blank', browserContextId, width: 1280, height: 860 })
+    const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true })
+    const page = new Page()
+    page.send = (method, params) => chrome.send(method, params, sessionId)
+    page.posts = []
+    chrome.on(sessionId, 'Network.requestWillBeSent', ({ request }) => request.method === 'POST' && page.posts.push({ path: new URL(request.url).pathname, body: request.postData }))
+    await page.send('Page.enable')
+    await page.send('Runtime.enable')
+    await page.send('Network.enable')
+    // Several pages are open, and each is to move and to answer as if it were the one in front.
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    // The person's clipboard is not this page's, and each question the browser is asked is noted.
+    await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
+        window.asked = [];
+        window.told = [];
+        window.forgotten = [];
+        if (window.PublicKeyCredential?.signalUnknownCredential) {
+          const signal = PublicKeyCredential.signalUnknownCredential.bind(PublicKeyCredential);
+          PublicKeyCredential.signalUnknownCredential = (o) => { window.forgotten.push(o); return signal(o) };
+        }
+        addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+          for (const a of document.querySelectorAll('[role=alert]')) if (a.innerText && window.told.at(-1) !== a.innerText) window.told.push(a.innerText);
+        }).observe(document, { subtree: true, childList: true, characterData: true }));
+        if (navigator.credentials) {
+          const get = navigator.credentials.get.bind(navigator.credentials);
+          navigator.credentials.get = (o) => { window.asked.push(o.mediation ?? 'button'); return get(o) };
+        }`,
+    })
+    await page.send('WebAuthn.enable', { enableUI: false })
+    await page.authenticator()
+    return page
+  }
+
+  async authenticator(more = {}) {
+    if (this.auth) await this.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: this.auth })
+    const { authenticatorId } = await this.send('WebAuthn.addVirtualAuthenticator', {
+      options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false, ...more },
+    })
+    this.auth = authenticatorId
+  }
+  /** Whether the person answers the browser's questions, from the next one on: one that waits already goes on waiting. */
+  answers = (enabled) => this.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: this.auth, enabled })
+  verifies = (isUserVerified) => this.send('WebAuthn.setUserVerified', { authenticatorId: this.auth, isUserVerified })
+  credentials = async () => (await this.send('WebAuthn.getCredentials', { authenticatorId: this.auth })).credentials
+
+  async run(expression) {
+    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true })
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+    return r.result.value
+  }
+  text = () => this.run('document.body.innerText')
+  /** What a button or a row is called, as a person or a screen reader has it. */
+  button = (name) =>
+    `[...document.querySelectorAll('button, [role=menuitem]')].filter((b) => b.offsetParent && !b.closest('[aria-hidden=true]')).find((b) => (b.getAttribute('aria-label') ?? b.innerText.trim()) === ${JSON.stringify(name)} || (b.hasAttribute('aria-expanded') && b.innerText.trim().startsWith(${JSON.stringify(name)})))`
+  has = (name) => this.run(`!!(${this.button(name)})`)
+  async press(name) {
+    await this.send('Page.bringToFront')
+    await until(`"${name}"`, () => this.has(name))
+    // Where the mouse is moved to and pressed, as by a person.
+    const at = await this.run(`(() => { const b = ${this.button(name)}; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
+  }
+  async fill(selector, value) {
+    await until(selector, () => this.run(`!!document.querySelector(${JSON.stringify(selector)})`))
+    await this.run(`(() => { const i = document.querySelector(${JSON.stringify(selector)}); i.focus(); i.select() })()`)
+    await this.send('Input.insertText', { text: value })
+  }
+  /** What was said as an alert since the page opened, also when it is gone again. */
+  told = (text) => until(`to be told "${text}"`, async () => (await this.run('window.told')).some((t) => t.includes(text)))
+  says = (text, ms) => until(`the words "${text}"`, async () => (await this.text()).includes(text), ms)
+  async go(url) {
+    await this.send('Page.navigate', { url })
+    await until(url, () => this.run(`document.readyState === 'complete' && !!document.querySelector('h1, h2, form')`))
+  }
+  api = (method, path, body) =>
+    this.run(`fetch('/api/v1${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, body: ${body === undefined ? 'undefined' : JSON.stringify(typeof body === 'string' ? body : JSON.stringify(body))} })
+      .then(async (r) => ({ status: r.status, text: await r.text() }))`)
+  who = async () => {
+    const r = await this.api('GET', '/me')
+    return r.status === 200 ? JSON.parse(r.text).user.email : null
+  }
+  signedIn = (email) => until(`${email} signed in`, async () => (await this.run('location.pathname')) !== '/login' && (await this.who()) === email)
+  signOut = async () => {
+    await this.answers(false)
+    await this.api('POST', '/auth/logout')
+    await this.go(`${await this.run('location.origin')}/login`)
+    await until('the sign-in page', () => this.has('Sign In'))
+  }
+  waitSuggesting = () => until('the suggestion', () => this.run(`window.asked.includes('conditional')`))
+  async shot(name, { width = 1280, height = 860, dark = false } = {}) {
+    if (!SHOTS) return
+    mkdirSync(SHOTS, { recursive: true })
+    await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 600 })
+    await this.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] })
+    await sleep(500)
+    writeFileSync(join(SHOTS, `${name}.png`), Buffer.from((await this.send('Page.captureScreenshot')).data, 'base64'))
+    await this.send('Emulation.clearDeviceMetricsOverride')
+    await this.send('Emulation.setEmulatedMedia', { features: [] })
+  }
+}
+
+async function startChrome() {
+  const chrome = spawn(
+    CHROME,
+    // Its own profile and a pretended keychain, which is all gone at the end.
+    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(dir, 'chrome')}`, '--use-mock-keychain', '--password-store=basic', '--no-first-run', '--no-default-browser-check',
+      '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-default-apps', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  )
+  cleanups.push(() => new Promise((done) => (chrome.exitCode !== null ? done() : (chrome.once('exit', done), chrome.kill()))))
+  const address = await new Promise((resolve, reject) => {
+    let out = ''
+    chrome.stderr.on('data', (d) => {
+      out += d
+      const m = /DevTools listening on (ws:\S+)/.exec(out)
+      if (m) resolve(m[1])
+    })
+    chrome.once('error', reject)
+    chrome.once('exit', () => reject(new Error(`Chrome ended: ${out.slice(-500)}`)))
+  })
+  const ws = new WebSocket(address)
+  await new Promise((r, e) => ((ws.onopen = r), (ws.onerror = e)))
+  let id = 0
+  const waiting = new Map()
+  const listeners = []
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data)
+    if (m.id) {
+      const w = waiting.get(m.id)
+      waiting.delete(m.id)
+      if (m.error) w.reject(new Error(`${w.method}: ${m.error.message}`))
+      else w.resolve(m.result)
+    } else for (const l of listeners) if (l.session === m.sessionId && l.event === m.method) l.fn(m.params)
+  }
+  return {
+    send: (method, params = {}, sessionId) =>
+      new Promise((resolve, reject) => {
+        waiting.set(++id, { resolve, reject, method })
+        ws.send(JSON.stringify({ id, method, params, sessionId }))
+      }),
+    on: (session, event, fn) => listeners.push({ session, event, fn }),
+  }
+}
+
+// ---- what a person does -------------------------------------------------------------------------------------
+
+async function main() {
+  execFileSync('go', ['build', '-o', join(dir, 'servera-server'), './cmd/servera-server'], { cwd: root, stdio: 'inherit' })
+  await until('PostgreSQL', async () => sql('SELECT 1') === '1', 30_000)
+  await startServer()
+  const chrome = await startChrome()
+  const page = await Page.open(chrome)
+  await page.go(`${HERE}/`)
+  const setup = await page.api('POST', '/setup', { setupToken, name: 'Owner', email: OWNER, password: PASSWORD })
+  if (setup.status !== 201) throw new Error(`setup: ${JSON.stringify(setup)}`)
+
+  // Adding one, in Settings → You.
+  await page.go(`${HERE}/settings/you`)
+  await page.says('Two-step sign-in')
+  await until('the row', () => page.has('Add a Passkey'))
+  await page.shot('you-none')
+  await page.press('Add a Passkey')
+  await page.fill('#identity-password', 'not-the-password')
+  await page.press('Continue')
+  await page.says('The password is not right')
+  check('a wrong password adds nothing', (await page.credentials()).length === 0)
+  await page.shot('add-wrong-password')
+  await page.fill('#identity-password', PASSWORD)
+  await page.answers(true)
+  await page.press('Continue')
+  await page.says('Not used yet')
+  const [key] = await page.credentials()
+  check('the passkey is made for this host, and found without an email', key?.rpId === 'localhost' && key.isResidentCredential, key)
+  await page.shot('you-one')
+  await page.shot('you-one-dark', { dark: true })
+  await page.shot('you-one-phone', { width: 390, height: 844 })
+
+  // The same device a second time.
+  await page.press('Add a Passkey')
+  await page.fill('#identity-password', PASSWORD)
+  await page.press('Continue')
+  await page.says('This device already has a passkey for this account.')
+  check('a second one on the same device is refused by the device', (await page.credentials()).length === 1)
+  await page.shot('add-twice')
+
+  // The suggestion in the email field.
+  await page.signOut()
+  check('signed out', (await page.who()) === null)
+  await page.waitSuggesting()
+  check('the email field takes passkeys', (await page.run(`document.querySelector('[name=email]').autocomplete`)) === 'username webauthn')
+  await page.shot('sign-in')
+  await page.shot('sign-in-dark', { dark: true })
+  await page.shot('sign-in-phone', { width: 390, height: 844 })
+  await page.answers(true)
+  await page.go(`${HERE}/login`)
+  await page.signedIn(OWNER)
+  check('the suggestion signs in, and nothing was pressed', JSON.stringify(await page.run('window.asked')) === '["conditional"]', await page.run('window.asked'))
+
+  // The button. The suggestion that waited is taken back for it.
+  await page.signOut()
+  await page.waitSuggesting()
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await page.signedIn(OWNER)
+  check('the button signs in', (await page.run('window.asked')).slice(0, 2).join() === 'conditional,button', await page.run('window.asked'))
+
+  // With two-step sign-in on, the password asks for a code and the passkey does not.
+  sql(`UPDATE users SET totp_enabled_at=now() WHERE email='${OWNER}'`)
+  await page.signOut()
+  const twoStep = await page.api('POST', '/auth/login', { email: OWNER, password: PASSWORD })
+  await page.waitSuggesting()
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await page.signedIn(OWNER)
+  check('a passkey is both steps: no code after it', twoStep.text.includes('"twoStep":true'), twoStep)
+  sql(`UPDATE users SET totp_enabled_at=NULL WHERE email='${OWNER}'`)
+
+  // The answer that signed in, sent again.
+  const used = page.posts.filter((p) => p.path.endsWith('/auth/passkey/login')).at(-1).body
+  await page.signOut()
+  const replay = await page.api('POST', '/auth/passkey/login', used)
+  check('a used challenge is refused', replay.status === 401 && replay.text.includes('expired'), replay)
+
+  // The server starts anew while the page waits with its challenge.
+  await page.waitSuggesting()
+  await stopServer()
+  await startServer()
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await page.told('The sign-in expired: try again.')
+  await page.signedIn(OWNER)
+  check('after a restart the old challenge says so, and the next one works', true)
+
+  // A device that does not verify its user.
+  await page.signOut()
+  await page.verifies(false)
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await sleep(1500)
+  check('a device that cannot verify its user does not get in, and is not asked over and over', (await page.who()) === null && (await page.run('window.asked.length')) <= 3, await page.run('window.asked'))
+  const unverified = await page.run(`(async () => {
+    const { publicKey } = await (await fetch('/api/v1/auth/passkey/options', { method: 'POST' })).json()
+    publicKey.userVerification = 'discouraged'
+    const c = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey), mediation: 'optional' })
+    const r = await fetch('/api/v1/auth/passkey/login', { method: 'POST', body: JSON.stringify({ credential: c.toJSON() }) })
+    return { status: r.status, text: await r.text() }
+  })()`).catch((err) => ({ status: 0, text: String(err) }))
+  check('nor does a page that hides it from the server', unverified.status === 401 && unverified.text.includes('did not check'), unverified)
+  await page.verifies(true)
+
+  // The other name of the same installation: a passkey is not for it.
+  await page.answers(false)
+  const elsewhere = `http://servera.localhost:${PORT}`
+  await page.go(`${elsewhere}/login`)
+  await until('the button there', () => page.has('Use a Passkey'))
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await sleep(1500)
+  check('at another host the passkey does not sign in', (await page.who()) === null && (await page.run('location.pathname')) === '/login')
+  const crossed = await page.run(`(async () => {
+    const { publicKey } = await (await fetch('/api/v1/auth/passkey/options', { method: 'POST' })).json()
+    return publicKey.rpId
+  })()`)
+  check('its challenge is for its own name', crossed === 'servera.localhost', crossed)
+  // An answer made at one name, sent to the other.
+  const strange = await page.api('POST', '/auth/passkey/login', used)
+  check('an answer from the other name is refused', strange.status === 401, strange)
+  await page.go(`http://127.0.0.1:${PORT}/login`)
+  await until('the sign-in page', () => page.has('Sign In'))
+  await sleep(300)
+  check('at a bare IP nothing offers a passkey', !(await page.has('Use a Passkey')) && (await page.run('window.asked.length')) === 0)
+  await page.fill('[name=email]', OWNER)
+  await page.fill('[name=password]', PASSWORD)
+  await page.press('Sign In')
+  await page.signedIn(OWNER)
+  await page.go(`http://127.0.0.1:${PORT}/settings/you`)
+  await page.says('Two-step sign-in')
+  const atIP = await page.text()
+  check('the list is there all the same, with nothing to add', atIP.includes('Passkeys') && !(await page.has('Add a Passkey')), atIP)
+
+  // A second account, with a device of its own.
+  const other = await Page.open(chrome)
+  sql(`INSERT INTO users (id,email,name,password_hash) SELECT gen_random_uuid(), '${MEMBER}', 'Member', password_hash FROM users WHERE email='${OWNER}'`)
+  await other.go(`${HERE}/login`)
+  await other.waitSuggesting()
+  await other.fill('[name=email]', MEMBER)
+  await other.fill('[name=password]', PASSWORD)
+  await other.press('Sign In')
+  await other.signedIn(MEMBER)
+  await other.go(`${HERE}/settings/you`)
+  await other.press('Add a Passkey')
+  await other.fill('#identity-password', PASSWORD)
+  await other.answers(true)
+  await other.press('Continue')
+  await other.says('Not used yet')
+  await other.signOut()
+  await other.answers(true)
+  await other.press('Use a Passkey')
+  await other.signedIn(MEMBER)
+  check('each account gets in with its own passkey', (await other.who()) === MEMBER)
+  await page.answers(false)
+  await page.go(`${HERE}/login`)
+  const [ofOther] = await other.credentials()
+  check('the two are different', ofOther.credentialId !== key.credentialId && ofOther.userHandle !== key.userHandle)
+  const names = await page.run(`(async () => {
+    const { publicKey } = await (await fetch('/api/v1/auth/passkey/options', { method: 'POST' })).json()
+    return publicKey.allowCredentials === undefined
+  })()`)
+  check('a page is told of nobody’s passkey', names)
+
+  // Removing the owner's, while another browser is signed in with it.
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await page.signedIn(OWNER)
+  const copy = (await page.credentials()).find((c) => c.credentialId === key.credentialId)
+  const desk = await Page.open(chrome)
+  await desk.go(`${HERE}/login`)
+  await desk.waitSuggesting()
+  await desk.fill('[name=email]', OWNER)
+  await desk.fill('[name=password]', PASSWORD)
+  await desk.press('Sign In')
+  await desk.signedIn(OWNER)
+  await desk.go(`${HERE}/settings/you`)
+  await desk.press('Passkeys')
+  const row = await desk.run(`document.querySelector('.animate-expand button[aria-label^="More for"]').getAttribute('aria-label')`)
+  const menu = async (item) => {
+    // A dialog that closes keeps the keyboard until it is gone.
+    await until('the page without a dialog', () => desk.run(`!document.querySelector('[role=dialog]') && !document.body.style.pointerEvents`))
+    await desk.run(`document.querySelector('.animate-expand button[aria-label^="More for"]').focus()`)
+    await desk.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+    await desk.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+    if (item === 'Rename…') await desk.shot('passkey-menu')
+    await desk.press(item)
+  }
+  check('it is named after the browser and the system', / on (Mac|Linux|Windows)$/.test(row), row)
+  await menu('Rename…')
+  await desk.fill('#passkey-name', 'Work laptop')
+  await desk.press('Rename')
+  await desk.says('Work laptop')
+  check('a passkey can be renamed', sql(`SELECT name FROM passkeys WHERE name='Work laptop'`) === 'Work laptop')
+  await menu('Remove…')
+  await desk.says('Remove Work laptop?')
+  await desk.shot('remove')
+  await desk.fill('#identity-password', PASSWORD)
+  await desk.press('Remove')
+  await until('the row without one', () => desk.has('Add a Passkey')).catch(async (err) => {
+    throw new Error(`${err.message}; the page: ${await desk.text()}`)
+  })
+  check('removing it signs out the browser that came in with it, and not this one', (await page.who()) === null && (await desk.who()) === OWNER)
+
+  // The device still has it.
+  await page.go(`${HERE}/login`)
+  await page.answers(false)
+  if (!(await page.credentials()).length) await page.send('WebAuthn.addCredential', { authenticatorId: page.auth, credential: copy })
+  await page.waitSuggesting()
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await page.told('not known here')
+  await sleep(1500)
+  check('a device that answers by itself is not asked over and over', (await page.run('window.asked.length')) <= 4, await page.run('[window.asked, window.told]'))
+  check('a removed passkey does not sign in', (await page.who()) === null)
+  await page.shot('sign-in-removed')
+  await page.answers(false)
+  const forgotten = await page.run('window.forgotten')
+  check('and the browser is told to forget it', forgotten[0]?.rpId === 'localhost' && Buffer.from(forgotten[0].credentialId, 'base64url').equals(Buffer.from(key.credentialId, 'base64')), forgotten)
+
+  // One from an address the dashboard no longer has.
+  sql(`INSERT INTO passkeys (id,user_id,credential_id,public_key,host,name,flags) SELECT gen_random_uuid(), id, '\\x01', '\\x01', 'servera.old.example.com', '1Password', 0 FROM users WHERE email='${OWNER}'`)
+  sql(`INSERT INTO passkeys (id,user_id,credential_id,public_key,host,name,flags,last_used_at) SELECT gen_random_uuid(), id, '\\x02', '\\x01', 'localhost', 'iCloud Keychain', 0, now() - interval '3 hours' FROM users WHERE email='${OWNER}'`)
+  await desk.go(`${HERE}/settings/you`)
+  await desk.says('1 of 2 work here')
+  await desk.press('Passkeys')
+  await desk.says('Made at servera.old.example.com. It does not work here.')
+  check('one from an old address is listed as what it is', true)
+  await desk.shot('you-old-address')
+  await desk.shot('you-old-address-phone', { width: 390, height: 844, dark: true })
+
+  // How it reads in the Activity Log.
+  await desk.go(`${HERE}/settings/activity`)
+  await desk.says('signed in with a passkey')
+  const log = await desk.text()
+  check('the Activity Log has all of it', log.includes('added the passkey') && log.includes('removed the passkey Work laptop'), log)
+  await desk.shot('activity')
+
+  // The server's own command opens the account again without any passkey.
+  const env = { ...process.env, SERVERA_DATABASE_URL: `postgres://postgres:postgres@${docker('port', container, '5432/tcp')}/postgres?sslmode=disable`, SERVERA_SECRET_KEY: secret }
+  const said = execFileSync(join(dir, 'servera-server'), ['account', 'reset-two-step', MEMBER], { env, encoding: 'utf8' })
+  check('the command on the server removes the passkeys and says so', said.includes('passkeys are removed') && sql(`SELECT count(*) FROM passkeys k JOIN users u ON u.id=k.user_id WHERE u.email='${MEMBER}'`) === '0' && (await other.who()) === null, said)
+}
+
+try {
+  await main()
+} catch (err) {
+  failures.push(err.message)
+  console.log(`FAIL  ${err.stack}`)
+}
+for (const c of cleanups.reverse()) await Promise.resolve().then(c).catch((err) => console.log(`cleanup: ${err.message}`))
+rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+console.log(`\n${passed} passed, ${failures.length} failed`)
+process.exit(failures.length ? 1 : 0)

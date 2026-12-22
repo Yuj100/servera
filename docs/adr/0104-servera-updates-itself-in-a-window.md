@@ -28,8 +28,9 @@ window the owner sets, on the same path. Services already update their image in 
    not say "Nothing to do", Servera leaves the upgrade to a person, and the row says so.
 4. **The same path as the button**: the upgrader container, the backup before, back by itself when
    the new version does not start, then the other servers one at a time. It waits while a deploy
-   runs, while an upgrade is under way and while its own server's agent is away, and looks again
-   every five minutes while the window is open. It also waits for what a restart would break off,
+   runs (not for one from more than a day ago, which waits for a server that stays away), while an
+   upgrade is under way and while its own server's agent is away, and looks again every five minutes
+   while the window is open. It also waits for what a restart would break off,
    which does not go on afterwards as a deploy does: a backup, a restore, an import, a point-in-time
    recovery, the rebuild of a database, a service on its way to another server, a move from Railway,
    and a cron run. The button refuses during those, and says which one it is. A cron run counts only

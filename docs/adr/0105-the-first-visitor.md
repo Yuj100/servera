@@ -62,7 +62,8 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    somebody does at night.
 8. **A check that cannot be made never holds a deploy.** An older agent, an error of ours, or thirty seconds
    gone: the deploy goes on, and its log and `check` say that it was not checked and why. A visit that is
-   cut off is made again for five minutes first. The time its server is away does not count: a rebooted
+   cut off is made again for five minutes first, and eight times at most: it may be what takes the server
+   down. The time its server is away does not count: a rebooted
    server would come back with a version nobody has looked at. The deployment says that it waits for its
    server; a newer one or Cancel ends that. When the server is lost, the version before runs again elsewhere
    ([ADR 0031](0031-surviving-a-node-loss.md)).
@@ -73,7 +74,9 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
 
 The step runs once, in `watch`, just before the switch. It keeps no state of its own: a control plane that
 restarts in the middle finds the deployment still starting and opens the pages again. So does one whose
-agent restarts, or whose server falls silent: that is not a visit that took too long. An agent that has
+agent restarts, or whose server falls silent: that is not a visit that took too long. A server that goes
+down ends the containers too, and its agent may still say so: that nothing could be compared counts only
+once the server has reported again. An agent that has
 just started does not know yet whether the version before serves: the visit waits for it, within the same
 five minutes, instead of taking "nobody can say" for "nothing serves".
 

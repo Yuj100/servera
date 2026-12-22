@@ -162,7 +162,12 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 			continue
 		}
 		if s.newerDeploymentPending(ctx, d) {
-			continue // someone deployed it meanwhile; that deployment is placed on the nodes that are left
+			// Someone deployed it meanwhile; that deployment is placed on the nodes that are left. Not tried
+			// yet: it may fail, or be lost too.
+			rc.mu.Lock()
+			delete(tried, key)
+			rc.mu.Unlock()
+			continue
 		}
 		target := *d.NodeID
 		if target == lost.ID {
@@ -219,14 +224,14 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 }
 
 // newerDeploymentPending reports whether the service has a deployment newer than d on its way. One whose
-// containers are on servers that are away is not: it waits for them (ADR 0105), and might for ever.
+// containers are on lost servers is not: it waits for them (ADR 0105), and might for ever.
 func (s *Server) newerDeploymentPending(ctx context.Context, d Deployment) bool {
 	deps, err := s.store.ListDeployments(ctx, d.ServiceID, d.EnvironmentID, 5)
 	if err != nil {
 		return false
 	}
 	for _, x := range deps {
-		if x.Status == StatusDeploying && !slices.ContainsFunc(x.Nodes(), s.hub.Online) {
+		if x.Status == StatusDeploying && !slices.ContainsFunc(x.Nodes(), func(n uuid.UUID) bool { return s.hub.OfflineFor(n) < s.cfg.NodeLostAfter }) {
 			continue
 		}
 		if x.CreatedAt.After(d.CreatedAt) && slices.Contains(inProgressStatuses(), x.Status) {

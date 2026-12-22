@@ -1095,8 +1095,15 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 	}
 	lastDetail, checking := "", false
 	var first firstVisit
+	if whom, ok := strings.CutPrefix(dep.StatusDetail, waitingFor); ok {
+		first.waits = whom // said before Servera restarted
+	}
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
+		if err != nil && !errors.Is(err, ErrNotFound) && ctx.Err() == nil {
+			time.Sleep(time.Second) // the database is away: nobody else would bring this one to its end
+			continue
+		}
 		if err != nil || cur.Status != StatusDeploying {
 			return
 		}

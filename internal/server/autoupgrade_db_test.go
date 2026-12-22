@@ -223,6 +223,13 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 	if f.starts() != 0 {
 		t.Fatal("it restarted a deploy on its way")
 	}
+	// One that waits for a server that stays away does not stop updates for ever.
+	if _, err := f.s.store.db.Exec(ctx, `UPDATE deployments SET status='deploying', created_at=now() - interval '2 days' WHERE id=$1`, dep.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.s.store.DeploysInProgress(ctx); n != 0 || err != nil {
+		t.Errorf("a deployment from the day before yesterday counts: %d (%v)", n, err)
+	}
 	if _, err := f.s.store.db.Exec(ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, dep.ID); err != nil {
 		t.Fatal(err)
 	}

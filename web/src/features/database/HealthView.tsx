@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { ProjectSearch } from '@/app/router'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, type Tone } from '@/components/Pane'
+import { StateLine } from '@/components/StateLine'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
@@ -96,10 +97,9 @@ function Findings({ ctx, findings, canEdit, place, onQuery }: { ctx: ServiceCont
   return (
     <>
       {well && (
-        <h2 className="flex items-center gap-3 text-heading leading-tight font-semibold tracking-[-0.025em] animate-appear">
-          <DrawnCheck className="size-6 text-success" />
+        <StateLine as="h2" mark={<DrawnCheck className="-ml-1 size-6 text-success" />} className="animate-appear">
           Healthy
-        </h2>
+        </StateLine>
       )}
       {findings.length > 0 && (
         <Group>

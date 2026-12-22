@@ -26,8 +26,8 @@ export function AccountMenu({ projectId }: { projectId?: string }) {
   const name = user?.name || user?.email || 'Account'
   return (
     <MenuRoot>
-      <MenuTrigger aria-label="Account" title={name} className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
-        <Initials name={name} src={user?.avatar} className="size-7 bg-fg! text-micro! text-bg!" />
+      <MenuTrigger aria-label="Account" title={name} className="touch flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
+        <Initials name={name} src={user?.avatar} className="size-7" />
       </MenuTrigger>
       <MenuContent className="w-60">
         <MenuLink icon={<UserRound />} href="/settings/you">

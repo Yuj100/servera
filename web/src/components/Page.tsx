@@ -24,7 +24,7 @@ export function Page({
   ref?: Ref<HTMLDivElement>
 }) {
   return (
-    <div ref={ref} className="h-full overflow-y-auto overscroll-contain">
+    <div ref={ref} className="h-full scroll-pb-(--foot) overflow-y-auto overscroll-contain">
       <div className={cn('mx-auto w-full px-5 pt-6 pb-(--foot) sm:px-8 sm:pt-10', widths[width])}>{children}</div>
     </div>
   )

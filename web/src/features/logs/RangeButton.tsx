@@ -31,7 +31,7 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
               <button
                 ref={button}
                 type="button"
-                className={cn('flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}
+                className={cn('touch flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}
               >
                 {spanName(span)}
                 {!chosen && <ChevronDown aria-hidden className="size-4 text-fg-muted" />}

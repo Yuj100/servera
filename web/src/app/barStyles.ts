@@ -7,7 +7,7 @@ export const placeLink = (current: boolean) => ({
   'aria-current': current ? ('page' as const) : undefined,
   className: cn(
     // On a phone the words give up air before one of them has to be looked for.
-    'flex h-9 items-center rounded-full px-3 text-body font-medium whitespace-nowrap transition-colors max-md:h-10 max-md:shrink-0 max-md:px-[clamp(6px,2.3vw,10px)] max-md:text-caption',
+    'touch flex h-9 items-center rounded-full px-3 text-body font-medium whitespace-nowrap transition-colors max-md:h-11 max-md:shrink-0 max-md:px-[clamp(6px,2.3vw,10px)] max-md:text-caption',
     current ? 'text-fg' : 'text-fg-muted hover:text-fg',
   ),
 })

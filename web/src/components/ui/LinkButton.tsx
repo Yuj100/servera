@@ -10,7 +10,7 @@ export function LinkButton({ href, primary, children }: { href: string; primary?
       target="_blank"
       rel="noreferrer noopener"
       className={cn(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-body font-medium whitespace-nowrap transition-[background-color,scale] active:scale-[0.98]',
+        'touch inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-body font-medium whitespace-nowrap transition-[background-color,scale] active:scale-[0.98]',
         primary ? 'bg-accent text-accent-fg hover:bg-accent-hover' : 'bg-surface-2 hover:bg-surface-3',
       )}
     >

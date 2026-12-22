@@ -1,13 +1,12 @@
 import { Ellipsis } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Tone } from '@/components/Pane'
+import { StateLine } from '@/components/StateLine'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
-
-const dot: Record<Tone, string> = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', neutral: 'bg-fg-subtle', change: 'bg-change' }
 
 export interface Says {
   /** The state's dot, or the check of something that just ended well. */
@@ -24,19 +23,11 @@ export interface Says {
 export function Head({ says: s, action, menu }: { says: Says; action?: ReactNode; menu?: ReactNode }) {
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-      <h2 className="flex min-h-9 items-start gap-3.5 pr-2 text-heading leading-tight font-semibold tracking-[-0.025em] sm:pr-4">
-        {s.mark === 'done' ? (
-          <DrawnCheck className="mt-[7.5px] -mr-1 -ml-1 size-5 shrink-0 text-success" />
-        ) : (
-          <span aria-hidden className={cn('mt-[11.5px] size-3 shrink-0 rounded-full transition-colors duration-surface', dot[s.mark], s.busy && 'animate-pulse-dot')} />
-        )}
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span key={s.title} role="status" className="min-w-0 animate-label-in text-balance break-words">
-            {s.title}
-          </span>
-          {s.aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{s.aside}</span>}
+      <StateLine as="h2" {...(s.mark === 'done' ? { mark: <DrawnCheck className="-mx-1 size-5 text-success" /> } : { tone: s.mark })} busy={s.busy} aside={s.aside} className="pr-2 sm:pr-4">
+        <span key={s.title} role="status" className="animate-label-in">
+          {s.title}
         </span>
-      </h2>
+      </StateLine>
       {action && <div className="col-span-full row-start-3 mt-5 pl-[26px] sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:mt-0 sm:pl-0">{action}</div>}
       {menu && (
         <MenuRoot>

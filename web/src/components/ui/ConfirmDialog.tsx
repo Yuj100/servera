@@ -69,7 +69,7 @@ export function ConfirmDialog({
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">
               <div>
-                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.015em] text-fg">
+                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">
                   {warning && <TriangleAlert className="size-[18px] shrink-0 text-danger" aria-hidden />}
                   {title}
                 </RD.Title>

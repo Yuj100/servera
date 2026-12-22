@@ -12,8 +12,7 @@ backups: see [Backups](backups.md) and [Disaster recovery](disaster-recovery.md)
 
 ## Adding a standby
 
-The database → Settings → Database → **High availability** → **Add Standby** (installation owner).
-Servera:
+The database → Settings → Database → **Standby** → **Add…** (installation owner). Servera:
 
 1. gives the database a replication role with a generated password, allows it in `pg_hba.conf`, and
    creates a replication slot whose kept write-ahead log is capped at 10 GB, so a standby that is
@@ -55,14 +54,14 @@ While the standby follows, **every commit waits for it** (synchronous replicatio
 loses no committed write. When the standby stops following (its server is gone, the network between
 them drops), the database's own server notices within about 10 seconds and stops waiting: commits
 that were waiting complete, and the database keeps working on its own. Once the standby follows
-again for 10 seconds, commits wait for it again. The database page says which it is, and how far
+again for 10 seconds, commits wait for it again. The Standby row says which it is, and how far
 behind the standby is.
 
 ## When the database's server is lost
 
-The database page shows **<server> is lost**, once the server has been gone for longer than a
-restart (about 75 seconds after it lost power: 45 for the control plane to notice, then 30 more), and
-offers **Make the Standby the Database**. Type the database's name to confirm.
+The Standby row says **<server> is lost**, once the server has been gone for longer than a restart
+(about 75 seconds after it lost power: 45 for the control plane to notice, then 30 more), and offers
+**Take Over…**. Type the database's name to confirm.
 
 **Only do it if that server is really off.** If it is running but cut off from the others, the
 database there keeps taking writes from whatever reaches it, and those writes are lost: two
@@ -75,8 +74,8 @@ Then Servera:
    database;
 2. gives the standby's data to the database: the database now runs on the standby's server, with its
    usual image and settings; its name, address and variables do not change;
-3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. The High
-   availability setting lists it with the command that removes it on its server
+3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. Settings → Database
+   has it as **Old data on <server>**, with the command that removes it there
    (`docker volume rm servera-vol-…`) once you no longer need anything from it. Servera keeps the
    latest previous data on each server: when a later takeover leaves a newer copy on the same
    server, the older one is deleted and its data removed a day later, the time to copy it out by
@@ -129,13 +128,13 @@ The writer in `scripts/takeover-real-test.sh` uses the libpq settings above.
 It does not start its old database: databases with a standby, and standbys, run with Docker's restart
 policy `no`, so Docker does not start them after a power cut, and the agent starts only what the
 control plane says runs there (measured: with `on-failure` or `always`, Docker starts the old
-container on its own). Its old data stays, detached. To be protected again, **Add Standby**: a new
-standby copies the database, on that server or another.
+container on its own). Its old data stays, detached. To be protected again, add a standby: it copies
+the database, on that server or another.
 
 ## Automatic takeover (three servers or more)
 
-With three servers that can vote, the standby can take over **without anyone**: the database page →
-High availability → **Take over automatically** (installation owner). A server that takes no work
+With three servers that can vote, the standby can take over **without anyone**: Settings → Database →
+**Take over automatically**, below the standby (installation owner). A server that takes no work
 counts as a voter, so two servers and a small third one are enough: join it with `--witness`
 (1 GB of RAM and 10 GB of disk are enough; it never takes work):
 
@@ -166,11 +165,11 @@ How it decides:
   database on the control plane's own server, cut off or out of power with it, comes back with its
   server instead of being taken over the moment the voters answer again.
 - **The standby's server lost:** the database commits without it after about 12 seconds (the time
-  PostgreSQL takes to notice), and waits for it again once it has caught up. Meanwhile the page
+  PostgreSQL takes to notice), and waits for it again once it has caught up. Meanwhile the row
   says *Not ready*, and no takeover can happen.
 - **The control plane's server cut off** (it may be the standby's too): the page cannot ask the
-  voters and says *Unknown right now*, with the time of the last answer, rather than show that
-  answer as current. The servers decide among themselves without it.
+  voters and says so, and for how long, rather than show their last answer as current. The servers
+  decide among themselves without it.
 
 What it needs and what it changes:
 
@@ -179,15 +178,15 @@ What it needs and what it changes:
   signed.
 - The voters are fixed when it is turned on. Adding or removing a server: turn it off and on again.
   A database with automatic takeover, or its standby, cannot be moved: turn it off first.
-- While it is on, **Make the Standby the Database** goes through the majority too, and refuses when
-  the database may have committed writes the standby lacks.
+- While it is on, **Take Over…** goes through the majority too, and refuses when the database may have
+  committed writes the standby lacks.
 - Turning it off (or removing the standby) brings back the confirmed takeover above.
 - It is not a protection against a database that does not start on a running server, nor against
   losing the control plane's server: while the control plane is down, no takeover happens.
 
 ## Removing a standby
 
-**Remove Standby** deletes the standby and its copy, drops the replication slot, and the database
+**Remove Standby…**, in the menu of its row, deletes the standby and its copy, drops the replication slot, and the database
 stops waiting for it. The database does not restart.
 
 ## Not yet

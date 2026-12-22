@@ -1,9 +1,10 @@
 # Databases: versions, extensions, browsing
 
-Every database's Settings → Version shows the release it runs and **how long that release is
-supported**: the date its security fixes end, from the [version catalog](../adr/0029-pinned-images-and-version-catalog.md).
-Six months before that date, and after it, the database is listed as needing attention, with the way
-to upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
+Settings → Database → **Version** shows the release a database runs and, when you point at it, **how
+long that release is supported**: the date its security fixes end, from the
+[version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before that date, and
+after it, the row says so in amber and the database is listed as needing attention, with the way to
+upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
 
 ## PostgreSQL versions and image
@@ -20,15 +21,16 @@ never need rebuilding after an update. To sort by a language, use an ICU collati
 keeps Railway's collation (`en_US.UTF-8`), so the imported app sorts as before.
 
 A database keeps the image it was deployed with. When a newer Servera ships a newer build of the
-same major, Settings → Database → **Version** offers **Update**: a change to deploy, with the same
-data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
+same major, Settings → Database shows it as **Newer image**, with **Update**: a change to deploy, with
+the same data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
 they are rebuilt.
 
 ### Custom images
 
 A database can run any image built on the official PostgreSQL image, keeping its entrypoint,
 variables and data directory: Citus, ParadeDB, PGroonga, `timescale/timescaledb-ha`, or a team's
-own build. Set it in Settings → Source → Image, or rebuild onto it (below).
+own build. Set it in Settings → Database, with **Use Another Image…** in the menu of its Image, and
+deploy (project admins).
 
 Before a deployment stops the database for a new image, Servera runs the image once, without a
 network and with the volume read-only, and refuses it when it cannot open the data. The database
@@ -49,9 +51,10 @@ extension. A node running an older agent skips the check and says so in the buil
 
 ## Rebuilds: another image, major or sorting
 
-Settings → Database → **Version** shows what the database runs (version, image, sorting, size and
-the free space on its volume) and **Rebuild…** moves it to Servera's image, to a newer major (16 to
-18, for example) or to another sorting, with the same mechanism:
+Settings → Database → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
+there is none. Both move the database with the same mechanism: to a newer major (16 to 18, for
+example), to Servera's image, to an image of your own, or to another sorting. The dialog then ticks
+off its steps; closed, the row goes on saying which one it is at.
 
 1. **Writes pause.** New transactions are read-only; sessions in the middle of a write are ended (their
    transaction rolls back), so nothing commits after the copy starts. Reads keep working.
@@ -62,14 +65,15 @@ the free space on its volume) and **Rebuild…** moves it to Servera's image, to
    is removed and the database is writable again, as it was.
 4. **The database restarts on the new data** (a few seconds), and a base backup of the new cluster is
    taken right away, so point-in-time recovery covers it from the start.
-5. **The previous data stays** until you **Finish**: **Roll Back** restarts the database on it, as it
-   was at the switch (what was written since is lost). Finish removes it and frees the space; a
-   rebuild left unfinished for a week is listed as needing attention.
+5. **The old data stays** until you **Finish…**: **Put Back…** restarts the database on it, as it was
+   at the switch (what was written since is lost). Finish removes it and frees the space; a rebuild
+   left unfinished for a week is listed as needing attention.
 
-The volume needs about the size of the data free (the Rebuild dialog says how much, and refuses when
-there is not enough). A major can only go up: a dump loads into the same or a newer PostgreSQL.
+The volume needs about the size of the data free; when there is not enough, the dialog says how much
+it needs. A database with a standby is rebuilt without it: remove the standby first and add it again
+after. A major can only go up: a dump loads into the same or a newer PostgreSQL.
 
-**Onto a custom image.** Choose **Custom image** and give its reference (API: `{"image":
+**Onto a custom image.** Choose **Another image** and give its reference (API: `{"image":
 "citusdata/citus:14.2.0-pg17"}`). Servera pulls it and reads its major, which decides the version,
 and refuses it before anything is copied when it is not a PostgreSQL image keeping the official
 contract, is an older major or an older release of the same major (a dump can carry what only the
@@ -87,7 +91,7 @@ plan it for a quiet hour.
 
 ## Extensions
 
-Settings → Database → **Extensions** lists what is installed, then every extension the image
+Settings → Database → **Extensions** opens a list: what is installed, then every extension the image
 ships, by category (AI & search, Geography, Time series & analytics, Graph, Jobs & partitions,
 Monitoring & tuning, Security, Foreign data, Languages & development, Data types), searchable.
 Among them: pgvector, PostGIS (raster, topology, SFCGAL), pgRouting, H3, TimescaleDB (the Apache
@@ -115,13 +119,13 @@ them: see [Custom images](#custom-images) above.
 
 PostgreSQL allows 100 connections by default, each a process of its own. Apps that open many (a pool
 per replica, serverless functions, many workers) run out long before the database is busy.
-Settings → Database → **Connection Pooling** puts PgBouncer in front of the database:
+Settings → Database → **Connection pooling** is a switch that puts PgBouncer in front of the database:
 
 - It applies at once, with no deploy, and the database keeps running. Turning it off removes
   PgBouncer the same way.
-- Apps opt in by using `DATABASE_POOL_URL` (`${{Postgres.DATABASE_POOL_URL}}`): the same user,
-  password and database as `DATABASE_URL`, on port 6432 of the database's private name. Every role
-  of the database can sign in through it with its own password.
+- Apps opt in by using `DATABASE_POOL_URL` (`${{Postgres.DATABASE_POOL_URL}}`, to copy under the
+  switch): the same user, password and database as `DATABASE_URL`, on port 6432 of the database's
+  private name. Every role of the database can sign in through it with its own password.
 - **Pool size** is how many PostgreSQL connections each user and database pair may use (20 by
   default); thousands of clients share them.
 - PgBouncer runs in transaction mode: a connection is the client's only for a transaction. Prepared
@@ -154,8 +158,8 @@ newest.
   Valkey ([Compose import](compose.md)). A Railway project's Redis is imported as Redis of the same
   series, so its data copies across.
 
-Settings → Database → **Version** shows the server, its image and the modules it loads. **Update**
-moves a database to the newest image of its own family: an older Valkey to Valkey's bundle, a
+Settings → Database shows the server's **Version** and the **Modules** it loads. **Update…** moves a
+database to the newest image of its own family: an older Valkey to Valkey's bundle, a
 Redis older than 8.2 to Redis 8.2. It is a change to deploy, with the same data. A database does not
 move between families on its own: Redis cannot read the data Valkey 8 and later write.
 
@@ -303,9 +307,12 @@ On** again creates the extension.
 
 ### Settings → Database
 
-**Credentials** (user, password shown on request, database; each copyable), **Password** (reset it in
-the database and every service that uses it, see [database passwords](database-passwords.md)), and
-for Postgres **Extensions** (above).
+**Connection** has what a client asks for, each to copy: the URL and the reference another service
+uses, the host, port, user, password (shown on request) and database, for the private network, for the
+pool when it is on, and for the internet once the database is [public](tcp-proxy.md). **Password** is
+reset in the database and every service that uses it (see [database passwords](database-passwords.md)).
+Below them are its version and what keeps it up to date, and for Postgres its extensions and its
+[standby](high-availability.md).
 
 ### API
 
@@ -325,8 +332,8 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | `GET document?table&id=<_id as Extended JSON>` | MongoDB: one document in full |
 | `POST documents {table, op, id?, document?}` | MongoDB: `insert`, `replace` (by `id`), `delete` (by `id`) |
 | `GET keys?pattern&cursor&limit`, `GET key?key=<hex>`, `POST key {op, key, value?, ttl?}` | Redis keys |
-| `GET version` | what a Postgres runs, its rebuild targets and the latest rebuild |
+| `GET version` | what a database runs and how long that is supported; for a Postgres also its rebuild targets and the latest rebuild |
 | `POST rebuild {version, collation}` | start a rebuild (`collation`: `codepoint` or `keep`) |
-| `POST rebuild/rollback`, `POST rebuild/finish` | Roll Back or finish a switched rebuild |
+| `POST rebuild/rollback`, `POST rebuild/finish` | put the old data back, or finish a switched rebuild |
 | `POST update-image` | stage the newer Servera image of the same major (applied by a deploy) |
 

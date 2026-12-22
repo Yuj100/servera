@@ -60,8 +60,8 @@ lists what is done (✅) and what remains.
 - ✅ Railway importer: plan preview and import of every environment, each with its own services and branches (services, settings, variables with
   references, domains, volumes, databases with their credentials) + database data import from a URL
   ([guide](guides/import-from-railway.md))
-- ✅ Database tab: browse and edit Postgres, MySQL and MariaDB tables, MongoDB documents and Redis
-  keys, read-only queries by default, health findings with fixes, Postgres extensions
+- ✅ Data of a database: browse and edit Postgres, MySQL and MariaDB tables, MongoDB documents and
+  Redis keys, read-only queries by default, health findings with fixes, Postgres extensions
   ([guide](guides/databases.md), [ADR 0026](adr/0026-database-browser.md)); ✅ PgBouncer connection pooling
   ([ADR 0062](adr/0062-connection-pooling.md));
   🚧 high availability: Postgres with a standby and automatic takeover (beta), MySQL and MongoDB next
@@ -70,7 +70,7 @@ lists what is done (✅) and what remains.
   images with ~95 extensions, built, tested and signed per release; ✅ version choice and a stable
   collation for new databases; ✅ declared extensions (loaded at start when needed, created after each
   deploy, in `servera.ts` too); ✅ rebuilds (image family, major upgrade, collation) with verification,
-  Roll Back and Finish, and image updates; ✅ custom images with compatibility checks; ✅ Valkey bundle with data checks; ✅ MySQL and MariaDB LTS releases with in-place upgrades and data checks; ✅ pinned images, image updates and the version catalog with end-of-support warnings ([ADR 0029](adr/0029-pinned-images-and-version-catalog.md)); ○ MongoDB
+  Put Back and Finish, and image updates; ✅ custom images with compatibility checks; ✅ Valkey bundle with data checks; ✅ MySQL and MariaDB LTS releases with in-place upgrades and data checks; ✅ pinned images, image updates and the version catalog with end-of-support warnings ([ADR 0029](adr/0029-pinned-images-and-version-catalog.md)); ○ MongoDB
   versions
 - ✅ Moving from Railway: the move kept with the project, verified data copies of Postgres, MySQL,
   MariaDB, Redis and MongoDB (rows counted on both sides), a guided cutover (pause Railway's apps, last copy, DNS through Cloudflare, certificates)

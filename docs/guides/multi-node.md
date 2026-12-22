@@ -143,8 +143,8 @@ Before anything stops, the target is asked for the service's image and must be a
 must have room for the data; otherwise the move is refused with the reason, and nothing changes. An
 app starts there with what it ran; settings you have not deployed yet stay pending. A database on an older image
 of Servera's own (one built on a server of an installation once built from source, which only that
-server has) moves onto this release's build of the same PostgreSQL major, as Settings → Database →
-Update would, when the target can run that
+server has) moves onto this release's build of the same PostgreSQL major, as **Update** in Settings →
+Database would, when the target can run that
 ([ADR 0089](../adr/0089-moves-that-cannot-fail-halfway.md)).
 
 A server at home may lose its connection during the copy: the copy goes on between the servers, and

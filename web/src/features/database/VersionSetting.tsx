@@ -1,421 +1,297 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { Choice } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { Input } from '@/components/ui/Input'
-import { SkeletonRows } from '@/components/ui/Skeleton'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
+import { Steps } from '@/components/ui/Steps'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
-import { ImageCard, UpdateStrip } from '../service/settings/ImageCard'
-import { bytes, count, pluralize, relativeTime } from '@/lib/format'
-import { keys, useIsAdmin } from '@/lib/queries'
-import type { DBRebuild, PGVersionInfo } from '@/lib/types'
-import { Setting } from '../service/settings/primitives'
-import { SupportRow } from './SupportRow'
+import { bytes, relativeTime } from '@/lib/format'
+import { keys } from '@/lib/queries'
+import type { DBVersionInfo, MySQLVersionInfo, PGVersionInfo, RedisVersionInfo } from '@/lib/types'
+import { useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { RebuildDialog } from './RebuildDialog'
+import { useStaged } from './useStaged'
+import { useVersion } from './useVersion'
+import { buildChange, imageWaits, modulesOf, nameOfImage, rebuildState, redisOffer, supportOf, upgrades, versionName } from './versions'
 
-const STEPS: Array<{ step: DBRebuild['step']; title: string }> = [
-  { step: 'read-only', title: 'Pause writes' },
-  { step: 'copying', title: 'Copy every database' },
-  { step: 'verifying', title: 'Count the rows on both sides' },
-  { step: 'switching', title: 'Restart on the new data' },
-]
+/** On a phone, what a row has to say takes its whole width, and the controls go under it. */
+const wide = 'max-sm:[&>span:first-child]:basis-full'
 
-/**
- * What PostgreSQL a database runs (ADR 0027): its version, image and sorting, and the rebuild that
- * moves it to another image, major or collation, verified, with Roll Back until it is finished.
- */
-export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
-  const { service, deployment } = ctx.node
-  const envId = ctx.environment.id
-  const qc = useQueryClient()
-  const isOwner = useIsAdmin()
-  const running = deployment?.status === 'active'
-  const key = keys.dbVersion(service.id, envId)
-  const info = useQuery({
-    queryKey: key,
-    queryFn: () => api.dbVersion(service.id, envId),
-    enabled: running,
-    refetchInterval: (q) => {
-      const rb = q.state.data?.rebuild
-      return rb && (rb.status === 'running' || rb.step) ? 2000 : false
-    },
-  })
-  const [open, setOpen] = useState(false)
-  const [confirm, setConfirm] = useState<'rollback' | 'finish'>()
-  const done = (msg: string) => {
-    setConfirm(undefined)
-    toast.success(msg)
-    void qc.invalidateQueries({ queryKey: key })
-  }
-  const rollback = useMutation({
-    mutationFn: () => api.dbRebuildRollback(service.id, envId),
-    onSuccess: () => done('Rolling back to the previous data'),
-  })
-  const finish = useMutation({
-    mutationFn: () => api.dbRebuildFinish(service.id, envId),
-    onSuccess: () => done('Rebuild finished: the previous data is removed'),
-  })
-  const update = useMutation({
-    mutationFn: () => api.dbUpdateImage(service.id, envId),
-    onSuccess: () => {
-      ctx.markPending()
-      toast.info('Deploy the database to run the newer build')
-      void qc.invalidateQueries({ queryKey: key })
-    },
-  })
-
+/** What a database runs, by its engine, and the way to a newer one. */
+export function VersionRows({ ctx }: { ctx: ServiceContext }) {
+  const info = useVersion(ctx)
   const d = info.data
-  const rb = d?.rebuild
-  const busy = !!rb && (rb.status === 'running' || (rb.status === 'switched' && !!rb.step))
-  const switched = rb?.status === 'switched' && !rb.step
-  // Recent: within three days of when the state was read.
-  const recent = (iso: string | null) => !!iso && info.dataUpdatedAt - new Date(iso).getTime() < 3 * 86400_000
-
-  return (
-    <Setting
-      title="Version"
-      description="The PostgreSQL this database runs, and how it sorts text. A rebuild moves it to another version, image or sorting, verified, with Roll Back."
-      keywords="version upgrade major postgres 16 17 18 image alpine collation locale sort rebuild"
-      action={
-        isOwner &&
-        d &&
-        !busy &&
-        !switched && (
-          <Button size="sm" icon={<RefreshCw className="size-3.5" />} onClick={() => setOpen(true)}>
-            Rebuild…
-          </Button>
-        )
-      }
-    >
-      {!running ? (
-        <p className="text-body text-fg-muted">Start the database to see its version.</p>
-      ) : info.isError ? (
-        <ErrorState message={errorMessage(info.error)} onRetry={() => void info.refetch()} />
-      ) : !d ? (
-        <SkeletonRows rows={2} />
-      ) : (
-        <div className="flex flex-col gap-3">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-body">
-            <dt className="text-fg-muted">Version</dt>
-            <dd className="font-medium">PostgreSQL {d.version}</dd>
-            <SupportRow name="PostgreSQL" support={d.support} />
-            <dt className="text-fg-muted">Sorting</dt>
-            <dd>
-              {d.collation}
-              <span className="text-fg-muted">{d.codePoint ? ' · by code point' : ' · by language rules'}</span>
-            </dd>
-            <dt className="text-fg-muted">Size</dt>
-            <dd>
-              {bytes(d.sizeBytes)}
-              {d.freeBytes > 0 && <span className="text-fg-muted"> · {bytes(d.freeBytes)} free on the volume</span>}
-            </dd>
-          </dl>
-
-          <ImageCard
-            image={d.image.split('@')[0]}
-            about={
-              d.serveraImage
-                ? "Servera's image: PostgreSQL with 95 extensions, a new build with each Servera release."
-                : "PostgreSQL's own extensions only. Rebuild onto Servera's image for pgvector, PostGIS, TimescaleDB, pg_cron and 90 more, and a sorting no system update can change."
-            }
-            update={
-              d.updateImage && !busy && !switched ? (
-                <UpdateStrip
-                  title={`A newer build of PostgreSQL ${d.major}`}
-                  detail="restarts for a few seconds"
-                  action={
-                    isOwner && (
-                      <Button size="sm" loading={update.isPending} onClick={() => update.mutate()}>
-                        Update
-                      </Button>
-                    )
-                  }
-                />
-              ) : undefined
-            }
-          />
-
-          {rb && busy && <Progress rb={rb} />}
-
-          {rb && switched && (
-            <div className="flex flex-col gap-3 rounded-card bg-change-soft px-4 py-3.5">
-              <div className="text-body leading-snug">
-                <p className="font-medium">
-                  Rebuilt onto PostgreSQL {rb.doc.toMajor}: {pluralize(rb.doc.tables, 'table')},{' '}
-                  {count(rb.doc.rows)} rows verified on both sides.
-                </p>
-                <p className="mt-1 text-fg-muted">
-                  The previous data ({bytes(rb.doc.sizeBytes)}) is kept until you finish. Roll Back restarts the database on it; what was
-                  written since the switch {relativeTime(rb.switchedAt)} would be lost.
-                </p>
-              </div>
-              {isOwner && (
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => setConfirm('rollback')}>
-                    Roll Back
-                  </Button>
-                  <Button size="sm" icon={<Check className="size-3.5" />} onClick={() => setConfirm('finish')}>
-                    Finish
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {rb?.status === 'failed' && recent(rb.finishedAt) && (
-            <p className="text-caption leading-snug text-danger">
-              The rebuild {relativeTime(rb.finishedAt)} did not complete: {rb.detail} The database runs as before.
-            </p>
-          )}
-          {rb?.status === 'switched' && rb.detail && <p className="text-caption leading-snug text-danger">{rb.detail}</p>}
-          {rb?.status === 'rolled-back' && recent(rb.finishedAt) && (
-            <p className="text-caption text-fg-muted">Rolled back {relativeTime(rb.finishedAt)}: the database runs on its previous data.</p>
-          )}
-        </div>
-      )}
-
-      {d && <RebuildDialog open={open} onOpenChange={setOpen} info={d} serviceId={service.id} envId={envId} />}
-      <ConfirmDialog
-        open={confirm === 'rollback'}
-        onOpenChange={(o) => !o && setConfirm(undefined)}
-        title="Roll back to the previous data?"
-        description={`The database restarts on PostgreSQL ${rb?.doc.fromMajor ?? ''} and the data as it was at the switch. What was written since then is lost.`}
-        confirmLabel="Roll Back"
-        loading={rollback.isPending}
-        onConfirm={() => rollback.mutate()}
-      />
-      <ConfirmDialog
-        open={confirm === 'finish'}
-        onOpenChange={(o) => !o && setConfirm(undefined)}
-        title="Finish the rebuild?"
-        description={`The previous data (${bytes(rb?.doc.sizeBytes ?? 0)}) is removed and its space freed. Roll Back is no longer possible.`}
-        confirmLabel="Finish"
-        loading={finish.isPending}
-        onConfirm={() => finish.mutate()}
-      />
-    </Setting>
-  )
-}
-
-function Progress({ rb }: { rb: DBRebuild }) {
-  if (rb.step === 'rolling-back') {
+  if (d && 'targets' in d) return <PostgresVersion ctx={ctx} info={d} readAt={info.dataUpdatedAt} />
+  if (d && 'flavor' in d) return <MySQLVersion ctx={ctx} info={d} />
+  if (d && 'modules' in d) return <RedisVersion ctx={ctx} info={d} />
+  if (info.isError) {
     return (
-      <p className="flex items-center gap-2 rounded-card bg-surface-2/60 px-4 py-3 text-body">
-        <Spinner className="size-3.5" /> Rolling back to the previous data…
-      </p>
+      <Row title="Version" note={errorMessage(info.error)} tone="danger">
+        <Button size="sm" onClick={() => void info.refetch()}>
+          Try Again
+        </Button>
+      </Row>
     )
   }
-  const at = Math.max(
-    0,
-    STEPS.findIndex((s) => s.step === rb.step),
-  )
+  return <VersionRow ctx={ctx} info={d} value={info.isLoading ? <Skeleton className="h-3 w-28 animate-appear" /> : undefined} />
+}
+
+/**
+ * The version, how long it gets security fixes to whoever points at it, and under it whatever is not
+ * as it should be: what the row was given, an image that waits for a deploy, support that ends.
+ */
+function VersionRow({
+  ctx,
+  info,
+  facts = [],
+  value,
+  children,
+  ...row
+}: {
+  ctx: ServiceContext
+  info?: DBVersionInfo
+  /** What else to say to whoever points at it. */
+  facts?: string[]
+  value?: ReactNode
+  note?: ReactNode
+  tone?: 'danger'
+  onPress?: () => void
+  children?: ReactNode
+}) {
+  const { node } = ctx
+  const support = supportOf(info?.support)
+  const next = node.config.source.image ?? ''
+  const waiting = imageWaits(node) && (info && nameOfImage(info.image) === nameOfImage(next) ? 'A newer image waits for a deploy' : `${nameOfImage(next)} waits for a deploy`)
+  const note: { note?: string; tone?: 'change' | 'warning' } = row.note ? {} : waiting ? { note: waiting, tone: 'change' } : support?.ends ? { note: support.text, tone: 'warning' } : {}
+  const more = [support && !support.ends && support.text, ...facts].filter(Boolean).join(' · ')
+  const name = <span>{info ? versionName(info) : nameOfImage(node.deployment?.config.source.image ?? next)}</span>
   return (
-    <div className="rounded-card bg-surface-2/60 px-4 py-3">
-      <p className="mb-2 text-caption text-fg-muted">
-        Rebuilding onto PostgreSQL {rb.doc.toMajor}. Reads keep working; writes are refused until the copy is done.
-      </p>
-      <ol className="flex flex-col gap-1.5 text-body">
-        {STEPS.map((s, i) => (
-          <li key={s.step} className={cn('flex items-center gap-2.5', i > at && 'text-fg-subtle')}>
-            <span className="flex size-4 items-center justify-center" aria-hidden>
-              {i < at ? <Check className="size-3.5 text-success" /> : i === at ? <Spinner className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current" />}
-            </span>
-            {s.title}
-          </li>
-        ))}
-      </ol>
-    </div>
+    <Row title="Version" value={value ?? (more ? <Tooltip content={more}>{name}</Tooltip> : name)} {...row} {...note} className={row.note || note.note ? `${wide} max-sm:[&>span:nth-child(2)]:flex-1` : undefined}>
+      {children}
+    </Row>
   )
 }
 
-function RebuildDialog({
-  open,
-  onOpenChange,
-  info,
-  serviceId,
-  envId,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  info: PGVersionInfo
-  serviceId: string
-  envId: string
-}) {
+function Busy({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2" role="status">
+      <Spinner className="size-3.5" />
+      {children}
+    </span>
+  )
+}
+
+function PostgresVersion({ ctx, info, readAt }: { ctx: ServiceContext; info: PGVersionInfo; readAt: number }) {
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const [open, setOpen] = useState(false)
+  const state = rebuildState(info.rebuild, readAt)
+  const running = state?.is === 'running'
+  const free = admin && !running && state?.is !== 'switched' && !imageWaits(ctx.node)
+  const newer = info.targets.some((v) => v !== info.major)
+  return (
+    <>
+      <VersionRow
+        ctx={ctx}
+        info={info}
+        facts={[`Sorted ${info.codePoint ? 'by code point' : `as ${info.collation}`}`]}
+        value={running ? <Busy>{state.title}</Busy> : undefined}
+        note={running ? state.step : state?.is === 'failed' ? state.text : undefined}
+        tone={state?.is === 'failed' ? 'danger' : undefined}
+        // Going back is one step; there is nothing more to see of it.
+        onPress={running && info.rebuild?.step !== 'rolling-back' ? () => setOpen(true) : undefined}
+      >
+        {free && (
+          <Button size="sm" onClick={() => setOpen(true)}>
+            {newer ? 'Upgrade…' : 'Rebuild…'}
+          </Button>
+        )}
+      </VersionRow>
+      {state?.is === 'switched' && <OldData ctx={ctx} info={info} title={state.title} note={state.problem ?? state.text} failed={!!state.problem} readAt={readAt} />}
+      {free && info.updateImage && <NewerBuild ctx={ctx} info={info} />}
+      <RebuildDialog ctx={ctx} info={info} readAt={readAt} open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
+/** After a rebuild: the old data is there until it is finished, and can be put back until then. */
+function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceContext; info: PGVersionInfo; title: string; note: string; failed: boolean; readAt: number }) {
+  const { service } = ctx.node
+  const envId = ctx.environment.id
   const qc = useQueryClient()
-  const [version, setVersion] = useState<string>()
-  const [keep, setKeep] = useState(false)
-  const [image, setImage] = useState('')
-  // "custom" is a custom image; with no Servera version to move to, it is the only choice.
-  const target = version ?? info.targets[0] ?? 'custom'
-  const custom = target === 'custom'
-  const short = info.freeBytes > 0 && info.freeBytes < info.needBytes
-  const errorRef = useRef<HTMLDivElement>(null)
-  const start = useMutation({
-    mutationFn: () =>
-      api.dbRebuild(serviceId, envId, {
-        ...(custom ? { image: image.trim() } : { version: target }),
-        collation: keep ? 'keep' : 'codepoint',
-      }),
-    // The dialog shows a failure itself.
-    meta: { silent: true },
-    onSuccess: () => {
-      toast.success(custom ? `Rebuilding onto ${image.trim()}` : `Rebuilding onto PostgreSQL ${target}`)
-      onOpenChange(false)
-      void qc.invalidateQueries({ queryKey: keys.dbVersion(serviceId, envId) })
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const [asking, setAsking] = useState<'back' | 'finish'>()
+  const rb = info.rebuild!
+  const what = upgrades(rb) ? 'upgrade' : 'rebuild'
+  const answer = useMutation({
+    mutationFn: (to: 'back' | 'finish') => (to === 'back' ? api.dbRebuildRollback(service.id, envId) : api.dbRebuildFinish(service.id, envId)),
+    onSuccess: (now) => {
+      setAsking(undefined)
+      qc.setQueryData<DBVersionInfo>(keys.dbVersion(service.id, envId), (i) => i && { ...i, rebuild: now })
     },
   })
-  // A refusal is read where it is said: the list above it is long.
-  useEffect(() => {
-    if (start.error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [start.error])
-  const steps = [
-    { title: 'Writes pause', detail: 'Reads keep working. Sessions in the middle of a write are ended, so nothing is lost after the copy starts.' },
-    {
-      title: 'Every database is copied',
-      detail: `Into a new directory on the same volume, with its roles, owners, grants and extensions (${bytes(info.sizeBytes)}).`,
-    },
-    { title: 'Every table is counted on both sides', detail: 'If anything differs, the database goes back to writable and nothing changes.' },
-    { title: 'The database restarts on the new data', detail: 'A few seconds. A base backup of it is taken right after.' },
-    { title: 'The previous data stays until you finish', detail: 'Roll Back is a restart onto it.' },
-  ]
   return (
-    <DialogRoot
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) {
-          setVersion(undefined)
-          setKeep(false)
-          setImage('')
-          start.reset()
-        }
-        onOpenChange(o)
-      }}
-    >
-      <DialogContent
-        size="lg"
-        title="Rebuild the database"
-        description={`It runs PostgreSQL ${info.version}. The rebuild copies it onto a new image, verified, and keeps the previous data for Roll Back.`}
+    <>
+      <Row title={title} note={note} tone={failed ? 'danger' : undefined} className={wide}>
+        {admin && (
+          <>
+            <Button size="sm" onClick={() => setAsking('back')}>
+              Put Back…
+            </Button>
+            <Button size="sm" onClick={() => setAsking('finish')}>
+              Finish…
+            </Button>
+          </>
+        )}
+      </Row>
+      <ConfirmDialog
+        open={asking === 'back'}
+        onOpenChange={() => setAsking(undefined)}
+        title={upgrades(rb) ? `Put ${service.name} back on ${rb.doc.fromVersion}?` : `Put the old data of ${service.name} back?`}
+        description={`It restarts on its data as it was ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
+        confirmLabel="Put Back"
+        danger
+        loading={answer.isPending}
+        onConfirm={() => answer.mutate('back')}
+      />
+      <ConfirmDialog
+        open={asking === 'finish'}
+        onOpenChange={() => setAsking(undefined)}
+        title={`Finish the ${what}?`}
+        description={`The old data (${bytes(rb.doc.sizeBytes)}) is deleted and can no longer be put back.`}
+        confirmLabel="Finish"
+        loading={answer.isPending}
+        onConfirm={() => answer.mutate('finish')}
+      />
+    </>
+  )
+}
+
+/** Servera builds its image anew with each release: the same PostgreSQL, taken with the next deploy. */
+function NewerBuild({ ctx, info }: { ctx: ServiceContext; info: PGVersionInfo }) {
+  const staged = useStaged(ctx)
+  const update = useMutation({ mutationFn: () => api.dbUpdateImage(ctx.node.service.id, ctx.environment.id), onSuccess: staged })
+  return (
+    <Row title="Newer image" value={buildChange(info.image, info.updateImage)}>
+      <Button size="sm" loading={update.isPending} onClick={() => update.mutate()}>
+        Update
+      </Button>
+    </Row>
+  )
+}
+
+function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionInfo }) {
+  const { service } = ctx.node
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const staged = useStaged(ctx)
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<string>()
+  const name = info.flavor === 'mariadb' ? 'MariaDB' : 'MySQL'
+  const to = picked ?? info.upgrades[0]
+  const upgrade = useMutation({
+    mutationFn: () => api.mysqlUpgrade(service.id, ctx.environment.id, to),
+    meta: { silent: true },
+    onSuccess: () => {
+      setOpen(false)
+      staged()
+    },
+  })
+  return (
+    <>
+      <VersionRow ctx={ctx} info={info}>
+        {admin && to && !imageWaits(ctx.node) && (
+          <Button size="sm" onClick={() => setOpen(true)}>
+            Upgrade…
+          </Button>
+        )}
+      </VersionRow>
+      <DialogRoot
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (o) setPicked(undefined)
+          upgrade.reset()
+        }}
       >
-        <div className="flex max-h-[58vh] flex-col gap-6 overflow-y-auto pr-1">
-          <section>
-            <h3 className="mb-2.5 px-1 text-body font-semibold">Version</h3>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Version">
-              {info.targets.map((v) => (
-                <Choice
-                  key={v}
-                  on={target === v}
-                  onSelect={() => setVersion(v)}
-                  title={`PostgreSQL ${v}`}
-                  badge={v === info.targets[0] ? 'Newest' : v === info.major ? 'Current' : undefined}
-                  text={
-                    v === info.major
-                      ? info.serveraImage
-                        ? 'The same version, to change how it sorts.'
-                        : "The same version, on Servera's image."
-                      : `An upgrade from ${info.major}. Check PostgreSQL's release notes for changes your application may notice.`
-                  }
-                />
-              ))}
-              <Choice
-                on={custom}
-                onSelect={() => setVersion('custom')}
-                title="Custom image"
-                text="Citus, ParadeDB, PGroonga or your own build, on its own version."
-              />
-            </div>
-            {custom && (
-              <div className="mt-3 px-1">
-                <Input
-                  autoFocus
-                  value={image}
-                  onChange={(e) => setImage(e.target.value)}
-                  placeholder="ghcr.io/acme/postgres:18"
-                  spellCheck={false}
-                  aria-label="Image"
-                  className="font-mono text-body"
-                />
-                <p className="mt-2 text-caption leading-snug text-fg-muted">
-                  An image built on the official PostgreSQL image, with its entrypoint, variables and data directory. Servera reads its
-                  version and checks it has every extension the database uses before anything is copied.
-                </p>
+        <DialogContent title={`Upgrade to ${name} ${to}`}>
+          <div className="flex flex-col gap-6">
+            {info.upgrades.length > 1 && (
+              <div role="radiogroup" aria-label="Version" className="grid gap-2 sm:grid-cols-2">
+                {info.upgrades.map((v, i) => (
+                  <Choice key={v} on={v === to} onSelect={() => setPicked(v)} title={`${name} ${v}`} badge={i === 0 ? 'Newest' : undefined} />
+                ))}
               </div>
             )}
-          </section>
+            <Steps>
+              {[
+                'Nothing changes until you deploy it.',
+                'Then it is backed up first.',
+                `It restarts on ${name} ${to} and converts its data.`,
+                'The only way back is that backup, in a new database.',
+              ]}
+            </Steps>
+            {upgrade.error && <ErrorState message={errorMessage(upgrade.error)} />}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button variant="primary" loading={upgrade.isPending} onClick={() => upgrade.mutate()}>
+              Upgrade
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </DialogRoot>
+    </>
+  )
+}
 
-          <section>
-            <h3 className="mb-2.5 px-1 text-body font-semibold">Sorting</h3>
-            {info.keepLocale ? (
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Sorting">
-                <Choice
-                  on={!keep}
-                  onSelect={() => setKeep(false)}
-                  title="By code point"
-                  badge="Recommended"
-                  text="The same on every server and after every update: text indexes never need rebuilding. Sort by language per query or column."
-                />
-                <Choice
-                  on={keep}
-                  onSelect={() => setKeep(true)}
-                  title={`Keep ${info.keepLocale}`}
-                  text="Sorts by language rules, as now. A system update can change the order and require reindexing."
-                />
-              </div>
-            ) : (
-              <p className="rounded-card bg-surface-2/60 px-4 py-3 text-caption leading-snug text-fg-muted">
-                Text keeps sorting by code point, as it does now, with PostgreSQL&apos;s builtin collation where the version has it: no
-                system update can change the order.
-              </p>
-            )}
-          </section>
-
-          <section>
-            <h3 className="mb-2.5 px-1 text-body font-semibold">What happens</h3>
-            <ol className="divide-y divide-border overflow-hidden rounded-card bg-surface-2/60 text-body">
-              {steps.map((st, i) => (
-                <li key={st.title} className="flex gap-3 px-4 py-3">
-                  <span className="w-3 shrink-0 font-medium text-fg-subtle tabular-nums">{i + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{st.title}</span>
-                    <span className="mt-0.5 block text-caption leading-snug text-fg-muted">{st.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {short ? (
-            <ErrorState
-              message={`The volume has ${bytes(info.freeBytes)} free; the rebuild needs about ${bytes(info.needBytes)}. Grow the volume in Settings → Storage first.`}
-            />
-          ) : (
-            info.freeBytes > 0 && (
-              <p className="px-1 text-caption text-fg-muted">
-                Needs about {bytes(info.needBytes)} on the volume; {bytes(info.freeBytes)} is free.
-              </p>
-            )
-          )}
-          {start.error && (
-            <div ref={errorRef}>
-              <ErrorState message={errorMessage(start.error)} />
-            </div>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+function RedisVersion({ ctx, info }: { ctx: ServiceContext; info: RedisVersionInfo }) {
+  const { service } = ctx.node
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const staged = useStaged(ctx)
+  const [asking, setAsking] = useState(false)
+  const offer = redisOffer(info)
+  const update = useMutation({
+    mutationFn: () => api.dbUpdateImage(service.id, ctx.environment.id),
+    onSuccess: () => {
+      setAsking(false)
+      staged()
+    },
+  })
+  return (
+    <>
+      <VersionRow ctx={ctx} info={info}>
+        {admin && offer && !imageWaits(ctx.node) && (
+          <Button size="sm" onClick={() => setAsking(true)}>
+            Update…
           </Button>
-          <Button variant="primary" loading={start.isPending} disabled={short || (custom && !image.trim())} onClick={() => start.mutate()}>
-            Rebuild
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </DialogRoot>
+        )}
+      </VersionRow>
+      {info.modules.length > 0 && <Row title="Modules" value={<span className="block whitespace-normal max-sm:max-w-52 max-sm:text-right">{modulesOf(info.modules)}</span>} />}
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Update ${service.name} to ${offer?.name}?`}
+        description={`${offer?.brings ? `It brings ${offer.brings}. ` : ''}The next deploy restarts it on the new image. If that cannot load the data, it keeps running as it is.`}
+        confirmLabel="Update"
+        loading={update.isPending}
+        onConfirm={() => update.mutate()}
+      />
+    </>
+  )
+}
+
+export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
+  return (
+    <Group>
+      <VersionRows ctx={ctx} />
+    </Group>
   )
 }

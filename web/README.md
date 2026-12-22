@@ -68,7 +68,7 @@ src/
     service/    service side panel and its tabs (deployments, logs, variables,
                 metrics, settings, backups)
     settings/   the installation's and the user's settings
-    variables/  variables editor (shared by service and shared variables)
+    variables/  the list of variables, a service's own or the ones a project shares
     volume/     a volume's panel and backups
     welcome/    the steps after the first run
   lib/

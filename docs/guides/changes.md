@@ -16,9 +16,9 @@ service:
 - who made each change and when, as the [audit log](workspaces.md#audit-log) recorded it.
 
 **Put back** (↶) restores one change to what the running deployment has, and nothing is redeployed.
-A removed sealed variable comes back sealed. Shared variables belong to every service: change them in
-the project's Shared Variables. **Discard All Changes…**, in the canvas bar's menu, puts back
-everything at once.
+A removed sealed variable comes back sealed. Shared variables belong to every service: change them
+under **Variables** in the project's Settings. **Discard All Changes…**, in the canvas bar's menu,
+puts back everything at once.
 
 Untick a service to leave it out of this deploy; its changes keep waiting.
 

@@ -11,6 +11,8 @@ that service alone.
 
 - a **setting** with its value in the running deployment and the saved one, `1 → 3`, or
   `Not set → /health`;
+- a **volume** that was added since, with its mount path, because only a deploy mounts it. Putting it
+  back removes it;
 - a **variable** by name, added, edited or removed (values are never shown here);
 - a **shared** variable the same way, once for all the services that use it;
 - who made the changes and when, as the [Activity Log](workspaces.md#activity-log) recorded it.

@@ -74,7 +74,7 @@ export function PublicAccess() {
             id="require-tls"
             title="Require TLS"
             hint={`Clients have to encrypt their connection, with a certificate for ${proxy.domain} that they can verify.`}
-            note={required ? undefined : 'Passwords and data of clients that do not encrypt cross the internet in plain text.'}
+            note={required ? undefined : 'Without it, a client can send its password and data in plain text.'}
             tone="warning"
             problem={tls.error ? errorMessage(tls.error) : undefined}
             value={canEdit ? undefined : required ? 'On' : 'Off'}

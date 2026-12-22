@@ -14,6 +14,7 @@ x-servera:
   category: Media
   website: https://immich.app
   license: AGPL-3.0
+  signIn: { userVariable: IMMICH_ADMIN_EMAIL, passwordVariable: IMMICH_ADMIN_PASSWORD }
   icon: { color: "#4250af" }
 
 services:

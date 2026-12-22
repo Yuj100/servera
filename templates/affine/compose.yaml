@@ -14,6 +14,7 @@ x-servera:
   category: Productivity
   website: https://affine.pro
   license: MIT
+  signIn: { userVariable: AFFINE_ADMIN_EMAIL, passwordVariable: AFFINE_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

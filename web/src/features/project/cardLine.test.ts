@@ -39,6 +39,13 @@ describe('the line of a card', () => {
     expect(cardLine(service({ ...all, attention: [], state: { is: 'online' } }))).toEqual({ text: '2 changes', tone: 'change' })
   })
 
+  it('leaves out what is only worth doing, and what cannot be known', () => {
+    const idea = [{ kind: 'database', title: 'A newer image is available', idea: true }] as unknown as CanvasService['attention']
+    expect(cardLine(service({ attention: idea }))).toBeNull()
+    expect(cardLine(service({ attention: [...idea!, ...attention!] }))?.text).toBe('Listens on 127.0.0.1 only')
+    expect(cardLine(service({ attention, changes: 2, variablesChanged: true, state: { is: 'unknown' } }))).toEqual({ text: 'Cannot reach', tone: 'quiet' })
+  })
+
   it('times what is under way, not what waits', () => {
     const next = deployment({ id: 'next' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'deploying' } }))?.since).toBe('2026-01-01T10:00:00Z')

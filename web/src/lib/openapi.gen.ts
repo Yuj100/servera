@@ -1697,6 +1697,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The project's move from Railway; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -4129,6 +4130,8 @@ export interface components {
         };
         Attention: {
             detail?: string;
+            /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
+            idea?: boolean;
             kind: string;
             section?: string;
             tab: string;
@@ -11887,7 +11890,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Migration"];
+                    "application/json": components["schemas"]["Migration"] | null;
                 };
             };
             default: {

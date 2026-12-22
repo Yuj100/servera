@@ -150,7 +150,7 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = asSentence(firstSentence(n.Reason))
 		case n.State.LastFailed:
-			row = sc.service("deploy-failed", needWaiting, "The last deploy of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
+			row = sc.service("deploy-failed", needWaiting, "The last deployment of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = "The version before it is still online."
 		default:
 			continue
@@ -482,9 +482,9 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	_, err = pgx.ForEachRow(rows, []any{&id, &project, &number, &text, &author, &at}, func() error {
 		if p, ok := sc.projects[project]; ok {
 			pid := project
-			snap.rows = append(snap.rows, Need{ID: "preview:" + id.String(), Rank: needWaiting, Title: fmt.Sprintf("Pull request #%d waits for your approval", number),
-				Detail: fmt.Sprintf("%s, by %s. Its code runs only after you allow it.", text, author), Where: p.Name, ProjectID: &pid, projectAdm: true,
-				Action: NeedAction{Label: "Review", Place: "previews", ProjectID: &pid}})
+			snap.rows = append(snap.rows, Need{ID: "preview:" + id.String(), Rank: needWaiting, Title: fmt.Sprintf("Pull request #%d is from a fork", number),
+				Detail: fmt.Sprintf("%s, by %s. Its code runs only when you run it.", text, author), Where: p.Name, ProjectID: &pid, projectAdm: true,
+				Action: NeedAction{Label: "Run…", Place: "previews", ProjectID: &pid}})
 		}
 		return nil
 	})
@@ -557,13 +557,16 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 	var out []Need
 	seen := map[string]int{}
 	for _, a := range n.Attention {
-		rank, label := needIdea, "Open Settings"
+		rank, label := needWaiting, "Open Settings"
+		if a.Idea {
+			rank = needIdea
+		}
 		title := a.Title
 		switch a.Kind {
 		case "domain":
 			continue // addressNeeds
 		case "variables":
-			rank, label = needWaiting, "Open Variables"
+			label = "Open Variables"
 			title += " in " + n.Service.Name
 		case "source":
 			title, label = n.Service.Name+" has nothing to run yet", "Connect"
@@ -573,7 +576,7 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 			case strings.HasSuffix(a.Title, "is available"):
 				title, label = n.Service.Name+" can be updated", "Update"
 			case strings.HasSuffix(a.Title, "no longer supported"):
-				title, rank = n.Service.Name+": "+a.Title, needWaiting
+				title = n.Service.Name + ": " + a.Title
 			case strings.HasPrefix(a.Title, "A rebuild"):
 				title = "The rebuild of " + n.Service.Name + " waits to be finished"
 			default:

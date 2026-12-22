@@ -5041,7 +5041,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "",
+        "description": "The project's move from Railway; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -5070,7 +5070,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Migration"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Migration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -14493,6 +14500,10 @@
         "properties": {
           "detail": {
             "type": "string"
+          },
+          "idea": {
+            "description": "Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out.",
+            "type": "boolean"
           },
           "kind": {
             "type": "string"

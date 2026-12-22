@@ -14,10 +14,14 @@ servera token revoke 01a2b3c4 -y
 Use a token with `SERVERA_URL` and `SERVERA_TOKEN`, or `servera login <url> --token <token>`.
 The value is shown once; Servera stores only its SHA-256 hash.
 
-In the dashboard, **Create Token** asks for a name, the access, an expiry (90 days unless you choose
-otherwise) and the projects. **Agents and Tokens** lists your tokens by when each was last used. One
-that ends within a week says so; those that have ended are behind **Show … Expired**. The ⋯ menu of
-each says what it may do and where, since when and until when, and has **Revoke…**.
+In the dashboard, **Create Token** asks for a name, the access, an expiry and the projects. It starts
+with Deploy, 90 days and all projects; **Same as yours** makes a token that can do everything you can,
+which one that creates projects needs. The token is shown once, also as commands for a terminal and as
+an agent's settings.
+
+**Agents and Tokens** lists your tokens by when each was last used. One that ends within a week says
+so; those that have ended are behind **Show … Expired**. The ⋯ menu of each says what it may do and
+where, since when and until when, and has **Revoke…**.
 
 An [agent](agents.md) and a computer where someone ran `servera login` are in the same list. Each
 sign-in makes a token of its own; the ones from one computer are one row, and its **Sign Out…** ends

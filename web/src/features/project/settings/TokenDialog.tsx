@@ -3,18 +3,26 @@ import { Button } from '@/components/ui/Button'
 import { CodeBlock, CodeTabs } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { errorMessage } from '@/lib/api'
+import { ProjectAccess } from '@/features/settings/ProjectAccess'
 import { shortDate } from '@/lib/format'
-import { useCreateToken } from '@/lib/queries'
-import { ACCESS, EXPIRES, waysToUse, type Access } from './tokens'
+import { useCreateToken, useProjects } from '@/lib/queries'
+import { ACCESS, EXPIRES, UNLIMITED, waysToUse, type Access } from './tokens'
 
-/** Making a token for this project: its name, what it may do and until when; then the token itself, once. */
-export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: string; open: boolean; onClose: () => void; onMade: (id: string) => void }) {
+/**
+ * Making a token: its name, what it may do and until when; then the token itself, once. It is for one
+ * project, or without `projectId` for those that are chosen.
+ */
+export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: string; open: boolean; onClose: () => void; onMade: (id: string) => void }) {
+  const projects = useProjects().data ?? []
   const [name, setName] = useState('')
   const [role, setRole] = useState<Access>('member')
   const [days, setDays] = useState<number>(90)
+  /** null: every project, later ones too. */
+  const [only, setOnly] = useState<string[] | null>(projectId ? [projectId] : null)
+  const access = projectId ? ACCESS : [...ACCESS, UNLIMITED]
+  const ready = name.trim() !== '' && only?.length !== 0
   // The dialog shows a failure itself.
   const create = useCreateToken({ silent: true })
   const made = create.data
@@ -28,9 +36,10 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
     setTimeout(create.reset, 300)
   }
   return (
-    // Left while the token was made, it comes back with it: a token is shown only once.
-    <DialogRoot open={open || (!!made && !seen)} onOpenChange={(o) => !o && close()}>
-      <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'}>
+    // Left while the token was made, it comes back with it: a token is shown only once, and is not
+    // closed by a click beside it.
+    <DialogRoot open={open || (!!made && !seen)} onOpenChange={(o) => !o && !made && close()}>
+      <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'} hideClose={!!made}>
         <DialogStep step={made ? 'made' : 'form'}>
           {made ? (
             <>
@@ -45,9 +54,10 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
           ) : (
             <form
               className="flex flex-col gap-5"
+              onChange={() => create.isError && create.reset()}
               onSubmit={(e) => {
                 e.preventDefault()
-                if (name.trim()) create.mutate({ name: name.trim(), role, projects: [projectId], expiresInDays: days })
+                if (ready) create.mutate({ name: name.trim(), role, projects: only ?? [], expiresInDays: days })
               }}
             >
               <Field label="Name" htmlFor="token-name">
@@ -55,8 +65,8 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
               </Field>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                 <Field label="Access" htmlFor="token-access">
-                  <Select id="token-access" aria-describedby="token-access-hint" value={role} onChange={(e) => setRole(ACCESS.find((a) => a.role === e.target.value)!.role)}>
-                    {ACCESS.map((a) => (
+                  <Select id="token-access" aria-describedby="token-access-hint" value={role} onChange={(e) => setRole(e.target.value as Access)}>
+                    {access.map((a) => (
                       <option key={a.role} value={a.role}>
                         {a.label}
                       </option>
@@ -73,15 +83,14 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
                   </Select>
                 </Field>
                 <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
-                  {ACCESS.find((a) => a.role === role)?.hint}
+                  {access.find((a) => a.role === role)?.hint}
                 </p>
               </div>
-              {create.error && <ErrorState message={errorMessage(create.error)} />}
+              {!projectId && <ProjectAccess projects={projects} value={only} onChange={setOnly} />}
+              <FormError error={create.error} />
               <DialogFooter>
-                <Button onClick={close}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+                <Button onClick={close}>Cancel</Button>
+                <Button type="submit" variant="primary" loading={create.isPending} disabled={!ready}>
                   Create
                 </Button>
               </DialogFooter>

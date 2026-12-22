@@ -2619,6 +2619,7 @@ export interface paths {
         };
         get: operations["dbRows"];
         put?: never;
+        /** @description All of the changes are saved, or none. */
         post: operations["dbApplyRows"];
         delete?: never;
         options?: never;
@@ -4497,6 +4498,16 @@ export interface components {
         };
         ChangeSetsResponse: {
             changeSets: components["schemas"]["ChangeSet"][];
+        };
+        ChangedRow: {
+            /** @description Which of the changes that were sent, counted from 0. */
+            change: number;
+            /** @description The row is not there any more. */
+            gone?: boolean;
+            /** @description What the columns hold now that no longer hold what was read. */
+            values?: {
+                [key: string]: null | string;
+            };
         };
         ChannelProblem: {
             fix?: string;
@@ -7363,6 +7374,15 @@ export interface components {
             values?: {
                 [key: string]: null | string;
             };
+            /** @description Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten. */
+            was?: {
+                [key: string]: null | string;
+            };
+        };
+        RowsChanged: {
+            code?: string;
+            error: string;
+            rows: components["schemas"]["ChangedRow"][];
         };
         RowsPage: {
             columns: components["schemas"]["PgColumn"][];
@@ -14650,6 +14670,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbApplyRowsResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowsChanged"];
                 };
             };
             default: {

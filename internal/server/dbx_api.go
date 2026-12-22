@@ -244,6 +244,11 @@ func (s *Server) dbApplyRows(w http.ResponseWriter, r *http.Request) {
 		apply = s.myApply
 	}
 	n, err := apply(r.Context(), t, schema, name, in.Changes)
+	var changed rowsChanged
+	if errors.As(err, &changed) {
+		writeJSON(w, http.StatusConflict, changed)
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

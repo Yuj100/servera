@@ -9242,7 +9242,7 @@
         "x-servera-access": "member"
       },
       "post": {
-        "description": "",
+        "description": "All of the changes are saved, or none.",
         "operationId": "dbApplyRows",
         "parameters": [
           {
@@ -9291,6 +9291,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DbApplyRowsResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowsChanged"
                 }
               }
             }
@@ -15736,6 +15746,32 @@
         },
         "required": [
           "changeSets"
+        ],
+        "type": "object"
+      },
+      "ChangedRow": {
+        "properties": {
+          "change": {
+            "description": "Which of the changes that were sent, counted from 0.",
+            "type": "integer"
+          },
+          "gone": {
+            "description": "The row is not there any more.",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "What the columns hold now that no longer hold what was read.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "change"
         ],
         "type": "object"
       },
@@ -25696,10 +25732,41 @@
               ]
             },
             "type": "object"
+          },
+          "was": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten.",
+            "type": "object"
           }
         },
         "required": [
           "op"
+        ],
+        "type": "object"
+      },
+      "RowsChanged": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "error",
+          "rows"
         ],
         "type": "object"
       },

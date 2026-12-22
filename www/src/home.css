@@ -27,8 +27,10 @@
 .stage>.s,.stage>.next{--x:var(--sx);--y:var(--sy);--w:var(--sw);--h:var(--sh)}
 
 /* a server: a quiet pane with its name */
-.pane{position:absolute;z-index:2;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));border-radius:calc(var(--u)*30);background:var(--pane);transition:background-color .12s;display:flex;justify-content:space-between;padding:0 calc(var(--u)*(var(--pad) + 6));font-size:max(11px,calc(var(--u)*var(--note)));line-height:calc(var(--u)*var(--top))}
-.pane i{position:absolute;inset:auto 0 0;height:calc(var(--u)*(var(--card) + 34));border-radius:inherit;background:inherit}
+.pane{position:absolute;z-index:2;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));--r:calc(var(--u)*30);border-radius:var(--r);background:var(--pane);transition:background-color .12s;display:flex;justify-content:space-between;padding:0 calc(var(--u)*(var(--pad) + 6));font-size:max(11px,calc(var(--u)*var(--note)));line-height:calc(var(--u)*var(--top))}
+/* It grows for a second card: its rounded end moves down, and the straight part between follows. */
+.pane i{position:absolute;inset:auto 0 0;height:calc(var(--r) + 1px);border-radius:0 0 var(--r) var(--r);background:inherit}
+.pane i::before{content:"";position:absolute;inset:auto 0 calc(100% - 1px);height:calc(var(--u)*(var(--card) + var(--gap)));background:inherit;transform-origin:bottom;transform:scaleY(var(--grow,0))}
 .pane b{position:relative;font-weight:500;color:var(--subtle)}
 .pane em{position:relative;font-style:normal;color:var(--danger);visibility:hidden}
 
@@ -43,7 +45,7 @@
 .card em{display:block;margin-top:calc(var(--u)*2);font-size:max(11px,calc(var(--u)*var(--note)));line-height:1.3;font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
 .card em:empty{display:none}
 .card :is(b,em){overflow:hidden;text-overflow:ellipsis}
-.card>i{flex:none;width:calc(var(--u)*9);height:calc(var(--u)*9);border-radius:50%;background:var(--success)}
+.card>i{flex:none;width:calc(var(--u)*9);width:round(calc(var(--u)*9),1px);aspect-ratio:1;border-radius:50%;background:var(--success)}
 .disk{height:calc(var(--u)*(var(--drop) + 20));margin-top:calc(var(--u)*-20);padding:calc(var(--u)*20) calc(var(--u)*var(--in)*1.1) 0;display:flex;align-items:center;gap:.3em;border-radius:0 0 calc(var(--u)*20) calc(var(--u)*20);background:var(--surface-3);font-size:max(11px,calc(var(--u)*var(--note)));line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
 .card,.disk{transition:background-color .12s,color .12s}
 
@@ -215,7 +217,7 @@ body{transition:background-color .1s}
   .still:is(.wide,.tall){display:none}
   .still.phone{display:block}
   .lines.back{display:none}
-  .pane{border-radius:calc(var(--u)*26)}
+  .pane{--r:calc(var(--u)*26)}
   .unit.b b span{display:none}
   .ways button{padding:0}
   .ways span{display:none}

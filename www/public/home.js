@@ -355,6 +355,7 @@
       const s = pane[k];
       s.el.style.transform = s.dy.v ? `translateY(${px(s.dy.v)})` : '';
       s.more.style.transform = s.grow.v ? `translateY(${px(s.grow.v * (G.card + G.gap))})` : '';
+      s.more.style.setProperty('--grow', s.grow.v.toFixed(4));
       if (s.place) s.place.style.transform = s.el.style.transform;
     }
     for (const t of things) {
@@ -390,6 +391,8 @@
     em.textContent = text;
     em.className = bad ? 'bad' : t.card.classList.contains('busy') ? 'busy' : '';
   };
+  // The shop's address, where there is room for it: not in one of the two narrow panes of a phone.
+  const address = () => (G.W < 600 && shop.pane !== 's' ? '' : 'shop.example.com');
   // The ring: amber runs while it works, green closes when it is live, red stands when it failed.
   const ring = (t, how) => {
     t.card.classList.remove('busy', 'live', 'bad');
@@ -523,7 +526,7 @@
       if (k !== now.db && !now.copy && !unit[k].fall) hide(unit[k]);
     }
     for (const t of [unit.p, unit.b, shop]) {
-      if (t.card.classList.contains('busy')) { ring(t); line(t, t === shop ? 'shop.example.com' : ''); }
+      if (t.card.classList.contains('busy')) { ring(t); line(t, t === shop ? address() : ''); }
       lean(t);
     }
     now.waits = false;
@@ -546,7 +549,7 @@
     const other = now.db === 'p' ? 'b' : 'p';
     if (now.deleted || !unit[now.db].o.to) show(unit[now.db]);
     if (!now.copy) { rename(other, true); show(unit[other]); }
-    if (shop.pane !== 's') { hide(shop); for (const k of ['p', 'b']) pane[k].grow.go(0); await t(180); stand(shop, 's', 0); show(shop, 0); }
+    if (shop.pane !== 's') { hide(shop); for (const k of ['p', 'b']) pane[k].grow.go(0); await t(180); stand(shop, 's', 0); line(shop, address()); show(shop, 0); }
     Object.assign(now, { copy: other, old: null, synced: true, deleted: false, answers: true, shop: true });
     for (const k of ['p', 'b']) { place(k); ring(unit[k]); line(unit[k]); }
     lines();
@@ -794,7 +797,7 @@
     show(shop, -20);
     await t(900);
     ring(shop, 'live');
-    line(shop, 'shop.example.com');
+    line(shop, address());
     now.shop = true;
     done('plug');
     if (!now.deleted) await addStandby(t);

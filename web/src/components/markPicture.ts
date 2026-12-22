@@ -291,7 +291,7 @@ export class MarkPicture {
       return { left: r.left - host.left, top: r.top - host.top, right: r.right - host.left, bottom: r.bottom - host.top }
     }
     // Nobody said what stands on it: a column in the middle.
-    const half = Math.min(320, this.width / 2 - 16)
+    const half = Math.min(240, this.width / 2 - 16)
     return { left: this.width / 2 - half, top: this.height * 0.14, right: this.width / 2 + half, bottom: this.height * 0.86 }
   }
 }

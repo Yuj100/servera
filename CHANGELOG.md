@@ -50,6 +50,9 @@ How to write an entry:
   nothing is kept, and it asks again.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
+- The pages you come in by are new: creating the first account, signing in, joining from an invitation
+  and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
+  about, and show the password while you type it if you want, so nothing asks for it twice.
 
 ### Fixed
 
@@ -69,6 +72,9 @@ How to write an entry:
   once and the service runs again.
 - **Trying a failed move again** no longer stops at "target volume is not empty".
 - A moved Postgres keeps the start options its extensions and point-in-time recovery need.
+- **The browser's error page while Servera restarts.** Going to a page that had not been loaded yet
+  ended there. The dashboard now says that it cannot reach Servera, tries again by itself, and opens
+  the page when it is back.
 - A move is refused before anything stops when the target has no room for the data.
 
 ## v0.1.0-rc.41 (2026-12-21)

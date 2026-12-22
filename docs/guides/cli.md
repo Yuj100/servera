@@ -294,8 +294,8 @@ Waiting for your yes: https://servera.example.com/approve/01a2b3c4-… (10 minut
 Allow it on your phone or in the dashboard, and the command goes on by itself. Refused, or without an answer,
 it stops with exit code 1 and nothing has changed. `servera token list` shows which tokens ask.
 
-The question names who asks: Claude Code and other agents that set `AI_AGENT`, or what you put in
-`SERVERA_AGENT`; otherwise the token.
+The question names who asks: the coding agent that runs the command, as far as it says so (Claude Code,
+Codex, Cursor, Gemini CLI and what sets `AI_AGENT`), or what you put in `SERVERA_AGENT`; otherwise the token.
 
 ## Exit codes
 

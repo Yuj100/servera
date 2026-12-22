@@ -27,16 +27,19 @@ Everything else is done at once.**
    new sign-ins of the command line ask; tokens that exist keep working as they are and are listed as
    "Does Not Ask". Only a person at a screen can turn it off for a token.
 2. **What waits.**
-   - Deleting a database, a bucket, a volume, an environment, a project or a workspace; removing a server
-     that still keeps deleted things. Deleting an app without data does not wait: Put Back covers it.
+   - Deleting a database, a backup, a bucket, a volume, an environment, a project or a workspace; removing a
+     server that still keeps deleted things. Deleting an app without data does not wait: Put Back covers it.
    - Writing over data that is there: a restore, an import, a copy from Railway, a rebuild and its
-     rollback. Into an empty database they do not wait.
+     rollback, filling a bucket's gaps from its backup as it is. Into an empty database they do not wait.
    - A shell in a database's container, and SQL that writes; also what would run a command there by itself:
      its image, its start, health and pre-deploy commands, and variables a program loads code from, the
      project's shared ones too.
    - Opening a database to the internet, or an address that only the team could open, also by giving the
      service a second address.
    - Keeping less of a database's backups, or a longer time between them.
+   - Copying settings from another environment that would do one of these to a database here. The question
+     names every database it changes, and the yes is good only for what was looked at: a source that changed
+     in between is a new question.
    - Letting others in, who could then say yes for it: an invitation, a higher role, moving a project to a
      workspace where others can do more with it, running a stranger's pull request.
 
@@ -58,13 +61,15 @@ Everything else is done at once.**
    however many wait), and a page of its own at `/approve/:id` with two buttons.
 7. **The one who asks waits.** The command line and the MCP server hold on and go on by themselves. A
    question without an answer ends after ten minutes; what was refused stays refused for ten minutes
-   without asking again. A person has at most 20 questions waiting, and 60 in an hour.
+   without asking again, for every token of that person. A person has at most 20 questions waiting, and 60
+   in an hour. Questions outlive their token, so revoking it and making another starts none of this again.
 8. **It fails closed.** A question that cannot be made (the database behind Servera does not answer) is
    an error, not a pass. Questions live in the database, so a restart of Servera loses none.
 9. **The activity log names the token and the agent** for everything they do, and each question with
    its answer.
 10. **Signing the command line in** can be for an agent on one project: that token sees only this project
-    and ends after 30 days.
+    and ends after 30 days. The page asks only in a folder that is linked to a project, and chooses the
+    agent when one ran the command.
 
 ## Alternatives considered
 

@@ -56,8 +56,9 @@ the service's `template`: they can depend on more than the engine, and a standby
 
 A new token also **asks first**: what would lose data or open it to strangers waits for a person's yes
 ([Ask first](ask-first.md)). A token that only deploys apps never meets a question. For a script that, say,
-restores a backup every night, a person can turn it off for its token in the dashboard, or when creating it
-(`POST /tokens` with `"asks": false`, from a signed-in session). Tokens made before this existed do not ask.
+restores a backup every night, a person turns it off: **Stop Asking…** in the token's ⋯ menu
+(`PATCH /tokens/{id}` with `{"asks": false}`, or `POST /tokens` with it, from a signed-in session or a paired
+app). Tokens made before this existed do not ask, and the list says so; **Ask First** is in the same menu.
 
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their

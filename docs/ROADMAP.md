@@ -390,7 +390,7 @@ in `servera-build/ios`.
   final backup before a database is deleted; only an admin can weaken a service's backups
 - ✅ Ask first: what would lose data or open it to strangers waits for a person's yes when an agent or a
   script asks for it ([ADR 0108](adr/0108-ask-first.md), [guide](guides/ask-first.md),
-  `scripts/ask-first-test.sh`); ◐ the sign-in page's choice, the token list and the apps show it
+  `scripts/ask-first-test.sh`), answered in the dashboard; ○ answered in the apps
 
 **Exit:** a node is destroyed in a drill; its databases fail over or are restored to the last
 second (RPO ≈ 0 with replicas, minutes without) from off-site storage.

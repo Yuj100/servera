@@ -16,7 +16,7 @@ const FACES: Record<(typeof KEYS)[number], [string, ReactNode]> = {
 /** The keys a program needs and a phone's keyboard does not have. Control stays down for the next key. */
 export function KeyRow({ ctrl, onCtrl, onKey }: { ctrl: boolean; onCtrl: () => void; onKey: (key: TerminalKey) => void }) {
   return (
-    <div role="toolbar" aria-label="Keys" className="-ml-4 hidden shrink-0 justify-center gap-1 px-2 py-1.5 sm:-ml-15 pointer-coarse:flex">
+    <div role="toolbar" aria-label="Keys" className="-ml-5 hidden shrink-0 justify-center gap-1 px-2 py-1.5 sm:-ml-15 pointer-coarse:flex">
       {KEYS.map((k) => {
         const [name, face] = FACES[k]
         return (

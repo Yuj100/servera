@@ -93,7 +93,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
         <Off ctx={ctx} />
       ) : (
         <div ref={screen} className="relative h-full" data-escape={state === 'live' || undefined}>
-          <div className={cn('h-full pl-4 sm:pl-15', end ? 'pb-(--foot)' : 'max-md:pb-(--foot) md:pb-3')} style={{ paddingBottom: covered || undefined }}>
+          <div className={cn('h-full pl-5 sm:pl-15', end ? 'pb-(--foot)' : 'max-md:pb-(--foot) md:pb-3 pointer-coarse:max-md:has-[textarea:focus]:pb-[max(4px,env(safe-area-inset-bottom))]')} style={{ paddingBottom: covered || undefined }}>
             <Loaded>
               <Suspense>
                 <TerminalView

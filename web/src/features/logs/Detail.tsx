@@ -32,7 +32,7 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
   }, [onClose])
   return (
     <aside ref={box} aria-label={label} className={cn('flex flex-col overflow-hidden', beside ? 'pane mr-4 mb-4 w-[clamp(380px,34vw,560px)] shrink-0 animate-fade-in' : 'absolute inset-0 z-10 bg-bg animate-closer')}>
-      <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3 sm:px-6')}>
+      <header className="flex h-14 shrink-0 items-center gap-1 pr-3 pl-5">
         {!beside && <BackArrow onBack={onClose} />}
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold tabular-nums">{title}</h2>
         {actions}

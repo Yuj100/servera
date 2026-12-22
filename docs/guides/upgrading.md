@@ -37,16 +37,17 @@ rollback included.
 - The button starts the **upgrader** on the control plane's server: a one-off container of the new
   release's agent image (`servera-upgrader`) that runs that release's `upgrade.sh`. It is neither
   the control plane nor the agent, so it keeps going while both restart.
+- While they do (a few seconds), a page your browser has not loaded yet says **Cannot Reach Servera**,
+  and opens by itself when it is back.
 - The images are the release's own, by digest: its `images.txt`, published with the release by the
   workflow that verified their signatures. The API takes only the newest release's version, never
   an image name, and only from an owner's dashboard session or paired app, with the password.
 - The page shows one list of steps: downloading, backing up, restarting Servera, then the other
   servers. While Servera restarts (a few seconds) the page waits for it without errors, and your
-  session stays: it is kept in Servera's database. A page the browser has not loaded yet says
-  **Cannot Reach Servera** and opens by itself when it is back. Once the new version answers, the
-  page loads that version's dashboard, which shows how it ended: **Servera is on vX** with the
-  versions, the servers and how long it took, or **Went back to vY** with the reason and the log.
-  You can close the page meanwhile; Projects says how it ended, and the result is kept in
+  session stays: it is kept in Servera's database. Once the new version answers, the page loads
+  that version's dashboard, which shows how it ended: **Servera is on vX** with the versions, the
+  servers and how long it took, or **Went back to vY** with the reason and the log. You can close
+  the page meanwhile; Projects says how it ended, and the result is kept in
   `/var/lib/servera/upgrade/status.json`, the log beside it.
 - **One upgrade carries every server** ([ADR 0070](../adr/0070-one-click-upgrade-of-every-server.md)):
   once Servera runs the new version, it upgrades each other server's agent the same way, one at a

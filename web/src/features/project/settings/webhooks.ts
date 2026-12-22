@@ -16,7 +16,7 @@ export function receiverOf(url: string): Webhook['format'] {
 const RECEIVERS: Record<Webhook['format'], string> = { slack: 'Slack', discord: 'Discord', servera: '' }
 
 /** What a webhook is called: its name, else who receives it. */
-export const titleOf = (w: Pick<Webhook, 'name' | 'format' | 'url'>) => w.name || RECEIVERS[w.format] || w.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+export const titleOf = (w: Pick<Webhook, 'name' | 'format' | 'url'>) => w.name || RECEIVERS[w.format] || w.url.replace(/^\w+:\/\//, '').replace(/\/.*$/, '')
 
 /** What an event is called here: "Crashed" for deployment.crashed; one the catalog does not have keeps its type. */
 export const eventLabel = (type: string, catalog: WebhookEventInfo[]) => (type === 'test' ? 'Test' : (catalog.find((e) => e.type === type)?.label ?? type))

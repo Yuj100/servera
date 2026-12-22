@@ -91,6 +91,9 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
     meta: { silent: true },
     onSuccess: (r) => onSaved(r.webhook, 'secret' in r && r.webhook.format === 'servera' ? r.secret : undefined),
   })
+  const why = save.error ? errorMessage(save.error) : undefined
+  // What it says of the address belongs under that field.
+  const address = why && /^url /i.test(why) ? why.replace(/^url /i, 'The address ') : undefined
   const setHeader = (key: number, o: Partial<HeaderRow>) => setHeaders((rows) => rows.map((r) => (r.key === key ? { ...r, ...o } : r)))
   return (
     <form
@@ -102,7 +105,7 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
         if (!none) save.mutate()
       }}
     >
-      <Field label="Address" htmlFor="webhook-url" hint={webhook && 'Leave empty to keep it'}>
+      <Field label="Address" htmlFor="webhook-url" hint={webhook && 'Leave empty to keep it'} error={address}>
         <div className="relative">
           <Input
             id="webhook-url"
@@ -111,8 +114,12 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
             spellCheck={false}
             autoComplete="off"
             placeholder={webhook ? webhook.url : 'https://'}
+            aria-invalid={!!address || undefined}
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              if (address) save.reset()
+            }}
             className="pr-10!"
           />
           {receiver !== 'servera' && <ChannelMark kind={receiver} className="pointer-events-none absolute inset-y-0 right-3.5 my-auto size-4 animate-fade-in" />}
@@ -208,7 +215,7 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
         </div>
       )}
 
-      {save.error && <ErrorState message={errorMessage(save.error)} />}
+      {why && !address && <ErrorState message={why} />}
       <DialogFooter>
         {/* Slack and Discord read none. */}
         {receiver === 'servera' && (

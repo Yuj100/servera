@@ -20,7 +20,7 @@ export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: s
   return (
     <div ref={ref} role="alert" className="flex scroll-mb-24 flex-col gap-1.5">
       <p className="text-body font-medium text-danger">{sentence(problem.summary)}</p>
-      {problem.fix && <p className="text-body text-fg">{linked(problem.fix)}</p>}
+      {problem.fix && <p className="text-body text-fg">{linked(sentence(problem.fix))}</p>}
       {raw && raw !== problem.summary && <ErrorDetails text={raw} label="What it answered" />}
     </div>
   )

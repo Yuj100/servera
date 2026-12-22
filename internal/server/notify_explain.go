@@ -14,6 +14,10 @@ type channelProblem struct {
 	Fix     string `json:"fix,omitempty"`
 }
 
+// serviceHosts are the addresses the services' messages go to. Slack's format is also understood by
+// receivers of one's own, so the kind of a channel does not say which address it has.
+var serviceHosts = map[string]string{"api.telegram.org": "Telegram", "hooks.slack.com": "Slack", "discord.com": "Discord"}
+
 var httpStatusRe = regexp.MustCompile(`^(\d{3}) `)
 
 // explainChannelError turns the error a channel's last delivery returned into a channelProblem. It
@@ -110,6 +114,15 @@ func explainChannelError(kind, raw string) *channelProblem {
 			return p("The email server does not offer encryption on this port", "Use port 465 with TLS, or STARTTLS on 587.")
 		case has("550", "551", "553", "mailbox", "recipient", "relay"):
 			return p("The email server would not deliver to this address", "Check the address, and that the server may send to other domains.")
+		}
+	}
+
+	// A service's own address is right and up: when it cannot be reached, the way there is closed.
+	if status == 0 {
+		for host, name := range serviceHosts {
+			if has(" " + host + ":") {
+				return p("Servera cannot reach "+name, "The network Servera's own server is on may block it.")
+			}
 		}
 	}
 

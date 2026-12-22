@@ -139,7 +139,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
                 </span>
                 <Input
                   id="domain-base"
-                  className="pl-6"
+                  className="pl-[22.5px]"
                   value={own.base}
                   placeholder={example.base}
                   spellCheck={false}
@@ -243,8 +243,8 @@ function Name({ n, className }: { n: NewName; className: string }) {
   const s = standing(n.check)
   const state = (
     <span key={s.says} role="status" className="flex shrink-0 items-center gap-2 text-body text-fg-muted animate-label-in">
-      {/* One width for both, so that the words line up. */}
-      <span className="flex w-4 justify-center">
+      {/* One width for both, so that the words line up in their column. */}
+      <span className="flex justify-center sm:w-4">
         {s.is === 'ok' ? <DrawnCheck className="size-4 text-success" /> : <Dot tone="warning" className={s.is === 'waiting' ? 'animate-pulse-dot' : undefined} />}
       </span>
       {s.says}

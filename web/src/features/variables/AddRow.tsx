@@ -99,7 +99,7 @@ export function AddRow({
     // One line, or anything once there is a name, is the value it was pasted into.
     if (!env || (e.target === valueRef.current && (name || found.length === 1))) return
     e.preventDefault()
-    if (found.length === 1 && !name) {
+    if (found.length === 1) {
       change({ name: found[0][0], value: found[0][1] })
       return valueRef.current?.focus()
     }

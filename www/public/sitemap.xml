@@ -4,6 +4,7 @@
   <url><loc>https://servera.build/templates/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/activepieces/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/actual/</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://servera.build/templates/affine/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/anythingllm/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/apache-answer/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/superset/</loc><lastmod>2026-12-22</lastmod></url>
@@ -30,6 +31,7 @@
   <url><loc>https://servera.build/templates/grafana/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/healthchecks/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/hedgedoc/</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://servera.build/templates/immich/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/infisical/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/joplin-server/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/kanboard/</loc><lastmod>2026-12-22</lastmod></url>
@@ -73,6 +75,7 @@
   <url><loc>https://servera.build/templates/snipe-it/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/stirling-pdf/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/trilium/</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://servera.build/templates/twenty/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/umami/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/unleash/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/uptime-kuma/</loc><lastmod>2026-12-22</lastmod></url>

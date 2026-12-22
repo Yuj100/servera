@@ -1,10 +1,11 @@
 # Servera templates
 
-79 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+82 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
 dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
 
 - [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
 - [Actual Budget](https://servera.build/templates/actual/) (`actual`, Finance): Personal budgeting with envelope budgets, synced across your devices.
+- [AFFiNE](https://servera.build/templates/affine/) (`affine`, Productivity): Docs, whiteboards and databases in one workspace, a Notion and Miro alternative, on Postgres with pgvector and Redis; needs about 1 GB of memory, and uploads live in a bucket on the control plane's disk.
 - [AnythingLLM](https://servera.build/templates/anythingllm/) (`anythingllm`, AI): Chat with your documents and run agents on the LLM provider you choose, with a vector database built in.
 - [Apache Answer](https://servera.build/templates/apache-answer/) (`apache-answer`, Communication): Q&A for a team or a community, with questions, answers, tags, votes and reputation, on Postgres.
 - [Apache Superset](https://servera.build/templates/superset/) (`superset`, Analytics): Business intelligence: dashboards, charts and SQL exploration over your databases, on Postgres and Valkey. Needs about 1 GB of memory.
@@ -31,6 +32,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Grafana](https://servera.build/templates/grafana/) (`grafana`, Monitoring): Dashboards and alerts for your metrics, logs and traces, with its data in SQLite.
 - [Healthchecks](https://servera.build/templates/healthchecks/) (`healthchecks`, Monitoring): Cron job and background task monitoring that alerts you when a ping is late, on Postgres.
 - [HedgeDoc](https://servera.build/templates/hedgedoc/) (`hedgedoc`, Productivity): Collaborative Markdown notes, edited together in real time, on Postgres.
+- [Immich](https://servera.build/templates/immich/) (`immich`, Media): Photo and video library with backup from your phone, albums, sharing, faces, places and smart search, on Postgres with pgvector and Redis; needs about 6 GB of memory.
 - [Infisical](https://servera.build/templates/infisical/) (`infisical`, Security): Secrets management for teams and their apps, with environments, versioning, rotation and machine identities, on Postgres and Redis.
 - [Joplin Server](https://servera.build/templates/joplin-server/) (`joplin-server`, Productivity): Sync server for the Joplin notes apps, with sharing and multiple users, on Postgres.
 - [Kanboard](https://servera.build/templates/kanboard/) (`kanboard`, Productivity): A simple Kanban board for projects and tasks, with swimlanes, subtasks and automatic actions, on Postgres.
@@ -74,6 +76,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Snipe-IT](https://servera.build/templates/snipe-it/) (`snipe-it`, Productivity): IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
 - [Stirling-PDF](https://servera.build/templates/stirling-pdf/) (`stirling-pdf`, Productivity): Merge, split, convert, sign and edit PDF files in the browser.
 - [Trilium Notes](https://servera.build/templates/trilium/) (`trilium`, Productivity): A hierarchical note-taking app for a personal knowledge base, with rich text, code and canvas notes, scripting and desktop sync.
+- [Twenty](https://servera.build/templates/twenty/) (`twenty`, Productivity): Open-source CRM with a modern interface, custom objects and fields, workflows and an API, on Postgres and Redis; needs about 2.5 GB of memory, and files live in a bucket on the control plane's disk.
 - [Umami](https://servera.build/templates/umami/) (`umami`, Analytics): Privacy-friendly web analytics, a Google Analytics alternative, on Postgres.
 - [Unleash](https://servera.build/templates/unleash/) (`unleash`, Developer tools): Feature flags with gradual rollouts, targeting and A/B tests, on Postgres.
 - [Uptime Kuma](https://servera.build/templates/uptime-kuma/) (`uptime-kuma`, Monitoring): Uptime monitoring and status pages for your sites and services.

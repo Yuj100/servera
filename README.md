@@ -15,7 +15,7 @@ curl -fsSL https://get.servera.build | sudo bash
 
 [One line](docs/guides/installation.md), on Ubuntu 24.04 or 26.04 with 2 GB of memory. No domain? It gets a free name. No server?
 [The Mac app](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg) (macOS 26)
-turns your Mac into one.
+turns your Mac into one, and with a free Cloudflare account it opens your apps to everyone.
 
 ## Go ahead. Break it.
 

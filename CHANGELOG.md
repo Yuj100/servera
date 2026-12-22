@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.43 (2026-12-23)
+
+What runs on your own computer can open to everyone, at an address you already have.
+
+### Upgrade notes
+
+Nothing to do.
+
 ### Added
 
 - **Publish what runs on your own computer.** A private installation (**Use This Mac** in Servera for Mac)

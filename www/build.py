@@ -419,7 +419,7 @@ write("index.md", f"""# Servera
 - License: Apache 2.0, without a paid tier. Source: {GITHUB_URL}
 - A public preview. Current release: {VERSION}
 - Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `{INSTALL}`
-- Without a server: Servera for Mac turns the Mac itself into one ({DOCS}/guides/your-own-computer). Download: {MAC}
+- Without a server: Servera for Mac turns the Mac itself into one, and publishes its apps through a free Cloudflare account ({DOCS}/guides/your-own-computer). Download: {MAC}
 - Documentation: {DOCS}
 
 {sections(home)}""".rstrip() + "\n")

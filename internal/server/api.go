@@ -568,9 +568,9 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "a restricted token cannot create projects")
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be 1-80 characters")
+	var err error
+	if in.Name, err = givenName(in.Name, projectNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	uid := principal(r.Context()).UserID
@@ -668,7 +668,10 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Name != nil {
-		p.Name = strings.TrimSpace(*in.Name)
+		if p.Name, err = givenName(*in.Name, projectNameMax); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if in.Description != nil {
 		p.Description = *in.Description
@@ -680,10 +683,6 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		}
 		p.GitHubBuildLogs = *in.GitHubBuildLogs
 		s.audit(r, &p.ID, "project.github_build_logs", "project", &p.ID, map[string]bool{"on": p.GitHubBuildLogs})
-	}
-	if p.Name == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name is required")
-		return
 	}
 	if err := s.store.UpdateProject(r.Context(), p.ID, p.Name, p.Description); err != nil {
 		s.fail(w, err)
@@ -807,9 +806,8 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 60 || model.Slugify(in.Name) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name must be 1-60 characters with at least one letter or digit")
+	if in.Name, err = givenName(in.Name, environmentNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if err := s.environmentNameFree(r.Context(), p.ID, envID, in.Name); err != nil {
@@ -857,8 +855,8 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if strings.TrimSpace(in.Name) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name is required")
+	if in.Name, err = givenName(in.Name, environmentNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if in.From != nil {
@@ -867,11 +865,11 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, strings.TrimSpace(in.Name)); err != nil {
+	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, in.Name); err != nil {
 		s.fail(w, err)
 		return
 	}
-	env, err := s.store.CreateEnvironment(r.Context(), p.ID, strings.TrimSpace(in.Name), in.From)
+	env, err := s.store.CreateEnvironment(r.Context(), p.ID, in.Name, in.From)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1197,8 +1195,8 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, errOthersImage.Error())
 		return
 	}
-	if len(ns.Name) > 64 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be at most 64 characters")
+	if ns.Name, err = givenName(ns.Name, serviceNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if in.NodeID != nil {
@@ -1313,7 +1311,13 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.UpdateService(r.Context(), sv.ID, strings.TrimSpace(in.Name), in.Icon, in.CanvasX, in.CanvasY); err != nil {
+	if in.Name = strings.TrimSpace(in.Name); in.Name != "" {
+		if in.Name, err = givenName(in.Name, serviceNameMax); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if err := s.store.UpdateService(r.Context(), sv.ID, in.Name, in.Icon, in.CanvasX, in.CanvasY); err != nil {
 		s.fail(w, err)
 		return
 	}

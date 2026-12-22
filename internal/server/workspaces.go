@@ -9,7 +9,6 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 )
@@ -17,14 +16,6 @@ import (
 // Workspaces (ADR 0042): the installation's administrator creates one and owns it; its owner or an admin renames
 // it; its owner deletes it once it has no projects. A project moves between two workspaces its
 // mover administers. The installation's administrator is a separate flag on the user.
-
-func workspaceName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 60 {
-		return "", validationError{errors.New("name must be 1-60 characters")}
-	}
-	return name, nil
-}
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in createWorkspaceRequest
@@ -48,7 +39,7 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, `github accounts are GitHub logins, "@token" or "*"`)
 		return
 	}
-	name, err := workspaceName(in.Name)
+	name, err := givenName(in.Name, workspaceNameMax)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -97,7 +88,7 @@ func (s *Server) renameWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	name, err := workspaceName(in.Name)
+	name, err := givenName(in.Name, workspaceNameMax)
 	if err != nil {
 		s.fail(w, err)
 		return

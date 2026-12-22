@@ -103,3 +103,16 @@ func TestDashboardSaysTheSame(t *testing.T) {
 		t.Error("web/src/lib/words.json differs from internal/words/words.json: run scripts/sync-words.sh")
 	}
 }
+
+// Text is shortened between its letters, however many bytes they take.
+func TestCut(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{{"shop", 4, "shop"}, {"shops", 4, "sho…"}, {"şşşş", 4, "şşşş"}, {"şşşşş", 4, "şşş…"}, {"", 4, ""}} {
+		if got := Cut(c.in, c.n); got != c.want {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
+		}
+	}
+}

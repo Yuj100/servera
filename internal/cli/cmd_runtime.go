@@ -778,10 +778,7 @@ func variableCmd() *cobra.Command {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				v := res.Resolved[k]
-				if len(v) > 60 {
-					v = v[:57] + "…"
-				}
+				v := words.Cut(res.Resolved[k], 60)
 				name := k
 				if !own[k] {
 					name = dim(k)
@@ -1239,7 +1236,7 @@ func backupCmd() *cobra.Command {
 		}
 		rows := [][]string{{dim("STARTED"), dim("TRIGGER"), dim("STATUS"), dim("SOURCE"), dim("DETAIL")}}
 		for _, d := range ds {
-			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), fmt.Sprint(d["trigger"]), statusColor(fmt.Sprint(d["status"])), fmt.Sprint(d["source"]), truncate(fmt.Sprint(d["detail"]), 70)})
+			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), fmt.Sprint(d["trigger"]), statusColor(fmt.Sprint(d["status"])), fmt.Sprint(d["source"]), words.Cut(fmt.Sprint(d["detail"]), 70)})
 		}
 		table(rows)
 		return nil

@@ -13,6 +13,7 @@ import (
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- restore drills ---------------------------------------------------------------------------
@@ -170,7 +171,7 @@ func (s *Server) emitDrillFailed(d RestoreDrill, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": d.BackupID, "drill": d.ID, "detail": detail}
-		ev.Message = fmt.Sprintf("Restore drill of %s (%s/%s) failed: the latest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("Restore drill of %s (%s/%s) failed: the latest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(detail, 200))
 		s.dispatch(ctx, ev)
 	}()
 }

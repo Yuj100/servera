@@ -383,9 +383,9 @@ func deploymentCmd() *cobra.Command {
 		for _, d := range deps {
 			src := d.Source.Image
 			if d.Source.Commit != "" {
-				src = d.Source.Commit[:min(7, len(d.Source.Commit))] + " " + truncate(d.Source.Message, 40)
+				src = d.Source.Commit[:min(7, len(d.Source.Commit))] + " " + words.Cut(d.Source.Message, 40)
 			} else if d.Source.Upload != "" {
-				src = "upload " + truncate(d.Source.Message, 40)
+				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
 			rows = append(rows, []string{d.ID, statusColor(d.Status), d.Trigger, src, ago(d.CreatedAt)})
 		}
@@ -914,13 +914,6 @@ func deployTemplateCmd() *cobra.Command {
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
 
 func ago(ts string) string {
 	t, err := time.Parse(time.RFC3339Nano, ts)

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Commands that complete the Railway CLI surface: delete, cron list, templates search,
@@ -82,7 +83,7 @@ func cronListCmd() *cobra.Command {
 		}
 		rows := [][]string{{dim("SERVICE"), dim("SCHEDULE (UTC)"), dim("COMMAND"), dim("STATUS")}}
 		for _, r := range out {
-			rows = append(rows, []string{r.Service, r.Schedule, truncate(r.Command, 50), statusColor(r.Status)})
+			rows = append(rows, []string{r.Service, r.Schedule, words.Cut(r.Command, 50), statusColor(r.Status)})
 		}
 		table(rows)
 		return nil
@@ -119,7 +120,7 @@ func templatesSearchCmd() *cobra.Command {
 		}
 		rows := [][]string{{dim("TEMPLATE"), dim("NAME"), dim("DESCRIPTION")}}
 		for _, t := range out {
-			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), truncate(fmt.Sprint(t["description"]), 60)})
+			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), words.Cut(fmt.Sprint(t["description"]), 60)})
 		}
 		table(rows)
 		fmt.Println(dim("Deploy one with: servera deploy -t <template>"))

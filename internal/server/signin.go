@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
@@ -22,6 +23,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- sign-in through an identity provider (ADR 0065) ----------------------------------------
@@ -447,7 +449,7 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e := q.Get("error"); e != "" {
-		s.ssoFail(w, r, "The provider did not sign you in ("+truncate(e, 60)+").")
+		s.ssoFail(w, r, "The provider did not sign you in ("+words.Cut(e, 60)+").")
 		return
 	}
 	if !s.loginLimiter.allow(s.clientIP(r)) {
@@ -811,8 +813,8 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 	case p.Kind != "oidc" && p.Kind != "github" && p.Kind != "saml":
 		s.fail(w, validationError{errors.New("kind is oidc, github or saml")})
 		return
-	case p.Name == "" || len(p.Name) > 40:
-		s.fail(w, validationError{errors.New("give the provider a name of up to 40 characters")})
+	case p.Name == "" || utf8.RuneCountInString(p.Name) > providerNameMax:
+		s.fail(w, validationError{fmt.Errorf("give the provider a name of up to %d characters", providerNameMax)})
 		return
 	case !slices.Contains([]string{"viewer", "member", "admin"}, p.JoinRole):
 		s.fail(w, validationError{errors.New("joinRole is viewer, member or admin")})
@@ -875,7 +877,7 @@ func issuerProblem(issuer string, err error) error {
 	var unreachable *url.Error
 	switch {
 	case errors.As(err, &other):
-		return fmt.Errorf("this provider's issuer is %s", truncate(other.Discovered, 200))
+		return fmt.Errorf("this provider's issuer is %s", words.Cut(other.Discovered, 200))
 	case errors.As(err, &unreachable) && unreachable.Timeout():
 		return fmt.Errorf("%s did not answer in time", issuer)
 	case errors.As(err, &unreachable):

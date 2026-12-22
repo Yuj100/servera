@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // GitHub App integration.
@@ -379,7 +380,7 @@ func (s *Server) reportStatus(dep Deployment, state, description string) {
 			return
 		}
 		env, _ := s.store.GetEnvironment(ctx, dep.EnvironmentID)
-		r := hostReport{dep: dep, sv: sv, env: env, state: state, description: truncate(description, 140),
+		r := hostReport{dep: dep, sv: sv, env: env, state: state, description: words.Cut(description, 140),
 			context: fmt.Sprintf("servera/%s (%s)", sv.Slug, env.Name),
 			target:  fmt.Sprintf("%s/projects/%s?service=%s&tab=deployments", s.publicURL(), sv.ProjectID, sv.ID)}
 		var preview bool
@@ -413,13 +414,6 @@ func (s *Server) reportStatus(dep Deployment, state, description string) {
 		}
 		s.reportGitHubDeployment(ctx, gh, r)
 	})
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
 }
 
 // ---- manifest flow ----------------------------------------------------------------------------

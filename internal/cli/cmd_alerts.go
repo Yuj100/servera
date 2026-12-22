@@ -9,6 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Webhooks (per project) and monitors (per service): CLI commands and MCP tools.
@@ -86,7 +88,7 @@ func webhookCmd() *cobra.Command {
 			}
 			last := h.LastStatus
 			if h.LastError != "" {
-				last = red(truncate(h.LastError, 40))
+				last = red(words.Cut(h.LastError, 40))
 			}
 			if !h.Enabled {
 				last = dim("disabled")

@@ -323,7 +323,7 @@ func (s *Server) sendChannel(ctx context.Context, c NotificationChannel, ev *Eve
 		if !ok {
 			return errors.New("set up SMTP in Settings → Notifications first")
 		}
-		subject := "[Servera] " + truncate(strings.SplitN(ev.Message, "\n", 2)[0], 120)
+		subject := "[Servera] " + words.Cut(strings.SplitN(ev.Message, "\n", 2)[0], 120)
 		return sendMail(ctx, st, c.cfg.Email, subject, text+"\n\nEvent: "+ev.Type+"\nTime: "+ev.Timestamp.Format(time.RFC1123))
 	}
 	return fmt.Errorf("unknown channel kind %q", c.Kind)
@@ -618,7 +618,10 @@ func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) applyChannelInput(r *http.Request, c *NotificationChannel, in channelInput) error {
 	if in.Name != "" {
-		c.Name = strings.TrimSpace(in.Name)
+		var err error
+		if c.Name, err = givenName(in.Name, otherNameMax); err != nil {
+			return err
+		}
 	}
 	switch c.Kind {
 	case "webhook", "slack", "discord":

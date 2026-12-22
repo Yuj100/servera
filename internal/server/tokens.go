@@ -122,9 +122,9 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 100 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be 1-100 characters")
+	var err error
+	if in.Name, err = givenName(in.Name, tokenNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	var role *string

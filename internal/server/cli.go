@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 	"github.com/servera-build/servera/scripts"
 )
 
@@ -100,9 +101,9 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(),
-		client: truncate(strings.TrimSuffix(in.Client, ".local"), 80), // a Mac's name on its network, less its ending
-		agent:  truncate(strings.TrimSpace(in.Agent), 40),
-		ip:     s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+		client: words.Cut(strings.TrimSuffix(in.Client, ".local"), 80), // a Mac's name on its network, less its ending
+		agent:  words.Cut(strings.TrimSpace(in.Agent), 40),
+		ip:     s.clientIP(r), userAgent: words.Cut(r.UserAgent(), 120), created: time.Now()}
 	s.cli.mu.Lock()
 	s.cli.gc()
 	s.cli.byCode[l.deviceCode] = l
@@ -299,7 +300,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 	uid := principal(r.Context()).UserID
 	cfg := inst.Config
 	d := Deployment{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: "cli", TriggeredBy: &uid, Config: cfg, NodeID: inst.NodeID,
-		Source: DeploymentSource{Upload: id.String(), UploadSHA256: sum, Message: truncate(r.Header.Get("X-Servera-Message"), 200)}}
+		Source: DeploymentSource{Upload: id.String(), UploadSHA256: sum, Message: words.Cut(r.Header.Get("X-Servera-Message"), 200)}}
 	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
 		s.fail(w, err)
 		return

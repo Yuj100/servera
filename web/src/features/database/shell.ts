@@ -69,3 +69,15 @@ export function shellText(v: unknown, depth = 0): string {
   }
   return JSON.stringify(v) ?? 'undefined'
 }
+
+/** The same in one line: { name: "Ada", tags: [1, 2] }. */
+export function shellLine(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(shellLine).join(', ')}]`
+  if (isObject(v)) {
+    const w = wrapper(v)
+    if (w) return w
+    const parts = Object.entries(v).map(([k, x]) => `${BARE_KEY.test(k) ? k : JSON.stringify(k)}: ${shellLine(x)}`)
+    return parts.length > 0 ? `{ ${parts.join(', ')} }` : '{}'
+  }
+  return JSON.stringify(v) ?? 'undefined'
+}

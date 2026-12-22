@@ -453,6 +453,11 @@ export type RedisVersionInfo = Schemas['RedisVersionInfo']
 
 export type MySQLVersionInfo = Schemas['MySQLVersionInfo']
 
+export type MongoVersionInfo = Schemas['MongoVersionInfo']
+
+/** What a running database is and can move to, by its engine. */
+export type DBVersionInfo = Schemas['DbVersionResponse']
+
 /** How long a running release is supported, from the version catalog (ADR 0029). */
 export type Support = Schemas['Support']
 

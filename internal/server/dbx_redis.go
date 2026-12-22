@@ -461,13 +461,34 @@ func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, wri
 		return nil, err
 	}
 	out := strings.TrimSpace(res.Stdout)
-	if strings.HasPrefix(out, "(error)") || strings.HasPrefix(out, "ERR") || res.ExitCode != 0 {
-		return nil, validationError{errors.New(strings.TrimSpace(strings.TrimPrefix(out+" "+res.Stderr, "(error) ")))}
+	if refused := redisRefusal(out); refused != "" {
+		return nil, validationError{errors.New(refused)}
+	}
+	if res.ExitCode != 0 {
+		return nil, validationError{errors.New(strings.TrimSpace(out + " " + res.Stderr))}
 	}
 	if json.Valid([]byte(out)) {
 		return &RedisReply{Reply: json.RawMessage(out)}, nil
 	}
 	return &RedisReply{Text: out}, nil
+}
+
+// redisRefusal is what the server said when it refused a command, or "". The CLI ends with 0 then:
+// it writes (error) ERR …, and with --json error:"ERR …", which is not JSON.
+func redisRefusal(out string) string {
+	if quoted, ok := strings.CutPrefix(out, "error:"); ok {
+		var said string
+		if json.Unmarshal([]byte(quoted), &said) == nil {
+			return said
+		}
+	}
+	if said, ok := strings.CutPrefix(out, "(error) "); ok {
+		return said
+	}
+	if strings.HasPrefix(out, "ERR ") {
+		return out
+	}
+	return ""
 }
 
 // ---- health --------------------------------------------------------------------------------------
@@ -525,10 +546,10 @@ func redisFindings(h *RedisHealth) []Finding {
 	out := []Finding{} // never null: the dashboard lists them
 	if st := h.Info["persistence"]["rdb_last_bgsave_status"]; st != "" && st != "ok" {
 		out = append(out, Finding{Level: "critical", Title: "The last snapshot failed",
-			Detail: "Valkey could not write its snapshot to disk; with a full disk, writes may stop. Check Storage."})
+			Detail: "It could not be written to disk; with a full disk, writes may stop too.", Place: "storage"})
 	}
 	if st := h.Info["persistence"]["aof_last_write_status"]; st != "" && st != "ok" {
-		out = append(out, Finding{Level: "critical", Title: "Writing the append-only file failed", Detail: "Check that the volume has free space."})
+		out = append(out, Finding{Level: "critical", Title: "Writing the append-only file failed", Detail: "What was written since then may be lost with a restart.", Place: "storage"})
 	}
 	maxmem, used := infoInt(h, "memory", "maxmemory"), infoInt(h, "memory", "used_memory")
 	policy := h.Info["memory"]["maxmemory_policy"]
@@ -562,7 +583,7 @@ func redisFindings(h *RedisHealth) []Finding {
 	}
 	if h.SlowLog > 0 {
 		out = append(out, Finding{Level: "info", Title: fmt.Sprintf("%s in the slow log", plural(int(h.SlowLog), "command")),
-			Detail: "Run SLOWLOG GET 10 in Query to see them."})
+			Detail: "They took longer than 10 ms, and everyone waited: Redis runs one command at a time.", Place: "slow-log"})
 	}
 	return out
 }

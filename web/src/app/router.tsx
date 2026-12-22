@@ -243,6 +243,8 @@ export interface ProjectSearch {
   from?: string
   until?: string
   log?: number
+  /** What is open in a database's Data: a table or a collection ("public.orders"), a key. */
+  open?: string
 }
 
 export const projectRoute = createRoute({
@@ -258,6 +260,7 @@ export const projectRoute = createRoute({
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
     ...logsSearch(s),
+    open: typeof s.open === 'string' && s.open.length <= 1024 ? s.open : undefined,
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
   // A slow answer does not hold the page back.

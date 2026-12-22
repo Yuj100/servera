@@ -60,7 +60,7 @@ src/
     agents/     connecting an AI agent or a CLI (MCP)
     auth/       setup (first run), login, CLI login, invitations
     compose/    import from a Docker Compose file: the file and its map
-    database/   a database service's Database tab: data, query, health
+    database/   a database's Data (browse, query, health) and its settings
     logs/       lines, wherever they are read: a project's and a service's logs, a build's
     new/        the page that starts a project: Add
     nodes/      nodes page

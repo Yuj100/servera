@@ -63,11 +63,15 @@ export function DialogContent({
           sheetClass,
           className,
         )}
+        // What takes Escape for itself, such as a field that it empties, says so.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as Element | null)?.closest?.('[data-escape]')) e.preventDefault()
+        }}
       >
         <FocusBefore note={(el) => (before.current = el)} />
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
-            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>
+            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">{title}</RD.Title>
             {description ? (
               <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>
             ) : (

@@ -61,6 +61,7 @@ import type {
   ProjectListItem,
   RailwayProject,
   DBTable,
+  DBVersionInfo,
   DBRowsPage,
   DBFilter,
   DBRowChange,
@@ -69,9 +70,6 @@ import type {
   DBActionResult,
   DBExtension,
   DBRebuild,
-  PGVersionInfo,
-  RedisVersionInfo,
-  MySQLVersionInfo,
   ImageUpdate,
   RedisKeys,
   RedisKeyDetail,
@@ -697,6 +695,7 @@ export const api = {
         desc: q.desc ? true : undefined,
         filters: q.filters?.length ? JSON.stringify(q.filters) : undefined,
         full: q.full ? true : undefined,
+        count: q.count === false ? 'false' : undefined,
       },
     }),
   dbApplyRows: (id: UUID, environmentId: UUID, table: string, changes: DBRowChange[]) =>
@@ -729,9 +728,8 @@ export const api = {
       query: env(environmentId),
       body: { name, install } satisfies Schemas['DbSetExtensionRequest'],
     }),
-  dbVersion: (id: UUID, environmentId: UUID) => request<PGVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
-  redisVersion: (id: UUID, environmentId: UUID) =>
-    request<RedisVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
+  dbVersion: (id: UUID, environmentId: UUID) =>
+    request<DBVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   dbRebuild: (id: UUID, environmentId: UUID, body: Schemas['DbRebuildRequest']) =>
     request<DBRebuild>('POST', `/services/${id}/database/rebuild`, { query: env(environmentId), body }),
   dbRebuildRollback: (id: UUID, environmentId: UUID) =>
@@ -744,8 +742,6 @@ export const api = {
     request<ImageUpdate[]>('GET', `/projects/${projectId}/image-updates`, { query: env(environmentId) }),
   applyImageUpdate: (id: UUID, environmentId: UUID) =>
     request<Deployment>('POST', `/services/${id}/image-update`, { query: env(environmentId) }),
-  mysqlVersion: (id: UUID, environmentId: UUID) =>
-    request<MySQLVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   mysqlUpgrade: (id: UUID, environmentId: UUID, version: string) =>
     request<Schemas['DbUpdateImageResponse']>('POST', `/services/${id}/database/update-image`, {
       query: env(environmentId),

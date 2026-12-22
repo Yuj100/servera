@@ -91,9 +91,13 @@ func TestBaseBackupsOfUse(t *testing.T) {
 	same("nothing kept elsewhere", bases(false), oldest, newest)
 	same("with copies elsewhere", bases(true), oldest, copied, newest)
 
-	// It ran without an archive until two days ago: what was taken before has no log to replay.
+	// It ran without an archive until two days ago: what was taken before has no log to replay. The end
+	// of such a deployment is noted an hour early.
 	exec(`INSERT INTO deployments (id,service_id,environment_id,node_id,status,trigger,config,source,created_at,live_at,finished_at)
-		SELECT gen_random_uuid(),service_id,environment_id,node_id,'removed','manual','{"deploy":{}}',source,now() - interval '8 days',now() - interval '8 days',now() - interval '2 days' FROM deployments WHERE id=$1`, f.deployment.ID)
+		SELECT gen_random_uuid(),service_id,environment_id,node_id,'removed','manual','{"deploy":{}}',source,now() - interval '8 days',now() - interval '8 days',now() - interval '49 hours' FROM deployments WHERE id=$1`, f.deployment.ID)
+	exec(`UPDATE deployments SET live_at=now() - interval '48 hours' WHERE id=$1`, f.deployment.ID)
+	before := take(2, here, "none")
+	exec(`UPDATE backups SET created_at=now() - interval '2 days 30 minutes', finished_at=now() - interval '2 days 20 minutes' WHERE id=$1`, before.ID)
 	same("after the archive was off", bases(true), newest)
 	_ = left
 

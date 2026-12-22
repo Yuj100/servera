@@ -27,7 +27,8 @@ const WRITTEN: Array<Step['at']> = ['organization', 'token', 'prompt']
 export interface AddHandle {
   /** What Escape does here; false when there is nothing left to go back from. */
   back: () => boolean
-  focus: () => void
+  /** Gives the field the focus; false on a touch screen, where a keyboard would come over the list with it. */
+  focus: () => boolean
 }
 
 interface Props {
@@ -39,6 +40,8 @@ interface Props {
   trip?: string
   onDone?: () => void
   onLeave?: () => void
+  /** The field takes the focus as it comes; not in a dialog, which first notes what had it. */
+  autoFocus?: boolean
   className?: string
   ref?: Ref<AddHandle>
 }
@@ -53,7 +56,7 @@ export function Add(props: Props) {
   return <p className="px-6 py-10 text-center text-lead text-fg-muted">{props.place ? 'You can look at this project, but not add to it' : 'You can look at this workspace, but not add to it'}</p>
 }
 
-function Surface({ place, page = false, trip, onDone, onLeave, className, ref }: Props) {
+function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true, className, ref }: Props) {
   const touch = useMediaQuery('(pointer: coarse)')
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
@@ -150,7 +153,13 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
     return () => clearTimeout(t)
   }, [looked])
 
-  useImperativeHandle(ref, () => ({ back, focus: () => field.current?.focus() }))
+  useImperativeHandle(ref, () => ({
+    back,
+    focus: () => {
+      if (!touch) field.current?.focus()
+      return !touch
+    },
+  }))
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return
@@ -205,7 +214,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
             ref={field}
             id={`${id}-field`}
             data-add
-            autoFocus={!touch}
+            autoFocus={autoFocus && !touch}
             type={view.secret ? 'password' : 'text'}
             role="combobox"
             aria-label={view.ask}

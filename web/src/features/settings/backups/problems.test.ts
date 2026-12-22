@@ -3,7 +3,7 @@ import { answerOf, storageProblem, storageReason } from './problems'
 
 test('what storages answer, as Go and S3 write it', () => {
   const says = (answer: string) => storageProblem(answer)?.summary
-  expect(says('ssh u1.your-storagebox.de:23: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password], no supported methods remain')).toBe('It does not accept this user or password')
+  expect(says('ssh u1.your-storagebox.de:23: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password], no supported methods remain')).toBe('It refuses this user or password')
   expect(says('ssh box:23: ssh: handshake failed: sftp host key does not match the pinned key')).toBe('It shows another identity than the one you trusted')
   expect(says('sftp private key: ssh: no key found')).toBe('The private key cannot be read')
   expect(says('connect box:23: dial tcp: lookup box: no such host')).toBe('There is no server with this name')

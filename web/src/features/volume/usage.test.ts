@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearest, roundSize, usageOf } from './usage'
+import { nearest, roundSize, tight, usageOf } from './usage'
 
 const at = (m: number) => new Date(Date.UTC(2026, 11, 22, 10, m)).toISOString()
 const GB = 1024 ** 3
@@ -21,6 +21,12 @@ describe('the usage of a volume', () => {
     expect(roundSize(1000 * GB)).toBe(1024 * GB)
     expect(roundSize(700)).toBe(800)
     expect(roundSize(0)).toBe(1)
+  })
+  it('says when its disk is almost full, as the alert does', () => {
+    expect(tight(40 * GB, 160 * GB)).toBeUndefined()
+    expect(tight(15 * GB, 160 * GB)).toBe('warning')
+    expect(tight(4 * GB, 20 * GB)).toBe('warning')
+    expect(tight(0.9 * GB, 20 * GB)).toBe('danger')
   })
   it('is read at the nearest measurement', () => {
     const { points } = usageOf([at(0), at(10), at(20)], [1, 2, 3])

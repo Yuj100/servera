@@ -30,7 +30,8 @@ export function Groups({ children, className }: { children: ReactNode; className
   return <div className={cn('flex flex-col gap-10', className)}>{children}</div>
 }
 
-const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left'
+// With a small button or ⋯ in it, and its hairline, a row is 52 px too.
+const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-[9.5px] text-left'
 const pressable = 'transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2'
 
 /**

@@ -10,9 +10,10 @@ import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import type { CanvasService, Volume } from '@/lib/types'
 import { sentence } from '../backups/words'
-import { nearest, roundSize, usageOf, type Usage } from './usage'
+import { nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
 const DAY = 86_400_000
+const WORDS = { warning: 'text-warning', danger: 'text-danger' }
 /** Growth below this is not worth a number. */
 const LITTLE = 1 << 20
 
@@ -32,16 +33,15 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
   const server = nodes.data?.find((n) => n.id === volume.nodeId)
   const { diskFree: free, diskBytes: total } = (server && 'capacity' in server && server.capacity) || {}
   const known = !!total && free !== undefined
-  // Below a tenth, what writes to it is about to fail.
-  const full = known && free / total < 0.1
+  const full = known ? tight(free, total) : undefined
 
   return (
     <Groups>
       <h1 className="flex items-center gap-3.5 text-heading leading-tight font-semibold tracking-[-0.025em]">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full ? 'bg-danger' : used ? 'bg-success' : 'bg-fg-subtle')} />
+        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full === 'danger' ? 'bg-danger' : full ? 'bg-warning' : used ? 'bg-success' : 'bg-fg-subtle')} />
         <span className="min-w-0 tabular-nums">
           {used ? `${bytes(used)} used` : 'Not measured yet'}
-          {full && <span className="ml-3 text-lead font-normal tracking-normal text-danger">{`${bytes(free!)} left on ${server!.name}`}</span>}
+          {full && <span className={cn('ml-3 text-lead font-normal tracking-normal', WORDS[full])}>{server!.name} is almost full</span>}
         </span>
       </h1>
       <section className="pane overflow-hidden" aria-label="Usage over time">
@@ -95,18 +95,18 @@ function Chart({ usage, loading, error, onRetry, from, to, name, children }: { u
 
   return (
     <>
-      <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4">
-        <p id={says} className="text-body text-fg-muted tabular-nums">
+      <header className="flex min-h-9 items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 max-sm:flex-col max-sm:items-start">
+        <div id={says} className="min-h-[21px] text-body text-fg-muted tabular-nums">
           {on ? (
             <>
               <span className="font-medium text-fg">{bytes(on.v)}</span> {time(on.t)}
             </>
           ) : loading ? (
-            ' '
+            <Skeleton className="mt-1 h-3 w-44 animate-appear" />
           ) : (
             (grew ?? (points.length === 1 ? `Measured first at ${time(points[0].t)}` : error ? '' : 'Measured every few minutes while the server is online'))
           )}
-        </p>
+        </div>
         {children}
       </header>
       <div
@@ -125,7 +125,7 @@ function Chart({ usage, loading, error, onRetry, from, to, name, children }: { u
             <ErrorState message={error} onRetry={onRetry} />
           </div>
         ) : loading ? (
-          <Skeleton className="absolute inset-x-5 top-6 bottom-8 animate-appear" />
+          <div role="status" aria-label="Loading" className="absolute inset-x-0 border-y border-border" style={{ top: TOP, height: H - TOP }} />
         ) : drawn ? (
           <>
             <svg width={width} height={H} className="block" role="img" aria-labelledby={says}>
@@ -165,24 +165,24 @@ function Chart({ usage, loading, error, onRetry, from, to, name, children }: { u
 }
 
 /** The disk of its server: this volume's part of it, everything else, and what is free. */
-function Disk({ name, server, used, free, total, full }: { name: string; server: string; used: number; free: number; total: number; full: boolean }) {
+function Disk({ name, server, used, free, total, full }: { name: string; server: string; used: number; free: number; total: number; full?: 'warning' | 'danger' }) {
   const rest = Math.max(0, total - free - used)
   const part = (n: number) => `${Math.min(100, (n / total) * 100)}%`
   return (
     <section className="pane px-5 py-4" aria-label={`The disk of ${server}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-body">
         <h2 className="font-medium">The disk of {server}</h2>
-        <p className={cn('tabular-nums', full ? 'text-danger' : 'text-fg-muted')}>
+        <p className={cn('tabular-nums', full ? WORDS[full] : 'text-fg-muted')}>
           {bytes(free)} free of {bytes(total)}
         </p>
       </div>
       <div aria-hidden className="mt-3 flex h-1.5 gap-px overflow-hidden rounded-full bg-surface-3">
         {/* A few pixels at least: megabytes on a disk of terabytes are still there. */}
-        <span className={cn('h-full', full ? 'bg-danger' : 'bg-fg', used > 0 && 'min-w-1')} style={{ width: part(used) }} />
+        <span className={cn('h-full bg-fg', used > 0 && 'min-w-1')} style={{ width: part(used) }} />
         <span className="h-full bg-fg-subtle/50" style={{ width: part(rest) }} />
       </div>
       <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-caption text-fg-muted tabular-nums">
-        <Key className={full ? 'bg-danger' : 'bg-fg'}>
+        <Key className="bg-fg">
           {name} {bytes(used)}
         </Key>
         <Key className="bg-fg-subtle/50">Everything else {bytes(rest)}</Key>

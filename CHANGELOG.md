@@ -108,6 +108,7 @@ How to write an entry:
 - Messages about servers and alerts say what the dashboard says: "nas does not answer", "91% CPU now". In
   a chat each starts with a dot: red, yellow or green.
 - `servera templates` lists what the dashboard offers, apps and databases, with the command that adds it.
+  With `--json` each has `key`, `name`, `description`, `category` and `add`, no longer `Image` and `License`.
 - New addresses carry the name a project has now, not the one it was made with. The ones there are stay.
 - Domains are checked every ten minutes instead of every six hours.
 - **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.

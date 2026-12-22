@@ -13,7 +13,7 @@ that it would.
 ## Decision
 
 When a deployment runs an image that declares data folders, the service gets a volume at each of them
-before its container starts, backed up like one a person adds. Only an app of one replica without a
+before its container starts, backed up like one a person adds (of several, the first: ADR 0035). Only an app of one replica without a
 schedule gets one, and only when it never had a volume in that environment: a volume that somebody
 chose, moved or deleted stays their decision. Folders for passing things (`/tmp`, `/run`, `/var/cache`,
 `/var/log`) are left out, and so are folders inside another one. The deployment's log says what was made.
@@ -32,3 +32,4 @@ chose, moved or deleted stays their decision. Folders for passing things (`/tmp`
 - A service with a volume stops for a moment when it is deployed and stays on one server, as with any
   volume; one with several volumes cannot be moved yet.
 - To run several replicas, the volume is deleted first.
+- An app built from a repository is not looked at: whoever writes its Dockerfile can add the volume.

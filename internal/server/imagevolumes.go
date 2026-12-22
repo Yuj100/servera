@@ -41,6 +41,9 @@ func (d *deployer) keepImageData(ctx context.Context, dep Deployment, sv Service
 		d.logf(dep.ID, "build", "The image keeps its data in %s: it has a volume now, so that deployments do not empty it", p)
 	}
 	d.srv.enableVolumeBackups(ctx, sv, dep.EnvironmentID)
+	if len(paths) > 1 {
+		d.logf(dep.ID, "build", "Backed up every day is the one at %s: Servera backs up one volume of each service", paths[0])
+	}
 	return nil
 }
 

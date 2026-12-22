@@ -58,7 +58,8 @@ export function tellPill({ node, markPending }: ServiceContext, config: ServiceC
 
 /**
  * Saves one edit. The settings are stored whole, so edits are saved one after another, each on what
- * the server has then, also when somebody else saves another one at that moment. What failed is said by the field; when its pane is gone already, in a toast.
+ * the server has then, also when somebody else saves another one at that moment. What failed is said
+ * by the field; when its pane is gone already, in a toast.
  */
 export function useSave() {
   const { ctx } = useSettings()

@@ -8,16 +8,17 @@ var plainReasons = []struct {
 	says string
 }{
 	{regexp.MustCompile(`(?i)out of memory|(code|status) 137\b`), "It ran out of memory."},
-	{regexp.MustCompile(`(?i)no space left|disk (is )?full`), "The disk of its server is full."},
-	{regexp.MustCompile(`(?i)\b(node|server) (is )?(offline|not connected)|no (node|server) (is )?online|agent disconnected`), "Its server does not answer."},
+	{regexp.MustCompile(`(?i)no space left|disk (is )?full`), "The disk is full."},
+	{regexp.MustCompile(`(?i)\b(node|server) (is )?(offline|not connected)|agent disconnected`), "Its server does not answer."},
+	{regexp.MustCompile(`(?i)no (other )?(schedulable |online )?(node|server) (is )?online`), "No server is online for it."},
 	{regexp.MustCompile(`(?i)pre-deploy command`), "Its pre-deploy command failed."},
-	{regexp.MustCompile(`(?i)health ?check|health command`), "Its health check did not pass."},
+	{regexp.MustCompile(`(?i)health ?check|health command|become healthy`), "Its health check did not pass."},
 	{regexp.MustCompile(`(?i)no such (container|service)|is not running`), "It was not running."},
 	{regexp.MustCompile(`(?i)i/o timeout|deadline exceeded|timed out`), "It took too long."},
 	{regexp.MustCompile(`(?i)password authentication failed|access denied for user`), "Its password was not accepted."},
-	{regexp.MustCompile(`(?i)backup.*damaged|checksum`), "The backup's file is damaged."},
-	{regexp.MustCompile(`(?i)no such file|not on this server`), "The backup's file is not there."},
-	{regexp.MustCompile(`(?i)^(the )?container (exited|stopped)`), "It stopped by itself."},
+	{regexp.MustCompile(`(?i)backup.*(damaged|checksum)|its checksum does not match`), "The backup's file is damaged."},
+	{regexp.MustCompile(`(?i)backup.*(no such file|not on this server)`), "The backup's file is not there."},
+	{regexp.MustCompile(`(?i)^((the )?container )?(exited|stopped)\b`), "It stopped by itself."},
 }
 
 // machineTalk is an answer meant for a log: what wraps another error, a path, a code, a command.

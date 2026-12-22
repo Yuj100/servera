@@ -34,3 +34,12 @@ export function nextLook(data: { runs: CronRun[]; nextRunAt?: string } | undefin
   const due = data?.nextRunAt ? Date.parse(data.nextRunAt) - now + 1500 : Infinity
   return Math.min(30_000, Math.max(1500, due))
 }
+
+/**
+ * Whether the older runs have to be read again: a job of every minute leaves a gap between them and
+ * the newest after a while, and one that ended would run on among them.
+ */
+export const fellApart = (newest: CronRun[], older: CronRun[]): boolean => {
+  const known = new Set(newest.map((r) => r.id))
+  return !older.some((r) => known.has(r.id)) || older.some((r) => r.status === 'running' && !known.has(r.id))
+}

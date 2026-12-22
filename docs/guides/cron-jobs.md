@@ -10,7 +10,8 @@ words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in cron's o
 
 ## Runs
 
-The service's **Overview** says when the next run is due and lists the last ones, newest first
+The service's **Overview** says when the next run is due and lists the last ones, the one that is
+running first and then the newest
 ([ADR 0055](../adr/0055-cron-runs.md)): how long each took, or that it failed and why, in the words
 the job printed when it printed any. **Skipped** is one that came due while the one before it still
 ran.

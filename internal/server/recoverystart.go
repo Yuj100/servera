@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -107,12 +109,25 @@ func (s *Server) startRecovery(ctx context.Context, d Deployment, scheduled bool
 	if err != nil || len(bases) > 0 && (scheduled || time.Since(bases[len(bases)-1].ended()) < dailyBase) {
 		return
 	}
-	s.firstBackup(ctx, d.ServiceID, d.EnvironmentID, d.LiveAt, "base")
+	s.firstBackup(ctx, d.ServiceID, d.EnvironmentID, d.LiveAt, "base", func() bool { return !s.replaying(ctx, d) })
+}
+
+var notYetOpen = regexp.MustCompile(`starting up|not (yet )?accepting connections`)
+
+// replaying: a Postgres that was just restored is still on its way to its moment. A base backup would
+// fail then, and stand as its last one for hours.
+func (s *Server) replaying(ctx context.Context, d Deployment) bool {
+	sv, err := s.store.GetService(ctx, d.ServiceID)
+	if err != nil {
+		return false
+	}
+	out, _, err := s.pgRun(ctx, &dbTarget{sv: sv, dep: d, engine: "postgres"}, "\\pset tuples_only on\nSELECT pg_is_in_recovery();\n", 10*time.Second)
+	return err != nil && notYetOpen.MatchString(err.Error()) || strings.TrimSpace(out) == "t"
 }
 
 // firstBackup makes a backup now for a database that point-in-time recovery cannot start without,
-// once it has run for a moment; one that failed is not tried again at once.
-func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, liveAt *time.Time, kind string) {
+// once it has run for a moment and is ready; one that failed is not tried again at once.
+func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, liveAt *time.Time, kind string, ready func() bool) {
 	if liveAt == nil || time.Since(*liveAt) < firstBaseAfter {
 		return
 	}
@@ -126,6 +141,9 @@ func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, li
 	}
 	go func() {
 		defer startingRecovery.Unlock()
+		if !ready() {
+			return
+		}
 		if _, err := s.runBackupKind(ctx, serviceID, envID, kind, "schedule"); err != nil {
 			s.log.Warn("the first backup for point-in-time recovery failed", "service", serviceID, "err", err)
 		}

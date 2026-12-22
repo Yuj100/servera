@@ -64,7 +64,7 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 		}
 		// The log is replayed on a dump: the first one is made at once, not in the first night.
 		if inst, err := s.store.GetInstance(ctx, x.svc, x.env); err == nil && inst.Config.Defaults().Backup.Schedule != "" {
-			s.firstBackup(context.WithoutCancel(ctx), x.svc, x.env, x.live, "logical")
+			s.firstBackup(context.WithoutCancel(ctx), x.svc, x.env, x.live, "logical", func() bool { return true })
 		}
 	}
 }

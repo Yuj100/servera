@@ -32,7 +32,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	}
 	path, cleanup, err := localOrOffsite(ctx, backupDir, location, req.SHA256, ref)
 	if err != nil {
-		return nil, fmt.Errorf("fetch backup: %w", err)
+		return nil, err
 	}
 	defer cleanup()
 	res.Source = "local"

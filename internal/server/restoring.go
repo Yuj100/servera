@@ -17,6 +17,8 @@ type RestoreState struct {
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty"`
+	Short      bool       `json:"short,omitempty" description:"A part of the database's log is missing: the new database ends before the moment chosen."`
+	Reached    *time.Time `json:"reached,omitempty" description:"The last change the new database holds then, when that is known."`
 }
 
 // restores remembers, per service and environment, the restore that runs or ran last.
@@ -51,6 +53,15 @@ func (rs *restores) run(ctx context.Context, serviceID, envID uuid.UUID, kind st
 	}
 	rs.mu.Unlock()
 	return err
+}
+
+// short notes of the restore that runs that it cannot go up to its moment, but only to reached.
+func (rs *restores) short(serviceID, envID uuid.UUID, reached *time.Time) {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if st := rs.by[serviceID.String()+"/"+envID.String()]; st != nil && st.FinishedAt == nil {
+		st.Short, st.Reached = true, reached
+	}
 }
 
 // of is a copy: the state goes on changing while it is written out.

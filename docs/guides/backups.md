@@ -158,12 +158,15 @@ Backups → **Restore…**, choose the moment, **Restore**. Servera:
    credentials;
 2. extracts the newest base backup taken before that time (from the server, or from its copy elsewhere
    when the server's is gone) and verifies its checksum;
-3. collects the WAL (from the running database's archive and from elsewhere) and checks that
-   it runs unbroken from the base backup on: replay stops at the first missing segment, so a gap is
-   fetched again by name, and if it cannot be filled the restore says so and ends at the last
-   transaction before it instead of failing;
+3. copies the WAL from that backup on out of the running database's archive, compressed as it is, and
+   reads each file to see that it is whole. Only what is missing or damaged there is fetched from
+   elsewhere, so a storage that does not answer stops no restore that can do without it;
 4. starts Postgres, which replays the WAL up to the chosen time and then becomes a normal, writable
-   database.
+   database. Nobody can connect before that. Afterwards the copied WAL is deleted.
+
+Replay cannot pass a part of the WAL that is missing in both places. The new database then ends at the
+last transaction before the gap, the Backups page says so with its time, and a new base backup is made
+at once, from which any second can be reached again.
 
 If the source database is running, Servera first commits a marker transaction and closes the current WAL
 segment, so even a time a few seconds ago is reachable. If the chosen time is later than the newest

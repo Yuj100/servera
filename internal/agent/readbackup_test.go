@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/servera-build/servera/internal/offsite"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
@@ -54,17 +55,31 @@ func TestBackupIsWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	const sha = "84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882"
-	for _, c := range []struct{ location, sha, want string }{
-		{"a.dump", sha, ""},
-		{"a.dump", strings.Repeat("0", 64), "the backup's file on this server is damaged, and no copy of it is kept elsewhere"},
-		{"gone.dump", sha, "the backup's file is not on this server, and no copy of it is kept elsewhere"},
+	away := &protocol.OffsiteRef{Target: offsite.Target{Type: "sftp", SFTP: &offsite.SFTPConfig{Host: "127.0.0.1", Port: 1, User: "u", Password: "p", InsecureIgnoreHostKey: true}}, Key: "a.dump.age"}
+	for _, c := range []struct {
+		location, sha, want string
+		elsewhere           *protocol.OffsiteRef
+	}{
+		{"a.dump", sha, "", nil},
+		{"a.dump", sha, "", away},
+		{"a.dump", strings.Repeat("0", 64), "the backup's file on this server is damaged, and no copy of it is kept elsewhere", nil},
+		{"gone.dump", sha, "the backup's file is not on this server, and no copy of it is kept elsewhere", nil},
+		{"gone.dump", sha, "the backup's file is not on this server, and its copy elsewhere could not be read: ", away},
+		{"", sha, "the backup's copy elsewhere could not be read: ", away},
 	} {
-		path, done, err := localOrOffsite(t.Context(), dir, c.location, c.sha, nil)
+		path, done, err := localOrOffsite(t.Context(), dir, c.location, c.sha, c.elsewhere)
 		if err == nil {
 			done()
 		}
-		if got := fmt.Sprint(err); c.want == "" && (err != nil || path != filepath.Join(dir, c.location)) || c.want != "" && got != c.want {
-			t.Errorf("%s: %s, %s", c.location, path, got)
+		got := fmt.Sprint(err)
+		if c.elsewhere != nil && err != nil {
+			got = got[:min(len(got), len(c.want))] // then what the storage said
 		}
+		if c.want == "" && (err != nil || path != filepath.Join(dir, c.location)) || c.want != "" && got != c.want {
+			t.Errorf("%q: %s, %s", c.location, path, got)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); len(left) != 1 {
+		t.Errorf("left behind: %v", left)
 	}
 }

@@ -46,11 +46,17 @@ const TRIGGERS: Record<string, string> = {
 /** An error of the server, as a sentence; what a tool printed stays as it is. */
 export const sentence = (text: string): string => (/^[a-z]+[ ,]/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text)
 
+/** Why something failed, as a sentence. What a storage answered is put into words, or given without the names of its files. */
+function said(error: string): string {
+  const [, before, answer] = /^(.*elsewhere could not be read: )([^]+)$/.exec(error) ?? []
+  return sentence(answer ? before + storageReason(answer).replace(/^The storage/, 'the storage') : withoutFiles(error))
+}
+
 /** Why a backup was made, when not by the schedule. */
 export const triggerWord = (b: Backup): string | undefined => TRIGGERS[b.trigger]
 
 export interface Trouble {
-  id: 'restore' | 'backup' | 'changes' | 'base' | 'test' | 'copy' | 'log'
+  id: 'restore' | 'gap' | 'backup' | 'changes' | 'base' | 'test' | 'copy' | 'log'
   words: string
   /** When it happened, or since when it has. */
   since?: string
@@ -76,11 +82,14 @@ export interface Protection {
  */
 export function troubles({ list, recovery, drills }: Pick<Protection, 'list' | 'recovery' | 'drills'>, now = Date.now()): Trouble[] {
   const out: Trouble[] = []
-  const said = (error: string) => sentence(withoutFiles(error))
   // A restore somebody asked for: news for a day, not a state that lasts.
   const restore = recovery?.restore
-  if (restore?.error && restore.finishedAt && now - Date.parse(restore.finishedAt) < DAY) {
-    out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason: said(restore.error) })
+  if (restore?.finishedAt && now - Date.parse(restore.finishedAt) < DAY) {
+    if (restore.error) out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason: said(restore.error) })
+    else if (restore.short) {
+      const goes = restore.reached ? `The new database goes only up to ${inSentence(restore.reached, now, { seconds: true })}` : 'The new database ends before the moment you chose'
+      out.push({ id: 'gap', words: 'The last restore ended early', since: restore.finishedAt, reason: `${goes}: a part of the log is missing.` })
+    }
   }
   const own = list.filter(isOwn)
   const newest = own.find((b) => !isRunning(b))
@@ -255,7 +264,7 @@ function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fac
 }
 
 /** What still holds while something is wrong. */
-function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: number): Fact {
+function stillFact(t: Trouble, { list, drills, recovery }: Protection, can: Reach, now: number): Fact {
   if (t.id === 'test') {
     if (drills?.[0]?.status === 'running') return { id: 'still', text: 'Testing again…' }
     const passed = drills?.find((d) => d.status === 'succeeded')
@@ -263,6 +272,11 @@ function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: nu
   }
   if (t.id === 'copy') {
     return { id: 'still', text: list.some((b) => b.offsiteStatus === 'uploaded') ? 'This server still has every backup.' : 'The backups are on this server only.' }
+  }
+  if (t.id === 'gap') {
+    // The restore had a new full copy made: replay does not pass the gap from an older one.
+    const again = list.find((b) => b.kind === 'base' && b.status === 'succeeded' && b.finishedAt && Date.parse(b.createdAt) >= Date.parse(recovery!.restore!.startedAt))
+    return { id: 'still', text: again ? `Any second since ${inSentence(startOf(again.finishedAt!), now)} can be reached.` : 'From the next full copy on, any second can be reached again.' }
   }
   const span = anySecond(can, now)
   if (span) return { id: 'still', text: `You can still go back to ${span.charAt(0).toLowerCase()}${span.slice(1)}.` }

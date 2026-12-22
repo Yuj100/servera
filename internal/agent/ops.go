@@ -188,6 +188,12 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 	case err := <-wait.Error:
 		return -1, err
 	case <-ctx.Done():
+		// Its last moment to put things in order, before it is removed.
+		grace := 10
+		_, _ = r.docker.ContainerStop(context.Background(), created.ID, client.ContainerStopOptions{Timeout: &grace})
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return -1, errors.New("the command was stopped")
+		}
 		return -1, fmt.Errorf("command timed out after %s", timeout)
 	}
 }

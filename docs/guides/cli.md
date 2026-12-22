@@ -270,6 +270,7 @@ servera cron list
 servera webhook add https://hooks.slack.com/services/…   # alerts, see the alerts guide
 servera alert add memory_percent --threshold 90 --for 10
 servera cron run -s nightly-report
+servera cron stop -s nightly-report        # the run that is under way
 servera metrics --all              # CPU and memory of every service
 servera server list                # servers of this installation
 servera open                       # the project in the dashboard

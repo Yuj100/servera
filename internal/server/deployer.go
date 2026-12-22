@@ -1301,7 +1301,9 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 		return
 	}
 	out := newTailBuffer(cronOutputMax)
-	if _, busy := s.cronRunning.LoadOrStore(key, out); busy {
+	job, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	if _, busy := s.cronRunning.LoadOrStore(key, &cronJob{out: out, stop: stop}); busy {
 		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run skipped: the previous run is still running"}})
 		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
 			Trigger: trigger, TriggeredBy: by, Status: cronSkipped, Detail: "the previous run was still running"})
@@ -1358,7 +1360,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 			req.User, req.WorkingDir = "", "" // the launcher's own
 		}
 	}
-	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
+	err = s.hub.RequestOK(job, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
 		ls := make([]LogLine, len(lines))
 		for i, l := range lines {
 			ls[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
@@ -1368,6 +1370,9 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	}, &res)
 	msg := fmt.Sprintf("Cron run finished with exit code %d", res.ExitCode)
 	switch {
+	case err != nil && errors.Is(context.Cause(job), errCronStopped):
+		msg = "Cron run stopped"
+		finish(cronStopped, nil, "")
 	case err != nil:
 		msg = "Cron run failed: " + err.Error()
 		finish(cronFailed, nil, err.Error())

@@ -25,9 +25,12 @@ export function PopoverContent({
   side = 'bottom',
   className,
   focusPanel = false,
+  label,
   onKeyDown,
 }: {
   children: ReactNode
+  /** What it is, for a screen reader: a panel shows no title. */
+  label?: string
   /** Focus the panel itself on opening, not its first button: for panels that are read before they are used. */
   focusPanel?: boolean
   align?: 'start' | 'center' | 'end'
@@ -38,6 +41,7 @@ export function PopoverContent({
   return (
     <RP.Portal>
       <RP.Content
+        aria-label={label}
         onKeyDown={onKeyDown}
         align={align}
         side={side}

@@ -111,6 +111,7 @@ function LongMenu({ label, tight, quiet, children, ...list }: Menu) {
       <RP.Portal>
         <RP.Content
           ref={panel}
+          aria-label={list.find}
           align="start"
           alignOffset={OUT}
           sideOffset={6}

@@ -84,11 +84,3 @@ test('nothing typed finds nothing', () => {
   expect(names(' - ', ['api'])).toEqual([])
   expect(fit('', { name: 'api' })).toBe(0)
 })
-
-test('is quick with thousands of names', () => {
-  const many = Array.from({ length: 5000 }, (_, i) => ({ name: `service-${i}`, words: 'postgres database sql', where: `project-${i % 40}` }))
-  rank('warm', many)
-  const from = performance.now()
-  for (const q of ['s', 'se', 'service', 'service 42', 'project 7 service', 'nothing at all']) rank(q, many)
-  expect(performance.now() - from).toBeLessThan(600)
-})

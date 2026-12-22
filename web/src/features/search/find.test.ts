@@ -117,7 +117,7 @@ describe('things', () => {
   test('are found by what they are and by their repository', () => {
     expect(top('sql', home)).toEqual(['postgres · storefront'])
     expect(top('function', home)).toEqual(['ingest · analytics'])
-    expect(top('database', home, 3)).toEqual(['postgres · storefront', 'redis · analytics', 'Servera’s database · Backups'])
+    expect(top('database', home, 3)).toEqual(['postgres · storefront', 'redis · analytics', 'Servera’s own backup · Backups'])
     expect(top('volume', home)).toEqual(['pgdata · postgres · storefront'])
     expect(top('environment', map)).toEqual(['staging'])
     expect(top('server', home, 2)).toEqual(['fsn1-a · Servers', 'Servers'])
@@ -125,7 +125,7 @@ describe('things', () => {
   })
 
   test('come before settings that begin the same', () => {
-    expect(top('work', home, 2)).toEqual(['worker · storefront', 'Workspace name · People'])
+    expect(top('work', home, 2)).toEqual(['worker · storefront', 'Workspace name and picture · People'])
   })
 
   test('of the open project come before the same name elsewhere, then what was opened last', () => {
@@ -140,9 +140,9 @@ describe('things', () => {
 describe('settings', () => {
   test('lead to the pane they are in', () => {
     const at = (query: string) => [says(first(query, home)), first(query, home).href]
-    expect(at('2fa')).toEqual(['Two-step sign-in · You', '/settings/you'])
+    expect(at('2fa')).toEqual(['Two-Step Sign-In · You', '/settings/you'])
     expect(at('password')).toEqual(['Password · You', '/settings/you'])
-    expect(at('smtp')).toEqual(['Email server · Notifications', '/settings/notifications'])
+    expect(at('smtp')).toEqual(['Email Server · Notifications', '/settings/notifications'])
     expect(at('gitlab')).toEqual(['Git servers · Sources', '/settings/sources'])
     expect(at('audit')).toEqual(['Activity Log · Settings', '/settings/activity'])
     expect(at('settings')).toEqual(['Settings', '/settings/you'])
@@ -150,8 +150,8 @@ describe('settings', () => {
   })
 
   test('of what is open come first', () => {
-    expect(top('memory', api)).toEqual(['Memory · api'])
-    expect(first('memory', api).href).toBe('/projects/p-storefront?service=storefront%2Fapi&tab=settings&section=scale')
+    expect(top('memory', api)).toEqual(['Memory limit · api'])
+    expect(first('memory', api).href).toBe('/projects/p-storefront?service=storefront%2Fapi&tab=settings&section=scale&target=deploy.resources.memoryMB')
     expect(top('dockerfile', api)).toEqual(['Dockerfile path · api'])
     expect(top('domain', api, 2)).toEqual(['Domains · api', 'Domains · Settings'])
     expect(top('settings', api, 2)).toEqual(['Settings · api', 'Settings · storefront'])
@@ -169,7 +169,7 @@ describe('settings', () => {
   })
 
   test('of what is neither open nor named are a guess, after what fits by itself', () => {
-    expect(top('memory', home, 3)).toEqual(['Memory · api · storefront', 'Memory · web · storefront', 'Memory · worker · storefront'])
+    expect(top('memory', home, 3)).toEqual(['Memory limit · api · storefront', 'Memory limit · web · storefront', 'Memory limit · worker · storefront'])
     expect(top('password', home, 2)).toEqual(['Password · You', 'Passwords · Sign-In'])
     const services = find('s', { ...home, projects: [shop, project('search-tools', [{ name: 'search' }])] }).lines
     expect(services.findIndex((l) => l.name === 'search')).toBeLessThan(services.findIndex((l) => l.part && l.where?.includes('·')))
@@ -180,7 +180,7 @@ describe('settings', () => {
     expect(top('smtp', member)).toEqual([])
     expect(top('servers', member)).not.toContain('Servers')
     expect(top('new workspace', member)).not.toContain('New Workspace…')
-    expect(top('2fa', member)).toEqual(['Two-step sign-in · You'])
+    expect(top('2fa', member)).toEqual(['Two-Step Sign-In · You'])
   })
 })
 
@@ -194,6 +194,9 @@ describe('doings', () => {
     const viewer = as('viewer')
     expect(names(viewer, 'add')).not.toContain('Add…')
     expect(names(viewer, 'new project')).not.toContain('New Project')
+    // They hold secrets, so nobody who only looks may read them.
+    expect(names(as('member'), 'variables')).toEqual(expect.arrayContaining(['Variables', 'Shared Variables']))
+    expect(names(viewer, 'variables')).toEqual([])
     expect(find('stop', viewer).ask).toEqual([])
     expect(beginning(viewer, 9).ask).toEqual([])
   })
@@ -283,10 +286,14 @@ describe('nothing typed', () => {
 test('is quick with three hundred services', () => {
   const many = Array.from({ length: 30 }, (_, p) => project(`project-${p}`, Array.from({ length: 10 }, (_, s) => ({ name: `service-${p}-${s}` }))))
   const w: World = { ...home, projects: many }
-  find('warm', w)
-  const started = performance.now()
-  for (const q of ['s', 'se', 'ser', 'service-29-9', 'memory', 'project-7 logs', 'zzzz']) find(q, w)
-  expect((performance.now() - started) / 7).toBeLessThan(25)
+  const typed = ['s', 'se', 'ser', 'service-29-9', 'memory', 'project-7 logs', 'zzzz']
+  // The best round counts: the others say how busy the machine is.
+  const rounds = Array.from({ length: 5 }, () => {
+    const started = performance.now()
+    for (const q of typed) find(q, w)
+    return (performance.now() - started) / typed.length
+  })
+  expect(Math.min(...rounds)).toBeLessThan(25)
   expect(top('service-29-9', w)).toEqual(['service-29-9 · project-29'])
   expect(top('project-7 logs', w)[0]).toContain('project-7')
 })

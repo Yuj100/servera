@@ -1,5 +1,6 @@
 // Every place and setting by its name, and by what else people call it. A name is written as it stands
 // where it leads; the test holds the panes against the ones there are (lib/places.ts).
+import { settingLabel } from '@/lib/changes'
 import type { ProjectPane, ServiceTab, SettingsPane } from '@/lib/places'
 import type { Role } from '@/lib/types'
 
@@ -21,7 +22,6 @@ export interface Rights {
 export function mayOpen(pane: SettingsPane, { admin, role }: Rights): boolean {
   switch (pane) {
     case 'you':
-    case 'tokens':
     case 'agents':
       return true
     case 'people':
@@ -35,36 +35,35 @@ export function mayOpen(pane: SettingsPane, { admin, role }: Rights): boolean {
   }
 }
 
-const e = (name: string, words = ''): Entry => ({ name, words })
+const e = (name: string, words: string): Entry => ({ name, words })
 
 /** A pane of Settings: the pane itself, then what is set in it. */
-export const INSTALLATION: Record<SettingsPane, [Entry, ...Entry[]]> = {
+export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = {
   you: [
     e('You', 'account profile me'),
-    e('Name', 'display name rename'),
-    e('Picture', 'avatar photo image'),
+    e('Name and picture', 'display name rename avatar photo image'),
     e('Email', 'mail address'),
     e('Password', 'change password reset password'),
-    e('Two-step sign-in', '2fa two factor mfa totp authenticator otp recovery codes security'),
-    e('Sessions', 'signed in browsers devices sign out everywhere'),
-    e('Apps', 'iphone mac mobile phone pair qr'),
+    e('Two-Step Sign-In', '2fa two factor mfa totp authenticator otp security'),
+    e('Recovery codes', 'two step backup codes'),
+    e('Where you are signed in', 'sessions browsers devices sign out everywhere'),
+    e('Connect iPhone or Mac', 'apps ios ipad mobile phone pair qr'),
   ],
-  tokens: [e('API Tokens', 'api key access token personal token cli ci script')],
-  agents: [e('Agents', 'ai mcp claude cursor codex copilot gemini windsurf')],
+  agents: [e('Agents and Tokens', 'ai mcp claude cursor codex copilot gemini windsurf api key access token personal token cli ci script')],
   notifications: [
     e('Notifications', 'alerts channel slack discord telegram email webhook notify'),
-    e('Email server', 'smtp mail sender'),
+    e('Email Server', 'smtp mail sender'),
   ],
   backups: [
     e('Backups', 'restore disaster recovery'),
-    e('Off-site copy', 'offsite destination s3 sftp r2 b2 minio object storage encrypted'),
+    e('Copies elsewhere', 'off site offsite copy destination s3 sftp r2 b2 minio object storage encrypted'),
     e('Recovery kit', 'recovery key encryption disaster'),
-    e('Servera’s database', 'control plane backup'),
+    e('Servera’s own backup', 'control plane database'),
   ],
   domains: [
     e('Domains', 'domain dns address hostname https certificate tls ssl'),
-    e('Dashboard address', 'panel domain url own domain'),
-    e('Addresses of new services', 'base domain wildcard generated domain apps'),
+    e('Dashboard', 'dashboard address panel domain url own domain'),
+    e('New Services', 'addresses of new services base domain wildcard generated domain apps'),
     e('Cloudflare', 'dns tunnel proxy'),
   ],
   sources: [
@@ -77,8 +76,7 @@ export const INSTALLATION: Record<SettingsPane, [Entry, ...Entry[]]> = {
     e('People', 'team users workspace'),
     e('Members', 'team users roles owner admin viewer remove leave'),
     e('Invitations', 'invite people add member'),
-    e('Workspace name', 'rename workspace'),
-    e('Workspace logo', 'picture icon'),
+    e('Workspace name and picture', 'rename workspace logo icon'),
     e('Delete workspace', 'remove workspace'),
   ],
   'sign-in': [
@@ -88,7 +86,7 @@ export const INSTALLATION: Record<SettingsPane, [Entry, ...Entry[]]> = {
     e('SCIM', 'provisioning directory sync groups'),
   ],
   activity: [e('Activity Log', 'audit log history')],
-  updates: [e('Updates', 'upgrade version release notes changelog')],
+  updates: [e('Updates', 'upgrade version release notes changelog'), e('Update automatically', 'auto update automatic upgrades window')],
 }
 
 // ---- a project ------------------------------------------------------------------------------------
@@ -104,15 +102,16 @@ export const PROJECT_PLACES = {
 export const PROJECT: Record<ProjectPane, Entry[]> = {
   general: [
     e('Project name', 'rename project'),
-    e('Project logo', 'picture icon image'),
-    e('Description'),
-    e('Project ID', 'identifier uuid'),
-    e('Build logs on GitHub', 'checks pull request public details'),
+    e('Project picture', 'logo icon image'),
     e('Move to workspace', 'transfer project'),
     e('Delete project', 'remove project danger'),
   ],
   variables: [e('Shared Variables', 'env environment variables secrets config')],
-  environments: [e('Environments', 'staging production rename delete environment'), e('Pull Request Previews', 'pr preview environments branches')],
+  environments: [
+    e('Environments', 'staging production rename delete environment'),
+    e('Pull request previews', 'pr preview environments branches'),
+    e('Build logs on GitHub', 'checks pull request public details'),
+  ],
   access: [e('Access', 'project tokens ci')],
   webhooks: [e('Webhooks', 'events callback http slack discord notify')],
 }
@@ -135,52 +134,63 @@ const engine = (...of: string[]) => (s: Kind) => s.kind === 'database' && !s.sta
 const database = (s: Kind) => s.kind === 'database' && !s.standby
 
 export interface ServiceSetting extends Entry {
-  /** The part of its settings it is in (?section=). */
+  /** The part of its settings it is in (?section=), and its own row there (?target=). */
   section: string
+  target?: string
   fits: (s: Kind) => boolean
 }
 
-const s = (section: string, name: string, words: string, fits: ServiceSetting['fits']): ServiceSetting => ({ section, name, words, fits })
+const s = (section: string, name: string, words: string, fits: ServiceSetting['fits'], target?: string): ServiceSetting => ({ section, name, words, fits, target })
+/** One that a change names too: its row has its path, and its name is the one it has everywhere. */
+const set = (path: string, words: string, fits: ServiceSetting['fits'], section = path.split('.')[0]) => s(section, settingLabel(path), words, fits, path)
+/** How it is built stands in one row, whichever part of it is meant. */
+const build = (path: string, words: string) => s('source', settingLabel(path), words, from('repo'), 'build.builder')
 
 export const SERVICE: ServiceSetting[] = [
-  s('general', 'Name', 'rename service', () => true),
-  s('source', 'Repository', 'source git github gitlab repo code connect disconnect', from('repo')),
-  s('source', 'Image', 'source docker container tag digest registry private', from('image')),
-  s('source', 'Source', 'repository image connect', from('')),
-  s('source', 'Branch', 'git auto deploy automatic deploys push wait for ci checks actions', from('repo')),
-  s('source', 'Root directory', 'monorepo folder path subdirectory', from('repo')),
-  s('source', 'Watch paths', 'monorepo ignore glob patterns trigger', from('repo')),
-  s('source', 'Runtime', 'bun node python deno go php version', from('code')),
-  s('source', 'Scale to zero', 'serverless sleep idle cold start concurrency', from('code')),
-  s('source', 'Update automatically', 'auto update newest image maintenance window patch', from('image')),
-  s('database', 'Update automatically', 'auto update newest image maintenance window patch', database),
-  s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns', app),
-  s('networking', 'Port', 'listen http target port', app),
-  s('networking', 'TCP proxy', 'public port external connect from outside tls', running),
-  s('networking', 'Private network', 'internal hostname private dns', running),
-  s('build', 'Builder', 'dockerfile railpack nixpacks buildpack static site', from('repo')),
-  s('build', 'Dockerfile path', 'docker build file', from('repo')),
-  s('build', 'Build command', 'npm run build compile', from('repo')),
-  s('build', 'Directory to serve', 'static site public dist spa single page app index', from('repo')),
-  s('deploy', 'Start command', 'run cmd entrypoint', app),
-  s('deploy', 'Pre-deploy command', 'migrate migrations release before deploy', app),
-  s('deploy', 'Healthcheck', 'health check ready liveness probe zero downtime timeout', app),
-  s('deploy', 'Cron schedule', 'cron job periodic timer every hour', app),
-  s('deploy', 'Restart policy', 'crash always on failure retries', running),
-  s('deploy', 'Working directory', 'workdir cwd', app),
-  s('deploy', 'User', 'uid gid run as group', app),
-  s('deploy', 'Shared memory', 'shm chrome chromium playwright puppeteer', app),
-  s('deploy', 'Overlap', 'zero downtime teardown', app),
-  s('deploy', 'Draining', 'graceful shutdown sigterm teardown', app),
-  s('scale', 'Replicas', 'instances horizontal scaling', app),
-  s('scale', 'Memory', 'ram resource limits scale oom gb mb', running),
-  s('scale', 'CPU', 'vcpu cores processor resource limits scale', running),
-  s('scale', 'Server', 'move to another server node host machine', running),
+  s('general', 'Name', 'rename service', () => true, 'name'),
+  s('general', 'Icon', 'logo picture image', app, 'icon'),
+  set('source.repo', 'source git github gitlab repo code connect disconnect', from('repo')),
+  set('source.image', 'source docker container tag digest registry private', from('image')),
+  set('source.image', 'docker container tag digest', database, 'database'),
+  s('source', 'Source', 'repository image connect', from(''), 'source'),
+  set('source.branch', 'git', from('repo')),
+  set('source.autoDeploy', 'auto deploy automatic deploys git', from('repo')),
+  set('source.waitForCI', 'wait for ci checks github actions tests', from('repo')),
+  set('source.rootDir', 'monorepo folder path subdirectory', from('repo')),
+  set('source.watchPaths', 'monorepo ignore glob patterns trigger', from('repo')),
+  build('build.builder', 'dockerfile railpack nixpacks buildpack static site'),
+  build('build.dockerfilePath', 'docker build file'),
+  build('build.buildCommand', 'npm run build compile'),
+  build('build.staticDir', 'static site public dist spa single page app index directory to serve'),
+  s('source', 'Runtime', 'bun node python deno go php version', from('code'), 'source.runtimeVersion'),
+  s('source', 'Runs', 'on request schedule worker mode', from('code'), 'source.mode'),
+  s('source', 'Update automatically', 'auto update newest image maintenance window patch', from('image'), 'source.autoUpdate'),
+  s('database', 'Update automatically', 'auto update newest image maintenance window patch', database, 'source.autoUpdate'),
+  s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy', app),
+  set('networking.port', 'listen http target port', app),
+  s('networking', 'TCP proxy', 'public port external connect from outside', app),
+  s('networking', 'Public access', 'tcp proxy public port external connect from outside internet tls', database, 'public'),
+  s('networking', 'Private address', 'private network internal hostname private dns', running, 'private'),
+  set('deploy.startCommand', 'run cmd entrypoint', app),
+  set('deploy.preDeployCommand', 'migrate migrations release before deploy', app),
+  s('deploy', 'Health check', 'healthcheck ready liveness probe zero downtime timeout path', app, 'deploy.healthcheckPath'),
+  set('deploy.cronSchedule', 'cron job periodic timer every hour', app),
+  set('deploy.restartPolicy', 'crash always on failure retries', running),
+  set('deploy.workingDir', 'workdir cwd', app),
+  set('deploy.user', 'uid gid run as group', app),
+  set('deploy.shmSizeMB', 'shm chrome chromium playwright puppeteer', app),
+  set('deploy.overlapSeconds', 'zero downtime teardown', app),
+  set('deploy.drainSeconds', 'graceful shutdown sigterm teardown', app),
+  s('scale', 'Server', 'move to another server node host machine', running, 'server'),
+  s('scale', 'Scale to zero', 'serverless sleep idle cold start concurrency instances', from('code'), 'deploy.scale'),
+  set('deploy.replicas', 'instances horizontal scaling', app, 'scale'),
+  set('deploy.resources.memoryMB', 'ram resource limits scale oom gb mb', running, 'scale'),
+  set('deploy.resources.cpus', 'vcpu cores processor resource limits scale', running, 'scale'),
   s('storage', 'Volume', 'disk persistent storage data mount attach', running),
-  s('database', 'Credentials', 'connection string url username user login host', (k) => k.kind === 'database'),
-  s('database', 'Password', 'reset password rotate credentials', database),
+  s('database', 'Connection', 'credentials connection string url username user login host', (k) => k.kind === 'database'),
+  s('database', 'Password', 'reset password rotate credentials', database, 'password'),
   s('database', 'Version', 'upgrade major version', engine('postgres', 'redis', 'valkey', 'mysql', 'mariadb')),
-  s('database', 'High availability', 'ha standby replica failover', (k) => k.kind === 'database' && k.template === 'postgres'),
+  s('database', 'Standby', 'high availability ha replica failover takeover', (k) => k.kind === 'database' && k.template === 'postgres'),
   s('database', 'Connection pooling', 'pgbouncer pooler pool max connections', engine('postgres')),
   s('database', 'Extensions', 'pgvector vector postgis timescaledb pg_cron', engine('postgres')),
   s('backups', 'Backup schedule', 'automatic backups daily hourly retention keep', database),

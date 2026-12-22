@@ -152,9 +152,14 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   const { projectId, serviceId: service, env } = s.at
   const of = { id: `service:${service}`, where: s.here ? s.name : `${s.name} · ${s.project}`, within: `${s.project} ${s.words}`, near: s.near, far: guess && !s.here }
   return [
-    ...placesOf(servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code'), of, (tab) => projectAddress(projectId, { env, service, tab })),
+    ...placesOf(
+      // Variables hold secrets: whoever only looks does not see them.
+      servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code').filter((p) => p.id !== 'variables' || !s.look),
+      of,
+      (tab) => projectAddress(projectId, { env, service, tab }),
+    ),
     ...SERVICE.filter((e) => e.fits(s.kind)).map((e) =>
-      part({ ...of, id: `${of.id}:${e.section}:${e.name}`, name: e.name, words: e.words, icon: { glyph: 'settings' }, href: projectAddress(projectId, { env, service, tab: 'settings', section: e.section }) }),
+      part({ ...of, id: `${of.id}:${e.section}:${e.name}`, name: e.name, words: e.words, icon: { glyph: 'settings' }, href: projectAddress(projectId, { env, service, tab: 'settings', section: e.section, target: e.target }) }),
     ),
   ]
 }
@@ -176,12 +181,14 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
   const line = (e: Entry, glyph: Glyph, path: string, near = p.near): Line =>
     part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
   const { map, logs, health, settings } = PROJECT_PLACES
+  const looks = roleIn(w.projects.find((x) => x.id === p.id), w) === 'viewer'
+  const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || !looks)
   return [
     line(map, 'map', '', p.near + PLACE),
     line(logs, 'logs', '/logs', p.near + PLACE),
     line(health, 'health', '/health', p.near + PLACE),
     line(settings, 'settings', '/settings/general', p.near + PLACE - 1),
-    ...(Object.keys(PROJECT) as ProjectPane[]).flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`))),
+    ...panes.flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`))),
   ]
 }
 
@@ -212,7 +219,7 @@ const page = (id: string, name: string, words: string, glyph: Glyph, href: strin
 function pages(w: World): Line[] {
   return [
     page('page:projects', 'Projects', 'home dashboard all', 'project', '/'),
-    ...(w.admin ? [page('page:servers', 'Servers', 'nodes machines cluster add server join capacity', 'server', '/servers')] : []),
+    ...(w.admin ? [page('page:servers', 'Servers', 'nodes machines cluster capacity', 'server', '/servers')] : []),
     page('page:settings', 'Settings', 'preferences options configuration', 'settings', '/settings/you'),
   ]
 }
@@ -226,6 +233,7 @@ function always(w: World): Line[] {
     ...pages(w),
     ...SETTINGS_PANES.filter((p) => mayOpen(p, w)).flatMap((p) => paneLines(p, w)),
     ...(w.role === 'viewer' ? [] : [newProject]),
+    ...(w.admin ? [page('page:add-server', 'Add Server…', 'new server join node machine', 'add', '/servers#add')] : []),
     page('page:compose', 'Import from Docker Compose', 'yaml yml file stack', 'add', address('/import/compose', { project: w.projectId })),
     theme('light', 'Light'),
     theme('dark', 'Dark'),
@@ -243,7 +251,8 @@ function always(w: World): Line[] {
 
 function paneLines(pane: SettingsPane, w: World): Line[] {
   const href = `/settings/${pane}`
-  const [itself, ...inIt] = INSTALLATION[pane]
+  const [itself, ...inIt] = INSTALLATION[pane] ?? []
+  if (!itself) return []
   const near = EVERYWHERE + (w.path === href ? 0 : seen(w, 'pane', pane) / 10)
   return [
     { ...itself, id: `pane:${pane}`, where: 'Settings', icon: { glyph: 'settings' }, href, near: near + PLACE - 1 },
@@ -350,7 +359,7 @@ export function beginning(w: World, rows: number): { recent: Line[]; here: Line[
   const here = doingsHere(w, lines, service).slice(0, rows - 3)
 
   const by = new Map(lines.map((l) => [l.id, l]))
-  for (const pane of SETTINGS_PANES) if (mayOpen(pane, w)) by.set(`pane:${pane}`, paneLines(pane, w)[0])
+  for (const pane of SETTINGS_PANES) for (const l of mayOpen(pane, w) ? paneLines(pane, w).slice(0, 1) : []) by.set(l.id, l)
   const recent = new Map<string, Line>()
   const add = (line: Line | undefined, at?: Visit) => {
     if (!line || recent.size === rows - here.length) return

@@ -18,6 +18,7 @@ import { api, errorMessage } from '@/lib/api'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { StandbyStatus, TakeoverView } from '@/lib/types'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { sentence } from './format'
 import { standbySays, takeoverSays, votersOf } from './standby'
 import { useStandby } from './useStandby'
@@ -38,7 +39,7 @@ export function PrimaryLost({ ctx }: { ctx: ServiceContext }) {
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(ctx.projectId) })
     },
   })
-  if (!s?.primaryLost) return null
+  if (!s?.primaryLost || s.state === 'none') return null
   const lost = s.primaryNode ?? 'Its server'
   const standby = s.node ?? 'another server'
   const alone = s.takeover?.automatic && s.takeover.fresh && s.takeover.mode === 'sync'
@@ -92,7 +93,7 @@ export function AvailabilityRows({ ctx }: { ctx: ServiceContext }) {
   }
   return (
     <>
-      {s.state === 'none' ? <NoStandby ctx={ctx} s={s} admin={admin} /> : <Standby ctx={ctx} s={s} admin={admin} />}
+      <Anchor id="standby">{s.state === 'none' ? <NoStandby ctx={ctx} s={s} admin={admin} /> : <Standby ctx={ctx} s={s} admin={admin} />}</Anchor>
       {s.takeover && (s.state !== 'none' || s.takeover.automatic) && <Takeover ctx={ctx} s={s} t={s.takeover} admin={admin} />}
       {s.previous.map((p) => (
         <LeftBehind key={p.docker} {...p} />

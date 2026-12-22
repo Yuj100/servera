@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, perMinute, relativeTime, short, span, stopwatch } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, perMinute, relativeTime, short, span, stopwatch, who } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -61,4 +61,8 @@ test('says how long something has held in one unit, rounded down', () => {
 
 test('writes a rate by the minute', () => {
   expect([0, 0.04, 0.4, 12, 1250].map(perMinute)).toEqual(['0/min', '<0.1/min', '0.4/min', '12/min', '1,250/min'])
+})
+
+test('names a few services and counts many', () => {
+  expect([['api'], ['api', 'web'], ['api', 'web', 'worker'], ['a', 'b', 'c', 'd']].map(who)).toEqual(['api', 'api and web', 'api, web and worker', '4 services'])
 })

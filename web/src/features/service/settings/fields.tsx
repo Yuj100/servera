@@ -29,7 +29,7 @@ import { useSave, useSettings, useWaiting } from './useSettings'
  */
 
 /** Where an address can lead (?target=): what it holds comes into view and lights up once. */
-export function Anchor({ id, children }: { id: string; children: ReactNode }) {
+export function Anchor({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
   const { target, onShown } = useSettings()
   const ref = useRef<HTMLDivElement>(null)
   const [lit, light] = useFlash(1400)
@@ -40,7 +40,7 @@ export function Anchor({ id, children }: { id: string; children: ReactNode }) {
     onShown()
   }, [target, id, light, onShown])
   return (
-    <div ref={ref} className={cn('transition-colors duration-travel', lit && 'bg-surface-2')}>
+    <div ref={ref} className={cn('transition-colors duration-travel', lit && 'bg-surface-2', className)}>
       {children}
     </div>
   )

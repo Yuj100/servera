@@ -175,6 +175,10 @@ export function pluralize(n: number, one: string, many = `${one}s`): string {
   return `${count(n)} ${n === 1 ? one : many}`
 }
 
+/** Services by name, or how many: "api", "api and web", "api, web and worker", "5 services". */
+export const who = (names: readonly string[]): string =>
+  names.length > 3 ? pluralize(names.length, 'service') : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ')
+
 /**
  * An error a remote server sent back, readable in a line: its markup (an HTML error page) taken out,
  * its whitespace folded, and cut at a length that fits beside a dot.

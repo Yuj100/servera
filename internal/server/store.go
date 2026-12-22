@@ -134,6 +134,8 @@ type Service struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// StandbyOf is the database this service is the standby of (ADR 0032).
 	StandbyOf *uuid.UUID `json:"standbyOf,omitempty"`
+	// RestoredFrom is the database it was restored beside, as that one was at a moment.
+	RestoredFrom *uuid.UUID `json:"restoredFrom,omitempty" description:"The database it was made from by a restore to a moment."`
 	// Database is derived from the template when the service is read, not stored.
 	Database *DatabaseSupport `json:"database,omitempty" description:"What the service can do as a database. Only databases have it."`
 }
@@ -1198,11 +1200,11 @@ func (s *Store) RemoveInstance(ctx context.Context, serviceID, envID uuid.UUID) 
 
 // ---- services -----------------------------------------------------------------------
 
-const serviceCols = `id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y,created_at,standby_of`
+const serviceCols = `id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y,created_at,standby_of,restored_from`
 
 func scanService(r pgx.Row) (Service, error) {
 	var sv Service
-	err := r.Scan(&sv.ID, &sv.ProjectID, &sv.Name, &sv.Slug, &sv.Kind, &sv.Template, &sv.Icon, &sv.CanvasX, &sv.CanvasY, &sv.CreatedAt, &sv.StandbyOf)
+	err := r.Scan(&sv.ID, &sv.ProjectID, &sv.Name, &sv.Slug, &sv.Kind, &sv.Template, &sv.Icon, &sv.CanvasX, &sv.CanvasY, &sv.CreatedAt, &sv.StandbyOf, &sv.RestoredFrom)
 	sv.Database = databaseSupport(sv.Template, sv.StandbyOf != nil)
 	return sv, mapErr(err)
 }
@@ -1233,7 +1235,7 @@ func (s *Store) AddressedServices(ctx context.Context, envIDs []uuid.UUID) ([]Ad
 		var a AddressedService
 		var raw []byte
 		if err := rows.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Slug, &a.Kind, &a.Template, &a.Icon, &a.CanvasX, &a.CanvasY, &a.CreatedAt,
-			&a.StandbyOf, &a.EnvironmentID, &raw); err != nil {
+			&a.StandbyOf, &a.RestoredFrom, &a.EnvironmentID, &raw); err != nil {
 			return nil, err
 		}
 		var cfg model.ServiceConfig
@@ -1309,12 +1311,14 @@ type NewService struct {
 	MoreVolumes []string
 	// StandbyOf makes the service a standby of that database (ADR 0032).
 	StandbyOf *uuid.UUID
+	// RestoredFrom is the database whose data it is made with.
+	RestoredFrom *uuid.UUID
 }
 
 // CreateService creates the service, an instance per environment, its variables and volume.
 func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, error) {
 	sv := Service{ID: ids.New(), ProjectID: ns.ProjectID, Name: ns.Name, Slug: ns.Slug,
-		Kind: ns.Kind, Template: ns.Template, Icon: ns.Icon, CanvasX: ns.CanvasX, CanvasY: ns.CanvasY, StandbyOf: ns.StandbyOf,
+		Kind: ns.Kind, Template: ns.Template, Icon: ns.Icon, CanvasX: ns.CanvasX, CanvasY: ns.CanvasY, StandbyOf: ns.StandbyOf, RestoredFrom: ns.RestoredFrom,
 		Database: databaseSupport(ns.Template, ns.StandbyOf != nil)}
 	if sv.Slug == "" {
 		sv.Slug = model.Slugify(ns.Name)
@@ -1345,7 +1349,7 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 			sv.ID, sv.ProjectID, sv.Name, sv.Slug, sv.Kind, sv.Template, sv.Icon, sv.CanvasX, sv.CanvasY).Scan(&sv.CreatedAt); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE services SET standby_of=$2 WHERE id=$1`, sv.ID, ns.StandbyOf); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE services SET standby_of=$2, restored_from=$3 WHERE id=$1`, sv.ID, ns.StandbyOf, ns.RestoredFrom); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id FROM environments WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID)
@@ -2462,6 +2466,7 @@ func scanBackup(r pgx.Row) (Backup, error) {
 	var b Backup
 	err := r.Scan(&b.ID, &b.ServiceID, &b.EnvironmentID, &b.Kind, &b.Trigger, &b.Status, &b.StatusDetail, &b.Location, &b.SizeBytes, &b.SHA256, &b.CreatedAt, &b.FinishedAt,
 		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix)
+	b.StatusDetail = backupFailure(b.StatusDetail) // one recorded before it was put into words
 	return b, mapErr(err)
 }
 

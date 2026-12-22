@@ -317,7 +317,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return Service{}, err
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
-		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath})
+		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
 	if err != nil {
 		return Service{}, err
 	}
@@ -397,7 +397,7 @@ func (s *Server) enableMariaDBBinlog(ctx context.Context, svc Service, envID uui
 			return nil
 		}
 		if cfg.Deploy.StartCommand != "" {
-			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Running)")}
+			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Advanced)")}
 		}
 		cfg.Deploy.StartCommand = mariadbBinlogCommand
 		return nil

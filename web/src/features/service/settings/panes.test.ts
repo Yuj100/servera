@@ -4,9 +4,9 @@ import { settingPanes, settingPlace } from './panes'
 const ids = (kind: string) => settingPanes(kind).map((p) => p.id)
 
 describe('the panes of a service', () => {
-  it('are only those that mean something for it', () => {
+  it('are one page for a database', () => {
     expect(ids('app')).toEqual(['general', 'source', 'networking', 'deploy', 'scale', 'alerts'])
-    expect(ids('database')).toEqual(['general', 'database', 'networking', 'scale', 'alerts'])
+    expect(ids('database')).toEqual(['general'])
   })
 })
 
@@ -21,8 +21,14 @@ describe('an address', () => {
     expect(settingPlace('app', 'build')).toEqual({ pane: 'source', row: 'build.builder' })
     expect(settingPlace('app', 'storage')).toEqual({ pane: 'scale', row: 'volume' })
     expect(settingPlace('app', 'danger')).toEqual({ pane: 'general', row: 'delete' })
-    expect(settingPlace('database', 'deploy', 'deploy.restartPolicy')).toEqual({ pane: 'database', row: 'deploy.restartPolicy' })
-    expect(settingPlace('database', 'source')).toEqual({ pane: 'database', row: undefined })
+  })
+
+  it('finds the row in a database’s one page', () => {
+    expect(settingPlace('database')).toEqual({ pane: 'general', row: undefined })
+    expect(settingPlace('database', 'deploy', 'deploy.restartPolicy')).toEqual({ pane: 'general', row: 'deploy.restartPolicy' })
+    expect(settingPlace('database', 'database', 'standby')).toEqual({ pane: 'general', row: 'standby' })
+    expect(settingPlace('database', 'storage')).toEqual({ pane: 'general', row: 'volume' })
+    expect(settingPlace('database', 'danger')).toEqual({ pane: 'general', row: 'delete' })
   })
 
   it('leads to the row whose dialog holds the setting', () => {

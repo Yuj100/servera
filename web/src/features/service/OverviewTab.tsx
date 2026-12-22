@@ -1,14 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ArrowUpRight, Ellipsis } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
-import { IconButton } from '@/components/ui/IconButton'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Trend } from '@/components/ui/Trend'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -23,7 +21,10 @@ import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { ConnectButton, ConnectionString } from '../database/Connect'
+import { RestoredFrom } from '../database/RestoredFrom'
 import { FunctionRequests } from '../functions/FunctionActivity'
+import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
 import { problemOf, runningSince, waitsFor, type Problem } from './deployment'
@@ -67,7 +68,8 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
             })}
           </Group>
         )}
-        <Reach ctx={ctx} />
+        {service.restoredFrom && serves(state) && <RestoredFrom ctx={ctx} />}
+        {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
         {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
         {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
@@ -150,25 +152,8 @@ function Head({ ctx }: { ctx: ServiceContext }) {
             {button.label}
           </Button>
         )}
-        {more.length > 0 && (
-          <MenuRoot>
-            <MenuTrigger asChild>
-              <IconButton label="More" tooltip={false} className="bg-surface-2 hover:bg-surface-3">
-                <Ellipsis className="size-[18px]" />
-              </IconButton>
-            </MenuTrigger>
-            <MenuContent>
-              {more.map((a, i, all) => (
-                <span key={a.id}>
-                  {a.danger && i > 0 && !all[i - 1].danger && <MenuSeparator />}
-                  <MenuItem icon={a.icon} danger={a.danger} disabled={a.pending} onSelect={a.run}>
-                    {a.label}
-                  </MenuItem>
-                </span>
-              ))}
-            </MenuContent>
-          </MenuRoot>
-        )}
+        {service.kind === 'database' && serves(state) && <ConnectButton ctx={ctx} />}
+        <ActionsMenu actions={more} />
       </div>
       {dialogs}
     </header>

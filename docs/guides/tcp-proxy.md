@@ -7,7 +7,7 @@ same variables.
 
 ## Create one
 
-Dashboard: service → Settings → Networking → **Public access** (databases), or **Add Address → TCP
+Dashboard: service → Settings → **Public access** (databases), or Networking → **Add Address → TCP
 Proxy…** (other services: enter the port the service listens on).
 
 ```bash
@@ -68,7 +68,7 @@ host name that clients can verify:
 node-postgres checks the certificate when the URL says `sslmode=require`, which works because the
 certificate is a real one. Postgres 17's direct TLS (`sslnegotiation=direct`) works too.
 
-**Require TLS** (database → Settings → Networking, or `servera tcp-proxy update`) refuses clients
+**Require TLS** (database → Settings, or `servera tcp-proxy update`) refuses clients
 that do not encrypt, with an error that says so: `this port requires TLS: connect with
 sslmode=require`. It is on for every proxy created since v0.1.0-rc.10. A proxy created earlier lets
 plaintext clients in until you turn it on, and the setting says so; turning it on also moves its

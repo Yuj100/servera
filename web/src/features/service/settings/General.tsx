@@ -16,38 +16,49 @@ import { useIsProjectAdmin } from '@/lib/workspace'
 import { Anchor, Column, FieldRow, SettingRow } from './fields'
 import { useSettings } from './useSettings'
 
-/** What a service is called and how it looks, and its end. */
+/** What an app is called and how it looks, and its end. */
 export function General({ onDeleted }: { onDeleted: () => void }) {
-  const { ctx } = useSettings()
-  const { service } = ctx.node
-  const rename = useUpdateService(ctx.projectId, { silent: true })
-  const admin = useIsProjectAdmin(ctx.projectId)
-  const [deleting, setDeleting] = useState(false)
   return (
     <Groups>
       <Group>
-        <FieldRow
-          id="name"
-          title="Name"
-          value={service.name}
-          maxLength={64}
-          check={(name) => (name ? undefined : 'It needs a name.')}
-          onSave={(name) => rename.mutateAsync({ id: service.id, name })}
-        />
-        {/* A database is known by its engine's. */}
-        {service.kind === 'app' && <IconRow />}
+        <NameRow />
+        <IconRow />
       </Group>
-      {admin && (
-        <Group>
-          <Anchor id="delete">
-            <ActionRow danger onPress={() => setDeleting(true)}>
-              Delete Service…
-            </ActionRow>
-          </Anchor>
-        </Group>
-      )}
-      <DeleteServiceDialog service={service} projectId={ctx.projectId} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
+      <DeleteGroup onDeleted={onDeleted} />
     </Groups>
+  )
+}
+
+export function NameRow() {
+  const { ctx } = useSettings()
+  const { service } = ctx.node
+  const rename = useUpdateService(ctx.projectId, { silent: true })
+  return (
+    <FieldRow
+      id="name"
+      title="Name"
+      value={service.name}
+      maxLength={64}
+      check={(name) => (name ? undefined : 'It needs a name.')}
+      onSave={(name) => rename.mutateAsync({ id: service.id, name })}
+    />
+  )
+}
+
+export function DeleteGroup({ onDeleted }: { onDeleted: () => void }) {
+  const { ctx } = useSettings()
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const [deleting, setDeleting] = useState(false)
+  if (!admin) return null
+  return (
+    <Group>
+      <Anchor id="delete">
+        <ActionRow danger onPress={() => setDeleting(true)}>
+          Delete Service…
+        </ActionRow>
+      </Anchor>
+      <DeleteServiceDialog service={ctx.node.service} projectId={ctx.projectId} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
+    </Group>
   )
 }
 

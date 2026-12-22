@@ -16,6 +16,12 @@ import { inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './wo
 const FIRST = 5
 const MORE = 20
 
+/** How many rows it opens with. */
+export const rowsAtFirst = (list: readonly Backup[]): number => {
+  const n = list.filter(isOwn).length
+  return n > FIRST ? FIRST + 1 : n
+}
+
 /** The backups, newest first: when, and how big. One that is not simply there says why. */
 export function List({
   subject,
@@ -65,11 +71,13 @@ export function List({
   return (
     <Group>
       {early && <Row key="early" title={moment(new Date(early).toISOString())} value={<Making />} className="animate-fade-in" />}
-      {own.slice(0, shown).map((b) => {
+      {own.slice(0, shown).map((b, i) => {
         const word = triggerWord(b)
         const running = isRunning(b)
         const failed = b.status === 'failed'
-        const [note, tone] = noteOf(b, copied, leading && b === newest)
+        // Its reason is told once: at the top of the page, or by the row above that failed for the same.
+        const above = own[i - 1]
+        const [note, tone] = noteOf(b, copied, (leading && b === newest) || (above?.status === 'failed' && reasonOf(above.statusDetail) === reasonOf(b.statusDetail)))
         return (
           <Row
             key={b.id}
@@ -83,7 +91,7 @@ export function List({
             }
             note={note}
             tone={tone}
-            value={running ? <Making /> : failed ? <span className="text-danger">Failed</span> : download.isPending && download.variables.id === b.id ? 'Preparing…' : bytes(b.sizeBytes)}
+            value={running ? <Making /> : failed ? <span className="text-danger" title={reasonOf(b.statusDetail)}>Failed</span> : download.isPending && download.variables.id === b.id ? 'Preparing…' : bytes(b.sizeBytes)}
             menuLabel={`More for the backup from ${inSentence(b.createdAt)}`}
             menu={
               admin && !running ? (

@@ -235,10 +235,10 @@ func databaseImageAttention(in attentionInput) []Attention {
 		a := Attention{Kind: "database", Tab: "settings", Section: "database"}
 		if s.State == "ended" {
 			a.Title = name + " is no longer supported"
-			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings → Database.", s.EOL)
+			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings.", s.EOL)
 		} else {
 			a.Title = name + "'s support ends soon"
-			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings → Database.", s.EOL)
+			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings.", s.EOL)
 		}
 		out = append(out, a)
 	}

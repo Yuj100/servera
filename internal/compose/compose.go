@@ -702,7 +702,7 @@ func adaptToDatabases(plan *Plan) {
 				db.Settings = settings
 			} else {
 				db.NotCarried = append(db.NotCarried, Note{What: "command: " + ShellJoin(append(append([]string{}, db.Entrypoint...), db.Command...)),
-					Why: "a managed database runs with Servera's own settings; set server options in Settings → Database afterwards"})
+					Why: "a managed database runs with Servera's own settings; set server options in its Settings afterwards"})
 			}
 			db.Entrypoint, db.Command, db.StartCommand, db.NeedsEntrypoint = nil, nil, "", false
 		}

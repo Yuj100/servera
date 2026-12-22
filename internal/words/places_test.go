@@ -90,6 +90,16 @@ func TestMessagesLeadToPlacesThatExist(t *testing.T) {
 			t.Fatalf("%s: only %d panes found: has it changed its shape?", path, len(found))
 		}
 	}
+	// A database's settings are one page: a message names the row.
+	row := regexp.MustCompile(`\btitle="([^"{]+)"`)
+	for _, dir := range []string{"web/src/features/service/settings", "web/src/features/database"} {
+		files(t, dir, func(_, text string) {
+			for _, m := range row.FindAllStringSubmatch(text, -1) {
+				places[m[1]] = true
+			}
+		}, ".tsx")
+	}
+	places["Advanced"] = true
 	in := func(name string) bool { // a page, a row or a button of that name
 		for _, shape := range []string{`"` + name + `"`, `'` + name + `'`, `>` + name + `<`, "\n" + name} {
 			if strings.Contains(web.String(), shape) {

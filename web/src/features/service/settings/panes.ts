@@ -3,7 +3,6 @@ import type { Place } from '@/lib/places'
 const titles = {
   general: 'General',
   source: 'Source',
-  database: 'Database',
   networking: 'Networking',
   // Not Deploy: that is what the button beside it does.
   deploy: 'Running',
@@ -12,19 +11,16 @@ const titles = {
 }
 export type SettingPane = keyof typeof titles
 
-const has: Record<string, SettingPane[]> = {
-  app: ['general', 'source', 'networking', 'deploy', 'scale', 'alerts'],
-  // How Servera starts and restarts a database is in the pane of the database itself.
-  database: ['general', 'database', 'networking', 'scale', 'alerts'],
-}
+/** The panes of a service's settings, by what it is. Those of a database are one page. */
+export const settingPanes = (kind: string): Place<SettingPane>[] => (Object.keys(titles) as SettingPane[]).filter((id) => kind !== 'database' || id === 'general').map((id) => ({ id, label: titles[id] }))
 
-/** The panes of a service's settings, by what it is: only those that mean something for it. */
-export const settingPanes = (kind: string): Place<SettingPane>[] => (has[kind] ?? has.app).map((id) => ({ id, label: titles[id] }))
+/** Where in its one page a database has what is a pane of its own for an app. */
+const inDatabase: Record<string, string> = { database: 'version', networking: 'public', scale: 'server', storage: 'volume', alerts: 'alerts' }
 
 /** What the sections were called while Settings was one long page: links to them keep working. */
 function paneOf(kind: string, section?: string): [SettingPane | undefined, string?] {
   if (section === 'danger') return ['general', 'delete']
-  if (kind === 'database' && (section === 'source' || section === 'build' || section === 'deploy')) return ['database']
+  if (kind === 'database') return ['general', section && inDatabase[section]]
   if (section === 'storage') return ['scale', 'volume']
   if (section === 'build') return ['source', 'build.builder']
   return [settingPanes(kind).find((p) => p.id === section)?.id]

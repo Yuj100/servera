@@ -19,17 +19,15 @@ import { DialogForm, NumberField, TextField } from './DialogForm'
 import { DomainRow } from './DomainRow'
 import { AddressRow, Anchor, NumberRow } from './fields'
 import { Host } from './Host'
-import { PublicAccess } from './PublicAccess'
 import { useSettings } from './useSettings'
 
-/** Where the service is reached: from the internet, and by the other services of its environment. */
-export function Networking() {
+/** The name the other services of its environment have for it. */
+export function PrivateAddress() {
   const { ctx, config } = useSettings()
   const { service } = ctx.node
-  const database = service.kind === 'database'
   // Its name is one of them; others come with a compose file or a configuration file.
   const others = (config.networking.aliases ?? []).filter((a) => a && a !== service.slug)
-  const inside = (
+  return (
     <AddressRow
       id="private"
       title="Private address"
@@ -38,19 +36,15 @@ export function Networking() {
       address={`${service.slug}.servera.internal`}
     />
   )
-  if (database) {
-    return (
-      <Group>
-        <PublicAccess />
-        {inside}
-      </Group>
-    )
-  }
+}
+
+/** Where an app is reached: from the internet, and by the other services of its environment. */
+export function Networking() {
   return (
     <Groups>
       <Addresses />
       <Group>
-        {inside}
+        <PrivateAddress />
         <NumberRow path="networking.port" hint="The port the app listens on. Automatic gives it a PORT variable to use." placeholder="Automatic" min={1} max={65535} />
       </Group>
     </Groups>

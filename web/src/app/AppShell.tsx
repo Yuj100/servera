@@ -2,6 +2,7 @@ import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
+import { useVisits } from '@/features/search/visits'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
@@ -35,6 +36,7 @@ export function AppShell() {
   useLiveChanges()
   useDeletedNews()
   useJoinedNote()
+  useVisits()
 
   const show = useCallback((l: Layer) => {
     setOpened((o) => (o.includes(l) ? o : [...o, l]))
@@ -50,6 +52,11 @@ export function AppShell() {
     }),
     [show, navigate, projectId],
   )
+  // Search is there before it is called, so that it gets the first letter typed after it.
+  useEffect(() => {
+    const timer = setTimeout(() => setOpened((o) => (o.includes('search') ? o : [...o, 'search'])), 1000)
+    return () => clearTimeout(timer)
+  }, [])
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
 
   useEffect(() => {

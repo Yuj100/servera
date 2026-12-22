@@ -21,7 +21,7 @@ export function UpgradeSteps({ u, phase, others }: { u: UpgradeInfo; phase: Phas
           key={p}
           state={i < at ? 'done' : i === at ? 'now' : 'later'}
           value={p === 'servers' && at === i ? `${Math.min(others, u.nodesDone.length + 1)} of ${others}` : undefined}
-          why={p === 'servers' ? left?.why : undefined}
+          why={p === 'servers' && at === i ? left?.why : undefined}
           tone={left?.tone}
         >
           {names[p]}

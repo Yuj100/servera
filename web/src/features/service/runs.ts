@@ -1,4 +1,4 @@
-import { duration, sentence } from '@/lib/format'
+import { capital, duration } from '@/lib/format'
 import type { CronRun } from '@/lib/types'
 
 /** What a program printed about its own end, when the server found it in its output. */
@@ -14,7 +14,7 @@ export function runWords(r: CronRun): { title: string; note?: string } {
       return { title: 'Skipped', note: 'The one before it was still running' }
     case 'failed':
       // Without an exit code it never ran to an end, and what the server knows says more than a time.
-      if (r.exitCode == null) return { title: 'Failed', note: r.detail ? sentence(r.detail) : undefined }
+      if (r.exitCode == null) return { title: 'Failed', note: r.detail ? capital(r.detail) : undefined }
       if (r.exitCode === 137) return { title: `Failed after ${took()}`, note: 'It was killed, usually for lack of memory' }
       return { title: `Failed after ${took()}`, note: ownWords(r.detail) ?? `Exit code ${r.exitCode}` }
     default:

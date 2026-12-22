@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -64,10 +65,15 @@ func (s *Server) startPlace(ctx context.Context, t offsite.Target, before *offsi
 			// Back at a storage that was left: what it still has counts again.
 			`UPDATE backups b SET offsite_status='uploaded', offsite_key=l.key, offsite_at=l.left_at FROM left_copies l WHERE l.place=$1 AND l.backup_id=b.id AND b.status='succeeded'`,
 			`DELETE FROM left_copies l USING backups b WHERE l.place=$1 AND l.backup_id=b.id`,
+			// A log file that is still here is copied again, over what is there.
+			`DELETE FROM left_copies l USING binlog_files f WHERE l.place=$1 AND l.key=` + binlogKeySQL,
 		} {
 			if _, err := tx.Exec(ctx, sql, place); err != nil {
 				return err
 			}
+		}
+		if err := s.ownCopiesAgain(ctx, tx, place); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE backups SET offsite_status='pending' WHERE status='succeeded' AND offsite_status='none' AND created_at > now() - interval '14 days'`)
 		return err
@@ -77,10 +83,13 @@ func (s *Server) startPlace(ctx context.Context, t offsite.Target, before *offsi
 // forgetCopies says of everything that was copied to a place that it is on its own server only. The
 // files stay where they are; which they were is kept, to delete them if that storage is set again.
 func (s *Server) forgetCopies(ctx context.Context, tx pgx.Tx, place string) error {
+	var ownKeys []string
 	if err := s.changeOwnBackupsIn(ctx, tx, func(own []controlPlaneBackup) []controlPlaneBackup {
 		for i := range own {
 			if own[i].Offsite == "failed" {
 				own[i].Error = "" // it was the copy's
+			} else if own[i].OffsiteKey != "" {
+				ownKeys = append(ownKeys, own[i].OffsiteKey)
 			}
 			own[i].Offsite, own[i].OffsiteKey = "none", ""
 		}
@@ -88,8 +97,10 @@ func (s *Server) forgetCopies(ctx context.Context, tx pgx.Tx, place string) erro
 	}); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO left_copies (place, key, backup_id, left_at) SELECT $1, offsite_key, id, coalesce(offsite_at, now()) FROM backups
-		WHERE offsite_status='uploaded' AND offsite_key <> '' ON CONFLICT DO NOTHING`, place); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO left_copies (place, key, backup_id, left_at)
+		SELECT $1, offsite_key, id, coalesce(offsite_at, now()) FROM backups WHERE offsite_status='uploaded' AND offsite_key <> ''
+		UNION ALL SELECT $1, offsite_key, NULL, now() FROM binlog_files WHERE offsite_status='uploaded' AND offsite_key <> ''
+		UNION ALL SELECT $1, unnest($2::text[]), NULL, now() ON CONFLICT DO NOTHING`, place, ownKeys); err != nil {
 		return err
 	}
 	for _, sql := range []string{
@@ -105,6 +116,27 @@ func (s *Server) forgetCopies(ctx context.Context, tx pgx.Tx, place string) erro
 	return nil
 }
 
+// ownCopiesAgain counts the copies of Servera's own backups that a storage still has.
+func (s *Server) ownCopiesAgain(ctx context.Context, tx pgx.Tx, place string) error {
+	rows, err := tx.Query(ctx, `DELETE FROM left_copies WHERE place=$1 AND key IN (SELECT b->>'location' || '.age' FROM settings, jsonb_array_elements(value) b WHERE settings.key=$2) RETURNING key`,
+		place, settingControlPlaneBackups)
+	if err != nil {
+		return err
+	}
+	there, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(there) == 0 {
+		return err
+	}
+	return s.changeOwnBackupsIn(ctx, tx, func(own []controlPlaneBackup) []controlPlaneBackup {
+		for i := range own {
+			if key := own[i].Location + ".age"; slices.Contains(there, key) {
+				own[i].Offsite, own[i].OffsiteKey = "uploaded", key
+			}
+		}
+		return own
+	})
+}
+
 // leaveCopy notes a copy whose backup goes while its storage is not set.
 func (s *Server) leaveCopy(ctx context.Context, key string) error {
 	var place string
@@ -118,16 +150,22 @@ func (s *Server) leaveCopy(ctx context.Context, key string) error {
 	return err
 }
 
-// pruneLeftCopies deletes from the storage that is set the copies of backups that went while it was
-// not. One of a backup that is still here stays: it is that backup's copy.
+// leftCopies are the copies at a place whose backup or log file is gone. One of what is still here is
+// not among them: it is that one's copy.
+func (s *Server) leftCopies(ctx context.Context, place string) ([]string, error) {
+	rows, err := s.store.db.Query(ctx, `SELECT key FROM left_copies l WHERE place=$1
+		AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.id=l.backup_id OR b.offsite_key=l.key)
+		AND NOT EXISTS (SELECT 1 FROM binlog_files f WHERE l.key=`+binlogKeySQL+`) ORDER BY key LIMIT 500`, place)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// pruneLeftCopies deletes from the storage that is set the copies of what went while it was not.
 func (s *Server) pruneLeftCopies(ctx context.Context, target offsite.Target) {
 	place := target.Place()
-	rows, err := s.store.db.Query(ctx, `SELECT key FROM left_copies l WHERE place=$1
-		AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.id=l.backup_id OR b.offsite_key=l.key) LIMIT 500`, place)
-	if err != nil {
-		return
-	}
-	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	left, err := s.leftCopies(ctx, place)
 	if err != nil || len(left) == 0 {
 		return
 	}

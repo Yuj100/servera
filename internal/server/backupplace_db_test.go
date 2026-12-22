@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/offsite"
 )
@@ -191,6 +190,18 @@ func TestLeftCopies(t *testing.T) {
 		return b
 	}
 	stays, goes, goesNow := backup(30), backup(30), backup(1)
+	log := func(name string) string {
+		t.Helper()
+		key := binlogArchive(f.service.ID, f.env.ID) + "/" + name + ".age"
+		f.exec(t, `INSERT INTO binlog_files (service_id, environment_id, name, location, size_bytes, sha256, offsite_key, offsite_status) VALUES ($1,$2,$3,'x',1,'',$4,'uploaded')`, f.service.ID, f.env.ID, name, key)
+		return key
+	}
+	log("binlog.000001")
+	logGoes := log("binlog.000002")
+	own := []controlPlaneBackup{{Location: "control-plane/stays", Offsite: "uploaded", OffsiteKey: "control-plane/stays.age"}, {Location: "control-plane/goes", Offsite: "uploaded", OffsiteKey: "control-plane/goes.age"}}
+	if err := f.store.SetSetting(ctx, settingControlPlaneBackups, own); err != nil {
+		t.Fatal(err)
+	}
 	// Deleted while no storage is set: nothing can delete its copy now.
 	if err := f.s.removeBackup(ctx, goesNow); err != nil {
 		t.Fatal(err)
@@ -201,6 +212,15 @@ func TestLeftCopies(t *testing.T) {
 	if err := f.store.DeleteBackupRow(ctx, goes.ID); err != nil {
 		t.Fatal(err)
 	}
+	f.exec(t, `DELETE FROM binlog_files WHERE name='binlog.000002'`)
+	if err := f.store.SetSetting(ctx, settingControlPlaneBackups, own[:1]); err != nil {
+		t.Fatal(err)
+	}
+	// It was on its way to the first when the storage changed.
+	late := backup(1)
+	if b, _ := f.store.GetBackup(ctx, late.ID); b.OffsiteStatus != "pending" {
+		t.Errorf("on its way to the first, in the second storage it is %s", b.OffsiteStatus)
+	}
 	if b, _ := f.store.GetBackup(ctx, stays.ID); b.OffsiteStatus != "none" {
 		t.Errorf("in the second storage it is %s", b.OffsiteStatus)
 	}
@@ -210,12 +230,15 @@ func TestLeftCopies(t *testing.T) {
 	if b, _ := f.store.GetBackup(ctx, stays.ID); b.OffsiteStatus != "uploaded" || b.OffsiteKey != stays.OffsiteKey || b.OffsiteAt == nil {
 		t.Errorf("back at the first: %+v", b)
 	}
-	rows, err := f.store.db.Query(ctx, `SELECT key FROM left_copies WHERE place=$1 ORDER BY key`, first.Place())
-	if err != nil {
-		t.Fatal(err)
+	if b, _ := f.store.GetBackup(ctx, late.ID); b.OffsiteStatus != "uploaded" {
+		t.Errorf("what reached the first late is %s there", b.OffsiteStatus)
 	}
-	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	want := []string{goes.OffsiteKey, goesNow.OffsiteKey}
+	own = nil
+	if err := f.store.GetSetting(ctx, settingControlPlaneBackups, &own); err != nil || len(own) != 1 || own[0].Offsite != "uploaded" || own[0].OffsiteKey != "control-plane/stays.age" {
+		t.Errorf("Servera's own: %+v (%v)", own, err)
+	}
+	left, err := f.s.leftCopies(ctx, first.Place())
+	want := []string{goes.OffsiteKey, goesNow.OffsiteKey, logGoes, "control-plane/goes.age"}
 	slices.Sort(want)
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("to delete there: %v, want %v (%v)", left, want, err)

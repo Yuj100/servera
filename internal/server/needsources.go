@@ -178,6 +178,10 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 	if err != nil {
 		return err
 	}
+	visited, err := s.store.withAddress(ctx)
+	if err != nil {
+		return err
+	}
 	type place struct{ project, env uuid.UUID }
 	away := map[place][]string{}
 	buckets := map[place][]instanceState{}
@@ -227,7 +231,8 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			continue
 		case n.State.LastFailed:
 			row = sc.service("deploy-failed", needWaiting, "The last deployment of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
-			row.Detail = "The version before it is still online."
+			// Why, as for one that is down; then what is so now, as for one that was held back.
+			row.Detail = strings.TrimSpace(words.Plain(n.Reason) + " " + stillServed(visited[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]))
 		default:
 			continue
 		}
@@ -254,6 +259,26 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
 	}
 	return nil
+}
+
+// stillServed says that a deployment that failed took nothing away. A worker has no visitors.
+func stillServed(visited bool) string {
+	if visited {
+		return "Visitors still have the version before."
+	}
+	return "The version before still runs."
+}
+
+// withAddress are the services people can open, each with its environment.
+func (s *Store) withAddress(ctx context.Context) (map[[2]uuid.UUID]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT service_id, environment_id FROM domains`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[[2]uuid.UUID]bool{}
+	var at [2]uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&at[0], &at[1]}, func() error { out[at] = true; return nil })
+	return out, err
 }
 
 // secretNeeds: services that show everybody a secret, as the last visit to the version that serves saw it

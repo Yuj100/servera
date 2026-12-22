@@ -144,7 +144,7 @@ func (c DeploymentCheck) finding() string {
 
 // heldDetail is the sentence of a deployment that was held back.
 func (c DeploymentCheck) heldDetail() string {
-	return notSwitched + c.finding() + ". Visitors still have the version before."
+	return notSwitched + c.finding() + ". " + stillServed(true)
 }
 
 // publicDetail is the same for a place anybody may read, such as a pull request: it does not say which

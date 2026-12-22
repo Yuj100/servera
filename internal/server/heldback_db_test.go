@@ -49,6 +49,29 @@ func TestHeldBackElsewhere(t *testing.T) {
 	}
 }
 
+// The row of a failed deployment says why, and what became of the version before: a worker has no visitors.
+func TestTheRowOfAFailedDeployment(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.s.platform = newPlatformMonitor()
+	for _, c := range []struct{ detail, address, want string }{
+		{"deployment failed: container was killed: out of memory", "", "It ran out of memory. Visitors still have the version before."},
+		{"exit status 0x7f: {}", "", "Visitors still have the version before."},
+		{"deployment failed: container was killed: out of memory", "DELETE FROM domains", "It ran out of memory. The version before still runs."},
+	} {
+		if f.exec(t, `UPDATE deployments SET status='failed', status_detail=$2, finished_at=now() WHERE id=$1`, f.new.ID, c.detail); c.address != "" {
+			f.exec(t, c.address)
+		}
+		if err := f.s.collectNeeds(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(f.s.needs.latest().rows, func(n Need) bool { return strings.HasPrefix(n.ID, "deploy-failed:") })
+		if i < 0 || f.s.needs.latest().rows[i].Detail != c.want {
+			t.Errorf("%s: %+v, want %q", c.detail, f.s.needs.latest().rows, c.want)
+		}
+	}
+}
+
 // A secret that everybody can read stays a row for as long as it is so, and nobody has said that it is meant to be.
 func TestSecretsThatAreShown(t *testing.T) {
 	t.Parallel()

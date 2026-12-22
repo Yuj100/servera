@@ -383,6 +383,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way. */
         post: operations["redeploy"];
         delete?: never;
         options?: never;
@@ -2806,6 +2807,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/public-variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that a variable is meant to be public, in every environment: the check of new versions no longer holds a deployment back because everybody can read it. */
+        post: operations["setPublicVariable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/recovery": {
         parameters: {
             query?: never;
@@ -4296,6 +4314,34 @@ export interface components {
         CheckImagesResponse: {
             updates: number;
         };
+        CheckedLeak: {
+            /** @description The version before shows it too, as far as could be told: it held nothing back. */
+            before?: boolean;
+            /** @description The variable that holds it, or .git when the source code can be read. The value is never sent or saved. */
+            name: string;
+            /** @description Where it can be read. */
+            path: string;
+        };
+        CheckedPage: {
+            /** @description What the new version answered: an HTTP status, 0 for no answer. */
+            after: number;
+            /** @description What the version before answered: an HTTP status, 0 for no answer. */
+            before: number;
+            /** @description The version before answers it and the new one does not, however often it was opened. */
+            broken?: boolean;
+            /** @description Set when the page is not at the service's busiest address. */
+            host?: string;
+            /** @description What the new version printed while a broken page was opened. */
+            lines?: string[];
+            /**
+             * Format: int64
+             * @description How long the new version took, in milliseconds.
+             */
+            ms: number;
+            /** @description What differs, or why it could not be compared, in one sentence. */
+            note?: string;
+            path: string;
+        };
         Checklist: {
             dismissed: boolean;
             items: components["schemas"]["ChecklistItem"][];
@@ -4957,6 +5003,8 @@ export interface components {
             liveness?: boolean;
             maxRestarts?: number;
             overlapSeconds?: number;
+            /** @description Whether Servera opens the service's most visited pages on a new version before it goes live. On unless it is false. Saving settings without it leaves it as it is. */
+            pageCheck?: boolean;
             preDeployCommand?: string;
             replicas?: number;
             resources: components["schemas"]["Resources"];
@@ -4986,6 +5034,8 @@ export interface components {
             changeMessage?: string;
             /** Format: uuid */
             changeSetId?: string;
+            /** @description The pages people open, compared with the version before, before this one went live. Absent when there was nothing to compare. */
+            check?: components["schemas"]["DeploymentCheck"];
             config: components["schemas"]["ServiceConfig"];
             /** Format: date-time */
             createdAt: string;
@@ -5013,6 +5063,20 @@ export interface components {
             triggeredBy: null | string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DeploymentCheck: {
+            /** Format: date-time */
+            at: string;
+            /** @description Secrets that everybody could read. */
+            leaks?: components["schemas"]["CheckedLeak"][];
+            pages: components["schemas"]["CheckedPage"][];
+            /**
+             * @description held: something is broken, and the deployment was not switched. broken: the same in a pull request's preview, which goes live all the same. skipped: it could not be checked, or was deployed without the check.
+             * @enum {string}
+             */
+            result: "passed" | "held" | "broken" | "skipped";
+            /** @description Why it was skipped, in one sentence. */
+            why?: string;
         };
         DeploymentDetail: {
             deployment: components["schemas"]["Deployment"];
@@ -6628,6 +6692,18 @@ export interface components {
             kind: "oidc" | "github" | "saml";
             name: string;
         };
+        PublicVariableRequest: {
+            /** @description The variable, as the check named it. */
+            name: string;
+            /**
+             * @description False takes it back.
+             * @default true
+             */
+            public?: boolean;
+        };
+        PublicVariables: {
+            names: string[];
+        };
         PutBackupTargetRequest: {
             prefix?: string;
             /** @description The installation supplies its own backup encryption key. */
@@ -7235,6 +7311,8 @@ export interface components {
             is: "none" | "online" | "scheduled" | "idle" | "asleep" | "down" | "stopped" | "unknown";
             /** @description The newest deployment failed; the one before it still serves. */
             lastFailed?: boolean;
+            /** @description Set beside lastFailed when the newest deployment was held back, because a page or a secret would have been broken for visitors. */
+            lastHeld?: boolean;
         };
         ServiceSyncItems: {
             /** @description Variables to copy, or remove when the source has none. */
@@ -7247,6 +7325,8 @@ export interface components {
         ServiceVariables: {
             /** @description Names of the variables Servera provides. */
             provided: string[];
+            /** @description Names somebody said are meant to be public (public-variables). */
+            public: string[];
             /** @description Final values, without the ones in sealed. */
             resolved: {
                 [key: string]: string;
@@ -8546,6 +8626,8 @@ export interface operations {
             query?: {
                 /** @description Restore the old deployment's settings too, instead of applying the current ones. */
                 rollback?: boolean;
+                /** @description Deploy anyway: this deployment's own image and settings, without opening its pages first. */
+                unchecked?: boolean;
             };
             header?: never;
             path: {
@@ -14732,6 +14814,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PoolingConfig"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setPublicVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicVariableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVariables"];
                 };
             };
             default: {

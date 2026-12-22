@@ -149,6 +149,9 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		case n.State.Is == isDown:
 			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = asSentence(firstSentence(n.Reason))
+		case n.State.LastHeld: // the same row as below, with what the first visit saw (ADR 0105)
+			row = sc.service("deploy-failed", needWaiting, "The last deploy of "+name+" was held back", n.ServiceID, n.EnvironmentID, NeedAction{Label: "Open", Place: "deployment", DeploymentID: n.DeploymentID})
+			row.Detail = upperFirst(strings.TrimPrefix(n.Reason, notSwitched))
 		case n.State.LastFailed:
 			row = sc.service("deploy-failed", needWaiting, "The last deploy of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = "The version before it is still online."

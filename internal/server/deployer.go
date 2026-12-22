@@ -837,6 +837,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		want = 1
 	}
 	lastDetail := ""
+	var first firstVisit
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
 		if err != nil || cur.Status != StatusDeploying {
@@ -879,6 +880,13 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			d.fail(cur, fmt.Errorf("deployment failed: %s", detail))
 			d.restorePrevious(ctx, cur)
 			return
+		case healthy >= want && !first.over:
+			// The pages people open, before anybody is sent there (ADR 0105). Then everything again: it
+			// took a moment.
+			if !d.visit(ctx, cur, &first) {
+				return
+			}
+			continue
 		case healthy >= want:
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
 				if errors.Is(err, errSuperseded) {

@@ -17,6 +17,8 @@ type ServiceState struct {
 	Doing string `json:"doing,omitempty" enum:"waiting,moving,queued,building,deploying" description:"What a newer deployment is doing, if one is on its way."`
 	// LastFailed: the newest deployment failed and the one before it still serves.
 	LastFailed bool `json:"lastFailed,omitempty" description:"The newest deployment failed; the one before it still serves."`
+	// LastHeld, always beside LastFailed: it did not fail by itself, it was held back (ADR 0105).
+	LastHeld bool `json:"lastHeld,omitempty" description:"Set beside lastFailed when the newest deployment was held back, because a page or a secret would have been broken for visitors."`
 }
 
 const (
@@ -35,6 +37,7 @@ type stateInput struct {
 	live    bool             // a deployment serves
 	lost    bool             // the server it runs on does not answer: nobody can say
 	settled DeploymentStatus // the newest deployment that came to an end or serves; not skipped, not cancelled
+	held    bool             // that one was held back (ADR 0105)
 	doing   DeploymentStatus // the newest deployment on its way
 	cron    bool
 	asleep  bool
@@ -61,6 +64,7 @@ func serviceState(in stateInput) ServiceState {
 		out.Is = isStopped
 	}
 	out.LastFailed = in.live && failed
+	out.LastHeld = out.LastFailed && in.held
 	return out
 }
 
@@ -111,7 +115,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 	rows, err := s.store.db.Query(ctx, `SELECT sv.project_id, i.service_id, i.environment_id,
 		EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = i.environment_id),
 		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
-		coalesce(settled.status, ''), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
+		coalesce(settled.status, ''), coalesce(settled.held, false), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(i.config->'deploy'->>'cronSchedule', '') <> '', i.asleep_at IS NOT NULL,
 		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at)
 		FROM service_instances i
@@ -120,8 +124,11 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		LEFT JOIN LATERAL (SELECT id, node_id FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
 			ORDER BY created_at DESC LIMIT 1) live ON true
-		LEFT JOIN LATERAL (SELECT id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
-			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
+		-- One that was held back says something only while another serves: it changed nothing, so a service
+		-- that is down or stopped now is so for another reason.
+		LEFT JOIN LATERAL (SELECT id, status, coalesce(page_check->>'result', '') = 'held' AS held, status_detail, trigger, created_at, updated_at, finished_at
+			FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
+				AND (live.id IS NOT NULL OR coalesce(page_check->>'result', '') <> 'held')
 			ORDER BY created_at DESC LIMIT 1) settled ON true
 		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = ANY($3)
@@ -138,7 +145,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		var reason string
 		var ended *time.Time
 		var node *uuid.UUID
-		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &reason, &ended, &in.doing,
+		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &in.held, &reason, &ended, &in.doing,
 			&in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At); err != nil {
 			return n, err
 		}

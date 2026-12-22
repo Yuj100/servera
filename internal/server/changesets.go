@@ -63,12 +63,17 @@ func configLeaves(c model.ServiceConfig) map[string]json.RawMessage {
 	return out
 }
 
-// isUnset says a value is the same as not being set: null, empty, zero or false. Saved settings
-// omit those, and a deployment's may hold them; neither is a change.
-func isUnset(v json.RawMessage) bool {
+// isUnset says a setting's value is the same as not being set: null, empty, zero or false. Saved
+// settings omit those, and a deployment's may hold them; neither is a change. The check of new
+// versions is on when nothing is said (ADR 0105): there it is true that says nothing.
+func isUnset(path string, v json.RawMessage) bool {
 	switch string(bytes.TrimSpace(v)) {
-	case "", "null", `""`, "0", "false", "[]", "{}":
+	case "", "null", `""`, "0", "[]", "{}":
 		return true
+	case "false":
+		return path != "deploy.pageCheck"
+	case "true":
+		return path == "deploy.pageCheck"
 	}
 	return false
 }
@@ -86,10 +91,10 @@ func settingChanges(base, now model.ServiceConfig) []SettingChange {
 	out := []SettingChange{}
 	for p := range paths {
 		a, b := then[p], cur[p]
-		if isUnset(a) && isUnset(b) || bytes.Equal(compactJSON(a), compactJSON(b)) {
+		if isUnset(p, a) && isUnset(p, b) || bytes.Equal(compactJSON(a), compactJSON(b)) {
 			continue
 		}
-		out = append(out, SettingChange{Path: p, From: orNull(a), To: orNull(b)})
+		out = append(out, SettingChange{Path: p, From: orNull(p, a), To: orNull(p, b)})
 	}
 	slices.SortFunc(out, func(x, y SettingChange) int { return strings.Compare(x.Path, y.Path) })
 	return out
@@ -103,8 +108,8 @@ func compactJSON(v json.RawMessage) []byte {
 	return buf.Bytes()
 }
 
-func orNull(v json.RawMessage) json.RawMessage {
-	if isUnset(v) {
+func orNull(path string, v json.RawMessage) json.RawMessage {
+	if isUnset(path, v) {
 		return json.RawMessage("null")
 	}
 	return compactJSON(v)
@@ -226,14 +231,14 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 			}
 			saved := configLeaves(cfg)
 			for p, v := range saved {
-				if !bytes.Equal(orNull(values[p]), orNull(v)) {
+				if !bytes.Equal(orNull(p, values[p]), orNull(p, v)) {
 					settings[p] = who
 				}
 				values[p] = v
 			}
 			for p, v := range values {
 				if _, still := saved[p]; !still {
-					if !isUnset(v) {
+					if !isUnset(p, v) {
 						settings[p] = who
 					}
 					delete(values, p)

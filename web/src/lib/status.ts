@@ -1,6 +1,6 @@
 // Presentation of deployment and backup states.
 import type { Deployment, DeploymentStatus, ServiceState } from './types'
-import { deploymentWords, lastFailedWord, serviceWords, type Tone, type Word } from './words'
+import { deploymentWords, lastFailedWord, lastHeldWord, serviceWords, type Tone, type Word } from './words'
 
 export type { Tone }
 export type StatusInfo = Word
@@ -23,8 +23,9 @@ export function serviceWord(s: ServiceState | undefined): Word {
   return serviceWords[s.is] ?? unknown(s.is)
 }
 
-/** What stands beside the word when the newest deployment failed and an older one still serves. */
-export const serviceNote = (s: ServiceState | undefined): Word | null => (s?.lastFailed && !s.doing ? lastFailedWord : null)
+/** What stands beside the word when the newest deployment failed, or was held back, and an older one still serves. */
+export const serviceNote = (s: ServiceState | undefined): Word | null =>
+  !s?.lastFailed || s.doing ? null : s.lastHeld ? lastHeldWord : lastFailedWord
 
 /** Visitors, or whoever uses it, get an answer. */
 export const serves = (s: ServiceState | undefined): boolean => !!s && ['online', 'scheduled', 'idle', 'asleep'].includes(s.is)

@@ -34,6 +34,7 @@ const labels: Record<string, string> = {
   'deploy.resources.memoryMB': 'Memory limit',
   'deploy.drainSeconds': 'Draining',
   'deploy.overlapSeconds': 'Overlap',
+  'deploy.pageCheck': 'Check pages before going live',
   'networking.port': 'Port',
   'networking.aliases': 'Private names',
 }
@@ -57,6 +58,7 @@ const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFal
 
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
+  if (path === 'deploy.pageCheck') return value === false ? 'off' : 'on' // on when it is not set (ADR 0105)
   if (switches.has(path)) return value === true ? 'on' : 'off'
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'on' : 'off'

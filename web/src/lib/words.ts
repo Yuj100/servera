@@ -20,6 +20,7 @@ export const serviceWords = read(words.service)
 export const deploymentWords = read(words.deployment)
 export const rankWords = read(words.rank)
 export const lastFailedWord = word(words.lastFailed)
+export const lastHeldWord = word(words.lastHeld)
 
 /** The state of the one list: "All fine", "2 need you", "Cannot check". */
 export function needsWord(state: 'fine' | 'needs' | 'unknown', count: number, broken: boolean): Word {

@@ -24,6 +24,7 @@ type Word struct {
 var all = func() (w struct {
 	Service    map[string]Word `json:"service"`
 	LastFailed Word            `json:"lastFailed"`
+	LastHeld   Word            `json:"lastHeld"`
 	Deployment map[string]Word `json:"deployment"`
 	Needs      map[string]Word `json:"needs"`
 }) {
@@ -33,8 +34,9 @@ var all = func() (w struct {
 	return w
 }()
 
-// Service says how a service is: what a newer deployment is doing first, then whether it serves.
-func Service(is, doing string, lastFailed bool) Word {
+// Service says how a service is: what a newer deployment is doing first, then whether it serves, and
+// what became of the last deploy when an older one still does.
+func Service(is, doing string, lastFailed, lastHeld bool) Word {
 	if w, ok := all.Deployment[doing]; ok {
 		return w
 	}
@@ -43,7 +45,11 @@ func Service(is, doing string, lastFailed bool) Word {
 		return Word{Label: is, Tone: "neutral"}
 	}
 	if lastFailed && is == "online" {
-		w.Label += " · " + all.LastFailed.Label
+		last := all.LastFailed
+		if lastHeld {
+			last = all.LastHeld
+		}
+		w.Label += " · " + last.Label
 	}
 	return w
 }

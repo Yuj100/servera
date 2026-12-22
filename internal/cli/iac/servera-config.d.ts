@@ -70,6 +70,8 @@ declare module "servera/config" {
     drainSeconds?: number;
     /** Seconds the previous deployment keeps running after the new one is live (default: drainSeconds). */
     overlapSeconds?: number;
+    /** Open the most visited pages on a new version before it goes live, and keep the one before when a page is broken (default true). */
+    pageCheck?: boolean;
   }
 
   interface Domain {

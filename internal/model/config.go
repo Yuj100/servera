@@ -213,6 +213,9 @@ type DeployConfig struct {
 	// has its traffic, for requests it is still answering. Unset: the draining time, as before the
 	// two were separate (ADR 0060).
 	OverlapSeconds *int `json:"overlapSeconds,omitempty" minimum:"0" maximum:"3600"`
+	// PageCheck opens the pages people open on a new version before it goes live, and does not switch
+	// when one of them is broken (ADR 0105). Unset is on.
+	PageCheck *bool `json:"pageCheck,omitempty" description:"Whether Servera opens the service's most visited pages on a new version before it goes live. On unless it is false. Saving settings without it leaves it as it is."`
 	// Scale, for a function that answers requests (ADR 0067): its instances follow its requests,
 	// from none while nobody calls it. Unset: it runs like any service, always on.
 	Scale *ScaleConfig `json:"scale,omitempty"`
@@ -252,6 +255,10 @@ func (s ScaleConfig) Defaults() ScaleConfig {
 	}
 	return s
 }
+
+// ChecksPages reports whether new versions are opened before they go live (ADR 0105): they are, unless
+// that is turned off.
+func (d DeployConfig) ChecksPages() bool { return d.PageCheck == nil || *d.PageCheck }
 
 // Overlap is how long the previous deployment keeps running once the new one is live.
 func (d DeployConfig) Overlap() int {

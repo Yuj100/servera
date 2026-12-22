@@ -32,6 +32,7 @@ describe('serviceWord', () => {
   })
   it('keeps a failed deploy beside a service that still serves', () => {
     expect(serviceNote({ is: 'online', lastFailed: true })?.label).toBe('last deploy failed')
+    expect(serviceNote({ is: 'online', lastFailed: true, lastHeld: true })).toMatchObject({ label: 'last deploy was held back', tone: 'warning' })
     expect(serviceNote({ is: 'online', doing: 'building', lastFailed: true })).toBeNull()
     expect(serves({ is: 'online', lastFailed: true })).toBe(true)
     expect(serves({ is: 'down' })).toBe(false)

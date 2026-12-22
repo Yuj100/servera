@@ -337,6 +337,7 @@ type CanvasService struct {
 		Is         string `json:"is"`
 		Doing      string `json:"doing"`
 		LastFailed bool   `json:"lastFailed"`
+		LastHeld   bool   `json:"lastHeld"` // beside lastFailed: held back, not failed (ADR 0105)
 	} `json:"state"`
 	Domains  []Domain `json:"domains"`
 	CPU      float64  `json:"cpuPercent"`

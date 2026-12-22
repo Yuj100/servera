@@ -76,12 +76,13 @@ func TestWords(t *testing.T) {
 		got  Word
 		want string
 	}{
-		{Service("online", "", false), "Online"},
-		{Service("online", "", true), "Online · last deploy failed"},
-		{Service("online", "building", true), "Building"},
-		{Service("down", "", false), "Down"},
-		{Service("none", "queued", false), "Queued"},
-		{Service("unknown", "", false), "Cannot reach"},
+		{Service("online", "", false, false), "Online"},
+		{Service("online", "", true, false), "Online · last deploy failed"},
+		{Service("online", "", true, true), "Online · last deploy was held back"},
+		{Service("online", "building", true, false), "Building"},
+		{Service("down", "", false, false), "Down"},
+		{Service("none", "queued", false, false), "Queued"},
+		{Service("unknown", "", false, false), "Cannot reach"},
 		{Needs("fine", 0), "All fine"},
 		{Needs("needs", 1), "1 needs you"},
 		{Needs("needs", 3), "3 need you"},

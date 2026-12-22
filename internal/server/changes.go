@@ -49,6 +49,9 @@ func configSections(c any) map[serviceChangeSection]string {
 	// needs no deploy (ADR 0053).
 	if sc, ok := c.(model.ServiceConfig); ok {
 		sc.Source.AutoUpdate = nil
+		if sc.Deploy.ChecksPages() {
+			sc.Deploy.PageCheck = nil // saying that it is on changes nothing
+		}
 		c = sc
 	}
 	raw, _ := json.Marshal(c)

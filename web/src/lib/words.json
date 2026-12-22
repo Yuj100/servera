@@ -11,6 +11,7 @@
     "unknown": { "label": "Cannot reach", "tone": "neutral" }
   },
   "lastFailed": { "label": "last deploy failed", "tone": "danger" },
+  "lastHeld": { "label": "last deploy was held back", "tone": "warning" },
   "deployment": {
     "waiting": { "label": "Waiting for Checks", "tone": "warning", "busy": true },
     "moving": { "label": "Moving", "tone": "warning", "busy": true },

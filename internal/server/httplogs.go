@@ -24,6 +24,11 @@ import (
 // askAllNodes sends the same request to every online node in parallel; nodes that fail or
 // time out are skipped and reported.
 func (s *Server) askAllNodes(ctx context.Context, kind string, payload any) (map[uuid.UUID]json.RawMessage, []string) {
+	return s.askNodes(ctx, "", kind, payload)
+}
+
+// askNodes is askAllNodes for the nodes whose agent has a feature ("" for all).
+func (s *Server) askNodes(ctx context.Context, feature, kind string, payload any) (map[uuid.UUID]json.RawMessage, []string) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var mu sync.Mutex
@@ -31,6 +36,9 @@ func (s *Server) askAllNodes(ctx context.Context, kind string, payload any) (map
 	out := map[uuid.UUID]json.RawMessage{}
 	var problems []string
 	for _, id := range s.hub.OnlineNodes() {
+		if feature != "" && !s.hub.hasFeature(id, feature) {
+			continue
+		}
 		wg.Add(1)
 		go func(id uuid.UUID) {
 			defer wg.Done()

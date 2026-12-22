@@ -99,3 +99,16 @@ func TestHistoryStart(t *testing.T) {
 		t.Error("history without entries")
 	}
 }
+
+func TestLSNSegment(t *testing.T) {
+	for lsn, want := range map[string]uint64{"0/0": 0, "0/1C7CB00": 1, "0/FF000000": 255, "1/0": 256, "A/2000028": 10*256 + 2} {
+		if got, ok := lsnSegment(lsn); !ok || got != want {
+			t.Errorf("lsnSegment(%q) = %d, %v; want %d", lsn, got, ok, want)
+		}
+	}
+	for _, bad := range []string{"", "0", "0/", "x/1", "0/1; drop"} {
+		if _, ok := lsnSegment(bad); ok {
+			t.Errorf("lsnSegment(%q) accepted", bad)
+		}
+	}
+}

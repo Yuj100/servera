@@ -313,6 +313,13 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	}
 	// Postgres expects "YYYY-MM-DD HH:MM:SS[.ffffff]+00", not RFC 3339.
 	pgTarget := target.UTC().Format("2006-01-02 15:04:05.999999") + "+00"
+	var targetSegment uint64 // where the record is that recovery stops before (ADR 0107)
+	if req.TargetLSN != "" {
+		var ok bool
+		if targetSegment, ok = lsnSegment(req.TargetLSN); !ok {
+			return nil, fmt.Errorf("invalid target position %q", req.TargetLSN)
+		}
+	}
 	if err := r.ensureVolume(ctx, req.Volume); err != nil {
 		return nil, err
 	}
@@ -388,7 +395,10 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 		psql := func(sql ...string) (string, error) {
 			var out bytes.Buffer
 			var stderr strings.Builder
-			cmd := []string{"sh", "-c", `for q in "$@"; do PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -c "$q" || exit 1; done`, "sh"}
+			// The database that $POSTGRES_DB names can be the very one that was dropped.
+			cmd := []string{"sh", "-c", `export PGPASSWORD="$POSTGRES_PASSWORD"
+for d in postgres "$POSTGRES_DB" template1; do psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$d" -qAt -c "select 1" >/dev/null 2>&1 && break; done
+for q in "$@"; do psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$d" -qAt -c "$q" || exit 1; done`, "sh"}
 			code, err := r.execIn(ctx, req.SourceContainer, append(cmd, sql...), nil, &out, &stderr)
 			if err == nil && code != 0 {
 				err = fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
@@ -405,6 +415,10 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 				break
 			}
 			time.Sleep(time.Second)
+		}
+		// Up to a known record: its segment, and the next, in which it may end.
+		if t, o, ok := walOrdinal(closed); ok && req.TargetLSN != "" && targetSegment+1 < o {
+			closed = walName(t, targetSegment+1)
 		}
 	}
 
@@ -507,7 +521,12 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	// unbroken run (across a takeover's new timeline) and replay to its end instead when the
 	// target is at or after it.
 	res := &protocol.PITRResult{WALSegments: files}
-	if !req.ToEnd {
+	// Recovery to a record stops before it. When the WAL ends earlier, all of it is replayed: the record
+	// is not in it, so it cannot be reached by accident.
+	toRecord := req.TargetLSN != "" && end >= targetSegment
+	if toRecord {
+		pgTarget = "right before " + req.TargetLSN
+	} else if !req.ToEnd {
 		lastCommit, err := time.Parse("2006-01-02 15:04:05.999999", read(lastCommitScript, append([]string{restoreWAL}, run[max(0, len(run)-3):]...)...))
 		if err != nil || !target.Before(lastCommit) {
 			req.ToEnd = true
@@ -523,7 +542,11 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	if req.ToEnd {
 		until, pgTarget = "", "end of the archived WAL"
 	}
-	if err := sh(recoverScript, strings.NewReader(recoveryConf(restoreWAL, until)), req.PGData); err != nil {
+	conf := recoveryConf(restoreWAL, until)
+	if toRecord {
+		conf = recoveryConfBefore(restoreWAL, req.TargetLSN)
+	}
+	if err := sh(recoverScript, strings.NewReader(conf), req.PGData); err != nil {
 		return nil, fmt.Errorf("write recovery configuration: %w", err)
 	}
 	if err := sh(`chown -R postgres:postgres "$2" && chmod 700 "$1"`, nil, req.PGData, req.MountPath); err != nil {

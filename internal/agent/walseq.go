@@ -36,6 +36,17 @@ func walName(timeline string, n uint64) string {
 	return fmt.Sprintf("%s%08X%08X", timeline, n/segmentsPerLog, n%segmentsPerLog)
 }
 
+// lsnSegment is the segment that holds a position of the log, written as pg_lsn prints it.
+func lsnSegment(lsn string) (uint64, bool) {
+	hi, lo, ok := strings.Cut(lsn, "/")
+	h, err1 := strconv.ParseUint(hi, 16, 32)
+	l, err2 := strconv.ParseUint(lo, 16, 32)
+	if !ok || err1 != nil || err2 != nil {
+		return 0, false
+	}
+	return (h<<32 | l) / walSegmentSize, true
+}
+
 // historyStart reads a timeline's history file: its last entry is the point where the timeline
 // branched off its parent, and the segment holding that point is the timeline's first.
 func historyStart(content string) (uint64, bool) {
@@ -50,16 +61,9 @@ func historyStart(content string) (uint64, bool) {
 		if len(f) < 2 {
 			continue
 		}
-		hi, lo, ok := strings.Cut(f[1], "/")
-		if !ok {
-			continue
+		if o, ok := lsnSegment(f[1]); ok {
+			start, found = o, true
 		}
-		h, err1 := strconv.ParseUint(hi, 16, 32)
-		l, err2 := strconv.ParseUint(lo, 16, 32)
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		start, found = (h<<32|l)/walSegmentSize, true
 	}
 	return start, found
 }

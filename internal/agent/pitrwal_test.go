@@ -207,4 +207,14 @@ func TestRecoveryConf(t *testing.T) {
 	if all := recoveryConf(wal, ""); strings.Contains(all, "recovery_target") {
 		t.Errorf("without a time:\n%s", all)
 	}
+	// Right before a table was dropped (ADR 0107): that record is not replayed.
+	before := recoveryConfBefore(wal, "1/2A000028")
+	for _, want := range []string{"recovery_target_lsn = '1/2A000028'", "recovery_target_inclusive = off", "recovery_target_action = 'promote'", "hot_standby = off"} {
+		if strings.Count(before, "\n"+want+"\n") != 1 {
+			t.Errorf("before a record, %s is not set once:\n%s", want, before)
+		}
+	}
+	if strings.Contains(before, "recovery_target_time") {
+		t.Errorf("two targets:\n%s", before)
+	}
 }

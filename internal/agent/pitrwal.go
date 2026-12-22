@@ -66,10 +66,22 @@ const (
 // to be (hot_standby). Then the settings go, and the WAL with them: a standby or another recovery
 // that starts from this database's files would stop at the same time.
 func recoveryConf(dir, until string) string {
+	if until == "" {
+		return recoveryTo(dir)
+	}
+	return recoveryTo(dir, "recovery_target_time = '"+until+"'")
+}
+
+// recoveryConfBefore are those of a recovery that stops right before the record at a position of the log.
+func recoveryConfBefore(dir, lsn string) string {
+	return recoveryTo(dir, "recovery_target_lsn = '"+lsn+"'", "recovery_target_inclusive = off")
+}
+
+func recoveryTo(dir string, target ...string) string {
 	lines := []string{"", recoveryBegins,
 		fmt.Sprintf(`restore_command = 'f="%s/%%f"; if [ -f "$f" ]; then cp "$f" "%%p"; else [ -f "$f.gz" ] && gzip -dc "$f.gz" > "%%p"; fi'`, dir)}
-	if until != "" {
-		lines = append(lines, "recovery_target_time = '"+until+"'", "recovery_target_action = 'promote'")
+	if len(target) > 0 {
+		lines = append(append(lines, target...), "recovery_target_action = 'promote'")
 	}
 	lines = append(lines, "hot_standby = off",
 		fmt.Sprintf(`recovery_end_command = 'awk "/^%s/{s=1} !s{print} /^%s/{s=0}" postgresql.auto.conf > postgresql.auto.conf.new && mv postgresql.auto.conf.new postgresql.auto.conf; rm -rf "%s"'`,

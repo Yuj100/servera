@@ -1152,6 +1152,9 @@ type PITRRequest struct {
 	MountPath  string `json:"mountPath"`
 	PGData     string `json:"pgdata"`
 	TargetTime string `json:"targetTime"` // RFC 3339
+	// TargetLSN, when set, is the first record that is not replayed: a copy from right before a
+	// table was dropped (ADR 0107). Agents from before it recover to TargetTime.
+	TargetLSN string `json:"targetLsn,omitempty"`
 	// Base backup: local file, or off-site copy when missing locally.
 	BaseLocation string      `json:"baseLocation"`
 	BaseSHA256   string      `json:"baseSha256"`

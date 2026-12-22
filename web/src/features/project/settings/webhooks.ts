@@ -18,6 +18,9 @@ const RECEIVERS: Record<Webhook['format'], string> = { slack: 'Slack', discord: 
 /** What a webhook is called: its name, else who receives it. */
 export const titleOf = (w: Pick<Webhook, 'name' | 'format' | 'url'>) => w.name || RECEIVERS[w.format] || w.url.replace(/^\w+:\/\//, '').replace(/\/.*$/, '')
 
+/** What the server says is wrong with the address, to be read under its field; none when it is about something else. */
+export const addressProblem = (message: string) => (/^url /i.test(message) ? message.replace(/^url (destination )?/i, 'The address ') : undefined)
+
 /** What an event is called here: "Crashed" for deployment.crashed; one the catalog does not have keeps its type. */
 export const eventLabel = (type: string, catalog: WebhookEventInfo[]) => (type === 'test' ? 'Test' : (catalog.find((e) => e.type === type)?.label ?? type))
 

@@ -3,9 +3,9 @@ import type { APIToken } from '@/lib/types'
 
 /** What a token may do at most (ADR 0021's roles), in the words of Agents and Tokens. */
 export const ACCESS = [
-  { role: 'member', label: 'Deploy', hint: 'Deploys, and changes services, variables and domains.' },
-  { role: 'viewer', label: 'Read only', hint: 'Sees services, logs and usage; changes nothing.' },
-  { role: 'admin', label: 'Full', hint: 'Changes the settings too, never beyond your own role.' },
+  { role: 'member', label: 'Deploy', hint: 'Deploys, and changes services, variables and domains' },
+  { role: 'viewer', label: 'Read only', hint: 'Sees services, logs and usage; changes nothing' },
+  { role: 'admin', label: 'Full', hint: 'Changes the settings too, never beyond your own role' },
 ] as const
 export type Access = (typeof ACCESS)[number]['role']
 

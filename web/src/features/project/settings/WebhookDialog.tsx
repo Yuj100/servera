@@ -14,7 +14,7 @@ import { ChannelMark } from '@/features/settings/notifications/ChannelMark'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { Environment, Webhook, WebhookEventInfo } from '@/lib/types'
-import { headersInput, problemsOf, receiverOf, titleOf, whichOf, type HeaderRow, type Which } from './webhooks'
+import { addressProblem, headersInput, problemsOf, receiverOf, titleOf, whichOf, type HeaderRow, type Which } from './webhooks'
 
 interface Props {
   projectId: string
@@ -31,8 +31,14 @@ interface Props {
 export function WebhookDialog(props: Props) {
   const { webhook, open, onClose, onSaved } = props
   const [secret, setSecret] = useState('')
+  const [seen, setSeen] = useState(false)
+  const close = () => {
+    setSeen(!!secret)
+    onClose()
+  }
   return (
-    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
+    // Left while it was added, it comes back with the secret, which is shown only once.
+    <DialogRoot open={open || (!!secret && !seen)} onOpenChange={(o) => !o && close()}>
       <DialogContent
         size="lg"
         title={secret ? 'Copy the Signing Secret' : webhook ? `Edit ${titleOf(webhook)}` : 'Add Webhook'}
@@ -43,7 +49,7 @@ export function WebhookDialog(props: Props) {
             <>
               <CopyField value={secret} label="Copy secret" />
               <DialogFooter>
-                <Button variant="primary" onClick={onClose}>
+                <Button variant="primary" onClick={close}>
                   Done
                 </Button>
               </DialogFooter>
@@ -91,9 +97,8 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
     meta: { silent: true },
     onSuccess: (r) => onSaved(r.webhook, 'secret' in r && r.webhook.format === 'servera' ? r.secret : undefined),
   })
-  const why = save.error ? errorMessage(save.error) : undefined
-  // What it says of the address belongs under that field.
-  const address = why && /^url /i.test(why) ? why.replace(/^url /i, 'The address ') : undefined
+  const why = save.error ? errorMessage(save.error) : ''
+  const address = addressProblem(why)
   const setHeader = (key: number, o: Partial<HeaderRow>) => setHeaders((rows) => rows.map((r) => (r.key === key ? { ...r, ...o } : r)))
   return (
     <form

@@ -56,7 +56,7 @@ export function PreviewSettingsDialog({ projectId, bases, previews, open, onClos
             <DataField key={`${base}:${d.id}`} database={d} environmentId={base} value={seeds[d.id] ?? ''} onChange={(b) => setSeeds((s) => ({ ...s, [d.id]: b }))} />
           ))}
           {databases.some((d) => seeds[d.id]) && (
-            <p className="-mt-3 text-caption text-fg-subtle">The code of every pull request can read this data, except those from forks.</p>
+            <p className="-mt-3 text-caption text-fg-subtle">The code of pull requests can read this data, except from forks.</p>
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sleep after" htmlFor="preview-sleep">

@@ -77,7 +77,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
             )
           }
         >
-          Nothing is sent anywhere yet
+          No webhook yet
         </EmptyRow>
       ) : (
         admin && (

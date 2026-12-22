@@ -37,6 +37,9 @@ How to write an entry:
   ([guide](docs/guides/needs.md))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
+- **Alerts can be edited**, and are named by what they watch for ("CPU above 80%") when you give them no
+  name. A service's alerts say so when nobody would hear one: no webhook, no channel and no phone.
+  ([guide](docs/guides/alerts.md))
 
 ### Changed
 

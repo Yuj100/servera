@@ -476,12 +476,16 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, sv.kind = 'database' AND sv.standby_of IS NULL, coalesce(i.config->'backup'->>'schedule', ''),
 		EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'),
 		good.at, coalesce(last.status, ''), coalesce(last.status_detail, ''), last.at,
-		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at, drill.node_id
+		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at, drill.node_id,
+		v.id, CASE WHEN v.several THEN v.name ELSE '' END
 		FROM service_instances i JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
+		-- An app has a row for each of its volumes; a database's backups are its own.
+		LEFT JOIN LATERAL (SELECT id, name, count(*) OVER () > 1 AS several FROM volumes
+			WHERE sv.kind <> 'database' AND service_id = i.service_id AND environment_id = i.environment_id AND deleted_at IS NULL) v ON true
 		LEFT JOIN LATERAL (SELECT max(coalesce(finished_at, created_at)) AS at FROM backups b
-			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status = 'succeeded') good ON true
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND (v.id IS NULL OR b.volume_id = v.id) AND b.status = 'succeeded') good ON true
 		LEFT JOIN LATERAL (SELECT status, status_detail, coalesce(finished_at, created_at) AS at FROM backups b
-			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status IN ('succeeded', 'failed')
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND (v.id IS NULL OR b.volume_id = v.id) AND b.status IN ('succeeded', 'failed')
 			ORDER BY created_at DESC LIMIT 1) last ON true
 		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at, (SELECT node_id FROM backups b WHERE b.id = r.backup_id) AS node_id,
 			(SELECT max(finished_at) FROM restore_drills g WHERE g.service_id = i.service_id AND g.environment_id = i.environment_id AND g.status = 'succeeded') AS passed
@@ -495,8 +499,9 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	var database, live bool
 	var schedule, last, lastDetail, drill, drillDetail string
 	var goodAt, lastAt, passedAt, drillAt *time.Time
-	var drillNode *uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt, &drillNode}, func() error {
+	var drillNode, volume *uuid.UUID
+	var volumeName string
+	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt, &drillNode, &volume, &volumeName}, func() error {
 		if !sc.counts(env) {
 			return nil
 		}
@@ -511,18 +516,27 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			return nil
 		}
 		name := sc.services[service].Name
+		if volumeName != "" {
+			name += "'s " + volumeName
+		}
+		add := func(row Need) {
+			if volumeName != "" {
+				row.ID += ":" + volume.String()
+			}
+			snap.rows = append(snap.rows, row)
+		}
 		open := NeedAction{Label: "Open Backups", Tab: "backups"}
 		switch {
 		case last == "failed":
 			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
 			row.Detail, row.Since = words.Plain(lastDetail), *lastAt
-			snap.rows = append(snap.rows, row)
+			add(row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.
 			if sch, err := parser.Parse(schedule); err == nil && sch.Next(sch.Next(goodAt.UTC())).Add(2*time.Hour).Before(sc.now) {
 				row := sc.service("backup-late", needWaiting, "The last backup of "+name+" is from "+words.Ago(*goodAt, sc.now), service, env, open)
 				row.Since = sch.Next(goodAt.UTC())
-				snap.rows = append(snap.rows, row)
+				add(row)
 			}
 		}
 		if drill == "failed" {

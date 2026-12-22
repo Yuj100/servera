@@ -1054,7 +1054,7 @@ func NewMCPServer() *mcp.Server {
 		return out, nil
 	}, readOnly)
 
-	tool(s, "list-service-backups", "Backups of a database service.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "list-service-backups", "Backups of a database, or of an app's volumes (volumeId says of which).", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1067,7 +1067,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Base bool `json:"base,omitempty" jsonschema:"Physical base backup for point-in-time recovery (Postgres) instead of a logical dump"`
 	}
-	tool(s, "create-service-backup", "Back up a database now and wait for it to finish.", func(ctx context.Context, in createBackupIn) (any, error) {
+	tool(s, "create-service-backup", "Back up a database, or every volume of an app, now and wait for it to finish.", func(ctx context.Context, in createBackupIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1083,7 +1083,7 @@ func NewMCPServer() *mcp.Server {
 	type restoreIn struct {
 		BackupID string `json:"backupId"`
 	}
-	tool(s, "restore-service-backup", "Restore a backup into its database. A safety backup of the current data is taken first.", func(ctx context.Context, in restoreIn) (any, error) {
+	tool(s, "restore-service-backup", "Restore a backup into its database or volume. A safety backup of the current data is taken first.", func(ctx context.Context, in restoreIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err

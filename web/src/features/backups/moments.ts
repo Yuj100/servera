@@ -1,5 +1,5 @@
 // Moments a database can go back to: reading a typed time, stepping it, and what happened around it.
-import { dayLabel } from '@/lib/format'
+import { clockTime, dayLabel, shortDate } from '@/lib/format'
 import type { Backup, Deployment } from '@/lib/types'
 
 const SECOND = 1000
@@ -14,6 +14,14 @@ export interface Span {
 }
 
 const two = (n: number) => String(n).padStart(2, '0')
+
+/** What a database restored to a moment is called: first what tells it from the one it is of, which a phone cuts last. */
+export function restoredName(name: string, iso: string, now = Date.now()): string {
+  const clock = clockTime(iso, { seconds: false })
+  // One restored from a restored one is of the same database.
+  const of = name.replace(/^(\d{1,2} [A-Z][a-z]{2} )?\d{2}:\d{2} (UTC )?/, '')
+  return `${dayOf(Date.parse(iso)) === dayOf(now) ? '' : `${shortDate(iso)} `}${clock} ${of}`
+}
 
 /** The local day of a moment, "2026-12-22", as the day field holds it. */
 export function dayOf(t: number): string {

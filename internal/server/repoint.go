@@ -86,6 +86,10 @@ func (s *Server) useInstead(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{fmt.Errorf("%s was not restored from another database", sv.Name)})
 		return
 	}
+	if sv.RestoringTo != nil {
+		s.fail(w, conflictError{fmt.Errorf("the data of %s is still being restored: use it once that is done", sv.Name)})
+		return
+	}
 	from, err := s.store.GetService(r.Context(), *sv.RestoredFrom)
 	if errors.Is(err, ErrNotFound) {
 		s.fail(w, validationError{errors.New("the database it was restored from is deleted")})

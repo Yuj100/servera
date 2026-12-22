@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, Deployment } from '@/lib/types'
-import { backupAt, clockOf, daysIn, firstMoment, happenings, justBefore, momentFor, momentOf, momentOfLine, parseClock, stepAt, timeline, wholeSeconds, type Line } from './moments'
+import { backupAt, clockOf, daysIn, firstMoment, happenings, justBefore, momentFor, momentOf, momentOfLine, parseClock, restoredName, stepAt, timeline, wholeSeconds, type Line } from './moments'
 
 const t = (day: number, h: number, m = 0, s = 0) => new Date(2026, 11, day, h, m, s).getTime()
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -126,5 +126,17 @@ describe('what happened', () => {
     expect(firstMoment(list, span)).toBe(justBefore(list[0].at))
     expect(firstMoment(list.slice(1, 2), span)).toBe(t(22, 14))
     expect(firstMoment([], { from: t(22, 14, 30), to: t(22, 15) })).toBe(t(22, 14, 30))
+  })
+})
+
+describe('the name of a restored database', () => {
+  it('begins with what tells it from the other', () => {
+    const now = t(22, 14, 20)
+    expect(restoredName('PostgreSQL', iso(t(22, 11, 56, 40)), now)).toBe('11:56 PostgreSQL')
+    expect(restoredName('PostgreSQL', iso(t(21, 23, 5)), now)).toBe('21 Dec 23:05 PostgreSQL')
+    // Restored again, it is still of the same one.
+    expect(restoredName('21 Dec 23:05 PostgreSQL', iso(t(22, 9)), now)).toBe('09:00 PostgreSQL')
+    expect(restoredName('20 Dec 05:20 UTC PostgreSQL', iso(t(22, 12)), now)).toBe('12:00 PostgreSQL')
+    expect(restoredName('11:56 PostgreSQL', iso(t(22, 12)), now)).toBe('12:00 PostgreSQL')
   })
 })

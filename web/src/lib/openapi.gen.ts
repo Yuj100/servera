@@ -200,7 +200,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline. */
+        /** @description Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline. */
         delete: operations["deleteBackup"];
         options?: never;
         head?: never;
@@ -2144,7 +2144,7 @@ export interface paths {
         };
         get: operations["listBackups"];
         put?: never;
-        /** @description Starts a background backup, or returns the completed backup with wait=true. */
+        /** @description Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed. */
         post: operations["createBackup"];
         delete?: never;
         options?: never;
@@ -2622,6 +2622,7 @@ export interface paths {
         };
         get: operations["dbRows"];
         put?: never;
+        /** @description All of the changes are saved, or none. */
         post: operations["dbApplyRows"];
         delete?: never;
         options?: never;
@@ -4311,6 +4312,11 @@ export interface components {
             status: "pending" | "running" | "succeeded" | "failed";
             statusDetail: string;
             trigger: string;
+            /**
+             * Format: uuid
+             * @description The volume it is of, for one of kind volume.
+             */
+            volumeId?: string;
         };
         BackupConfig: {
             drillIntervalDays?: number;
@@ -4515,6 +4521,16 @@ export interface components {
         };
         ChangeSetsResponse: {
             changeSets: components["schemas"]["ChangeSet"][];
+        };
+        ChangedRow: {
+            /** @description Which of the changes that were sent, counted from 0. */
+            change: number;
+            /** @description The row is not there any more. */
+            gone?: boolean;
+            /** @description What the columns hold now that no longer hold what was read. */
+            values?: {
+                [key: string]: null | string;
+            };
         };
         ChannelProblem: {
             fix?: string;
@@ -6848,7 +6864,7 @@ export interface components {
             projects: string[] | null;
         };
         PitrRequest: {
-            /** @description Name of the new database. By default the source's, with the target time in UTC. */
+            /** @description Name of the new database. By default the target time in UTC, then the source's name. */
             name?: string;
             /** Format: date-time */
             targetTime: string;
@@ -7200,7 +7216,7 @@ export interface components {
             pitrDays?: number;
             /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
             pitrSetting?: boolean;
-            /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
+            /** @description The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it. */
             restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
             /**
@@ -7444,6 +7460,15 @@ export interface components {
             values?: {
                 [key: string]: null | string;
             };
+            /** @description Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten. */
+            was?: {
+                [key: string]: null | string;
+            };
+        };
+        RowsChanged: {
+            code?: string;
+            error: string;
+            rows: components["schemas"]["ChangedRow"][];
         };
         RowsPage: {
             columns: components["schemas"]["PgColumn"][];
@@ -7629,6 +7654,11 @@ export interface components {
              * @description The database it was made from by a restore to a moment.
              */
             restoredFrom?: string;
+            /**
+             * Format: date-time
+             * @description The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it.
+             */
+            restoringTo?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -13491,6 +13521,8 @@ export interface operations {
                 environment: string;
                 /** @description Set to true to wait for the result instead of starting background work. */
                 wait?: boolean;
+                /** @description Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup. */
+                volume?: null | string;
             };
             header?: never;
             path: {
@@ -14764,6 +14796,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbApplyRowsResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowsChanged"];
                 };
             };
             default: {

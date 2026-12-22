@@ -311,15 +311,38 @@ func (c myColumn) spatial() bool {
 // selectExpr reads the column as text the grid can show.
 func (c myColumn) selectExpr() string {
 	id := myIdent(c.Name)
-	switch {
-	case c.binary():
-		return "CONCAT('0x', HEX(" + id + ")) AS " + id
-	case c.DataType == "bit":
-		return "CAST(" + id + " AS UNSIGNED) AS " + id
-	case c.spatial():
-		return "ST_AsText(" + id + ") AS " + id
+	if e := c.shown(); e != id {
+		return e + " AS " + id
 	}
 	return id
+}
+
+func (c myColumn) shown() string {
+	id := myIdent(c.Name)
+	switch {
+	case c.binary():
+		return "CONCAT('0x', HEX(" + id + "))"
+	case c.DataType == "bit":
+		return "CAST(" + id + " AS UNSIGNED)"
+	case c.spatial():
+		return "ST_AsText(" + id + ")"
+	}
+	return id
+}
+
+// is is the condition that the column holds a value as the grid shows it, letter for letter: the
+// column's own collation takes "a" for "A". Numbers and times are the same in more than one spelling.
+func (c myColumn) is(v *string) string {
+	id := myIdent(c.Name)
+	if v == nil {
+		return id + " IS NULL"
+	}
+	cond := "CAST(CAST(" + c.shown() + " AS CHAR) AS BINARY) = CAST(" + myLit(*v) + " AS BINARY)"
+	switch c.DataType {
+	case "tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double", "date", "time", "datetime", "timestamp", "year":
+		cond = "(" + cond + " OR " + id + " = " + myLit(*v) + ")"
+	}
+	return cond
 }
 
 // match compares the column with a value as the grid shows it.
@@ -506,9 +529,10 @@ func cutCells(rs *resultRows, limit int) {
 
 // splitMySQL splits a script into statements at semicolons outside quotes and comments. MySQL's
 // strings take backslash escapes; `#` and `-- ` start comments. exec is true when a /*! … */
-// comment holds SQL the server runs.
-func splitMySQL(sql string) (out []string, exec bool) {
-	start := 0
+// comment holds SQL the server runs, and open is where a quote or comment begins that is never closed,
+// or -1.
+func splitMySQL(sql string) (out []string, exec bool, open int) {
+	start, open := 0, -1
 	flush := func(end int) {
 		if st := strings.TrimSpace(sql[start:end]); st != "" && strings.TrimSpace(stripMySQLComments(st)) != "" {
 			out = append(out, st)
@@ -519,6 +543,7 @@ func splitMySQL(sql string) (out []string, exec bool) {
 		c := sql[i]
 		switch {
 		case c == '\'' || c == '"' || c == '`':
+			from := i
 			for i++; i < len(sql); i++ {
 				if c != '`' && sql[i] == '\\' {
 					i++
@@ -532,6 +557,9 @@ func splitMySQL(sql string) (out []string, exec bool) {
 					break
 				}
 			}
+			if i >= len(sql) {
+				open = from
+			}
 		case c == '#' || (c == '-' && i+2 < len(sql) && sql[i+1] == '-' && (sql[i+2] == ' ' || sql[i+2] == '\t' || sql[i+2] == '\n')):
 			for i < len(sql) && sql[i] != '\n' {
 				i++
@@ -542,6 +570,7 @@ func splitMySQL(sql string) (out []string, exec bool) {
 			}
 			end := strings.Index(sql[i+2:], "*/")
 			if end < 0 {
+				open = i
 				i = len(sql)
 			} else {
 				i += end + 3
@@ -553,7 +582,7 @@ func splitMySQL(sql string) (out []string, exec bool) {
 	if start < len(sql) {
 		flush(len(sql))
 	}
-	return out, exec
+	return out, exec, open
 }
 
 func stripMySQLComments(st string) string {
@@ -602,7 +631,10 @@ func myReadOnly(stmts []string) string {
 // myQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
 // the result of its last statement, or how many rows it changed.
 func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write bool) (*ResultSet, error) {
-	stmts, exec := splitMySQL(sql)
+	stmts, exec, open := splitMySQL(sql)
+	if open >= 0 {
+		return nil, neverClosed(sql, open)
+	}
 	if len(stmts) == 0 {
 		return nil, validationError{errors.New("there is no statement to run")}
 	}
@@ -670,8 +702,40 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 
 // ---- changes ------------------------------------------------------------------------------------
 
-// myApply applies edits in one transaction; each update and delete must touch exactly one row, or
-// nothing is changed. A temporary table with a CHECK is the guard: a count other than 1 fails it,
+// myHeld reads rows for refusedChange.
+func (s *Server) myHeld(ctx context.Context, t *dbTarget, table string, known map[string]myColumn, changes []RowChange, where map[int]string, at []int) (map[int][]*string, error) {
+	var b strings.Builder
+	for _, i := range at {
+		var held, same []string
+		for _, c := range sortedKeys(changes[i].Was) {
+			held = append(held, "CAST("+known[c].shown()+" AS CHAR)")
+			same = append(same, "IF("+known[c].is(changes[i].Was[c])+", 'y', 'n')")
+		}
+		fmt.Fprintf(&b, "SELECT (SELECT JSON_ARRAY(%s) FROM %s WHERE %s) AS held;\n", strings.Join(append(held, same...), ", "), table, where[i])
+	}
+	sets, truncated, err := s.myRun(ctx, t, b.String(), 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if truncated || len(sets) != len(at) {
+		return nil, errors.New("the rows could not be read")
+	}
+	rows := map[int][]*string{}
+	for n, i := range at {
+		if len(sets[n].Rows) != 1 || sets[n].Rows[0][0] == nil {
+			continue
+		}
+		var held []*string
+		if err := json.Unmarshal([]byte(*sets[n].Rows[0][0]), &held); err != nil {
+			return nil, err
+		}
+		rows[i] = held
+	}
+	return rows, nil
+}
+
+// myApply applies edits in one transaction; each update and delete must touch exactly one row that
+// still holds what was read, or nothing is changed. A temporary table with a CHECK is the guard: a count other than 1 fails it,
 // the client stops, and the connection's end rolls the transaction back.
 func (s *Server) myApply(ctx context.Context, t *dbTarget, schema, name string, changes []RowChange) (int, error) {
 	cols, err := s.myColumns(ctx, t, schema, name)
@@ -698,7 +762,13 @@ func (s *Server) myApply(ctx context.Context, t *dbTarget, schema, name string, 
 		lines = append(lines, stmt)
 		guardFor[len(lines)] = i + 1
 	}
+	rowOf := map[int]string{}
 	for i, ch := range changes {
+		for c := range ch.Was {
+			if _, ok := known[c]; !ok {
+				return 0, validationError{fmt.Errorf("no column %q", c)}
+			}
+		}
 		for c := range ch.Values {
 			col, ok := known[c]
 			if !ok {
@@ -722,6 +792,7 @@ func (s *Server) myApply(ctx context.Context, t *dbTarget, schema, name string, 
 			}
 		}
 		cond := strings.Join(where, " AND ")
+		rowOf[i] = cond
 		switch ch.Op {
 		case "update":
 			if len(ch.Values) == 0 {
@@ -731,8 +802,13 @@ func (s *Server) myApply(ctx context.Context, t *dbTarget, schema, name string, 
 			for _, c := range sortedKeys(ch.Values) {
 				sets = append(sets, myIdent(c)+" = "+lit(ch.Values[c]))
 			}
-			// An update that changes nothing reports 0 rows: count the row it is meant for first.
-			guard(i, fmt.Sprintf("INSERT INTO servera_guard SELECT COUNT(*) FROM %s WHERE %s;", table, cond))
+			held := cond
+			for _, c := range sortedKeys(ch.Was) {
+				held += " AND " + known[c].is(ch.Was[c])
+			}
+			// An update that changes nothing reports 0 rows: count the row it is meant for first, and hold
+			// it, so that nobody changes it in between.
+			guard(i, fmt.Sprintf("INSERT INTO servera_guard SELECT COUNT(*) FROM %s WHERE %s FOR UPDATE;", table, held))
 			lines = append(lines, fmt.Sprintf("UPDATE %s SET %s WHERE %s;", table, strings.Join(sets, ", "), cond))
 		case "delete":
 			lines = append(lines, fmt.Sprintf("DELETE FROM %s WHERE %s;", table, cond))
@@ -758,7 +834,9 @@ func (s *Server) myApply(ctx context.Context, t *dbTarget, schema, name string, 
 	sets, _, err := s.myRun(ctx, t, strings.Join(lines, "\n")+"\n", 30*time.Second)
 	if err != nil {
 		if me, ok := asMyError(err); ok && (me.Code == 3819 || me.Code == 4025) {
-			return 0, conflictError{fmt.Errorf("change %d matched no row (it was changed or removed since): nothing was saved", guardFor[me.Line])}
+			return 0, refusedChange(changes, guardFor[me.Line], func(at []int) (map[int][]*string, error) {
+				return s.myHeld(ctx, t, table, known, changes, rowOf, at)
+			})
 		}
 		return 0, err
 	}

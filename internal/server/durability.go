@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/ids"
@@ -116,8 +117,8 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	}
 	engine := engineOf(sv.Template)
 	if engine == "" {
-		// An app: its volume is what is backed up (ADR 0035).
-		return s.runVolumeBackup(ctx, sv, envID, trigger)
+		// An app: its volumes are what is backed up (ADR 0035).
+		return s.runVolumeBackups(ctx, sv, envID, nil, trigger)
 	}
 	if kind == "base" {
 		if engine != "postgres" {
@@ -175,7 +176,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 			s.log.Warn("off-site copy failed, will retry", "backup", b.ID, "err", res.OffsiteError)
 			s.emitBackupFailed(b, "the backup succeeded, but copying it elsewhere failed and is tried again: "+res.OffsiteError)
 		}
-		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
+		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.Offsite.Place(), req.OffsiteKey, status, detail)
 	}
 	return s.store.GetBackup(context.Background(), b.ID)
 }
@@ -208,7 +209,7 @@ func (s *Server) scheduledBackup(ctx context.Context, si ServiceInstance) {
 	}
 	// Base backups serve point-in-time recovery only (ADR 0047).
 	if sv, err := s.store.GetService(ctx, si.ServiceID); err == nil && engineOf(sv.Template) == "postgres" && pitrOn(sv, si.Config) {
-		// (An app's scheduled backup above was its volume: runBackupKind sends it there.)
+		// (An app's scheduled backup above was its volumes: runBackupKind sends it there.)
 		if _, err := s.runBackupKind(ctx, si.ServiceID, si.EnvironmentID, "base", "schedule"); err != nil {
 			s.log.Warn("scheduled base backup failed", "service", si.ServiceID, "err", err)
 		}
@@ -291,7 +292,13 @@ func (s *Server) pruneBackups(ctx context.Context) {
 		if err := s.hub.RequestOK(ctx, node, protocol.RequestDeleteBackup, req, nil, nil); err != nil {
 			continue
 		}
+		if target == nil && b.OffsiteKey != "" && s.leaveCopy(ctx, b.OffsiteKey) != nil {
+			continue
+		}
 		_ = s.store.DeleteBackupRow(ctx, b.ID)
+	}
+	if target != nil {
+		s.pruneLeftCopies(ctx, *target)
 	}
 	s.pruneBinlogs(ctx)
 }
@@ -329,9 +336,11 @@ func (s *Server) durabilityTick(ctx context.Context) {
 		s.log.Error("load backup target", "err", err)
 	}
 	if target != nil {
-		s.retryOffsite(ctx, *target)
+		s.retryOffsite(ctx, func(node uuid.UUID, location, key string, target offsite.Target) error {
+			return s.copyElsewhere(ctx, node, location, key, target)
+		})
 		if node, ok := s.ownBackupNode(ctx); ok {
-			s.copyOwnBackup(ctx, func(location, key string) error { return s.copyElsewhere(ctx, node, location, key, *target) })
+			s.copyOwnBackup(ctx, target.Place(), func(location, key string) error { return s.copyElsewhere(ctx, node, location, key, *target) })
 		}
 	}
 	s.shipWAL(ctx, target)
@@ -343,7 +352,9 @@ func (s *Server) copyElsewhere(ctx context.Context, node uuid.UUID, location, ke
 	return s.hub.RequestOK(ctx, node, protocol.RequestOffsiteUpload, protocol.OffsiteUploadRequest{Location: location, Key: key, Target: target}, nil, nil)
 }
 
-func (s *Server) retryOffsite(ctx context.Context, target offsite.Target) {
+// retryOffsite copies elsewhere the backups that are not there. The storage is read anew for each: it
+// can change while the ones before are on their way.
+func (s *Server) retryOffsite(ctx context.Context, upload func(node uuid.UUID, location, key string, target offsite.Target) error) {
 	pending, err := s.store.PendingOffsite(ctx)
 	if err != nil {
 		return
@@ -353,15 +364,18 @@ func (s *Server) retryOffsite(ctx context.Context, target offsite.Target) {
 		if node == uuid.Nil || !s.hub.Online(node) {
 			continue // the node holding the file is offline; retry later
 		}
-		key := b.OffsiteKey
+		target, err := s.backupTarget(ctx)
+		if err != nil || target == nil {
+			return
+		}
+		key, status, detail := b.OffsiteKey, "uploaded", ""
 		if key == "" {
 			key = offsiteKey(b)
 		}
-		if err := s.copyElsewhere(ctx, node, b.Location, key, target); err != nil {
-			_ = s.store.SetBackupOffsite(ctx, b.ID, key, "failed", err.Error())
-			continue
+		if err := upload(node, b.Location, key, *target); err != nil {
+			status, detail = "failed", err.Error()
 		}
-		_ = s.store.SetBackupOffsite(ctx, b.ID, key, "uploaded", "")
+		_ = s.store.SetBackupOffsite(ctx, b.ID, target.Place(), key, status, detail)
 	}
 }
 
@@ -461,7 +475,11 @@ func (s *Server) shipWAL(ctx context.Context, target *offsite.Target) {
 				size = &res.ArchiveBytes
 			}
 			if target != nil || err != nil || size != nil {
-				_ = s.store.SetWALShipping(ctx, d.ServiceID, d.EnvironmentID, res.LastShipped, msg, size)
+				place := ""
+				if target != nil {
+					place = target.Place()
+				}
+				_ = s.store.SetWALShipping(ctx, d.ServiceID, d.EnvironmentID, place, res.LastShipped, msg, size)
 			}
 		}(d, sv)
 	}
@@ -500,7 +518,7 @@ func (s *Server) clearWALArchive(ctx context.Context, d Deployment, sv Service, 
 		}
 		offsiteWALCleared.Store(d.ServiceID.String()+"/"+d.EnvironmentID.String(), true)
 	}
-	_ = s.store.SetWALShipping(ctx, d.ServiceID, d.EnvironmentID, "", "", &empty)
+	_ = s.store.SetWALShipping(ctx, d.ServiceID, d.EnvironmentID, "", "", "", &empty)
 }
 
 // offsiteWALCleared remembers, by service/environment, the databases with point-in-time recovery
@@ -729,7 +747,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 		cfg.Deploy.StartCommand = tpl.command
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: "postgres",
-		Icon: tpl.Icon, Config: cfg, Variables: nil, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
+		Icon: tpl.Icon, Config: cfg, Variables: nil, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID, RestoringTo: &target, RestoringIn: &envID})
 	if err != nil {
 		return Service{}, err
 	}
@@ -800,7 +818,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if _, err := s.enqueueDeployment(ctx, nsv.ID, envID, "restore", by); err != nil {
 		return nsv, err
 	}
-	return nsv, nil
+	return s.store.Restored(ctx, nsv.ID)
 }
 
 const postgresPGData = "/var/lib/postgresql/18/docker"
@@ -1030,13 +1048,16 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 type pitrRequest struct {
 	serviceEnvParams
 	TargetTime time.Time `json:"targetTime"`
-	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the source's, with the target time in UTC."`
+	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the target time in UTC, then the source's name."`
 }
 
-// restoredName is what the new database of a restore is called.
+// restoredAt is what the name of a restored database begins with, here and in the dashboard.
+var restoredAt = regexp.MustCompile(`^(\d{1,2} [A-Z][a-z]{2} )?\d{2}:\d{2} (UTC )?`)
+
+// restoredName is what the new database of a restore is called: first what tells it from the one it is of.
 func restoredName(name string, src Service, target time.Time) string {
 	if name = strings.TrimSpace(name); name == "" {
-		name = fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
+		name = target.UTC().Format("2 Jan 15:04 UTC ") + restoredAt.ReplaceAllString(src.Name, "")
 	}
 	if r := []rune(name); len(r) > serviceNameMax {
 		name = string(r[:serviceNameMax])
@@ -1092,7 +1113,7 @@ type recoveryInfo struct {
 	WholeSince  *time.Time     `json:"wholeSince,omitempty" description:"Postgres: a part of the log from before this moment is missing, so recovery starts after it."`
 	Latest      **time.Time    `json:"latest,omitempty" description:"MySQL or MariaDB: the last binary log event copied out."`
 	Binlog      *MySQLRecovery `json:"binlog,omitempty"`
-	Restore     *RestoreState  `json:"restore,omitempty" description:"The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."`
+	Restore     *RestoreState  `json:"restore,omitempty" description:"The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it."`
 }
 
 // recoveryInfo tells the UI how far back a Postgres service can be restored.
@@ -1200,26 +1221,34 @@ func (s *Server) controlPlaneBackup(ctx context.Context, node uuid.UUID, now tim
 	b := &controlPlaneBackup{CreatedAt: now, Location: req.Target, Offsite: "none"}
 	if err := s.hub.RequestOK(cctx, node, protocol.RequestBackup, req, nil, &res); err != nil {
 		b.Error = err.Error()
-		s.recordControlPlaneBackup(ctx, b, node)
+		s.recordControlPlaneBackup(ctx, b, node, "")
 		return b, err
 	}
 	b.SizeBytes, b.SHA256 = res.SizeBytes, res.SHA256
+	place := ""
 	if req.Offsite != nil {
+		place = req.Offsite.Place()
 		b.OffsiteKey, b.Offsite = req.OffsiteKey, "uploaded"
 		if res.OffsiteError != "" {
 			b.Offsite, b.Error = "failed", res.OffsiteError
 		}
 	}
-	s.recordControlPlaneBackup(ctx, b, node)
+	s.recordControlPlaneBackup(ctx, b, node, place)
 	return b, nil
 }
 
-// recordControlPlaneBackup adds a record and deletes the files of the backups that are not kept any more.
-func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBackup, node uuid.UUID) {
+// recordControlPlaneBackup adds a record, with its copy when that is in the storage that is set still,
+// and deletes the files of the backups that are not kept any more.
+func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBackup, node uuid.UUID, place string) {
 	var old []controlPlaneBackup
-	if err := s.changeOwnBackups(ctx, func(list []controlPlaneBackup) []controlPlaneBackup {
-		list, old = keepOwnBackups(append([]controlPlaneBackup{*b}, list...))
-		return list
+	if err := s.store.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+		if !still && b.Offsite != "none" {
+			b.Offsite, b.OffsiteKey, b.Error = "none", "", ""
+		}
+		return s.changeOwnBackupsIn(ctx, tx, func(list []controlPlaneBackup) []controlPlaneBackup {
+			list, old = keepOwnBackups(append([]controlPlaneBackup{*b}, list...))
+			return list
+		})
 	}); err != nil {
 		s.log.Error("record Servera's own backup", "err", err)
 		return
@@ -1230,6 +1259,8 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 			req := protocol.DeleteBackupRequest{Location: o.Location}
 			if target != nil && o.OffsiteKey != "" {
 				req.Offsite, req.OffsiteKey = target, o.OffsiteKey
+			} else if o.OffsiteKey != "" {
+				_ = s.leaveCopy(ctx, o.OffsiteKey)
 			}
 			dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			_ = s.hub.RequestOK(dctx, node, protocol.RequestDeleteBackup, req, nil, nil)
@@ -1238,26 +1269,40 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 	}
 }
 
-var ownBackupsMu sync.Mutex
-
 // changeOwnBackups changes the records of Servera's own backups, one change at a time.
 func (s *Server) changeOwnBackups(ctx context.Context, change func([]controlPlaneBackup) []controlPlaneBackup) error {
-	ownBackupsMu.Lock()
-	defer ownBackupsMu.Unlock()
+	return s.store.tx(ctx, func(tx pgx.Tx) error { return s.changeOwnBackupsIn(ctx, tx, change) })
+}
+
+func (s *Server) changeOwnBackupsIn(ctx context.Context, tx pgx.Tx, change func([]controlPlaneBackup) []controlPlaneBackup) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, settingControlPlaneBackups); err != nil {
+		return err
+	}
 	var list []controlPlaneBackup
-	if err := s.store.GetSetting(ctx, settingControlPlaneBackups, &list); err != nil && !errors.Is(err, ErrNotFound) {
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, settingControlPlaneBackups).Scan(&raw); err == nil {
+		err = json.Unmarshal(raw, &list)
+		if err != nil {
+			return err
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	if list = change(list); len(list) == 0 {
 		return nil
 	}
-	return s.store.SetSetting(ctx, settingControlPlaneBackups, list)
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_at=now()`, settingControlPlaneBackups, raw)
+	return err
 }
 
 // copyOwnBackup copies the newest good one elsewhere when it is not there: it is from before there
 // was a storage, or the storage did not take it. Without it a new server has the copies of every
 // database and volume, and does not know what they belong to.
-func (s *Server) copyOwnBackup(ctx context.Context, upload func(location, key string) error) {
+func (s *Server) copyOwnBackup(ctx context.Context, place string, upload func(location, key string) error) {
 	var list []controlPlaneBackup
 	_ = s.store.GetSetting(ctx, settingControlPlaneBackups, &list)
 	i := slices.IndexFunc(list, controlPlaneBackup.good)
@@ -1269,16 +1314,21 @@ func (s *Server) copyOwnBackup(ctx context.Context, upload func(location, key st
 	if errors.Is(failed, ErrNodeOffline) {
 		return
 	}
-	if err := s.changeOwnBackups(ctx, func(list []controlPlaneBackup) []controlPlaneBackup {
-		for i := range list {
-			if b := &list[i]; b.Location == location {
-				b.Offsite, b.OffsiteKey, b.Error = "uploaded", key, ""
-				if failed != nil {
-					b.Offsite, b.Error = "failed", failed.Error()
+	if err := s.store.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+		if !still {
+			return nil // it went to the storage before this one; the next round copies it here
+		}
+		return s.changeOwnBackupsIn(ctx, tx, func(list []controlPlaneBackup) []controlPlaneBackup {
+			for i := range list {
+				if b := &list[i]; b.Location == location {
+					b.Offsite, b.OffsiteKey, b.Error = "uploaded", key, ""
+					if failed != nil {
+						b.Offsite, b.Error = "failed", failed.Error()
+					}
 				}
 			}
-		}
-		return list
+			return list
+		})
 	}); err != nil {
 		s.log.Error("record the copy of Servera's own backup", "err", err)
 	}

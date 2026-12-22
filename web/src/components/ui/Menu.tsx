@@ -70,7 +70,7 @@ export function MenuItem({
         danger ? 'text-danger [&_.menu-icon]:text-danger data-[highlighted]:bg-danger-soft' : 'text-fg',
       )}
     >
-      {icon && <span className="menu-icon text-fg-muted [&>svg]:size-4">{icon}</span>}
+      {icon && <span className="menu-icon shrink-0 text-fg-muted [&>svg]:size-4">{icon}</span>}
       {hint ? (
         <span className="flex min-w-0 flex-col">
           <span>{children}</span>

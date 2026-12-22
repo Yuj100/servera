@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { saving } from '@/lib/saving'
 import type { VariablesPatch } from '@/lib/types'
 import { editOf, onTop, touched, type Edit, type VariableList } from './model'
 
@@ -12,7 +13,7 @@ interface Flying extends Edit {
 export function oneAtATime() {
   const last = new Map<string, Promise<unknown>>()
   return <T>(names: string[], send: () => Promise<T>): Promise<T> => {
-    const mine = Promise.all(names.map((n) => last.get(n))).then(send)
+    const mine = saving(Promise.all(names.map((n) => last.get(n))).then(send))
     const over = mine.catch(() => {})
     for (const n of names) last.set(n, over)
     return mine

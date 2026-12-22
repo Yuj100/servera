@@ -22,10 +22,14 @@ import { TextDialog, type TextDraft } from './TextDialog'
 import { useAfterMenu } from './useAfterMenu'
 import { useEdits, useMarked, useRowsLastTime } from './useEdits'
 import { useReferences, type VariableScope } from './useReferences'
+import { useUnsaved } from './useUnsaved'
 import { DeletedRow, VariableRow, type Cell } from './VariableRow'
 
 /** With more than this a list has a search field. */
 const MANY = 12
+
+/** Every row that takes a name another had is one more. */
+let rowsMade = 0
 
 /** The messages whose button opens something on the page. */
 const FIELD = 'variables.field'
@@ -84,6 +88,8 @@ export function Variables({
   const [returning, setReturning] = useState<ReadonlySet<string>>(new Set())
   /** What a value was before it was edited here, where the server cannot give it back. */
   const [before, setBefore] = useState<Record<string, string>>({})
+  /** The rows of names that were renamed: a variable keeps its row, and what that holds, under a new name. */
+  const [rowIds, setRowIds] = useState<Record<string, string>>({})
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
   const searchField = useRef<HTMLInputElement>(null)
@@ -98,10 +104,12 @@ export function Variables({
   const ready = !!list && known
   const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length + 1 + Number(list.provided.length > 0) : undefined)
 
-  /** Where something is being written: a row by its name, true for the new one, false for nowhere; undefined once the page is gone. */
-  const writing = useRef<string | boolean | undefined>(undefined)
+  useUnsaved(busy.size > 0)
+
+  /** What is being written: a part of a row, true for the new row, false for nothing; undefined once the page is gone. */
+  const writing = useRef<Cell | boolean | undefined>(undefined)
   useEffect(() => {
-    writing.current = cell?.key ?? (!!draft?.name || !!draft?.value)
+    writing.current = cell ?? (!!draft?.name || !!draft?.value)
     return () => void (writing.current = undefined)
   }, [cell, draft])
   // A message that opens something here goes with the page.
@@ -155,11 +163,12 @@ export function Variables({
   }
   /** The same for what cannot even be sent: trying it again takes its field, and that takes the page. */
   const refusedIn = (c: Cell) => {
-    if (writing.current === c.key) return setCell(c)
+    const now = writing.current
+    if (typeof now === 'object' && now.key === c.key && now.what === c.what) return setCell(c)
     toast.error(`${c.key} was not ${c.what === 'name' ? 'renamed' : 'saved'}`, {
       duration: 10_000,
       description: c.error,
-      ...(writing.current !== undefined && { id: FIELD, action: { label: 'Try Again', onClick: () => reopen(() => setCell(c)) } }),
+      ...(now !== undefined && { id: FIELD, action: { label: 'Try Again', onClick: () => reopen(() => setCell(c)) } }),
     })
   }
   const add = (name: string, value: string) => {
@@ -187,11 +196,19 @@ export function Variables({
     )
   }
   const rename = (from: string, to: string) => {
+    const move = (a: string, b: string) => {
+      const other = `${a} ${++rowsMade}`
+      setRowIds((ids) => ({ ...ids, [b]: ids[a] ?? a, [a]: other }))
+    }
+    // What a deployment has stays in the list as deleted, beside a new row.
+    const moves = !stays(from)
     close(from)
     markFresh([to])
-    edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) =>
-      notSaved(`${from} was not renamed`, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to)),
-    )
+    if (moves) move(from, to)
+    edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) => {
+      if (moves) move(to, from)
+      notSaved(`${from} was not renamed`, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to))
+    })
   }
   const drop = async (key: string) => {
     const back = inverse(list!, { remove: [key] })
@@ -301,7 +318,7 @@ export function Variables({
               {listed.map(({ key, v, gone }) =>
                 v ? (
                   <VariableRow
-                    key={key}
+                    key={rowIds[key] ?? key}
                     v={v}
                     list={list}
                     refs={refs}
@@ -324,7 +341,7 @@ export function Variables({
                     onDelete={() => remove(v)}
                   />
                 ) : (
-                  <DeletedRow key={key} name={key} change={gone!} busy={returning.has(key)} onPutBack={() => void giveBack(key)} />
+                  <DeletedRow key={rowIds[key] ?? key} name={key} change={gone!} busy={returning.has(key)} onPutBack={() => void giveBack(key)} />
                 ),
               )}
             </div>

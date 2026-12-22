@@ -246,6 +246,8 @@ expect "a write by the API" "$(agent POST "/services/$DB/database/query?environm
 expect "a shell in it" "$("$CLI" ssh -s "$S" -- sh -c 'rm -rf /var/lib/postgresql' 2>&1 || true)" "error: Refused by the owner. Do not try another way."
 expect "a tool that writes" "$(mcp exec-command "{\"service\":\"$S\",\"command\":[\"dropdb\",\"railway\"]}" 2>&1 || true)" "Refused by the owner. Do not try another way."
 expect "asks nobody" "$(asked)" "$N"
+SECOND=$(api POST /tokens '{"name":"another"}'); TOKENS="$TOKENS $(echo "$SECOND" | json 'd["id"]')"
+expect "nor does another token of the same person get around it" "$(token_call "$(echo "$SECOND" | json 'd["token"]')" POST "/services/$DB/database/query?environment=$ENV" '{"query":"truncate orders","write":true}')" 403
 intact "the no"
 
 # Ten minutes later, by any program with the token.
@@ -253,6 +255,7 @@ psql_cp "update approvals set decided_at=now()-interval '1 hour' where state='re
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}'
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"select dblink_exec($$x$$,$$drop table orders$$)"}'
 held "delete $S" DELETE "/services/$DB" "{\"confirmName\":\"$S\",\"skipFinalBackup\":true}"
+held "delete a backup of $S" DELETE "/backups/$BACKUP"
 held "copy another database over $S" POST "/services/$DB/import-data?environment=$ENV" '{"sourceUrl":"postgres://a:b@old.example.com/db"}'
 held "change what runs on the data of $S" PATCH "/services/$DB/variables?environment=$ENV" '{"set":{"LD_PRELOAD":"/tmp/x.so"}}'
 CFG=$(api GET "/services/$DB/config?environment=$ENV")
@@ -393,7 +396,7 @@ expect "every action of the token names it" "$(psql_cp "select count(*) from aud
 expect "and the agent behind it" "$(psql_cp "select string_agg(distinct agent_name, ', ') from audit_log where token_id='$TOKEN_ID'")" "Claude Code"
 expect "each question is there" "$(psql_cp "select count(*) from audit_log where action='approval.ask' and token_id='$TOKEN_ID'")" "$(asked)"
 expect "with the answers" "$(psql_cp "select count(distinct action) from audit_log where action in ('approval.allow','approval.refuse','approval.expire') and target_id in (select id from approvals where token_id='$TOKEN_ID')")" 3
-expect "the deletion that was allowed is there, by the token" "$(json "next(e['token']['name'].split(' on ')[0]+' · '+e['token']['agent'] for e in d['entries'] if e['action']=='service.delete')" <"$WORK/log")" "CLI · Claude Code"
+expect "the deletion that was allowed is there, by the token" "$(json "next(e['actor']['token'].split(' on ')[0]+' · '+e['actor']['agent'] for e in d['entries'] if e['action']=='service.delete')" <"$WORK/log")" "Claude Code · Claude Code"
 expect "at the end every row is there" "$(sql "$SUM")" "$ROWS"
 printf '\nQuestions of this run: %s\n' "$(psql_cp "select count(*)||' ('||string_agg(distinct state, ', ')||')' from approvals where token_id='$TOKEN_ID'")"
 

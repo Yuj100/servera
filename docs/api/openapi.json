@@ -8051,20 +8051,9 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HeldCall"
-                }
-              }
-            }
           }
         },
-        "x-servera-access": "member",
-        "x-servera-asks": true
+        "x-servera-access": "member"
       }
     },
     "/services/{serviceID}/code": {

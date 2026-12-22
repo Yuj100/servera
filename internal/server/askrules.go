@@ -792,45 +792,6 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	return q, s.authorizeProject(r, sv.ProjectID, "admin")
 }
 
-// askDiscard: what waits for a deploy goes back to what runs, and loses nothing. The backup settings
-// wait for none, so theirs were in effect: put back, they can keep less.
-func askDiscard(s *Server, r *http.Request) (*question, error) {
-	ctx := r.Context()
-	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
-	if err != nil {
-		return nil, err
-	}
-	var in discardServiceChangesRequest
-	if r.ContentLength != 0 {
-		if err := decode(r, &in); err != nil {
-			return nil, err
-		}
-	}
-	paths := slices.DeleteFunc(in.Paths, func(p string) bool { return !strings.HasPrefix(p, "backup") })
-	if len(paths) == 0 {
-		return nil, nil
-	}
-	dep, err := s.pendingDeployment(ctx, sv.ID, env.ID)
-	if err != nil || dep == nil {
-		return nil, err // nothing to go back to: the handler says so
-	}
-	base, err := s.store.DeploymentSettings(ctx, dep.ID)
-	if err != nil {
-		return nil, err
-	}
-	inst, err := s.store.GetInstance(ctx, sv.ID, env.ID)
-	if err != nil {
-		return nil, err
-	}
-	next := inst.Config
-	for _, p := range paths {
-		if next, err = restoreSetting(next, base, p); err != nil {
-			return nil, err
-		}
-	}
-	return s.changesDatabase(ctx, sv, *env, inst.Config, next)
-}
-
 // askSync: settings and variables copied from another environment are settings and variables changed.
 func askSync(s *Server, r *http.Request) (*question, error) {
 	ctx := r.Context()

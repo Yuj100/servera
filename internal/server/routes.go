@@ -150,7 +150,7 @@ var serviceRoutes = []route{
 		Request: patchVariablesRequest{}, Status: http.StatusNoContent, Handler: (*Server).patchVariables},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/changes", Access: accessMember,
 		Request: serviceEnvParams{}, Response: ServiceChanges{}, Handler: (*Server).getServiceChanges},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, Ask: askDiscard,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, NoAsk: changesBack,
 		Description: "Restores the service's own variables and settings to their deployed values. An empty or omitted body discards both.",
 		Request:     discardServiceChangesRequest{}, OptionalBody: true, Response: ServiceChanges{}, Handler: (*Server).discardServiceChanges},
 

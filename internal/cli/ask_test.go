@@ -159,7 +159,8 @@ func TestAgentName(t *testing.T) {
 	for _, tc := range []struct{ servera, ai, claude, client, want string }{
 		{"", "", "", "", ""},
 		{"", "", "1", "", "Claude Code"},
-		{"", "claude-code_2-1-341_agent", "1", "", "claude-code"},
+		{"", "claude-code_2-1-341_agent", "1", "", "Claude Code"},
+		{"", "night-shift_2_agent", "", "", "night-shift"},
 		{"", "claude-code_2-1-341_agent", "1", "Cursor", "Cursor"},
 		{"night shift", "claude-code_2", "1", "Cursor", "night shift"},
 		{"a\r\nX-Evil: 1", "", "", "", "a  X-Evil: 1"},

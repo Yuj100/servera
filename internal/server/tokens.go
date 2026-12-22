@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -262,15 +263,16 @@ func (s *Server) updateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "nothing to change")
 		return
 	}
-	tag, err := s.store.db.Exec(r.Context(), `UPDATE api_tokens SET asks=$3 WHERE id=$1 AND user_id=$2 AND kind='api'`, id, p.UserID, *in.Asks)
-	if err == nil && tag.RowsAffected() == 0 {
+	var name string
+	err = s.store.db.QueryRow(r.Context(), `UPDATE api_tokens SET asks=$3 WHERE id=$1 AND user_id=$2 AND kind='api' RETURNING name`, id, p.UserID, *in.Asks).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.update", "api_token", &id, map[string]any{"asks": *in.Asks})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.update", "api_token", &id, map[string]any{"name": name, "asks": *in.Asks})
 	ts, err := s.store.ListAPITokens(r.Context(), p.UserID)
 	if err != nil {
 		s.fail(w, err)

@@ -13992,15 +13992,6 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceChanges"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HeldCall"];
-                };
-            };
             default: {
                 headers: {
                     [name: string]: unknown;

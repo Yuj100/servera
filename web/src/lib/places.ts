@@ -35,21 +35,23 @@ export function settingsPane(name: string | undefined): SettingsPane {
   return old[name ?? ''] ?? 'you'
 }
 
-export const PROJECT_PANES = ['general', 'variables', 'environments', 'access', 'webhooks'] as const
+export const PROJECT_PANES = ['general', 'variables'] as const
 export type ProjectPane = (typeof PROJECT_PANES)[number]
 
 export const PROJECT_PANE_NAMES: Record<ProjectPane, string> = {
   general: 'General',
   variables: 'Variables',
-  environments: 'Environments',
-  access: 'Tokens',
-  webhooks: 'Webhooks',
 }
 
-export function projectPane(name: string | undefined): ProjectPane {
-  const old: Record<string, ProjectPane> = { previews: 'environments', tokens: 'access', danger: 'general' }
-  if (PROJECT_PANES.includes(name as ProjectPane)) return name as ProjectPane
-  return old[name ?? ''] ?? 'general'
+export const projectPane = (name: string | undefined): ProjectPane => (name === 'variables' ? name : 'general')
+
+/** The groups of General that something leads to: the hash of an address, and the group's id on the page. */
+export type ProjectGroup = 'environments' | 'tokens' | 'webhooks'
+
+/** The group an address names; each was a pane of its own once. */
+export function projectGroup(name: string | undefined): ProjectGroup | undefined {
+  const groups: Record<string, ProjectGroup> = { environments: 'environments', previews: 'environments', access: 'tokens', tokens: 'tokens', webhooks: 'webhooks' }
+  return groups[name ?? '']
 }
 
 /** A place in the bar: its word, and where it is. */

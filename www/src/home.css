@@ -1,0 +1,242 @@
+/* The home page: a scene to break, what Servera does on quiet days, and a scene to begin with.
+   A scene is one line of type over a map, as large as the rest of the window allows. The map is
+   drawn in units of its own (--u); every place on it stands in the numbers below, which home.js
+   and build.py read too. */
+.screen{position:relative;isolation:isolate;display:grid;grid-template-rows:auto minmax(0,1fr);height:calc(100svh - 56px);min-height:500px;overflow:clip}
+.screen::before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(circle at 10px 10px,var(--grain) 1px,transparent 1.5px) 50% 0/20px 20px;-webkit-mask:linear-gradient(transparent 32%,#000 48%,#000 88%,transparent);mask:linear-gradient(transparent 32%,#000 48%,#000 88%,transparent)}
+.voice{padding:min(5svh,56px) 20px 0;text-align:center}
+.voice :is(h1,h2){font-size:min(9.2vw,17svh);line-height:1;font-weight:700;letter-spacing:-.05em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.voice span{display:inline-block}
+.voice p{height:1.45em;margin:min(2svh,20px) auto min(5svh,56px);font-size:clamp(17px,1.5vw,28px);line-height:1.45;letter-spacing:-.012em;color:var(--muted)}
+.room{container-type:size;min-height:0;display:grid;justify-items:center;align-items:end}
+
+.stage{
+  --W:1240;--H:540;
+  --px:20;--py:84;--pw:340;--ph:172;
+  --bx:880;--by:84;--bw:340;--bh:172;
+  --sx:450;--sy:0;--sw:340;--sh:138;
+  --top:44;--pad:14;--card:80;--drop:34;--gap:8;--push:0;--sky:36;
+  --plug:1;--thick:6.5;--name:18;--note:14;--icon:30;--in:18;--word:16;--code:16;
+  --lx:290;--ly:462;--lw:660;--lh:56;
+  --u:min(100cqw/var(--W),100cqh/var(--H));
+  position:relative;width:calc(var(--u)*var(--W));height:calc(var(--u)*var(--H));user-select:none;-webkit-user-select:none;
+}
+#yard{--H:450;--ly:374}
+.stage>.p{--x:var(--px);--y:var(--py);--w:var(--pw);--h:var(--ph)}
+.stage>.b{--x:var(--bx);--y:var(--by);--w:var(--bw);--h:var(--bh)}
+.stage>.s,.stage>.next{--x:var(--sx);--y:var(--sy);--w:var(--sw);--h:var(--sh)}
+
+/* a server: a quiet pane with its name */
+.pane{position:absolute;z-index:2;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));border-radius:calc(var(--u)*30);background:var(--pane);transition:background-color .12s;display:flex;justify-content:space-between;padding:0 calc(var(--u)*(var(--pad) + 6));font-size:max(11px,calc(var(--u)*var(--note)));line-height:calc(var(--u)*var(--top))}
+.pane i{position:absolute;inset:auto 0 0;height:calc(var(--u)*(var(--card) + 34));border-radius:inherit;background:inherit}
+.pane b{position:relative;font-weight:500;color:var(--subtle)}
+.pane em{position:relative;font-style:normal;color:var(--danger);opacity:0}
+
+/* a service: the dashboard's card, and the disk that hangs under it */
+.unit,.place{position:absolute;left:calc(var(--u)*(var(--x) + var(--pad)));top:calc(var(--u)*(var(--y) + var(--top)));width:calc(var(--u)*(var(--w) - 2*var(--pad)))}
+.unit{z-index:6}
+.next{margin-top:calc(var(--u)*(var(--card) + var(--gap)));opacity:0}
+.card{position:relative;z-index:1;display:flex;align-items:center;gap:calc(var(--u)*var(--in)*.78);height:calc(var(--u)*var(--card));padding:0 calc(var(--u)*var(--in)*1.1) 0 calc(var(--u)*var(--in));border-radius:calc(var(--u)*20);background:var(--surface);box-shadow:var(--card-shade)}
+.card>svg{flex:none;width:calc(var(--u)*var(--icon));height:calc(var(--u)*var(--icon))}
+.card p{flex:1;min-width:0;white-space:nowrap}
+.card b{display:block;font-size:calc(var(--u)*var(--name));line-height:1.25;font-weight:600;letter-spacing:-.015em}
+.card em{display:block;margin-top:calc(var(--u)*2);font-size:max(11px,calc(var(--u)*var(--note)));line-height:1.3;font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
+.card em:empty{display:none}
+.card :is(b,em){overflow:hidden;text-overflow:ellipsis}
+.card>i{flex:none;width:calc(var(--u)*9);height:calc(var(--u)*9);border-radius:50%;background:var(--success)}
+.disk{height:calc(var(--u)*(var(--drop) + 20));margin-top:calc(var(--u)*-20);padding:calc(var(--u)*20) calc(var(--u)*var(--in)*1.1) 0;display:flex;align-items:center;gap:.3em;border-radius:0 0 calc(var(--u)*20) calc(var(--u)*20);background:var(--surface-3);font-size:max(11px,calc(var(--u)*var(--note)));line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
+.card,.disk{transition:background-color .12s,color .12s}
+
+/* the ring: amber runs round a card that works, green closes when it is live, red stands */
+@property --at{syntax:"<angle>";inherits:false;initial-value:0deg}
+.card s,.card::before{content:"";position:absolute;inset:calc(var(--u)*-2.5);border-radius:calc(var(--u)*22.5);padding:calc(var(--u)*2.5);overflow:hidden;opacity:0;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.card s::before{content:"";position:absolute;left:50%;top:50%;width:112%;aspect-ratio:1;margin:-56% 0 0 -56%;background:conic-gradient(transparent 0deg,var(--glow) 80deg,transparent 150deg)}
+.card.busy s{opacity:1}
+.card.busy s::before{animation:round 1.8s linear infinite}
+.card.live::before{background:conic-gradient(var(--success) var(--at),transparent 0);animation:close .7s var(--ease),away .6s .9s backwards reverse}
+.card.bad::before{opacity:1;background:var(--danger)}
+@keyframes round{to{transform:rotate(1turn)}}
+@keyframes close{from{--at:0deg;opacity:1}to{--at:360deg;opacity:1}}
+@keyframes away{from{opacity:0}to{--at:360deg;opacity:1}}
+.card.busy>i{background:var(--glow)}
+.card.bad>i{background:var(--danger)}
+.card em.busy{color:var(--warning)}
+.card em.bad{color:var(--danger)}
+
+/* a server without power: the light goes out in its pane, in either theme, and its socket shows */
+.pane.off{background:#0b0b0c}
+#stage .pane.off{animation:dip .26s linear}
+.pane.off b{color:#8e8e93}
+.pane.off em{color:#ff453a;opacity:1}
+.pane.off i::after{content:"";position:absolute;left:50%;bottom:0;width:calc(var(--u)*var(--plug)*19.5);height:calc(var(--u)*var(--plug)*10);transform:translateX(-50%);background:linear-gradient(90deg,#3a3a3c 23%,transparent 0 77%,#3a3a3c 0);-webkit-mask:linear-gradient(#000,#000);mask:linear-gradient(#000,#000)}
+.unit.off .card{background:#161617;box-shadow:none;color:#6e6e73}
+.unit.off .card>svg{opacity:.3}
+.unit.off .card em{color:#56565b}
+.unit.off .card>i{background:#48484a}
+.unit.off .disk{background:#101011;color:#56565b}
+@keyframes dip{0%,36%{background:#0b0b0c}20%{background:var(--surface-3)}}
+
+/* all three without power: the whole page is in the dark */
+:root.out{
+  --bg:#000;--pane:#0b0b0c;--surface:#161617;--surface-2:#161617;--surface-3:#1c1c1e;
+  --border:rgb(255 255 255/.07);--border-strong:rgb(255 255 255/.12);
+  --fg:#98989d;--muted:#7c7c81;--subtle:#7c7c81;--accent:#2c2c2e;--on-accent:#aeaeb2;
+  --grain:rgb(255 255 255/.05);--edge:rgb(255 255 255/.14);--shade:transparent;--material:rgb(0 0 0/.72);
+}
+body{transition:background-color .1s}
+
+/* where a card was, or could be */
+.place{z-index:7;height:calc(var(--u)*(var(--card) + var(--drop)));display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*8);padding:0 calc(var(--u)*18);border-radius:calc(var(--u)*20);color:var(--muted);font-size:max(12px,calc(var(--u)*15));opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.place::before{content:"";position:absolute;inset:0;border-radius:inherit;border:1.5px dashed var(--edge)}
+.place.on{opacity:1;visibility:visible;transition:opacity .3s .16s}
+.place span:empty{display:none}
+.place button{position:relative;height:calc(var(--u)*40);margin:0 auto;padding:0 calc(var(--u)*18);border:0;border-radius:99px;background:var(--accent);color:var(--on-accent);font-size:max(12px,calc(var(--u)*15));font-weight:500;white-space:nowrap;cursor:pointer;transition:transform .16s var(--ease)}
+.place span:not(:empty)+button{margin-right:0}
+.place button.press,.place button:active{transform:scale(.95)}
+
+.folk{position:absolute;z-index:5;inset:0;pointer-events:none}
+.folk i{position:absolute;left:0;top:0;width:calc(var(--u)*7);height:calc(var(--u)*7);margin:calc(var(--u)*-3.5);border-radius:50%;background:var(--fg);opacity:0;will-change:transform}
+.folk i.bad{background:var(--danger)}
+.us{position:absolute;z-index:5;left:0;top:0;width:calc(var(--u)*26);margin:calc(var(--u)*-13);opacity:0;pointer-events:none}
+.us svg{display:block;border-radius:50%;background:var(--pane)}
+
+.lines,.cables,.still{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;fill:none}
+.lines,.still .l{stroke:var(--edge);stroke-width:1.5;stroke-dasharray:5 5}
+.lines{z-index:4;transition:opacity .25s}
+.lines.back{z-index:1}
+.lines.off{opacity:0}
+.tip{fill:var(--edge);stroke:none}
+.cables,.still .c{stroke:var(--accent);stroke-width:var(--thick);stroke-linecap:round;stroke-linejoin:round}
+.cables{z-index:7}
+/* the same picture without the script, one for each shape of the window */
+.still{z-index:7;display:none}
+.still.wide{display:block}
+.still use{fill:var(--accent)}
+.live .still{display:none!important}
+
+.plug{position:absolute;z-index:7;left:0;top:0;width:calc(var(--u)*56);height:calc(var(--u)*60);margin:calc(var(--u)*-12) 0 0 calc(var(--u)*-28);padding:0;border:0;background:none;cursor:grab;touch-action:none;transform-origin:50% calc(var(--u)*12);visibility:hidden}
+.live .plug{visibility:visible}
+.plug.held{cursor:grabbing}
+.plug svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:var(--accent)}
+.plug .pins,.still use[href='#pins']{fill:var(--subtle)}
+.plug .pins{transform-origin:0 0}
+.away *{animation-play-state:paused!important}
+
+/* an agent: one more hand on the map */
+.agent{position:absolute;z-index:9;left:0;top:0;opacity:0;pointer-events:none}
+.agent svg{display:block;width:calc(var(--u)*24);fill:var(--accent);stroke:var(--bg);stroke-width:1.8;stroke-linejoin:round;paint-order:stroke;overflow:visible}
+.agent span{position:absolute;left:calc(var(--u)*17);top:calc(var(--u)*19);padding:calc(var(--u)*7) calc(var(--u)*14);border-radius:99px;background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 1.5px var(--bg);font-size:max(12px,calc(var(--u)*14.5));line-height:calc(var(--u)*20);font-weight:500;white-space:nowrap}
+.agent span:empty{display:none}
+
+/* the phone that asks */
+.ask{position:absolute;z-index:10;left:50%;bottom:calc(var(--u)*-184);width:calc(var(--u)*330);height:calc(var(--u)*560);margin-left:calc(var(--u)*-165);padding:calc(var(--u)*9);border-radius:calc(var(--u)*62);background:#0b0b0c;box-shadow:0 0 0 1.5px var(--border-strong),0 calc(var(--u)*30) calc(var(--u)*80) calc(var(--u)*-20) rgb(0 0 0/.45);transform:translateY(calc(var(--u)*400));visibility:hidden;transition:transform .32s cubic-bezier(.4,0,1,1),visibility 0s .32s}
+.ask.open{transform:none;visibility:visible;transition:transform .55s var(--ease)}
+.ask>div{height:100%;padding:calc(var(--u)*62) calc(var(--u)*22) 0;border-radius:calc(var(--u)*53);background:var(--bg);display:flex;flex-direction:column;align-items:center;text-align:center}
+.ask>div::before{content:"";position:absolute;top:calc(var(--u)*21);width:calc(var(--u)*88);height:calc(var(--u)*26);border-radius:99px;background:#0b0b0c}
+.ask svg{width:calc(var(--u)*34)}
+.ask p{margin:calc(var(--u)*14) 0 calc(var(--u)*22);font-size:calc(var(--u)*15);line-height:1.4;color:var(--muted)}
+.ask p b{display:block;margin-bottom:calc(var(--u)*6);font-size:calc(var(--u)*21);line-height:1.2;font-weight:600;letter-spacing:-.025em;color:var(--fg);text-wrap:balance}
+.ask p span{display:block}
+.ask button{width:100%;height:calc(var(--u)*50);margin-top:calc(var(--u)*8);border:0;border-radius:99px;background:var(--surface-3);font-size:calc(var(--u)*17);font-weight:600;letter-spacing:-.01em;cursor:pointer;transition:transform .16s var(--ease)}
+.ask .no{background:var(--accent);color:var(--on-accent)}
+.ask button:active{transform:scale(.97)}
+
+/* the pill at the foot, where the cables come from: the ways to break it, or the line to install */
+.pill{position:absolute;z-index:8;left:calc(var(--u)*var(--lx));top:calc(var(--u)*var(--ly));width:calc(var(--u)*var(--lw));height:calc(var(--u)*var(--lh));border-radius:calc(var(--u)*36);background:var(--accent);color:var(--on-accent)}
+.ways,.line{position:absolute;inset:0;display:flex;align-items:center;padding:calc(var(--u)*6);transition:opacity .3s,visibility 0s .3s}
+.ways button{position:relative;flex:auto;height:100%;padding:0 calc(var(--u)*12);border:0;border-radius:99px;background:none;font-size:max(12px,calc(var(--u)*var(--word)));font-weight:500;letter-spacing:-.01em;white-space:nowrap;cursor:pointer;transition:background-color .2s}
+.ways button:hover{background:rgb(128 128 128/.3)}
+.ways span+span{display:none}
+.ways .done::before{content:"";display:inline-block;width:calc(var(--u)*8);height:calc(var(--u)*8);margin-right:calc(var(--u)*8);border-radius:50%;background:#30d158;vertical-align:.06em}
+.line{justify-content:space-between;gap:calc(var(--u)*12);padding-left:calc(var(--u)*24)}
+.line code{font:500 calc(var(--u)*var(--code))/1.45 var(--mono);letter-spacing:-.01em;white-space:nowrap;cursor:text;user-select:all;-webkit-user-select:all}
+.line code span{display:inline-block}
+.line button{flex:none;height:100%;max-height:calc(var(--u)*60);padding:0 calc(var(--u)*22);border:0;border-radius:99px;background:var(--on-accent);color:var(--accent);font-size:calc(var(--u)*16);font-weight:600;cursor:pointer;transition:transform .16s var(--ease)}
+.line button:active{transform:scale(.97)}
+.line button span{display:grid;grid-template-columns:1fr}
+.line button span i{grid-area:1/1;font-style:normal;transition:opacity .2s}
+.line button span i+i,.line button.done span i{opacity:0}
+.line button.done span i+i{opacity:1}
+.ways+.line{opacity:0;visibility:hidden}
+.won .ways{opacity:0;visibility:hidden}
+.won .line{opacity:1;visibility:visible;transition:opacity .4s .2s}
+.pill :focus-visible{outline-color:var(--on-accent);outline-offset:-4px;border-radius:99px}
+
+/* the last scene: one server, yours, not plugged in yet */
+#yard .unit{opacity:0}
+.last{grid-template-rows:auto minmax(0,1fr) auto}
+.else{padding:min(4svh,36px) 20px min(6svh,56px);text-align:center;font-size:clamp(15px,1.2vw,19px);color:var(--muted)}
+:is(.else,.days) a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:.22em;transition:text-decoration-color .2s}
+:is(.else,.days) a:hover{text-decoration-color:var(--fg)}
+
+/* between the two: what Servera does when nothing breaks */
+.days{max-width:1240px;margin:0 auto;padding:clamp(88px,18vh,200px) 28px clamp(72px,14vh,160px)}
+.days+.days{padding-top:0}
+.days h2{font-size:clamp(44px,6.6vw,120px);line-height:1;font-weight:700;letter-spacing:-.05em}
+.days dl{margin:clamp(36px,5vw,80px) 0 0}
+.days dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:6px 32px;align-items:baseline;padding:clamp(18px,1.9vw,30px) 0;border-top:1px solid var(--border)}
+.days dt{font:600 clamp(23px,2.1vw,36px)/1.2 var(--display);letter-spacing:-.032em}
+.days dd{margin:0;font-size:clamp(17px,1.35vw,23px);line-height:1.5;max-width:31em;letter-spacing:-.011em;color:var(--muted);text-wrap:pretty}
+
+/* An upright window: the shop above, its two databases side by side below. */
+@media (max-aspect-ratio:1/1){
+  .voice :is(h1,h2){height:2em;font-size:min(17.4vw,12.5svh)}
+  .voice span{display:block}
+}
+@container (max-aspect-ratio:3/2){
+  .stage{
+    --W:700;--H:680;
+    --px:14;--py:206;--pw:318;--bx:368;--by:206;--bw:318;--sx:170;--sw:360;
+    --push:46;--lx:20;--ly:606;--lw:660;
+  }
+  .still.wide{display:none}
+  .still.tall{display:block}
+}
+@media (max-width:600px){
+  .voice{padding-top:min(3svh,28px)}
+  .voice p{height:4.2em;margin:min(1.4svh,12px) auto min(1.6svh,14px);max-width:23em;font-size:17px;line-height:1.4;text-wrap:balance}
+  .days{padding-inline:20px}
+  .days dl>div{grid-template-columns:1fr}
+  .last .voice p{height:2.8em}
+}
+@container (max-width:600px){
+  .stage{
+    --W:390;--H:440;
+    --px:12;--py:140;--pw:176;--ph:134;--bx:202;--by:140;--bw:176;--bh:134;--sx:12;--sy:0;--sw:366;--sh:106;
+    --top:32;--pad:10;--card:64;--drop:28;--gap:8;--push:58;--sky:12;
+    --plug:.8;--thick:5.5;--name:16;--note:12.5;--icon:24;--in:13;--word:14.5;--code:12;
+    --lx:12;--ly:380;--lw:366;--lh:52;
+  }
+  #yard{--H:390;--ly:308;--lh:72}
+  .still:is(.wide,.tall){display:none}
+  .still.phone{display:block}
+  .lines.back{display:none}
+  .pane{border-radius:calc(var(--u)*26)}
+  .unit.b b span{display:none}
+  .ways button{padding:0}
+  .ways span{display:none}
+  .ways span+span{display:inline}
+  .won .pill{top:calc(var(--u)*(var(--ly) - 16));height:calc(var(--u)*72)}
+  .line{gap:calc(var(--u)*8);padding-left:calc(var(--u)*19)}
+  .line code{white-space:normal}
+  .line code span{white-space:nowrap}
+  .line button{padding:0 calc(var(--u)*13);font-size:calc(var(--u)*13.5)}
+  .place{flex-direction:column;justify-content:center;gap:calc(var(--u)*6);padding:0}
+  .place button,.place span:not(:empty)+button{height:calc(var(--u)*36);margin:0}
+  /* the reader holds the phone: only what it asks */
+  .ask{left:calc(var(--u)*4);bottom:0;width:auto;right:calc(var(--u)*4);height:auto;margin:0;padding:0;border-radius:calc(var(--u)*34);background:var(--surface);transform:translateY(120%)}
+  .ask>div{height:auto;padding:calc(var(--u)*22) calc(var(--u)*18) calc(var(--u)*18);background:none}
+  .ask>div::before{display:none}
+}
+@container (max-width:600px) and (max-aspect-ratio:39/52){
+  .stage{--H:530;--ly:470}
+  .still.phone{display:none}
+  .still.long{display:block}
+}
+/* Without the script there is nothing to break by hand: the pill holds the line, and the answers
+   stand in words below. */
+@media (scripting:none){
+  .ways,.line button{display:none}
+  .ways+.line{opacity:1;visibility:visible}
+  .line{justify-content:center;padding:0}
+}

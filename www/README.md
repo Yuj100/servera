@@ -5,7 +5,7 @@ App Store links to.
 
 | Path | Page |
 |---|---|
-| `/` | Home: what Servera is, the platform, the Mac app and agents, the templates, moving a project in |
+| `/` | Home: a small company to break, what Servera does on quiet days, and the line that installs it |
 | `/templates/` | The template gallery, by category, with search |
 | `/templates/<key>/` | One page per template: what it creates, which secrets are generated, how the first sign-in is protected, how to start it |
 | `/privacy` | Privacy policy for the app, the push relay and this site |
@@ -15,14 +15,14 @@ App Store links to.
 
 `build.py` writes everything in `public/` from:
 
-- `src/home.html`, `src/site.css` and `src/site.js`: the home page's markup, the shared stylesheet and
-  the page's script (the canvas, tabs and other moments that play once when they come into view);
+- `src/home.html`, `src/home.css` and `src/home.js`: the home page, see below;
+- `src/site.css` and `src/site.js`: what every page shares, with the dashboard's tokens for light and
+  dark, which follow the reader's setting;
 - the privacy and support text inside `build.py`;
 - each template's `compose.yaml` (its description, licence, website, services and secrets) and the
   "Signing in" table in `docs/guides/new-project.md`, for the template pages; a template is listed
   there before its page says how to sign in;
-- the mark in `web/src/app/mark.ts`, the template gallery from `templates/`, the Mac recording in
-  `docs/images/mac-folder-drop.mp4`, and the release from the newest git tag.
+- the mark in `web/src/app/mark.ts`, and the release from `CHANGELOG.md`.
 
 Edit those, not the HTML, then build and commit `public/`:
 
@@ -30,12 +30,33 @@ Edit those, not the HTML, then build and commit `public/`:
 python3 www/build.py
 ```
 
-`--og` also renders the social preview images with headless Chrome: `public/og.png` for the site and
-one per template in `public/og/templates/`.
+`--og` also renders the home page's social preview (`public/og.png`), which is its first screen, with
+headless Chrome; `--og-templates` renders one for each template in `public/og/templates/`.
 
-The page follows the dashboard's design: its colours, type and surfaces, the product drawn from its
-own parts rather than screenshots, a few words per section, and numbers only where the docs back
-them. Motion plays once, and not at all with reduced motion.
+## The home page
+
+The first screen is a map of a small company: a shop, its Postgres and a standby, on three servers
+that hang by their cables. The reader breaks it, by the four ways in the pill or by pulling a plug,
+and the map answers as Servera does. The last screen has the same parts and a server that is not
+plugged in yet: plugging it in copies the line that installs Servera.
+
+- **Every answer is true.** What the headline and the cards say comes from the guides:
+  [deleted things](../docs/guides/deleted.md), [backups](../docs/guides/backups.md),
+  [high availability](../docs/guides/high-availability.md) and
+  [several servers](../docs/guides/multi-node.md), and the guides of the first visitor (a broken
+  version) and of what an agent has to ask for. When one of them changes, change the sentence in
+  `home.js`, and the same answer in `home.html`, where it stands in words for a reader without the
+  script and for `index.md`.
+- **Sizes are in `home.css` only.** The map is drawn in units of its own; `.stage` has the place of
+  every part, once for each shape of the window (wide, upright, a phone, a tall phone). `home.js`
+  reads these numbers to move the parts, and `build.py` reads them to draw the cables into the HTML,
+  so the page is whole before the script runs and without it. The line of a resting cable is worked
+  out in both (`lie`, `even`, `slopes` and `thread`): change them together.
+- **`home.js`** has one loop that runs only while something moves. A cable that is plugged in swings
+  about its drawn curve; one that is pulled is a rope. The ways are plays, one at a time: a new one
+  ends the one before and makes everything well again first.
+- With reduced motion nothing flies or swings, there are no visitors, and the words still change.
+  Everything works by keyboard, and what happens is told to a screen reader in one sentence.
 
 It runs as a Servera service on the project's own installation (nginx, `Dockerfile`, root directory
 `www`), with the custom domain `servera.build`. It deploys on its own when a push to `main` changes

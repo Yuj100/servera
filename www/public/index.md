@@ -1,21 +1,28 @@
 # Servera
 
-Servera is an open-source platform that deploys your apps, databases and domains on servers you control: push to deploy, previews for pull requests, databases with backups and point-in-time recovery, and a native Mac app.
+Servera runs your apps and databases on servers you own, proves every week that your backups restore, and gives you a way back when you, a bad deploy or your AI agent breaks something. Free and open source.
 
-- License: Apache 2.0. Source: https://github.com/servera-build/servera
+- License: Apache 2.0, without a paid tier. Source: https://github.com/servera-build/servera
 - Current release: v0.1.0-rc.41
-- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of RAM, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
+- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
+- Without a server: Servera for Mac turns the Mac itself into one (https://docs.servera.build/guides/your-own-computer). Download: https://github.com/servera-build/ios/releases/latest/download/Servera.dmg
 - Documentation: https://docs.servera.build
 
-## What it does
+## What breaks, and what happens
 
-- **Deploys:** push to a branch and it builds with Railpack or your Dockerfile; the new version takes traffic once it answers, and a database deploy that does not start rolls back.
-- **Previews:** every pull request gets its own environment with empty databases and a link on the pull request; closing it removes everything.
-- **Databases:** Postgres, MySQL, MariaDB, Redis (Valkey) and MongoDB. Postgres can keep a standby on another server; backups go off-site, point-in-time recovery reaches back 7 days by default (up to 30), and a restore drill checks the backups every week.
-- **Domains:** automatic TLS certificates; Cloudflare can set up the DNS records.
-- **AI agents:** a CLI and an MCP server, so Claude Code, Cursor and Codex can deploy and run projects (https://docs.servera.build/guides/agents).
-- **Mac app:** a native app with everything the dashboard does; a folder dropped on it deploys (https://docs.servera.build/guides/drop-a-folder). Download: https://github.com/servera-build/ios/releases/latest/download/Servera.dmg
-- **Moving from Railway:** imports a project's services, variables and domains and copies its databases' data, while Railway keeps serving until traffic is switched (https://docs.servera.build/guides/import-from-railway).
+- **Ship a broken version.** Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
+- **Delete the database.** What you delete is kept for seven days, with its data. Put Back, and every row is there.
+- **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on your phone.
+- **Pull the plug.** The two servers left agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. In beta.
+
+## On quiet days
+
+- **It deploys.** From GitHub, GitLab, Gitea, Forgejo or any Git address. From an image, a Compose file, a folder, or one of [79 templates](https://servera.build/templates/).
+- **It tries your backups.** Every week it restores your database backups in a test, and counts what came back.
+- **It goes back in time.** Postgres, MySQL and MariaDB return to any second of the past seven days, beside the live one.
+- **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its data. And back, until you say it is done.
+- **It is where you are.** In the browser, on the Mac, on the iPhone, in a terminal, and over MCP for [your agents](https://docs.servera.build/guides/agents).
+- **It costs nothing.** No meter, no paid tier. Single sign-on, previews and backups are in the same free product, under Apache 2.0.
 
 ## Templates (79)
 

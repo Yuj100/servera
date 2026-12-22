@@ -73,7 +73,9 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
 
 The step runs once, in `watch`, just before the switch. It keeps no state of its own: a control plane that
 restarts in the middle finds the deployment still starting and opens the pages again. So does one whose
-agent restarts, or whose server falls silent: that is not a visit that took too long. An agent that has
+agent restarts, or whose server falls silent: that is not a visit that took too long. A server that goes
+down ends the containers too, and its agent may still say so: that nothing could be compared counts only
+once the server has reported again. An agent that has
 just started does not know yet whether the version before serves: the visit waits for it, within the same
 five minutes, instead of taking "nobody can say" for "nothing serves".
 

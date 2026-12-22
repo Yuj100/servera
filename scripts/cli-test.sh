@@ -95,6 +95,8 @@ api POST /cli/login/approve "{\"userCode\":\"$CODE\",\"approve\":true}" >/dev/nu
 wait $LOGIN_PID || fail "login failed: $(cat "$WORK/login.err")"
 expect "login succeeded" "Logged in as $EMAIL" "$(cat "$WORK/login.out")"
 expect "whoami" "$EMAIL" "$("$CLI" whoami)"
+# Nobody answers here: this sign-in stops asking first (ADR 0108; scripts/ask-first-test.sh).
+api PATCH "/tokens/$("$CLI" api GET /tokens/current | json 'd["id"]')" '{"asks":false}' >/dev/null
 expect "config is private" "600" "$(stat -f %Lp "$SERVERA_CONFIG" 2>/dev/null || stat -c %a "$SERVERA_CONFIG")"
 
 step "Project, service and servera up"

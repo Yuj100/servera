@@ -148,7 +148,7 @@ expect "the answer names the domain" "$(json "any('$HOST' in n for n in d['notes
 expect "which stays with the other service" "$(psql_cp "select service_id from domains where hostname='$HOST'")" "$OTHER"
 
 step "5. A token cannot delete for good; a person can"
-RES=$(api POST /tokens "{\"name\":\"$NAME\"}")
+RES=$(api POST /tokens "{\"name\":\"$NAME\",\"asks\":false}") # asking first is ask-first-test.sh
 TOKEN=$(echo "$RES" | json 'd["token"]'); TOKEN_ID=$(echo "$RES" | json 'd["id"]')
 expect "a token deletes" "$(with_token DELETE "/services/$OTHER" '{"confirmName":"other"}')" 204
 expect "the list says it was a token" "$(api GET "/deleted?project=$P" | json 'd["items"][0]["byToken"]')" True

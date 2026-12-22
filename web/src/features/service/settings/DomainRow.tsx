@@ -68,11 +68,14 @@ export function DomainRow({ d, fresh, onRemove }: { d: Domain; fresh?: boolean; 
       <Row
         lead={
           <span className="flex w-5 justify-center">
-            <Dot
-              tone={state.tone}
-              label={d.dns.certExpiresAt ? `${state.label}, certificate until ${absoluteDate(d.dns.certExpiresAt)}` : state.label}
-              className={cn('is-now', state.busy && 'animate-pulse-dot')}
-            />
+            {/* A local one works, as its name says: grey would mean that nobody can tell. */}
+            {d.dns.state !== 'local' && (
+              <Dot
+                tone={state.tone}
+                label={d.dns.certExpiresAt ? `${state.label}, certificate until ${absoluteDate(d.dns.certExpiresAt)}` : state.label}
+                className={cn('is-now', state.busy && 'animate-pulse-dot')}
+              />
+            )}
           </span>
         }
         title={

@@ -3,7 +3,8 @@
 Most work on Servera can be done by an AI coding agent: Claude Code, Cursor, VS Code, Codex,
 Gemini CLI, Windsurf or any agent that runs commands and starts MCP servers. The agent uses the
 `servera` CLI's MCP server ([MCP guide](mcp.md)) with the rights of whoever signs it in, so
-everything it does is what that person could do, and shows in the dashboard like their own changes.
+everything it does is what that person could do, and the activity log says which agent did it. What
+would lose data or open it to strangers waits for that person's yes ([Ask first](ask-first.md)).
 
 The dashboard's **Agents** page has everything below, filled in with your installation's address.
 
@@ -22,6 +23,8 @@ Ask me before deleting anything.
 
 The agent installs the CLI, starts the sign-in and waits for you to approve it in the dashboard
 (the sign-in code is typed there, never carried by a link), registers the MCP server, and does the rest.
+The page that approves it asks what it is for: **My agent, on this project** gives it a token for this
+project only, for 30 days; **Me, everywhere** gives it all your rights.
 
 ## By hand
 
@@ -80,7 +83,9 @@ An agent that finds these files knows how the project is deployed, and so does t
 
 - An agent has at most the rights of the person or token it signs in with. A restricted token
   cannot create projects, import from Railway, manage tokens or change installation settings.
-- Tools that delete are marked destructive so agents ask first, and deleting a project,
-  environment or service also needs its name typed again.
+- Deleting a database, a volume or a project, restoring over data, SQL that writes and opening a
+  database wait for a person's yes, also when the agent does not ask by itself. [Ask first](ask-first.md)
+  has the whole list, and what it does not stop.
+- Tools that delete are marked destructive too, so most agents ask you before they call one.
 - Revoking the token (Settings → API tokens, or the Agents page's **Manage and revoke**) stops
   the agent at once.

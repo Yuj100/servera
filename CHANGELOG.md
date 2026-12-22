@@ -17,6 +17,14 @@ How to write an entry:
 
 ### Added
 
+- **Ask first.** What would lose data or open it to strangers waits for your yes when an agent or a script
+  asks for it: deleting a database, a volume or a project, restoring over data, SQL that writes, opening a
+  database to the internet, keeping fewer backups. The question comes to your phone and the dashboard, with
+  what Servera measured (its size, who uses it, the last tested backup), and the command goes on by itself
+  after you allow it. Deploys, variables, domains and logs never ask.
+  ([guide](docs/guides/ask-first.md), which also says what it does not stop)
+- The activity log says which token, and which agent, did something.
+- `servera login` for an agent can be for one project only, for 30 days.
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
@@ -70,6 +78,11 @@ How to write an entry:
 - **Trying a failed move again** no longer stops at "target volume is not empty".
 - A moved Postgres keeps the start options its extensions and point-in-time recovery need.
 - A move is refused before anything stops when the target has no room for the data.
+
+### Upgrade notes
+
+- The tokens you have keep working as they did, your agent's too: they do not ask. Sign its command line in
+  again (`servera login`) to have it ask first, or turn it on for its token.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

@@ -58,7 +58,8 @@ servera login https://servera.example.com
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
 CLI), check the client name, address and time shown, and click **Authorize**; the CLI receives an API token named "CLI on <hostname>" and stores
-it in `~/.config/servera/config.json` (mode 0600). `--browserless` prints the URL instead of
+it in `~/.config/servera/config.json` (mode 0600). When an agent signs in, the page can give it a token for
+the linked project only, for 30 days ([Ask first](ask-first.md#which-tokens-ask)). `--browserless` prints the URL instead of
 opening a browser (SSH sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
 
@@ -275,6 +276,21 @@ servera mcp install                # register it with Claude Code (or --agent cu
 
 Every listing command takes `--json`. Commands that destroy something ask for confirmation in a
 terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colours.
+
+## When it waits for you
+
+What would lose data or open it to strangers needs a person's yes ([Ask first](ask-first.md)):
+
+```console
+$ servera service delete -s postgres -y
+Waiting for your yes: https://servera.example.com/approve/01a2b3c4-… (10 minutes)
+```
+
+Allow it on your phone or in the dashboard, and the command goes on by itself. Refused, or without an answer,
+it stops with exit code 1 and nothing has changed. `servera token list` shows which tokens ask.
+
+The question names who asks: Claude Code and other agents that set `AI_AGENT`, or what you put in
+`SERVERA_AGENT`; otherwise the token.
 
 ## Exit codes
 

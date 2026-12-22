@@ -108,8 +108,9 @@ and deploys it, and the MCP server's `list-workspaces` tool lists yours. The API
 ## Audit log
 
 **Settings → Audit log** lists every change made in the workspace, newest first: who did what, to
-which service or setting, in which project, and when ([ADR 0054](../adr/0054-audit-log.md)). Owners
-and admins see it. Narrow it by what (services, deployments, variables, domains, databases…) and by
+which service or setting, in which project, and when ([ADR 0054](../adr/0054-audit-log.md)); for an API
+token also which one, and the agent behind it as it names itself. What [waited for a yes](ask-first.md) is
+there with its answer. Owners and admins see it. Narrow it by what (services, deployments, variables, domains, databases…) and by
 who; click an entry for what it recorded (names and settings, never secret values). The
 installation's administrator can add the installation's own entries: servers, installation settings
 and upgrades.

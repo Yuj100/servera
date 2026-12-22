@@ -19,7 +19,7 @@ fixed. When it is fixed, the row leaves by itself. There is nothing to mark as r
 
 | Group | Examples | Counted |
 |---|---|---|
-| **Broken now** | A service is down. A server does not answer. An address does not open. One request in ten fails | yes |
+| **Broken now** | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails | yes |
 | **Waiting for you** | A disk that will be full within days. A backup that failed. A variable that points at nothing. A deploy from a fork that waits for approval | yes |
 | **Worth doing** | An update is ready. A database has a newer image. Your account has no second step | no |
 

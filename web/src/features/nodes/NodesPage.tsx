@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus, Server } from 'lucide-react'
 import { useState } from 'react'
-import { listClass, PageHeader, Section, StatusLine } from '@/components/Pane'
+import { listClass, PageHeader, Section, StatusLine } from '@/components/OldPane'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'

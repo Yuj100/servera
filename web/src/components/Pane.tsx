@@ -1,46 +1,226 @@
-import type { ReactNode } from 'react'
-import { InfoTip } from '@/components/ui/InfoTip'
+import { Link, type LinkProps } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { IconButton } from '@/components/ui/IconButton'
+import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
 
-/**
- * A page's or a pane's title, with the way back when it is a page under another, and its action
- * beside it. Settings and Servers open this way, so they read as one system (experience.md,
- * "Settings").
+/*
+ * What pages are built from (experience.md, "Settings"): a page is groups, a group is one grey pane
+ * of rows, a row is one line. Nothing else has a box.
  */
-export function PageHeader({
-  title,
-  summary,
-  action,
-  back,
-  level = 1,
-  className,
-}: {
-  title: ReactNode
-  /** Only for what the title cannot say; most pages need none. */
-  summary?: ReactNode
-  action?: ReactNode
-  /** The page this one is under: "You" for API Tokens. */
-  back?: ReactNode
-  /** 2 under a page that has its own h1 (a settings pane under Settings). */
-  level?: 1 | 2
-  className?: string
-}) {
-  const H = level === 1 ? 'h1' : 'h2'
+
+/** One pane of rows. A title only where a page has two groups to tell apart; an action belongs to the group. */
+export function Group({ title, action, children, className }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <header className={cn('mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mb-8', className)}>
-      <div className="min-w-0 flex-1">
-        {back}
-        <H className="text-heading leading-tight font-semibold tracking-[-0.015em]">{title}</H>
-        {summary && <p className="mt-1.5 text-body text-fg-muted">{summary}</p>}
-      </div>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
-    </header>
+    <section className={className}>
+      {(title || action) && (
+        <header className="mb-2.5 flex min-h-8 items-center justify-between gap-3 px-1">
+          {title && <h2 className="text-subtitle font-semibold tracking-[-0.01em]">{title}</h2>}
+          {action}
+        </header>
+      )}
+      <div className="pane divide-y divide-border overflow-hidden">{children}</div>
+    </section>
   )
 }
 
-/** The way back to the page this one is under, above its title. */
-export const backLink =
-  '-ml-1 mb-1.5 inline-flex h-7 items-center gap-1 rounded-lg pr-2 text-body text-fg-muted transition-colors hover:text-fg [&>svg]:size-4'
+/** Groups below each other, with the space that tells them apart. */
+export function Groups({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-col gap-10', className)}>{children}</div>
+}
+
+const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left'
+const pressable = 'transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2'
+
+/**
+ * One line of a pane: what it is, and at its end its control, its value or its menu. A second line is
+ * for a problem, or for what tells two rows apart, never for an explanation.
+ *
+ * With `to` or `onPress` the whole row leads somewhere, and a chevron says so.
+ */
+export function Row({
+  lead,
+  title,
+  note,
+  tone,
+  value,
+  menu,
+  menuLabel,
+  children,
+  to,
+  onPress,
+  className,
+}: {
+  /** What identifies it before it is read: a logo, a dot, a person. */
+  lead?: ReactNode
+  title: ReactNode
+  note?: ReactNode
+  /** A note that says what is wrong wears its colour. */
+  tone?: 'danger' | 'warning' | 'change'
+  /** What it is set to or when it was, in grey at the end. */
+  value?: ReactNode
+  /** Everything else that can be done with it: MenuItems, behind ⋯. */
+  menu?: ReactNode
+  menuLabel?: string
+  /** Its control: a switch, a field, a button. On a phone a wide one goes under the title. */
+  children?: ReactNode
+  to?: LinkProps
+  onPress?: () => void
+  className?: string
+}) {
+  const body = (
+    <>
+      {lead && <span className="flex shrink-0 items-center">{lead}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body font-medium">{title}</span>
+        {note && (
+          <span className={cn('mt-0.5 block text-caption break-words', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
+            {note}
+          </span>
+        )}
+      </span>
+      {value != null && <span className="shrink-0 truncate text-body text-fg-muted tabular-nums">{value}</span>}
+    </>
+  )
+  const more = menu && (
+    <MenuRoot>
+      <MenuTrigger asChild>
+        <IconButton label={menuLabel ?? 'More'} tooltip={false} size="sm" className="-mr-2">
+          <Ellipsis className="size-[18px]" />
+        </IconButton>
+      </MenuTrigger>
+      <MenuContent align="end">{menu}</MenuContent>
+    </MenuRoot>
+  )
+  const chevron = <ChevronRight className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
+  if (to || onPress) {
+    // The menu is not inside the link: a row has one thing to press and one beside it.
+    const press = cn('flex min-w-0 flex-1 items-center gap-4 py-2.5 pl-5', menu ? 'pr-2' : 'pr-5')
+    return (
+      <div className={cn('flex min-h-[52px] items-stretch', pressable, className)}>
+        {to ? (
+          <Link {...to} className={press}>
+            {body}
+            {!menu && chevron}
+          </Link>
+        ) : (
+          <button type="button" onClick={onPress} className={cn(press, 'text-left')}>
+            {body}
+            {!menu && chevron}
+          </button>
+        )}
+        {(children || more) && (
+          <span className="flex shrink-0 items-center gap-2 pr-5">
+            {children}
+            {more}
+          </span>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className={cn(row, 'max-sm:flex-wrap', className)}>
+      {body}
+      {children && <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:[&:has(input:not([type=checkbox]),select,textarea)]:w-full">{children}</span>}
+      {more}
+    </div>
+  )
+}
+
+/** A row that does something to the list it ends: "Add Variable", "Show 9 More". */
+export function ActionRow({ icon, children, onPress, danger, disabled }: { icon?: ReactNode; children: ReactNode; onPress: () => void; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      disabled={disabled}
+      className={cn(row, pressable, 'gap-2.5 text-body font-medium disabled:opacity-50 [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
+    >
+      {icon}
+      {children}
+    </button>
+  )
+}
+
+/** A pane with nothing in it yet: one line, and the first thing to do. */
+export function EmptyRow({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className={cn(row, 'justify-between text-body text-fg-muted')}>
+      <span className="min-w-0 flex-1">{children}</span>
+      {action}
+    </div>
+  )
+}
+
+/**
+ * Settings, at any distance: the words of its panes on the left, the chosen one beside them. On a
+ * phone the words are a row above it.
+ */
+export function SettingsFrame({
+  label,
+  items,
+  pane,
+  children,
+}: {
+  label: string
+  items: Array<{ id: string; label: ReactNode; to: LinkProps; current: boolean }>
+  /** What is open: a new one starts at its top and appears in place of the old. */
+  pane: string
+  children: ReactNode
+}) {
+  const list = useRef<HTMLElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+    // On a phone the list is a row, and the current word may be out of it.
+    const row = list.current
+    const on = row?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (row && on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
+  }, [pane])
+  return (
+    <div ref={page} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
+      <div className="mx-auto flex w-full max-w-[976px] flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14">
+        <nav
+          ref={list}
+          aria-label={label}
+          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
+        >
+          {items.map((i) => (
+            <Link
+              key={i.id}
+              {...i.to}
+              activeOptions={{ exact: true }}
+              aria-current={i.current ? 'page' : undefined}
+              className={cn(
+                'flex h-9 shrink-0 items-center rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors',
+                i.current ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
+              )}
+            >
+              {i.label}
+            </Link>
+          ))}
+        </nav>
+        <div key={pane} className="min-w-0 flex-1 animate-appear">
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The way back from a page under a pane ("Agents and Tokens" under You), with its name. */
+export function BackHeader({ title, to, action }: { title: ReactNode; to: LinkProps; action?: ReactNode }) {
+  return (
+    <header className="mb-5 flex min-h-9 items-center gap-1">
+      <Link {...to} aria-label="Back" className="-ml-2 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
+        <ChevronLeft className="size-5" />
+      </Link>
+      <h1 className="min-w-0 flex-1 truncate text-subtitle font-semibold tracking-[-0.01em]">{title}</h1>
+      {action}
+    </header>
+  )
+}
 
 export type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'change'
 
@@ -52,61 +232,9 @@ const dot: Record<Tone, string> = {
   change: 'bg-change',
 }
 
-/**
- * A settings pane's first line: where things stand, as a dot and a sentence, a line of detail, and
- * the one action that fits (Backups, Notifications, Updates and the rest open this way).
- */
-export function StatusLine({ tone, line, detail, action }: { tone: Tone; line: ReactNode; detail?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2.5 text-subtitle font-semibold tracking-[-0.01em]">
-          <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', dot[tone])} />
-          <span className="flex min-w-0 items-baseline gap-2">{line}</span>
-        </p>
-        {detail && <p className="mt-1.5 pl-5 text-body text-fg-muted">{detail}</p>}
-      </div>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-2 pl-5 sm:pl-0">{action}</div>}
-    </div>
-  )
-}
-
-/**
- * A titled part of a pane: its title (with a count and an (i) for what it is) over a hairline, an
- * action on the right; what follows are rows divided by hairlines, never a card. Every pane is
- * made of these, so the settings read as one system.
- */
-export function Section({
-  title,
-  count,
-  info,
-  action,
-  children,
-}: {
-  title: string
-  count?: number
-  info?: ReactNode
-  action?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col">
-      <header className="flex min-h-10 flex-wrap items-center gap-1.5 border-b border-border pb-2.5">
-        <h3 className="text-subtitle font-semibold tracking-[-0.01em]">
-          {title}
-          {count != null && <span className="ml-2 font-normal text-fg-subtle tabular-nums">{count}</span>}
-        </h3>
-        {info && <InfoTip>{info}</InfoTip>}
-        {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
-      </header>
-      <div className="flex flex-col gap-3 pt-3">{children}</div>
-    </section>
-  )
-}
-
-/** The small dot that says a row's state beside its words. */
-export function Dot({ tone, className }: { tone: Tone; className?: string }) {
-  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', dot[tone], className)} />
+/** The small dot that says how a row is. Give it a label where no word beside it says the same. */
+export function Dot({ tone, label, className }: { tone: Tone; label?: string; className?: string }) {
+  return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} title={label} className={cn('size-2 shrink-0 rounded-full', dot[tone], className)} />
 }
 
 /**
@@ -124,77 +252,5 @@ export function Initials({ name, src, className }: { name: string; src?: string;
     <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
       {text}
     </span>
-  )
-}
-
-/** A list's rows, divided by hairlines across the pane: what tells one row from the next. */
-export const listClass = '-mx-3 flex flex-col [&>*+*]:border-t [&>*+*]:border-border'
-
-/** A row of a list: full width, a soft background on hover, no corners of its own. */
-export const rowClass = 'flex items-center gap-4 px-3 py-3 transition-colors'
-
-/** A list as a block of rows divided by hairlines (the rows bring their own padding). */
-export function Group({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn(listClass, className)}>{children}</div>
-}
-
-/**
- * One setting: what it is on the left (a title, and a line on what it does), its control on the
- * right; settings are divided by hairlines across the page, as the pane's header is.
- */
-export function SettingRow({
-  title,
-  description,
-  children,
-  lead,
-  className,
-}: {
-  title: ReactNode
-  description?: ReactNode
-  children?: ReactNode
-  /** Something that identifies the setting before its title, as a logo does. */
-  lead?: ReactNode
-  className?: string
-}) {
-  return (
-    // On a phone the control goes under what it sets, full width when it is a field (ADR 0049).
-    <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border py-4 last:border-b-0 sm:flex-nowrap sm:py-5', className)}>
-      {lead}
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="text-lead font-medium">{title}</p>
-        {description && <p className="mt-1 text-body text-fg-muted">{description}</p>}
-      </div>
-      {children && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:[&>input]:w-full">{children}</div>}
-    </div>
-  )
-}
-
-/** What a row that leads to a page of its own looks like: its name, what is there now, a chevron. */
-export const linkRowClass =
-  '-mx-3 flex min-h-14 items-center gap-4 rounded-control px-3 py-3 transition-colors hover:bg-surface-2/60 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-subtle'
-
-/** Settings under a heading of their own, below the pane's first ones. */
-export function SettingGroup({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col">
-      {title && <h3 className="border-b border-border pb-2.5 text-subtitle font-semibold tracking-[-0.01em]">{title}</h3>}
-      {children}
-    </section>
-  )
-}
-
-/** The last row of a long list: how many more there are, and the way to see them (or fewer). */
-export function MoreRow({ hidden, open, onToggle, label }: { hidden: number; open: boolean; onToggle: () => void; label?: string }) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-caption font-medium text-fg-muted transition-colors hover:bg-surface-2/60 hover:text-fg"
-      >
-        {open ? 'Show Fewer' : `Show ${hidden} More${label ? ` ${label}` : ''}`}
-      </button>
-    </li>
   )
 }

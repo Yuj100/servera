@@ -15,7 +15,7 @@ import type { GitConnection } from '@/lib/types'
 import { GIT_PROVIDER_NAMES } from '@/lib/github'
 import { gitConnectionsQuery, keys } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
-import { Dot, Section, listClass } from '@/components/Pane'
+import { Dot, Section, listClass } from '@/components/OldPane'
 
 /**
  * GitLab, Gitea and Forgejo servers reached with an access token (ADR 0044), below GitHub's App:

@@ -80,36 +80,54 @@ added it answers which of the four things it helps with, for whom, and which pla
 There is no inbox. Something that needs a person is a condition in the one list; something that
 happened is a line in Activity. A third kind does not exist.
 
-## The places
+## One thing on screen
 
-([ADR 0102](../adr/0102-three-places.md))
-
-```
-Home       Projects · Servers · Settings
-Project    Services · Health · Logs · Settings
-App        Overview · Deployments · Logs · Variables · Settings      (a function: Code after Overview)
-Database   Overview · Data · Backups · Logs · Settings
-Bucket     Overview · Files · Settings
-Volume     Usage · Settings
-```
-
-One bar, the same in both, a row high:
+You come closer to what you touch, and step back when you are done
+([ADR 0103](../adr/0103-coming-closer.md)). There are three distances, and the window shows one of
+them at a time, whole:
 
 ```
-Home       logo   Projects  Servers  Settings                    search  +  ● All fine  account
-Project    logo   project ▾  environment ▾                       search  +  ● All fine
+Everything you have      Projects · Servers · Settings
+A project                Services · Logs · Health · Settings
+  an app                 Overview · Deployments · Logs · Variables · Settings
+  a function             Overview · Code · Deployments · Logs · Variables · Settings
+  a database             Overview · Data · Backups · Logs · Settings
+  a bucket               Overview · Files · Settings
+  a volume               Usage · Backups · Settings
 ```
 
-- **The left end says where you are.** The logo leads to all projects. A workspace's name stands
-  beside it, as a menu, once there is a second workspace or another person; the environment shows
-  once there is a second one.
-- **The right end is the same on every page**: Search (⌘K), Add, the state control. At home the
-  account stands after them; in a project it is at the foot of the rail.
-- **Search** finds every project, service, page and setting, folded or not, and does what can be
-  done to them. It is called Search everywhere, never Find or Command Palette.
-- **Tabs move between places and never hold actions.** At home they are words in the bar, underlined
-  where you are; in a project they are the rail: an icon with its word under it.
-- **A page has no title of its own** where the bar, the rail or the side list already names it.
+A project's card grows into its map, and a service's card into its page. A deployment and a terminal
+are one step closer still. **Back** (the arrow, Escape, the browser's button, the name before it in
+the bar) returns to where the thing stands. Nothing lies half over something else: no panel beside
+the map, no drawer.
+
+### One frame
+
+One bar, 56 px high, the same at every distance and in all three apps. It has no ground and no line of
+its own: what lies or scrolls under it fades out as it comes near.
+
+```
+logo  Storefront ▾                Services  Logs  Health  Settings            search  +  ● All fine  account
+logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings   search  +  ● All fine  account
+```
+
+- **On the left, where you are**, as a path of names. The logo leads to all projects and an earlier
+  name back to its thing. The last name is a menu of what else is here: other projects, the other
+  services. A workspace's name stands first once there is a second workspace or another person; the
+  environment stands after the project once there is a second one.
+- **In the middle, the places** of what is open, as words. A soft ground lies under the current one
+  and travels to the next. 1 to 9 choose them by the order they stand in.
+- **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state
+  control, the account.
+- **On a phone** the places float at the foot of the window, where the thumb is, and an arrow stands
+  in the logo's place inside a service.
+- **A page has no title of its own**: the bar names it.
+
+**Search** finds every project, service, page and setting, and does what can be done to them. It is
+called Search everywhere, never Find or Command Palette.
+
+A page under the bar is one column in the middle, 720 px wide where it is read or set, 1,120 px where
+cards or charts stand side by side, and the whole window for lines and tables.
 
 ### The state control
 
@@ -132,19 +150,14 @@ A dot is green, red (something is broken now), amber (something waits) or grey (
 
 ### Projects
 
-The page is its projects, and nothing else. Each is a card that shows its **map**: the canvas seen
-from afar, on the canvas's dots, with the services where they stand there and the lines between them.
-A project is recognised by its shape before its name is read. Under the map is one line: the name,
-and at its end the one dot that carries colour, with words only when there is something to say ("api
-is down", "cms is deploying"). On the map only trouble has a colour: a failed service is outlined in
-red, one that deploys in amber; a stopped one is faint. A card too small for a name shows the
-service's mark alone. Hovering a service names it and its state; clicking it opens that service in
-its project. A project's own logo shows beside its name; without one there is none, since the same
-mark on every card says nothing.
-
-Opening a project comes closer to its map: the map grows into the canvas, its services staying where
-they are, and going back returns it to the card (`travel`, View Transitions; none with Reduced
-Motion or where the browser has none). Choosing a service is the same step once more.
+The page is its projects, and nothing else. Each is a grey pane that shows its **map**: the project
+seen from afar, its services where they stand and the lines between them. A project is recognised by
+its shape before its name is read. Under the pane stands one line: the name and the one dot that
+carries colour, with words only when there is something to say ("api is down", "cms is deploying").
+On the map only trouble has a colour: a failed service is red, one that deploys amber; a stopped one
+is faint. A card too small for a name shows the service's mark alone. Pointing at a service names it
+and its state; pressing it goes straight to that service. A project's own picture shows beside its
+name; without one there is none, since the same mark on every card says nothing.
 
 Starred projects stand first, then the ones that changed last. From nine projects one quiet control
 at the top right holds the rest: the order (Recent Activity, Name, Date Created) and **Show as
@@ -164,79 +177,61 @@ A folder dropped anywhere on the window does what the field would. Each choice a
 cannot work out, creates the thing, deploys it, and opens it on its deployment. The first screen of
 a new installation is this page.
 
-### Services
+### The map
 
-The project's canvas: services as cards, arranged freely, on the dot grid. A project is one picture,
-seen from near and far, and a deploy is the one thing that comes alive on it.
+A project's services as cards on a grid of dots that fills the window, arranged freely, and who uses
+whom. A deploy is the one thing that comes alive on it.
 
-- **A card** has the logo, the name, one line under it, and its dot. The line is the most important
-  thing to know about the service, one of these in this order: what is wrong ("Down: it ran out of
-  memory"), what it is doing ("Building · 42 s"), what waits ("2 changes"), its address. A healthy
-  service without an address has only its name. All cards have one height.
-- **The pulse** is a thin, pale line of the last hour's requests along the foot of a card that
-  answers any. It shows what is measured and nothing else, has no figure (the panel has it), and a
-  service without requests has none. A database's volume hangs under its card as a strip with its
-  size.
-- **Distance.** From three quarters of full size a card shows all of the above. Smaller, it keeps
-  the logo, the name at a size that stays readable (13 px on the screen) and the dot, with a red or
-  amber edge when there is something to say. Smaller still, only the logo, ringed for
-  trouble or work. The steps cross-fade and have some slack, so that nothing flickers at the edge.
-- **Connections**: a dashed, right-angled line joins a service to every service it uses, derived
-  from its variables: a reference (`${{Postgres.DATABASE_URL}}`, directly or through a shared
-  variable) or a private hostname (`postgres.servera.internal`). It leaves and enters on the sides
-  that face each other, ends in an arrowhead on the service used, and re-routes as cards are
-  dragged. Hovering or choosing a service lights its connections and sets their dashes flowing.
-- **Choosing a service** opens its panel. The card grows a little (1.03) and moves to the middle of
-  the space the panel leaves; the others shrink a little (.97) and turn grey (opacity .40, no
-  colour). Closing the panel brings the canvas back to where it was, unless it was moved meanwhile.
-- **Changes** that wait for a deploy turn a card's line blue. A bar over the canvas counts them all:
-  **Review**, **Deploy**.
-- **The controls of the canvas** (nearer, further, all of it) are one small pill at the bottom left,
-  there while the pointer moves over the canvas. Arranging the cards is in the canvas's menu
-  (right-click) and in Search.
+- **A card** has the logo, the name, one line, and its dot. The line is the most important thing to
+  know about the service, one of these in this order: what it is doing ("Building · 0:42"), what is
+  wrong ("Down"), what a person should see to, what waits ("2 changes"), its address. A healthy
+  service without an address has only its name. All cards have one height (280 by 80).
+- **The pulse** is a pale shape along the foot of a card: the requests of the last hour. A service
+  that answers none has none, and it carries no figure.
+- **A volume** hangs under its service's card as a strip with its size, and opens like a card.
+- **Connections** come from the services' variables: a reference (`${{Postgres.DATABASE_URL}}`,
+  directly or through a shared variable) or a private hostname. A dashed, right-angled line leaves and
+  enters on the sides that face each other and ends in an arrowhead on the service used. Pointing at a
+  service lights its lines and sets them flowing.
+- **What waits for a deploy** is one pill at the foot of the window: "2 changes", **Review**,
+  **Deploy**. It stands at the same place in a service, for that service alone.
+- **Arranging, showing everything and adding** are in the map's own menu (a right-click) and in
+  Search. The zoom is a small pill at the bottom left, there only while the pointer is over the map.
 
-### The panel
-
-What is chosen on the canvas opens in a panel over its right side (radius 18, inset 12 px). Its head
-has the logo, the name, and the state in words with how long it has held ("Online · 48 min"); at its
-end **Open** (where it has an address), the menu (⋯: Redeploy, Restart, Stop, Terminal, Rename,
-Delete) and the close. Under it one row of underlined tabs.
+### A service
 
 **Overview** answers two questions, and when something is wrong a third before them:
 
-1. **What happened?** Only when it is down or its last deploy failed: the failure card, with the
-   reason in words a person can act on, the lines of the log that show it, and the button to the very
-   thing that mends it.
-2. **How do I reach it?** Its addresses, each with Copy (a database: its connection string and
+1. **How is it?** The state in large words with how long it has held ("Online · 48 min"), and beside
+   it **Open** (where it has an address) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
+2. **What happened?** Only when it is down or its last deploy failed: the reason in words a person can
+   act on, the lines of the log that show it, and the button to the very thing that mends it.
+3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string and
    **Connect**). The private address shows only where there is no public one.
-3. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its
-   figure now, and its line of the last day in the text's colour. The range is changed in Health.
+4. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its figure
+   now, and its line of the last day in the text's colour. The range is changed in Health.
 
-Its server, replicas, image and past deployments are in Settings and Deployments; a problem with one
-of them is in the head.
+Its server, replicas, image and past deployments are in Settings and Deployments.
 
 **Deployments** is one list, newest first: what was deployed (the commit's subject or the image) and
 when. The live one has the green dot and "Live"; one in flight is amber with its running time; a
-failed one is red with its reason. Every row has the same menu: Redeploy, Put This One Back, Cancel,
-Stop. Opening one slides its sheet over the panel, leaving the panel's edge in view: what was
-deployed, its steps with their duration, and **Build Logs** and **Deploy Logs** beside them. Who
-deployed it and how long each part took are only there. It opens on the tab that matters.
+failed one is red with its reason. Every row has the same menu: Redeploy, Put This One Back, Cancel.
+Opening one comes a step closer: what was deployed, its steps with their duration, and its log. Who
+deployed it and how long each part took are only there.
 
-**Logs** is lines: time and message, without a frame or column names, with a red bar at the left of an
-error. The level comes from the line itself, never from the stream it was written to. It follows new
-lines by itself, and stops while someone reads further up. Apps with a domain switch between
-**Output** and **Requests**; downloading is in the menu.
+**Logs** is lines: time and message, as wide as the window, with a red bar at the left of an error.
+The level comes from the line itself, never from the stream it was written to. It follows new lines
+by itself and stops while someone reads further up. Apps with a domain switch between **Output** and
+**Requests**; downloading is in the menu.
 
 **Variables** is a list of names and values; values are masked, a click shows one, references are
 chips. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
 ones Servera provides are one folded row.
 
-**Settings** is one page of sections with a row of chips on top that follows the scroll, at every
-width. Settings most services leave alone are folded under **Advanced** at the end of their section;
-one that differs from its default always shows. Delete is last. A field that was changed raises one
-bar: **Discard · Save for Later · Deploy**.
+**Settings** has the form of all settings (below). A field that was changed raises the pill of what
+waits for a deploy.
 
-**Terminal** opens over the panel from the service's menu and from ⌘K.
+**Terminal** opens from the service's menu and from ⌘K, a step closer over the page.
 
 ### Health
 
@@ -271,7 +266,8 @@ disks are under **Details** in its menu, with what can be done with it.
 
 ### Settings
 
-Seven panes in a side list, in this order. The first is open.
+Settings have one form at every distance, a list of words on the left and the chosen pane beside it.
+Servera's own has seven, in this order. The first is open.
 
 | Pane | Holds |
 |---|---|
@@ -285,38 +281,40 @@ Seven panes in a side list, in this order. The first is open.
 
 A person without administrator rights sees the panes they can use. A project's settings have the
 same form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments**
-(with previews), **Access** (the project's tokens), **Webhooks**.
+(with previews), **Access** (the project's tokens), **Webhooks**. So have a service's: **General**,
+**Source**, **Networking**, **Deploy**, **Scale**, **Storage**, **Alerts**. What most services leave
+alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
+shows.
 
 **Agents and Tokens** is one page because an agent is a token with a name: **Copy Prompt** sets up an
 agent, **Create Token** makes a key, and one list shows both with when each was last used.
 
 Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
 
-- **Setting rows**: a title on the left, its control on the right, hairlines between. A field saves
-  when it is left and says so; there is no Save button for one field.
-- **Lists**: one line a row; the state in words only when it is not well, with the reason under it.
+- **A group** is one grey pane with rows in it, hairlines between them, and a heading above it only when
+  there are two groups to tell apart. Nothing sits in a pane inside a pane.
+- **A setting** is a row: a title on the left, its control on the right. A field saves when it is left
+  and says so; there is no Save button for one field.
+- **A list** has one line a row; the state in words only when it is not well, with the reason under it.
   A long list shows its first few and "Show 9 More".
-- **A status line** only when the pane has something to say ("Backups stay on this server only"),
-  with the one action that fits.
-- **What a pane rarely needs** (steps for a token, a matrix of workspaces, a history) is in the
-  dialog that opens from its row.
+- **What a pane rarely needs** (steps for a token, a matrix of workspaces, a history) is in the dialog
+  that opens from its row.
 
-Nothing sits in a card inside a card. Adding or changing something happens in a dialog; forms open
-filled with what is stored (write-only secrets stay empty, with a hint that empty keeps them).
+Adding or changing something happens in a dialog; forms open filled with what is stored (write-only
+secrets stay empty, with a hint that empty keeps them).
 
 ### Phones and tablets
 
-The same dashboard on every screen ([ADR 0049](../adr/0049-phones-and-tablets.md)), in three layouts
-by width: a phone (below 640 px), a tablet (from 640 px: an unfolded phone such as the iPhone Duo,
-an iPad mini, a phone turned) and the laptop (from 1024 px). The layout follows the width as it
-changes, so opening or turning a folding phone moves nothing sideways, and the canvas fits the
-project to the new screen. Nothing zooms in when a field takes focus, and nothing scrolls sideways.
+The same dashboard on every screen ([ADR 0049](../adr/0049-phones-and-tablets.md)). From 768 px (a
+tablet, an unfolded phone turned) it is the laptop's; below it the places float at the foot. The layout
+follows the width as it changes, so opening or turning a folding phone moves nothing sideways, and the
+map fits the project to the new screen. Nothing zooms in when a field takes focus, and nothing scrolls
+sideways.
 
-On a phone the places are a tab bar at the bottom, at home as in a project, the panel takes the whole screen, sections
-of settings are a row that scrolls sideways, a setting's control goes under what it sets, tables
-keep their name and status columns and say the rest in a line, and dialogs sit near the top, as wide
-as the screen. On a tablet the laptop's structure stays, with the panel over the canvas. Without a
-mouse, what a row shows on hover is always shown, and keyboard hints are not.
+On a phone the list of settings is a row of words that scrolls sideways, a wide control goes under
+what it sets, tables keep their name and status columns and say the rest in a line, and dialogs sit
+near the top, as wide as the screen. Without a mouse, what a row shows on hover is always shown, and
+keyboard hints are not.
 
 ## Flows
 
@@ -330,7 +328,7 @@ lose.
 
 ### Ship
 
-Add, one choice, and it deploys. The panel opens on the deployment, where the build streams. The
+Add, one choice, and it deploys. Its page opens on the deployment, where the build streams. The
 amber light around the card is the sign of a deploy wherever the service appears, with the running
 time beside it. When it is live the ring closes in green and the check draws; when it fails it stops
 where it is and turns red with the reason. The words are the same in the card, the toast, a
@@ -339,8 +337,8 @@ failed: it ran out of memory".
 
 ### Fix
 
-The one list, the card and the panel name the same cause in the same words. The failure card leads
-with **what happened** (the reason up to its first full stop on the card, all of it in the panel),
+The one list, the card and the page name the same cause in the same words. The failure card leads
+with **what happened** (the reason up to its first full stop on the card, all of it on the page),
 shows the lines that prove it, and offers the button to where it is mended, then View Logs and
 Redeploy.
 
@@ -371,7 +369,7 @@ domain asks the question instead.
 ### Database
 
 A database's **Data** tab is where its data is: a segmented control switches **Browse**, **Query**
-and **Health**, and the panel widens while the tab is open (the canvas stays in view on the left).
+and **Health**, over the whole width of the window.
 Browse is a list on the left (tables by schema, or a key pattern for Redis) and a grid on the right:
 column names with their types, values in mono, NULL as a small italic word, numbers right-aligned. A
 row or key opens in a sheet inside the tab, reading first; **Edit** turns values into fields. Edits
@@ -398,7 +396,7 @@ A failed rebuild is one red line that ends with "The database runs as before."
 ### Moving from Railway
 
 An imported project carries its move until the person finishes it: **Moving from Railway**, a
-floating sheet at the canvas's top left (under the changes bar), for the environment in view. It
+floating sheet at the map's top left, for the environment in view. It
 folds into a pill ("Moving from Railway · 3 of 5"), remembered per project. Its steps are a vertical
 line of marks (done green with a check, the current one ringed, work in progress amber and pulsing,
 a failure red) and each is read from the real state, never ticked by hand: Services and settings,
@@ -410,7 +408,7 @@ on Railway (a link to Railway and **Finish**).
 **Switch…** opens one confirmation that shows everything before anything happens: the choice for
 Railway's apps (*Pause them*, recommended, or *Keep them running*, each saying what it costs), the
 steps in order, and every domain with its exact DNS change, or the record to create by hand. While
-it runs, the panel lists its steps live; a failure says what happened and that everything was put
+it runs, the sheet lists its steps live; a failure says what happened and that everything was put
 back. After the switch, **Move Back** sits next to the result. The import's review step shows the
 same domain table before anything is created: where each domain points now, and how it will be
 switched. ([guide](../guides/import-from-railway.md#moving-from-railway-the-panel))
@@ -449,7 +447,7 @@ formatters write, differs.
 | **Sign In**, **Sign Out** | Log in, Unpair |
 | **Switch** (moving a domain to here), **Move Back** | Cutover |
 | **Access** (what a token or person may do) | Permissions, Scopes |
-| **Panel** (beside the canvas), **sheet**, **dialog** | Inspector, drawer, modal |
+| **Page**, **dialog**, **menu** | Panel, inspector, drawer, modal |
 
 ### Writing
 
@@ -513,23 +511,27 @@ Logos of technologies keep their official colours (Devicon, MIT, `web/src/assets
 larger than line icons; dark ones are brightened in the dark. The agents have their own marks. A
 star is filled in the text's colour.
 
-### Surfaces, corners, shadows
+### Ground, panes, corners, shadows
 
-- **What floats is opaque** (`surface`): dialogs, the panel, the palette, popovers with content.
-  Glass is for bars and menus, nothing else.
-- **One box at most.** A list is one container with hairlines; a chart, a figure or a form stands on
-  the page. Icons stand bare: no tile, no tinted circle.
-- **The chosen row** is darker than its ground in light mode and lighter in dark mode.
-- **Corners**: 6 (chip), 10 (control), 14 (card, menu), 18 (panel), 24 (dialog). Something inside a
-  rounded thing has its corner minus the gap.
-- **Shadows**: `raised` (a control on its ground), `float` (menus, popovers, toasts), `sheet`
-  (dialogs, the panel, the palette). Nothing else has one.
+- **One ground**: white, or black. The page, the bar and the map stand on it; there is no second shade
+  behind anything.
+- **A pane** (`pane`) is the one kind of box: a quiet grey, corner 20, without a line around it. It
+  holds rows, or a project's map. What stands on it (a field, a raised button, a segmented control)
+  takes the step that reads on grey by itself, since the tokens change inside `.pane`.
+- **What floats is opaque** (`surface`): dialogs, popovers with content, the cards on the map. Glass is
+  for what lies over moving things: menus, the pills at the foot of the window.
+- **Icons stand bare**: no tile, no tinted circle.
+- **Corners**: 8 (chip), 12 (field, a row's highlight), 16 (menu), 20 (card, pane), 28 (dialog).
+  Buttons, tabs, search and everything as high as a button are round.
+- **Shadows**: `card` (on the map), `raised` (a control on its ground), `float` (menus, pills, toasts),
+  `sheet` (dialogs, and a card while it grows). Nothing else has one.
 
 ### Type
 
-The system font (SF Pro on Apple platforms, Inter elsewhere), SF Mono for code and values. Sizes are
-the `--text-*` steps: 11, 12, 13 (body), 14, 15 (a heading inside a page, semibold), 18 (dialog
-title), 22 (a page's or the panel's title), 28, 40. No other size.
+The system font (SF Pro on Apple platforms, Inter elsewhere), SF Mono for code and values. The steps
+are the `--text-*` tokens: micro 12, caption 13, body 14, lead 15, subtitle 16 (a heading inside a
+page, semibold), title 20 (a dialog's), heading 28 (how a service is), display 40, hero 56 (the first
+screen). No other size.
 
 ### Icons
 
@@ -540,18 +542,18 @@ empty state); 20, 24 and 28 on the iPhone. The same thing has the same icon in a
 
 | | Web and Mac | iPhone |
 |---|---|---|
-| A field, a button beside a field, a dialog's footer | 36, corner 10 | 44, corner 10 |
-| A button beside a title or in a row | 28, corner 8 | 36 seen, 44 to touch |
-| Close (a bare X) | 20 in 36 | 20 in 44 |
-| A row of a list | 44 and more | 52 and more |
+| A button | 36 (32 in a row, 44 alone on an empty page) | 50 at the foot, 36 seen and 44 to touch elsewhere |
+| A field | 40, corner 12 | 50, corner 12 |
+| A row of a pane | 52 | 52 |
+| The bar | 56 | the system's |
 
 - **One primary button per view**, filled with the accent. Secondary is raised grey, plain is text.
   Red text on a hairline deletes; filled red only in the last question.
 - **A main button that cannot be pressed** is `surface-3` with `fg-subtle` text, not a faded black
   slab.
-- **Underlined tabs** for the parts of one thing, with one marker that travels. **A segmented
-  control** for ranges and for views of the same data. **Chips** only for the sections of one long
-  page.
+- **Words with a ground that travels** for places, in the bar and in a list of settings. **A segmented
+  control** for ranges and for views of the same data. No underlined tabs, no chips.
+- **A switch** that is on is black (white in dark), so that green keeps its one meaning.
 
 ### Motion
 
@@ -561,8 +563,8 @@ Things move from where they come from, and leave the same way. Exits are faster 
 |---|---|---|
 | `press` | 160 ms | A press, a hover, a menu from its button |
 | `surface` | 220 ms, out 140 | Dialogs, popovers, a tab's marker, a cross-fade |
-| `panel` | 280 ms, out 200 | The panel and sheets over it (32 px) |
-| `travel` | 440 ms | Coming closer: card to canvas, canvas to service, and back |
+| `panel` | 280 ms, out 200 | A deployment or a terminal over its page, the ground under a place |
+| `travel` | 440 ms, back 320 | Coming closer: the card grows until it is the page, and shrinks back to its place |
 | `settle` | 420 ms, a little past its end | One thing that is done: the check, the ring |
 
 Everything uses one curve in (`.22, 1, .36, 1`) and one out (`.4, 0, 1, 1`). Reduced Motion makes
@@ -591,8 +593,7 @@ wait.
 Every state has a word, not only a colour: what is well and shows only its dot says it on hover and
 to a screen reader, and trouble always comes with its word. Every control has a label. Focus is always visible (a
 ring in the accent colour). Contrast meets WCAG AA in both modes. Everything works from the
-keyboard: ⌘K to search, ? for shortcuts, Esc to close, 1–5 for the panel's tabs, ⌘1–⌘4 for the
-project's places in the Mac app. Text can be enlarged without anything being cut off.
+keyboard: ⌘K to search, ? for shortcuts, Esc to step back, 1 to 9 for the places of what is open. Text can be enlarged without anything being cut off.
 
 ## How a change is checked
 

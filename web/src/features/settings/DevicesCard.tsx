@@ -13,7 +13,7 @@ import { useCopy } from '@/lib/clipboard'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { Device, DevicePairing } from '@/lib/types'
-import { Section, listClass } from '@/components/Pane'
+import { Section, listClass } from '@/components/OldPane'
 
 /** Apps paired with the account, on an iPhone or a Mac (ADR 0075): each has a sign-in of its own, ended here. */
 export function DevicesCard() {

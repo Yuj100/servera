@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/api'
 import { absoluteTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
-import { SettingRow } from '@/components/Pane'
+import { SettingRow } from '@/components/OldPane'
 
 const DOCS = 'https://github.com/servera-build/servera/blob/main/docs/guides/backups.md'
 

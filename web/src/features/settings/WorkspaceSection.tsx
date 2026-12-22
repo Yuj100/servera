@@ -16,7 +16,7 @@ import { useFlash } from '@/lib/motion'
 import { keys, useProjects } from '@/lib/queries'
 import type { Workspace } from '@/lib/types'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
-import { Initials, SettingGroup, SettingRow } from '@/components/Pane'
+import { Initials, SettingGroup, SettingRow } from '@/components/OldPane'
 
 /**
  * Settings → Workspace → General (ADR 0042): the current workspace's logo and name, who is in it,

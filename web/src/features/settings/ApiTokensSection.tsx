@@ -16,7 +16,7 @@ import { cn } from '@/lib/cn'
 import { absoluteTime, relativeTime } from '@/lib/format'
 import { keys, useCreateToken, useProjects, useRevokeToken, useTokens } from '@/lib/queries'
 import type { APIToken } from '@/lib/types'
-import { Dot, MoreRow, Section, type Tone, listClass } from '@/components/Pane'
+import { Dot, MoreRow, Section, type Tone, listClass } from '@/components/OldPane'
 import { ProjectAccess } from './ProjectAccess'
 
 const ACCESS = [

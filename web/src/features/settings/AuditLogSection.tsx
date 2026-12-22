@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn'
 import { absoluteTime, clockTime, dayLabel } from '@/lib/format'
 import { keys, meQuery } from '@/lib/queries'
 import type { AuditActor, AuditEntry, Workspace } from '@/lib/types'
-import { Initials, Section, listClass } from '@/components/Pane'
+import { Initials, Section, listClass } from '@/components/OldPane'
 
 /**
  * Settings → Workspace → Audit log (ADR 0054): every change made through Servera, newest first, by

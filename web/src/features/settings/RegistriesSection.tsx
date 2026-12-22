@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn'
 import { useFresh } from '@/lib/motion'
 import { keys, registriesQuery } from '@/lib/queries'
 import type { ChannelProblem, RegistryCredential, Workspace } from '@/lib/types'
-import { Section, listClass } from '@/components/Pane'
+import { Section, listClass } from '@/components/OldPane'
 
 /**
  * Settings → Workspace → Registries (ADR 0050): credentials for private container images. A service

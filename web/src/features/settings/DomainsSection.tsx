@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Circle, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Group, Section, StatusLine, rowClass, Dot } from '@/components/Pane'
+import { Group, Section, StatusLine, rowClass, Dot } from '@/components/OldPane'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
 import { CopyInline } from '@/components/ui/CopyField'

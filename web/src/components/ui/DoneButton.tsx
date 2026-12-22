@@ -38,3 +38,13 @@ export function DoneButton({
     </Button>
   )
 }
+
+/** The same answer at the end of a row: what was just done to it, for a moment. */
+export function Done({ children }: { children: ReactNode }) {
+  return (
+    <span role="status" className="inline-flex items-center gap-1.5 text-caption text-fg-muted animate-label-in">
+      <DrawnCheck className="text-success" />
+      {children}
+    </span>
+  )
+}

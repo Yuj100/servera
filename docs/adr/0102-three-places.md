@@ -1,6 +1,6 @@
 # 0102. Three places, one Add, and settings by intent
 
-- **Status:** Accepted
+- **Status:** Accepted; the window around the places is changed by [ADR 0103](0103-coming-closer.md)
 - **Date:** 2026-12-22
 
 ## Context
@@ -28,7 +28,7 @@ wants to do.** The three apps use the same places, in the same order, with the s
 | Place | Holds |
 |---|---|
 | Home | **Projects · Servers · Settings** |
-| Project | **Services · Health · Logs · Settings** |
+| Project | **Services · Logs · Health · Settings** |
 | App | **Overview · Deployments · Logs · Variables · Settings** (a function also has **Code**) |
 | Database | **Overview · Data · Backups · Logs · Settings** |
 | Settings | **You · Notifications · Backups · Domains · Sources · People · Updates** |
@@ -42,7 +42,7 @@ wants to do.** The three apps use the same places, in the same order, with the s
 - **The first screen is Add.** `/welcome` is gone. What it asked for (a copy of the backups elsewhere, a
   channel for notifications, the recovery kit) are rows of the one list, each when it matters. Creating
   the account asks for a name, an email address and a password.
-- **Agents** moves to Settings → You. Connecting one happens once; it is offered again in Add and on a
+- **Agents and Tokens** is one page under Settings → You. Connecting one happens once; it is offered again in Add and on a
   failure.
 - **Terminal** is something you do, not a place: it opens from a service's menu and from ⌘K.
 - **Health draws itself.** A project shows its charts from the first day; arranging them is optional.
@@ -74,4 +74,4 @@ Addresses follow the words: `/servers`, `/settings/<pane>`, `/projects/<id>/heal
 - An older app works with a newer server: words come from the app, states from the API.
 - Every screenshot and every guide that names a place has to be gone through.
 - Something new must first show which place it belongs to and what it takes away
-  ([experience.md](../design/experience.md#adding-something)).
+  ([experience.md](../design/experience.md#less-in-rules)).

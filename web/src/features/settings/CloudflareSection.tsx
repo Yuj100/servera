@@ -14,7 +14,7 @@ import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
 import { cloudflareQuery, keys } from '@/lib/queries'
 import type { CloudflareZoneDomain, SourceConfig } from '@/lib/types'
-import { Group, Section } from '@/components/Pane'
+import { Group, Section } from '@/components/OldPane'
 
 const cloudflareKey = keys.cloudflare
 // Every service's domain list (keys.domains): zones decide which show Set Up with Cloudflare.

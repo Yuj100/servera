@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { listClass, PageHeader, Section } from '@/components/Pane'
+import { listClass, PageHeader, Section } from '@/components/OldPane'
 import { Button } from '@/components/ui/Button'
 import { CopyInline } from '@/components/ui/CopyField'
 import { InfoTip } from '@/components/ui/InfoTip'

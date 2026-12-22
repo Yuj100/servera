@@ -18,7 +18,7 @@ import type { GitHubStatus } from '@/lib/types'
 import { gitConnectionsQuery, githubQuery, keys } from '@/lib/queries'
 import { GitHubAccountMark } from '@/components/GitHubAccounts'
 import { CheckboxMark } from '@/components/ui/Checkbox'
-import { Dot, Section, listClass } from '@/components/Pane'
+import { Dot, Section, listClass } from '@/components/OldPane'
 
 const queryKey = keys.github
 

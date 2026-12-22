@@ -16,7 +16,7 @@ import { absoluteDate, absoluteTime, relativeTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { keys, versionQuery } from '@/lib/queries'
 import type { Release, UpgradeInfo, VersionInfo } from '@/lib/types'
-import { listClass, Section } from '@/components/Pane'
+import { listClass, Section } from '@/components/OldPane'
 import { noIdentity } from '@/lib/identity'
 import { Identity } from './Identity'
 

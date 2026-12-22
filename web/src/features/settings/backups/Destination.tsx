@@ -15,7 +15,7 @@ import { useFlash } from '@/lib/motion'
 import { keys, useBackupTarget } from '@/lib/queries'
 import { REDACTED, type BackupTarget, type SFTPHostKey } from '@/lib/types'
 import { PROVIDERS, STORAGE_BOX_PORT, describeTarget, guessProvider, providerByID, s3Endpoint, storageBoxUser, type ProviderID } from './providers'
-import { SettingRow } from '@/components/Pane'
+import { SettingRow } from '@/components/OldPane'
 
 /** Where off-site copies go: one row when there is a destination, a button when there is none. */
 export function Destination() {

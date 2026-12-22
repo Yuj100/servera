@@ -147,7 +147,7 @@ export function ServicePage({
             {isBucket ? (
               <BucketTab ctx={ctx} />
             ) : (
-              <OverviewTab ctx={ctx} onShowLogs={() => onTabChange('logs')} onShowDeployments={() => onTabChange('deployments')} onOpenDeployment={onDeploymentChange} />
+              <OverviewTab ctx={ctx} onShowLogs={() => onTabChange('logs')} />
             )}
           </Page>
         )

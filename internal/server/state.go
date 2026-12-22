@@ -36,6 +36,7 @@ type stateInput struct {
 	lost    bool             // the server it runs on does not answer: nobody can say
 	settled DeploymentStatus // the newest deployment that came to an end or serves; not skipped, not cancelled
 	doing   DeploymentStatus // the newest deployment on its way
+	image   bool             // it runs an image as it is: nothing is built, whatever the status is called
 	cron    bool
 	asleep  bool
 	idle    bool
@@ -43,6 +44,9 @@ type stateInput struct {
 
 func serviceState(in stateInput) ServiceState {
 	out := ServiceState{Is: isNone, Doing: string(in.doing)}
+	if in.image && in.doing == StatusBuilding {
+		out.Doing = string(StatusDeploying)
+	}
 	failed := in.settled == StatusFailed || in.settled == StatusCrashed
 	switch {
 	case in.live && in.lost:
@@ -112,6 +116,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = i.environment_id),
 		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
 		coalesce(settled.status, ''), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
+		coalesce(doing.image, false),
 		coalesce(i.config->'deploy'->>'cronSchedule', '') <> '', i.asleep_at IS NOT NULL,
 		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at)
 		FROM service_instances i
@@ -123,7 +128,8 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		LEFT JOIN LATERAL (SELECT id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
 			ORDER BY created_at DESC LIMIT 1) settled ON true
-		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at FROM deployments d
+		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at,
+				d.config->'source'->>'type' = 'image' AND coalesce(d.source->>'upload', '') = '' AS image FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = ANY($3)
 			ORDER BY created_at DESC LIMIT 1) doing ON true
 		WHERE $1::uuid IS NULL OR sv.project_id = $1
@@ -132,14 +138,14 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (instanceState, error) {
+	states, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (instanceState, error) {
 		var n instanceState
 		var in stateInput
 		var reason string
 		var ended *time.Time
 		var node *uuid.UUID
 		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &reason, &ended, &in.doing,
-			&in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At); err != nil {
+			&in.image, &in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At); err != nil {
 			return n, err
 		}
 		in.lost = node != nil && lost[*node]
@@ -150,6 +156,16 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		}
 		return n, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range states {
+		n := &states[i]
+		if n.State.LastFailed && n.State.Doing == "" && n.DeploymentID != nil && s.takenBack(ctx, n.ServiceID, n.EnvironmentID, *n.DeploymentID) {
+			n.State.LastFailed, n.Reason, n.FailedAt = false, "", nil
+		}
+	}
+	return states, nil
 }
 
 // firstSentence is the start of a reason, short enough for a card: up to the first full stop that

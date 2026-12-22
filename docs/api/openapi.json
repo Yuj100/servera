@@ -9366,6 +9366,19 @@
             }
           },
           {
+            "name": "before",
+            "in": "query",
+            "description": "Only deployments older than this one, for the next page.",
+            "schema": {
+              "description": "Only deployments older than this one, for the next page.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
             "name": "serviceID",
             "in": "path",
             "required": true,
@@ -14491,6 +14504,11 @@
       },
       "Attention": {
         "properties": {
+          "deleted": {
+            "description": "A deleted service whose return mends it: POST /deleted/{id}/restore.",
+            "format": "uuid",
+            "type": "string"
+          },
           "detail": {
             "type": "string"
           },
@@ -17984,6 +18002,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "changes": {
+            "$ref": "#/components/schemas/DeploymentChanges",
+            "description": "What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."
+          },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
           },
@@ -18084,6 +18106,32 @@
           "startedAt",
           "finishedAt",
           "liveAt"
+        ],
+        "type": "object"
+      },
+      "DeploymentChanges": {
+        "properties": {
+          "code": {
+            "description": "Another commit, upload, function code or build of the image.",
+            "type": "boolean"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array"
+          },
+          "variables": {
+            "description": "Its own and shared ones; only for those who may read variables.",
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "settings"
         ],
         "type": "object"
       },

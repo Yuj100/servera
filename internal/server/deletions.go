@@ -135,6 +135,25 @@ func (s *Store) DeletedByID(ctx context.Context, subject uuid.UUID) (Deleted, er
 	return d, mapErr(err)
 }
 
+// deletedServices are a project's services that can still be put back, by slug and by name in small
+// letters: what a variable that leads to one of them calls it.
+func (s *Store) deletedServices(ctx context.Context, projectID uuid.UUID) (map[string]goneService, error) {
+	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug FROM deletions d JOIN services sv ON sv.id = d.subject_id
+		WHERE d.kind = 'service' AND d.project_id = $1 AND d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now()
+		ORDER BY d.deleted_at`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]goneService{}
+	var gone goneService
+	var slug string
+	_, err = pgx.ForEachRow(rows, []any{&gone.id, &gone.name, &slug}, func() error {
+		out[slug], out[strings.ToLower(gone.name)] = gone, gone
+		return nil
+	})
+	return out, err
+}
+
 // ExpireDeletions lets go of what was kept long enough: from now on its data may be removed.
 func (s *Store) ExpireDeletions(ctx context.Context) (int64, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE deletions SET gone_at=now() WHERE restored_at IS NULL AND gone_at IS NULL AND keep_until <= now()`)

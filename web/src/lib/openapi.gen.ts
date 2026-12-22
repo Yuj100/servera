@@ -4128,6 +4128,11 @@ export interface components {
             };
         };
         Attention: {
+            /**
+             * Format: uuid
+             * @description A deleted service whose return mends it: POST /deleted/{id}/restore.
+             */
+            deleted?: string;
             detail?: string;
             kind: string;
             section?: string;
@@ -5171,6 +5176,8 @@ export interface components {
             changeMessage?: string;
             /** Format: uuid */
             changeSetId?: string;
+            /** @description What it changed, against the deployment before it; absent for the first one, and where deployments are not listed. */
+            changes?: components["schemas"]["DeploymentChanges"];
             config: components["schemas"]["ServiceConfig"];
             /** Format: date-time */
             createdAt: string;
@@ -5198,6 +5205,13 @@ export interface components {
             triggeredBy: null | string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DeploymentChanges: {
+            /** @description Another commit, upload, function code or build of the image. */
+            code: boolean;
+            settings: components["schemas"]["SettingChange"][];
+            /** @description Its own and shared ones; only for those who may read variables. */
+            variables?: components["schemas"]["VariableChange"][];
         };
         DeploymentDetail: {
             deployment: components["schemas"]["Deployment"];
@@ -14556,6 +14570,8 @@ export interface operations {
                 environment: string;
                 /** @description A limit outside 1-100 gives the default. */
                 limit?: number;
+                /** @description Only deployments older than this one, for the next page. */
+                before?: null | string;
             };
             header?: never;
             path: {

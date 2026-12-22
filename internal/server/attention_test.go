@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/servera-build/servera/internal/model"
 )
 
@@ -29,6 +31,7 @@ func TestServiceAttention(t *testing.T) {
 		t.Fatalf("a healthy service has attention items: %+v", quiet)
 	}
 
+	gone := uuid.New()
 	got := serviceAttention(attentionInput{
 		service: app,
 		config:  model.ServiceConfig{},
@@ -37,7 +40,8 @@ func TestServiceAttention(t *testing.T) {
 			dom("api.example.com", DNSProxied, "Cloudflare", "", "Cloudflare"),
 			dom("new.example.com", DNSMissing, "", "", ""),
 		},
-		warnings: []string{`reference to unknown service "api"`, `reference to unknown service "api"`},
+		warnings: []string{`reference to unknown service "PostgreSQL"`, `reference to unknown service "api"`, `reference to unknown service "api"`},
+		deleted:  map[string]goneService{"postgresql": {id: gone, name: "PostgreSQL"}},
 		resolved: map[string]string{"VITE_API_URL": "https://api-production-1a2b.up.railway.app", "OK": "x"},
 	})
 	want := []string{
@@ -45,7 +49,8 @@ func TestServiceAttention(t *testing.T) {
 		"domain|shop.example.com still points at Railway|settings|networking|shop.example.com",
 		"domain|api.example.com is behind Cloudflare's proxy|settings|networking|api.example.com",
 		"domain|new.example.com has no DNS record|settings|networking|new.example.com",
-		"variables|A variable does not resolve|variables||",
+		"variables|PostgreSQL was deleted|variables||",
+		"variables|No service is called api|variables||",
 		"variables|A variable still points at Railway|variables||",
 	}
 	if len(got) != len(want) {
@@ -67,8 +72,11 @@ func TestServiceAttention(t *testing.T) {
 	if !strings.Contains(got[3].Detail, "Create the DNS record") {
 		t.Errorf("a domain elsewhere: %q", got[3].Detail)
 	}
-	if got[5].Detail != "VITE_API_URL names a Railway address, which stops working when the Railway project is removed." {
-		t.Errorf("the Railway item names the variable: %q", got[5].Detail)
+	if got[4].Deleted == nil || *got[4].Deleted != gone || got[5].Deleted != nil {
+		t.Errorf("only the deleted service can be put back: %v, %v", got[4].Deleted, got[5].Deleted)
+	}
+	if got[6].Detail != "VITE_API_URL names a Railway address, which stops working when the Railway project is removed." {
+		t.Errorf("the Railway item names the variable: %q", got[6].Detail)
 	}
 	two := serviceAttention(attentionInput{service: Service{Kind: "database"}, resolved: map[string]string{
 		"B_URL": "https://b.up.railway.app", "A_URL": "https://a.up.railway.app",
@@ -186,5 +194,20 @@ func TestUploadedServiceHasASource(t *testing.T) {
 	}
 	if got := serviceAttention(attentionInput{service: app, config: model.ServiceConfig{}, uploaded: true}); len(got) != 0 {
 		t.Fatalf("deployed from an upload: %+v", got)
+	}
+}
+
+// Overview and the list of variables say the same about a reference that leads nowhere.
+func TestWarningTitle(t *testing.T) {
+	for w, want := range map[string]string{
+		`reference to unknown service "a \"b\""`:            `No service is called a "b"`,
+		"reference to unknown variable Postgres.STRIPE_KEY": "Postgres has no variable called STRIPE_KEY",
+		"reference to unknown variable shared.REGON":        "No shared variable is called REGON",
+		"circular variable reference: api.HOST":             "api.HOST leads back to itself",
+		"variable references nested too deeply":             "A variable leads nowhere",
+	} {
+		if got := warningTitle(w); got != want {
+			t.Errorf("%q: %q, want %q", w, got, want)
+		}
 	}
 }

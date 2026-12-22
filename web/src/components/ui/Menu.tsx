@@ -8,12 +8,14 @@ export const MenuTrigger = DM.Trigger
 export function MenuContent({
   children,
   align = 'end',
+  alignOffset,
   side = 'bottom',
   className,
   onCloseAutoFocus,
 }: {
   children: ReactNode
   align?: 'start' | 'center' | 'end'
+  alignOffset?: number
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
   /** Call preventDefault() to keep focus where it is, e.g. when an item opened a dialog. */
@@ -23,12 +25,14 @@ export function MenuContent({
     <DM.Portal>
       <DM.Content
         align={align}
+        alignOffset={alignOffset}
         side={side}
         sideOffset={6}
         collisionPadding={8}
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
-          'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
+          'min-w-48',
+          menuSurface,
           'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}
@@ -86,3 +90,7 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 export function MenuSeparator() {
   return <DM.Separator className="mx-2 my-1 h-px bg-border" />
 }
+
+/** The surface and a row of a menu, also for a list that is more than one: with a field to find in. */
+export const menuSurface = 'z-50 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150'
+export const menuRow = 'flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none'

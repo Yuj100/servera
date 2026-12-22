@@ -25,7 +25,8 @@ func (b Backup) ended() time.Time {
 }
 
 // baseBackups are the base backups a database can be recovered from now, oldest first. Left out are
-// those whose WAL is gone (taken before or while archiving was off, which deletes the archive),
+// those whose WAL is gone (taken before the deployment that turned archiving on again: while it is off
+// the archive is deleted; when a deployment ended is no measure, one with a volume is noted early),
 // those on a server the database left, and, with nothing kept elsewhere, those of a former cluster
 // (ADR 0027), whose WAL is only there.
 func (s *Store) baseBackups(ctx context.Context, serviceID, envID uuid.UUID, elsewhere bool) ([]Backup, error) {
@@ -36,9 +37,9 @@ func (s *Store) baseBackups(ctx context.Context, serviceID, envID uuid.UUID, els
 		node = si.NodeID
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind='base' AND status='succeeded'
-		AND created_at > coalesce((SELECT max(CASE WHEN d.status = 'active' THEN 'infinity' ELSE coalesce(d.finished_at, d.updated_at) END) FROM deployments d
-			WHERE d.service_id=$1 AND d.environment_id=$2 AND d.live_at IS NOT NULL
-				AND strpos(coalesce(d.config->'deploy'->>'startCommand', ''), 'archive_mode=') = 0), '-infinity')
+		AND created_at > (SELECT CASE WHEN max(d.live_at) IS NULL THEN '-infinity' ELSE coalesce((SELECT min(n.live_at) FROM deployments n
+				WHERE n.service_id=$1 AND n.environment_id=$2 AND n.live_at > max(d.live_at)), 'infinity') END FROM deployments d
+			WHERE d.service_id=$1 AND d.environment_id=$2 AND strpos(coalesce(d.config->'deploy'->>'startCommand', ''), 'archive_mode=') = 0)
 		AND (node_id IS NULL OR $3::uuid IS NULL OR node_id = $3 OR ($4 AND offsite_status = 'uploaded'))
 		AND ($4 OR wal_prefix = '' OR wal_prefix = $5)
 		ORDER BY coalesce(finished_at, created_at)`, serviceID, envID, node, elsewhere, s.WALPrefix(ctx, serviceID, envID))

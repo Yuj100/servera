@@ -262,6 +262,9 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
 			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
 			cfg.Source.AutoUpdate = autoUpdate
+			if slices.Contains(changes.Settings, changeBackup) {
+				cfg.Backup.PITR = base.Backup.PITR
+			}
 			discarded["settings"] = changes.Settings
 		}
 		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {

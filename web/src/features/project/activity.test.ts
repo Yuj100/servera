@@ -76,6 +76,21 @@ describe('changes deployed together', () => {
     )
     expect(set([{}]).title).toBe('Deployed')
   })
+  it('open only when there is more to say than their title does', () => {
+    const v = (key: string, change: 'added' | 'edited' | 'removed') => ({ key, change })
+    const replicas = { path: 'deploy.replicas', from: 1, to: 3 }
+    expect(set([{ settings: [replicas] }])).toMatchObject({ title: 'Set replicas from 1 to 3', whole: true })
+    expect(set([{ variables: [v('PORT', 'added'), v('HOST', 'added')] }])).toMatchObject({ title: 'Added PORT and HOST', whole: true })
+    expect(set([{}])).toMatchObject({ title: 'Deployed', whole: true })
+    // Another service, a note, a value too long to say, a shared variable, or names left out.
+    expect(set([{ settings: [replicas] }, {}]).whole).toBeFalsy()
+    expect(set([{ settings: [replicas] }], { message: 'For the sale' }).whole).toBeFalsy()
+    expect(set([{ settings: [{ path: 'deploy.startCommand', from: 'node --max-old-space-size=2048 dist/server.js', to: 'npm start' }] }])).toMatchObject({ title: 'Set start command to npm start' })
+    expect(set([{ settings: [{ path: 'deploy.startCommand', from: 'npm start', to: null }] }]).whole).toBeFalsy()
+    expect(set([{ shared: [v('PORT', 'added')] }]).whole).toBeFalsy()
+    expect(set([{ variables: ['A', 'B', 'C', 'D'].map((k) => v(k, 'added')) }]).whole).toBeFalsy()
+    expect(set([{ variables: [v('PORT', 'added'), v('HOST', 'edited')] }]).whole).toBeFalsy()
+  })
   it('name the service that failed, and keep each one’s deployment', () => {
     const s = set([{}, {}], {
       deployments: [

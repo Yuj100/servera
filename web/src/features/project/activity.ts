@@ -12,8 +12,10 @@ import type { ActivityEntry, ChangeSet, UUID } from '@/lib/types'
 export interface Happening {
   id: UUID
   at: string
-  /** What was done: "Fix the totals", "Set replicas to 3", "Put back redis:8". */
+  /** What was done: "Fix the totals", "Set replicas from 1 to 3", "Put back redis:8". */
   title: string
+  /** The title says all there is to say about what it changed. */
+  whole?: boolean
   services: string[]
   /** Who did it, when a person did. */
   who?: string
@@ -39,10 +41,14 @@ export function happening(e: ActivityEntry, names: Map<UUID, string>): Happening
   const of = new Map(set.deployments.map((x) => [x.serviceId, x.id]))
   const nameOf = (id: UUID) => set.summary.find((s) => s.serviceId === id)?.name ?? names.get(id) ?? 'A deleted service'
   const touched = [...new Set([...set.summary.map((s) => s.serviceId), ...of.keys()])]
+  const note = set.message.trim()
+  const { title, whole } = changed(set.summary)
+  const bare = set.summary.every((s) => !s.settings.length && !s.variables.length && !s.shared.length)
   return {
     id: set.id,
     at,
-    title: set.message.trim() || changed(set.summary),
+    title: note || title,
+    whole: touched.length === 1 && (bare || (!note && whole)),
     services: touched.map(nameOf),
     who: set.author || undefined,
     ...outcome(set.deployments.map((x) => ({ ...x, service: set.deployments.length > 1 ? nameOf(x.serviceId) : undefined }))),
@@ -81,23 +87,29 @@ export function listed(all: string[], most = 3): string {
 const DID = { added: 'Added', edited: 'Changed', removed: 'Removed' }
 
 /** What was changed, for changes nobody left a note with. */
-function changed(summary: ChangeSet['summary']): string {
+function changed(summary: ChangeSet['summary']): Pick<Happening, 'title' | 'whole'> {
   const settings = summary.flatMap((s) => s.settings)
-  const variables = summary.flatMap((s) => [...s.variables, ...s.shared])
+  const shared = summary.flatMap((s) => s.shared)
+  const variables = [...summary.flatMap((s) => s.variables), ...shared]
   if (settings.length === 1 && variables.length === 0) {
-    const [{ path, to }] = settings
+    const [{ path, from, to }] = settings
     const name = lower(settingLabel(path))
-    const value = settingValue(path, to)
-    if (typeof to === 'boolean') return `Turned ${name} ${value}`
-    if (value === null) return `Removed the ${name}`
+    const [was, is] = [settingValue(path, from), settingValue(path, to)]
+    if (typeof to === 'boolean') return { title: `Turned ${name} ${is}`, whole: true }
+    if (is === null) return { title: `Removed the ${name}` }
     // A command or a list of paths is read in what opens under it.
-    return value.length <= 32 && !Array.isArray(to) ? `Set ${name} to ${value}` : `Changed the ${name}`
+    if (is.length > SHORT || Array.isArray(to)) return { title: `Changed the ${name}` }
+    if (was === null) return { title: `Set ${name} to ${is}`, whole: true }
+    return was.length > SHORT ? { title: `Set ${name} to ${is}` } : { title: `Set ${name} from ${was} to ${is}`, whole: true }
   }
   const names = [...new Set([...settings.map((s) => lower(settingLabel(s.path))), ...variables.map((v) => v.key)])]
-  if (!names.length) return 'Deployed'
+  if (!names.length) return { title: 'Deployed' }
   const same = settings.length === 0 && new Set(variables.map((v) => v.change)).size === 1
-  return `${same ? DID[variables[0].change] : 'Changed'} ${listed(names)}`
+  return { title: `${same ? DID[variables[0].change] : 'Changed'} ${listed(names)}`, whole: same && !shared.length && names.length <= 3 }
 }
+
+/** The longest value that is said in a title. */
+const SHORT = 32
 
 /** An image as people name it: "postgres:18", without its registry's address and its digest. */
 function imageName(ref: string): string {

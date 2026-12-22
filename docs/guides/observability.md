@@ -12,8 +12,8 @@ whole page and stands in its address, so a link opens on the same one.
 - **Errors** stand above the charts when the range has any: for each service the requests that
   failed and the last error it wrote. A row leads to those lines in [Logs](logs.md).
 - **Activity**, below, is what changed in the environment and who changed it: deployments, and
-  changes [deployed together](changes.md#deploy). Press a deployment to open it, a set of changes to
-  see what they were.
+  changes [deployed together](changes.md#deploy). Press one to open its deployment; where its line
+  cannot say all that was changed, it lists the changes first.
 
 A service keeps its colour in every chart, by its place in the project. Beyond the eighth, lines are
 grey until their service is chosen.

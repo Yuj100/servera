@@ -164,6 +164,7 @@ type agentConn struct {
 	pushMu       sync.Mutex
 	lastPushHash [32]byte
 	hasPushed    bool
+	newest       int64 // the revision of the newest state that came to be sent
 	pushed       atomic.Pointer[pushedState]
 }
 
@@ -776,6 +777,12 @@ func (h *Hub) pushWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clus
 	hash, hashErr := hashDesiredState(ds)
 	ac.pushMu.Lock()
 	defer ac.pushMu.Unlock()
+	// Two are worked out at once and the older comes last: the server would go back to what was so before,
+	// and stay there until something else changes.
+	if ds.Revision < ac.newest {
+		return
+	}
+	ac.newest = ds.Revision
 	if hashErr == nil && ac.hasPushed && ac.lastPushHash == hash {
 		return
 	}

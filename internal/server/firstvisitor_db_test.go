@@ -799,6 +799,41 @@ func TestDeployAnyway(t *testing.T) {
 	}
 }
 
+// Two pushes at once: the one that knows less does not win by being the slower one.
+func TestAnOlderStateIsNotSentAfterANewerOne(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.exec(t, `UPDATE deployments SET image='shop:1'`)
+	a := f.agent(t, "1", nil, nil, same)
+	ctx := t.Context()
+	runs := func() int {
+		n := 0
+		if ds := a.told.Load(); ds != nil {
+			for _, w := range ds.Workloads {
+				if w.DeploymentID == f.new.ID.String() {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	before, err := f.s.loadClusterSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET status='cancelled' WHERE id=$1`, f.new.ID)
+	f.s.hub.PushAll(ctx)
+	f.s.hub.pushWithSnapshot(ctx, f.node.ID, before)
+	for until := time.Now().Add(5 * time.Second); a.told.Load() == nil || runs() > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("it was not told that the deployment is over")
+		}
+	}
+	if time.Sleep(200 * time.Millisecond); runs() > 0 {
+		t.Error("the older state was sent last")
+	}
+}
+
 // "Live" is said once the address leads to the new version: whoever presses Open at that word sees it.
 func TestLiveOnceItIsServed(t *testing.T) {
 	t.Parallel()

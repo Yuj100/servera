@@ -195,6 +195,8 @@ you, and a way back for a week from every delete.
   app's health. It fails at once and says what Docker said.
 - **Live while the address still showed the version before.** A deployment is Live once its address leads to
   it, so what you open then is the new version.
+- **A server that kept what was so before.** When two things changed at the same moment, a server could be told
+  the older state last, and an address went on leading to the version before until something else changed.
 - **An app without an address** when it needed a while before it answered for the first time.
 - **An app that listens on another port** than its address leads to says so on its Overview, with the port it
   does listen on, and **Use Port 3000** mends it.

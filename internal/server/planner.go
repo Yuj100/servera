@@ -116,6 +116,7 @@ type planDeployment struct {
 // across every node's desiredState computation. Node-specific lookups and side effects
 // (GetNode, EnsureNodeNetwork, hasFeature, awaitingReport) stay per-node.
 type clusterSnapshot struct {
+	at           time.Time // when reading it began: everything changed before is in it
 	plan         []planDeployment
 	crons        []Deployment
 	domainsByEnv map[uuid.UUID][]Domain
@@ -132,6 +133,7 @@ type clusterSnapshot struct {
 }
 
 func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, error) {
+	began := time.Now()
 	deps, err := s.store.RunningDeployments(ctx)
 	if err != nil {
 		return nil, err
@@ -228,6 +230,7 @@ func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, err
 		}
 	}
 	return &clusterSnapshot{
+		at:           began,
 		plan:         plan,
 		crons:        crons,
 		domainsByEnv: domainsByEnv,
@@ -284,7 +287,7 @@ func (s *Server) desiredState(ctx context.Context, nodeID uuid.UUID) (protocol.D
 }
 
 func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clusterSnapshot) (protocol.DesiredState, error) {
-	ds := protocol.DesiredState{Revision: time.Now().UnixNano()}
+	ds := protocol.DesiredState{Revision: snap.at.UnixNano()}
 	names := s.names() // one snapshot for the whole plan (ADR 0095)
 	self, err := s.store.GetNode(ctx, nodeID)
 	if err != nil {

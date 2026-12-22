@@ -80,6 +80,8 @@ describe('a paste', () => {
     expect(pastedEnv('https://example.com/?a=1&b=2')).toBeNull()
     expect(pastedEnv('const a = 1')).toBeNull()
     expect(pastedEnv('hello there')).toBeNull()
+    expect(pastedEnv('c2VjcmV0cw==')).toBeNull()
+    expect(pastedEnv('dGhlIHNlY3JldCBrZXk=\n')).toBeNull()
     expect(pastedEnv('')).toBeNull()
   })
 })

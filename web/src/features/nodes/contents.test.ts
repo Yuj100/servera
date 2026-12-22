@@ -44,6 +44,11 @@ it('shows what takes the disk, and at the end what has no name', () => {
   expect(list.map((t) => t.trouble?.text)).toEqual([undefined, undefined, 'No service uses it', undefined])
 })
 
+it('knows whose a volume is while its service does not run there', () => {
+  const [db] = takers(node, { ...contents, services: [], volumes: [volume('data', 'db', 5, { serviceTemplate: 'postgres' })] }, 'disk')
+  expect(db.service?.serviceTemplate).toBe('postgres')
+})
+
 it('says how a service is only when it is not simply online', () => {
   const said = (over: Partial<NodeService>) => takers(node, { ...contents, others: [], services: [service('a', 1, 1, over)] }, 'memory')[0].trouble?.text
   expect(said({})).toBeUndefined()

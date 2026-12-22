@@ -9,7 +9,8 @@ export interface Taker {
   name: string
   /** What it belongs to, in grey: its project, and its environment where that is not production. */
   of?: string
-  service?: NodeService
+  /** What its icon is made of, where it is a service or belongs to one. */
+  service?: Pick<NodeService, 'serviceKind' | 'serviceTemplate' | 'serviceIcon' | 'sourceType' | 'repo'>
   /** What it is where it is not a service. */
   other?: 'volume' | 'work' | 'rest'
   /** How much, for the order; undefined when it is not known. */
@@ -60,7 +61,7 @@ function volumes(n: ClusterNode, c: NodeContents): Taker[] {
       other: 'volume' as const,
       name: v.serviceName || v.name,
       of: [belongs(v), several(v) && v.mountPath].filter(Boolean).join(' · '),
-      service: c.services.find((s) => s.serviceId === v.serviceId),
+      service: v.serviceId ? v : undefined,
       amount: v.usedBytes,
       figure: bytes(v.usedBytes),
       trouble: v.serviceId ? undefined : ({ text: 'No service uses it', tone: 'neutral' } as const),

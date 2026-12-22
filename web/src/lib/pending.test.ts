@@ -22,8 +22,12 @@ describe('a service whose deployment just started', () => {
   })
 
   it('keeps its changes when an older deployment runs again, which leaves some out', () => {
-    const now = withStarted(service({ deployment: deployment({ id: 'live', status: 'active' }) }), deployment({ id: 'new', trigger: 'rollback' }))
+    const now = withStarted(service({ deployment: deployment({ id: 'live', status: 'active' }) }), deployment({ id: 'new', trigger: 'redeploy' }))
     expect(now.state.doing).toBe('queued')
     expect(pendingChanges(now).count).toBe(3)
+  })
+
+  it('has none when an older one is put back, which takes them away', () => {
+    expect(pendingChanges(withStarted(service({ deployment: deployment({ id: 'live', status: 'active' }) }), deployment({ id: 'new', trigger: 'rollback' }))).any).toBe(false)
   })
 })

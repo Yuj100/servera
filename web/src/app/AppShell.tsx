@@ -13,6 +13,7 @@ import { isTypingTarget } from '@/lib/platform'
 import { useProject } from '@/lib/queries'
 import { useShown } from './useShown'
 import { HomeBar } from './HomeBar'
+import { MarkLoader } from './Logo'
 import { ProjectBar } from './ProjectBar'
 import type { ProjectSearch } from './router'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -24,6 +25,9 @@ void import('@/features/search/SearchDialog').catch(() => {})
 const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
 const readAdd = () => import('@/features/add/AddDialog')
 const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
+
+// What was called is on its way: on a slow line its code is read first.
+const coming = <MarkLoader className="pointer-events-none fixed inset-0 z-50 animate-appear" />
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 const withLayer = (l: Layer) => (opened: Layer[]) => (opened.includes(l) ? opened : [...opened, l])
@@ -142,12 +146,12 @@ export function AppShell() {
         </main>
         <WindowDrop projectId={projectId} />
       </div>
-      <Suspense>
+      <Suspense fallback={layer === 'search' && coming}>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
       </Suspense>
       {projectId && opened.includes('add') && (
         // Its own, and new with it: neither Search nor the way to a project waits for it.
-        <Suspense>
+        <Suspense fallback={layer === 'add' && coming}>
           <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />
         </Suspense>
       )}

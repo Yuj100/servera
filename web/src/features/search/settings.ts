@@ -119,7 +119,7 @@ export const PROJECT_PLACES = {
 export const PROJECT: Record<ProjectPane, Array<Entry & { at?: ProjectGroup }>> = {
   general: [
     e('Project name', 'rename project', { is: 'name', needs: 'admin' }),
-    e('Project picture', 'logo icon image', { needs: 'admin' }),
+    e('Project icon', 'logo picture image', { needs: 'admin' }),
     e('Move to workspace', 'transfer project', { needs: 'admin' }),
     { ...e('Environments', 'staging production rename delete environment'), at: 'environments' },
     { ...e('Pull request previews', 'pr preview environments branches'), at: 'environments' },

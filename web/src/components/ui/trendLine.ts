@@ -17,6 +17,12 @@ export function stretches(times: string[], values: number[], from: number, to: n
   return out
 }
 
+/** Whether there is a line to see: what was measured in the last minutes of a day is a speck at its edge. */
+export function hasShape(lines: Reading[][], from: number, to: number): boolean {
+  const all = lines.flat()
+  return all.length > 1 && all[all.length - 1].at - all[0].at >= (to - from) / 25
+}
+
 /** The reading nearest to a moment. */
 export function nearest(all: Reading[], at: number): Reading | undefined {
   let best: Reading | undefined

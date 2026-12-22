@@ -319,6 +319,8 @@ type DeploymentSource struct {
 	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031; one
 	// deployed anyway, ADR 0105): nothing is built when the image can be copied to the node.
 	ReuseOf string `json:"reuseOf,omitempty"`
+	// PutBack is the older deployment this one puts back: what it is called by.
+	PutBack string `json:"putBack,omitempty" description:"The older deployment this one puts back."`
 	// A function's (ADR 0067): its runtime and version, and its files' hash.
 	Runtime        string `json:"runtime,omitempty"`
 	RuntimeVersion string `json:"runtimeVersion,omitempty"`
@@ -1477,28 +1479,35 @@ func (s *Store) UpdateInstanceConfig(ctx context.Context, serviceID, envID uuid.
 // returns the settings as saved; an error from change saves nothing.
 func (s *Store) ChangeInstanceConfig(ctx context.Context, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
 	var cfg model.ServiceConfig
-	err := s.tx(ctx, func(tx pgx.Tx) error {
-		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
-			return mapErr(err)
-		}
-		if err := json.Unmarshal(raw, &cfg); err != nil {
-			return err
-		}
-		before, err := json.Marshal(cfg)
-		if err != nil {
-			return err
-		}
-		if err := change(&cfg); err != nil {
-			return err
-		}
-		next, err := json.Marshal(cfg)
-		if err != nil || bytes.Equal(before, next) {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
+	err := s.tx(ctx, func(tx pgx.Tx) (err error) {
+		cfg, err = changeInstanceConfig(ctx, tx, serviceID, envID, change)
 		return err
 	})
+	return cfg, err
+}
+
+// changeInstanceConfig is ChangeInstanceConfig as one part of a transaction.
+func changeInstanceConfig(ctx context.Context, tx pgx.Tx, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
+	var cfg model.ServiceConfig
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
+		return cfg, mapErr(err)
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return cfg, err
+	}
+	before, err := json.Marshal(cfg)
+	if err != nil {
+		return cfg, err
+	}
+	if err := change(&cfg); err != nil {
+		return cfg, err
+	}
+	next, err := json.Marshal(cfg)
+	if err != nil || bytes.Equal(before, next) {
+		return cfg, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
 	return cfg, err
 }
 
@@ -1512,17 +1521,24 @@ func (s *Store) SetInstanceNode(ctx context.Context, serviceID, envID, nodeID uu
 // ListVariables returns decrypted variables of an environment: shared ones (serviceID nil)
 // and, if serviceID is set, that service's.
 func (s *Store) ListVariables(ctx context.Context, envID uuid.UUID, serviceID *uuid.UUID, all bool) ([]Variable, error) {
-	q := `SELECT id,environment_id,service_id,key,value_enc,sealed,updated_at FROM variables WHERE environment_id=$1`
+	where := `WHERE environment_id=$1`
 	args := []any{envID}
 	switch {
 	case all:
 	case serviceID == nil:
-		q += ` AND service_id IS NULL`
+		where += ` AND service_id IS NULL`
 	default:
-		q += ` AND service_id=$2`
+		where += ` AND service_id=$2`
 		args = append(args, *serviceID)
 	}
-	rows, err := s.db.Query(ctx, q+` ORDER BY key`, args...)
+	return s.listVariables(ctx, s.db, where+` ORDER BY key`, args...)
+}
+
+// listVariables reads variables, in a transaction or outside of one. rest is the query from its WHERE on.
+func (s *Store) listVariables(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, rest string, args ...any) ([]Variable, error) {
+	rows, err := db.Query(ctx, `SELECT id,environment_id,service_id,key,value_enc,sealed,updated_at FROM variables `+rest, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1552,40 +1568,45 @@ func (s *Store) UpsertVariables(ctx context.Context, projectID, envID uuid.UUID,
 // and removed are applied.
 func (s *Store) UpsertVariablesSealing(ctx context.Context, projectID, envID uuid.UUID, serviceID *uuid.UUID, set map[string]string, remove, seal []string) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
-		for _, k := range remove {
-			if _, err := tx.Exec(ctx, `DELETE FROM variables WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k); err != nil {
-				return err
-			}
-		}
-		for k, v := range set {
-			var id uuid.UUID
-			err := tx.QueryRow(ctx, `SELECT id FROM variables WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k).Scan(&id)
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				id = ids.New()
-				if _, err := tx.Exec(ctx, `INSERT INTO variables (id,project_id,environment_id,service_id,key,value_enc) VALUES ($1,$2,$3,$4,$5,$6)`,
-					id, projectID, envID, serviceID, k, s.box.Seal([]byte(v), id[:])); err != nil {
-					return err
-				}
-			case err != nil:
-				return err
-			default:
-				if _, err := tx.Exec(ctx, `UPDATE variables SET value_enc=$2, updated_at=now() WHERE id=$1`, id, s.box.Seal([]byte(v), id[:])); err != nil {
-					return err
-				}
-			}
-		}
-		for _, k := range seal {
-			tag, err := tx.Exec(ctx, `UPDATE variables SET sealed=true, updated_at=now() WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return validationError{fmt.Errorf("there is no variable %s to seal", k)}
-			}
-		}
-		return nil
+		return s.upsertVariables(ctx, tx, projectID, envID, serviceID, set, remove, seal)
 	})
+}
+
+// upsertVariables is UpsertVariablesSealing as one part of a transaction.
+func (s *Store) upsertVariables(ctx context.Context, tx pgx.Tx, projectID, envID uuid.UUID, serviceID *uuid.UUID, set map[string]string, remove, seal []string) error {
+	for _, k := range remove {
+		if _, err := tx.Exec(ctx, `DELETE FROM variables WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k); err != nil {
+			return err
+		}
+	}
+	for k, v := range set {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM variables WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k).Scan(&id)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			id = ids.New()
+			if _, err := tx.Exec(ctx, `INSERT INTO variables (id,project_id,environment_id,service_id,key,value_enc) VALUES ($1,$2,$3,$4,$5,$6)`,
+				id, projectID, envID, serviceID, k, s.box.Seal([]byte(v), id[:])); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			if _, err := tx.Exec(ctx, `UPDATE variables SET value_enc=$2, updated_at=now() WHERE id=$1`, id, s.box.Seal([]byte(v), id[:])); err != nil {
+				return err
+			}
+		}
+	}
+	for _, k := range seal {
+		tag, err := tx.Exec(ctx, `UPDATE variables SET sealed=true, updated_at=now() WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return validationError{fmt.Errorf("there is no variable %s to seal", k)}
+		}
+	}
+	return nil
 }
 
 // ---- volumes ------------------------------------------------------------------------
@@ -1989,9 +2010,11 @@ func (s *Store) SetDeploymentReplicaNodes(ctx context.Context, id uuid.UUID, nod
 	return err
 }
 
+// SetDeploymentBuilt records the image a deployment runs and what it was made of. What it puts back was
+// known when it was asked for, and stays.
 func (s *Store) SetDeploymentBuilt(ctx context.Context, id uuid.UUID, image string, src DeploymentSource) error {
 	raw, _ := json.Marshal(src)
-	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3, updated_at=now() WHERE id=$1`, id, image, raw)
+	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3::jsonb || jsonb_strip_nulls(jsonb_build_object('putBack', source->'putBack')), updated_at=now() WHERE id=$1`, id, image, raw)
 	return err
 }
 
@@ -2198,12 +2221,12 @@ func (s *Store) PooledInstances(ctx context.Context) (map[[2]uuid.UUID]*model.Da
 	return out, err
 }
 
-// ServiceInstancesWithSchedules returns instances that have a backup or cron schedule.
+// ScheduledInstances returns instances that have a backup schedule. It is read as saved.
 func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, error) {
 	rows, err := s.db.Query(ctx, `SELECT si.id,si.service_id,si.environment_id,si.config,si.node_id FROM service_instances si
 		JOIN services s ON s.id=si.service_id AND s.deleted_at IS NULL
 		JOIN environments e ON e.id=si.environment_id AND e.deleted_at IS NULL
-		WHERE coalesce(si.config->'backup'->>'schedule','') <> '' OR coalesce(si.config->'deploy'->>'cronSchedule','') <> ''`)
+		WHERE coalesce(si.config->'backup'->>'schedule','') <> ''`)
 	if err != nil {
 		return nil, err
 	}
@@ -2215,6 +2238,19 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 		}
 		return si, json.Unmarshal(raw, &si.Config)
 	})
+}
+
+// ActiveCrons returns the live deployments that run on a schedule. A schedule waits for a deploy as every
+// setting does, so the one that counts is the deployment's, not the saved one.
+func (s *Store) ActiveCrons(ctx context.Context) ([]Deployment, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+deploymentCols+` FROM deployments
+		WHERE status='active' AND coalesce(config->'deploy'->>'cronSchedule','') <> ''
+		AND EXISTS (SELECT 1 FROM services s WHERE s.id=service_id AND s.deleted_at IS NULL)
+		AND EXISTS (SELECT 1 FROM environments e WHERE e.id=environment_id AND e.deleted_at IS NULL)`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Deployment, error) { return scanDeployment(r) })
 }
 
 // ExpiredBackups returns successful backups older than their service's retention. A service's newest

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
@@ -64,11 +64,7 @@ export function FunctionRequests({ ctx }: { ctx: ServiceContext }) {
       {shown.map((r) => (
         <RequestRow key={r.key} ctx={ctx} request={r} now={now} />
       ))}
-      {rows.length > shown.length && (
-        <ActionRow icon={<span className="size-2" />} onPress={() => setAll(true)}>
-          {`Show ${rows.length - shown.length} More`}
-        </ActionRow>
-      )}
+      <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />
       {rows.length === 0 && (
         <EmptyRow
           action={

@@ -73,7 +73,7 @@ type CronRun struct {
 
 type cronRunsResponse struct {
 	Runs []CronRun `json:"runs" nullable:"false"`
-	// NextRunAt is when the schedule next runs it; absent without a schedule.
+	// NextRunAt is when the deployed schedule next runs it; absent without one.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 }
 
@@ -94,9 +94,9 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	s.addRunningOutput(runs)
 	out := cronRunsResponse{Runs: runs}
-	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil && inst.Config.Deploy.CronSchedule != "" {
+	if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil && dep.Config.Deploy.CronSchedule != "" {
 		parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-		if sch, err := parser.Parse(inst.Config.Deploy.CronSchedule); err == nil {
+		if sch, err := parser.Parse(dep.Config.Deploy.CronSchedule); err == nil {
 			next := sch.Next(time.Now().UTC())
 			out.NextRunAt = &next
 		}

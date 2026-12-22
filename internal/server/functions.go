@@ -214,6 +214,8 @@ type putFunctionCodeRequest struct {
 	// Runtime moves the function to another runtime, or another version of it; empty keeps it.
 	Runtime        string `json:"runtime,omitempty" enum:"bun,node,python,deno,go,php,"`
 	RuntimeVersion string `json:"runtimeVersion,omitempty"`
+	// Base makes the write safe between two people: it is refused when the code is another one by now.
+	Base string `json:"base,omitempty" description:"The bundle the files were made from. With it, the write is refused (412) when somebody saved other code since."`
 }
 
 // putFunctionCode saves a function's files as its config's, like any change to its settings:
@@ -265,6 +267,9 @@ func (s *Server) putFunctionCode(w http.ResponseWriter, r *http.Request) {
 	}
 	src := cfg.Source
 	if cfg, err = s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) error {
+		if now := cfg.Source.Bundle; in.Base != "" && now != in.Base && now != hash {
+			return errStale
+		}
 		cfg.Source = src
 		return nil
 	}); err != nil {
@@ -378,7 +383,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 				d.logf(dep.ID, "build", "%s", l.Line)
 			}
 		}, &insp); err != nil {
-		if ctx.Err() == nil {
+		if !d.brokeOff(ctx, *dep, "build", tooLong) {
 			d.fail(*dep, fmt.Errorf("pull the %s runtime: %w", src.Runtime, err))
 		}
 		return false
@@ -415,8 +420,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
 	}, &res)
 	if err != nil {
-		if ctx.Err() != nil {
-			d.logf(dep.ID, "build", "Cancelled")
+		if d.brokeOff(ctx, *dep, "build", tooLong) {
 			return false
 		}
 		d.fail(*dep, prepareFailure(err, printed))
@@ -773,7 +777,7 @@ func (d *deployer) fetchFunctionFiles(ctx context.Context, dep *Deployment, src 
 		}
 	}, &res)
 	if err != nil {
-		if ctx.Err() == nil {
+		if !d.brokeOff(ctx, *dep, "build", tooLong) {
 			d.fail(*dep, err)
 		}
 		return nil, false

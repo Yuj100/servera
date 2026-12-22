@@ -89,6 +89,8 @@ type keptAddr struct {
 }
 
 type healthState struct {
+	port portState // whether its port takes requests, once it is healthy (port.go)
+
 	hash      string
 	started   time.Time
 	healthy   bool
@@ -944,6 +946,7 @@ func (r *Runtime) ensureHealthCheck(parent context.Context, w protocol.Workload)
 		h = &healthState{hash: w.ConfigHash, started: time.Now(), detail: "starting"}
 		r.health[w.Name] = h
 	}
+	h.port.set(w)
 	if h.healthy || h.unresponsive {
 		// The health check settings are not in the hash: turning liveness on or off, or changing
 		// what it checks, takes effect on the running workload.
@@ -1058,7 +1061,7 @@ func (r *Runtime) probe(ctx context.Context, w protocol.Workload, tcp bool) (che
 		defer cancel()
 		conn, err := d.DialContext(dctx, "tcp", net.JoinHostPort(w.Name, strconv.Itoa(w.Port)))
 		if err != nil {
-			return true, fmt.Errorf("port %d is not accepting connections", w.Port)
+			return true, fmt.Errorf("port %d %w", w.Port, errSilent)
 		}
 		conn.Close()
 		return true, nil
@@ -1111,7 +1114,8 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload, note fun
 				case checked:
 					lastErr = err
 					if time.Since(begun) >= slowStart && ctx.Err() == nil {
-						note(err.Error())
+						lastErr = r.elsewhere(ctx, w, err)
+						note(lastErr.Error())
 					}
 				default:
 					// No traffic to wait for: healthy once it keeps running for a few seconds.
@@ -1225,6 +1229,9 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 				}
 			}
 			if c.State == container.StateRunning {
+				if ws.State == protocol.StateHealthy && gwState == "" {
+					ws.SilentPort, ws.Listening = r.silentPort(ctx, name)
+				}
 				u := r.usage(ctx, c.ID)
 				ws.CPUPercent, ws.MemoryBytes, ws.NetRxBytes, ws.NetTxBytes = u.cpu, u.mem, u.rx, u.tx
 			}

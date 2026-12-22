@@ -1,5 +1,7 @@
 import * as RP from '@radix-ui/react-popover'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { Braces } from 'lucide-react'
+import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
 import { insertReference, missing, rankCandidates, referenceAtCaret, referenceCandidates, splitReferences, type Candidate } from '@/lib/references'
 import type { References } from '@/lib/types'
@@ -70,6 +72,7 @@ export function ValueField({
   const candidates = useMemo(() => (refs ? referenceCandidates(refs, selfId, name) : []), [refs, selfId, name])
   const query = typing?.query
   const matches = useMemo(() => (query === undefined ? [] : rankCandidates(query, candidates, name)), [query, candidates, name])
+  const offers = !lines && candidates.length > 0
   const open = focused && !!typing && closed !== typing.start && matches.length > 0
   const current = Math.min(active, matches.length - 1)
 
@@ -80,6 +83,15 @@ export function ValueField({
     setCaret(nextCaret.current)
     nextCaret.current = null
   }, [value])
+
+  // A finger has no `$` at hand: a button at the end of the field opens the same list, where the caret is.
+  const offer = () => {
+    const at = area.current?.selectionStart ?? value.length
+    area.current?.focus()
+    setClosed(null)
+    setActive(0)
+    setReplacing([at, at])
+  }
 
   const take = (c: Candidate) => {
     if (!typing) return
@@ -136,14 +148,14 @@ export function ValueField({
         ref={box}
         className={cn(
           'relative rounded-control bg-[var(--field)] transition-[background-color,box-shadow]',
-          'focus-within:bg-bg focus-within:shadow-[inset_0_0_0_1.5px_var(--fg)]',
-          invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger)] focus-within:shadow-[inset_0_0_0_1.5px_var(--danger)]',
+          'focus-within:bg-bg',
+          invalid ? 'shadow-[inset_0_0_0_1.5px_var(--danger)]' : 'focus-within:shadow-[inset_0_0_0_1.5px_var(--fg)]',
           'max-h-[50dvh] overflow-y-auto overscroll-contain',
           className,
         )}
       >
         <div className="relative min-h-full">
-          <div aria-hidden className={cn(line, 'min-h-9 text-fg')}>
+          <div aria-hidden className={cn(line, 'min-h-9 text-fg', offers && 'pointer-coarse:pr-12')}>
             <Written value={value} refs={refs} selfId={selfId} at={typing?.start} mark={mark} />
           </div>
           <textarea
@@ -188,8 +200,15 @@ export function ValueField({
             onKeyDown={onKeyDown}
             onFocus={() => setFocused(true)}
             onBlur={onBlur}
-            className={cn(line, 'absolute inset-0 block size-full resize-none overflow-hidden bg-transparent text-transparent caret-fg outline-none placeholder:font-sans placeholder:text-fg-subtle')}
+            className={cn(line, 'absolute inset-0 block size-full resize-none overflow-hidden bg-transparent text-transparent caret-fg outline-none placeholder:font-sans placeholder:text-fg-subtle', offers && 'pointer-coarse:pr-12')}
           />
+          {offers && (
+            <span className="absolute right-1 bottom-0.5 hidden pointer-coarse:block">
+              <IconButton label="Use Another Variable" tooltip={false} size="sm" tabIndex={-1} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={offer}>
+                <Braces className="size-4" />
+              </IconButton>
+            </span>
+          )}
         </div>
       </div>
       <RP.Portal>

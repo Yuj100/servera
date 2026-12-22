@@ -75,6 +75,7 @@ func ended(title string) func([]string) Failure {
 const (
 	printed = `(?:; it last printed: ((?s:.+)))?`
 	notUp   = `^(?:deployment failed: )?not healthy before timeout: `
+	noShell = `exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)` // every command is given to one
 	notRun  = "It was not running on its server"
 )
 
@@ -120,6 +121,7 @@ var failures = []failureRule{
 	said(`(?i)^pull image: pull (\S+): (?s:.*)(?:toomanyrequests|too many requests|rate limit)`, func(m []string) Failure { return pullLimit(registryOf(m[1])) }),
 	said(`^pull image: (.+?) limits how often images can be pulled`, func(m []string) Failure { return pullLimit(m[1]) }),
 	said(`^pull image: (?:pull \S+: )?(?:Error response from daemon: )?((?s:.*))$`, func(m []string) Failure { return Failure{Title: "The image cannot be pulled", Detail: why(m[1])} }),
+	said(`(?i)^pre-deploy command (?s:.*)`+noShell, always("This image has no shell, so it cannot run a pre-deploy command", "")),
 	said(`^pre-deploy command exited with code (\d+)`+printed, ended("The pre-deploy command failed")),
 	said(`^resolve variables: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "A variable cannot be resolved", Detail: why(m[1])} }),
 	said(`^the service has no source`, always("There is nothing to deploy yet", "Connect a repository or an image.")),
@@ -132,6 +134,8 @@ var failures = []failureRule{
 	said(`^(?:the )?(?:server|node) is offline`, always("Its server does not answer", "")),
 	said(`^server offline: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "No server could take it", Detail: why(m[1])} }),
 	said(`^(?:deployment failed: )?(?:container was killed: )?out of memory`, always("It ran out of memory", "")),
+	said(`(?i)^deployment failed: (?s:.*)`+noShell, always("This image has no shell, so it cannot run a start command", "")),
+	said(`^deployment failed: container exited with code 0\b`, always("It finished at once", "Nothing in it keeps running.")),
 	said(`^deployment failed: container exited with code (\d+)`+printed, ended("It stopped while starting")),
 	said(`^(?:deployment failed: )?the container could not start: ((?s:.*))$`, func(m []string) Failure {
 		return Failure{Title: "The container could not start", Detail: why(m[1])}
@@ -158,7 +162,13 @@ var failures = []failureRule{
 		}
 		return f
 	}),
-	said(notUp+`port (\d+) is not accepting[^;]*`+printed, func(m []string) Failure { return Failure{Title: "Nothing answers on port " + m[1]} }),
+	said(notUp+`port (\d+) is not accepting[^;]*(?:; it listens on ([\d, ]+))?`, func(m []string) Failure {
+		f := Failure{Title: "Nothing answers on port " + m[1]}
+		if m[2] != "" {
+			f.Detail = "It listens on " + m[2] + "."
+		}
+		return f
+	}),
 	said(notUp+`health command exited with code (\d+)(?:: ((?s:.+)))?`, ended("It never passed its health check")),
 	said(notUp+`((?s:.*?))`+printed+`$`, func(m []string) Failure {
 		return Failure{Title: "It was not ready in time", Detail: why(m[1])}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
 )
@@ -48,6 +49,11 @@ var settingsSections = []serviceChangeSection{changeSource, changeBuild, changeD
 // wholeSections are named only as a whole: the libraries a database loads at start, and point-in-time
 // recovery. What else those parts hold applies without a deploy, and is no change.
 var wholeSections = []serviceChangeSection{changeDatabase, changeBackup}
+
+func isWhole(path string, changed []serviceChangeSection) bool {
+	section := serviceChangeSection(path)
+	return slices.Contains(wholeSections, section) && slices.Contains(changed, section)
+}
 
 // restoreSection puts what a deploy changes in one of wholeSections back to what base has.
 func restoreSection(cur, base model.ServiceConfig, section serviceChangeSection) model.ServiceConfig {
@@ -265,54 +271,43 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 
 	discarded := map[string]any{}
 	if wantSettings && len(changes.Settings) > 0 {
-		inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		cfg := inst.Config
 		base, err := s.store.DeploymentSettings(r.Context(), dep.ID)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		if targeted {
+		for _, p := range in.Paths {
+			if !isWhole(p, changes.Settings) && !slices.ContainsFunc(changes.Fields, func(f SettingChange) bool { return f.Path == p }) {
+				s.fail(w, validationError{errors.New(p + " has not changed")})
+				return
+			}
+		}
+		if _, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) (err error) {
+			was := *cfg
+			if !targeted {
+				putBackSettings(cfg, base, changes.Settings)
+			}
 			for _, p := range in.Paths {
-				if whole := serviceChangeSection(p); slices.Contains(wholeSections, whole) && slices.Contains(changes.Settings, whole) {
-					cfg = restoreSection(cfg, base, whole)
-					continue
-				}
-				if !slices.ContainsFunc(changes.Fields, func(f SettingChange) bool { return f.Path == p }) {
-					s.fail(w, validationError{errors.New(p + " has not changed")})
-					return
-				}
 				if p == volumePath {
 					continue // no setting: below
 				}
-				if cfg, err = restoreSetting(cfg, base, p); err != nil {
-					s.fail(w, err)
-					return
+				if isWhole(p, changes.Settings) {
+					*cfg = restoreSection(*cfg, base, serviceChangeSection(p))
+					continue
+				}
+				if *cfg, err = restoreSetting(*cfg, base, p); err != nil {
+					return err
 				}
 			}
+			return s.mayConfigure(r, sv, was, *cfg)
+		}); err != nil {
+			s.fail(w, err)
+			return
+		}
+		if targeted {
 			discarded["settings"] = in.Paths
 		} else {
-			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
-			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
-			cfg.Source.AutoUpdate = autoUpdate
-			for _, whole := range wholeSections {
-				if slices.Contains(changes.Settings, whole) {
-					cfg = restoreSection(cfg, base, whole)
-				}
-			}
 			discarded["settings"] = changes.Settings
-		}
-		if err := s.mayConfigure(r, sv, inst.Config, cfg); err != nil {
-			s.fail(w, err)
-			return
-		}
-		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
-			s.fail(w, err)
-			return
 		}
 	}
 	if wantSettings && (!targeted || slices.Contains(in.Paths, volumePath)) {
@@ -372,6 +367,63 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// putBackSettings gives a service the settings a deployment was made from, as far as a deploy brings
+// them: of wholeSections, those among changed.
+func putBackSettings(cfg *model.ServiceConfig, base model.ServiceConfig, changed []serviceChangeSection) {
+	autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
+	cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
+	cfg.Source.AutoUpdate = autoUpdate
+	for _, whole := range wholeSections {
+		if slices.Contains(changed, whole) {
+			*cfg = restoreSection(*cfg, base, whole)
+		}
+	}
+}
+
+// putBackDeployment makes an older deployment's settings, and an app's own variables, the saved ones, so
+// that nothing waits once it is live again. Shared variables stay: every service uses them. So do a
+// database's: its data has the password and the directory of today.
+func (s *Server) putBackDeployment(r *http.Request, sv Service, old Deployment) error {
+	ctx := r.Context()
+	snap, kept, err := s.store.DeploymentVariables(ctx, old.ID)
+	if err != nil {
+		return err
+	}
+	return s.store.tx(ctx, func(tx pgx.Tx) error {
+		if _, err := changeInstanceConfig(ctx, tx, sv.ID, old.EnvironmentID, func(cfg *model.ServiceConfig) error {
+			was := *cfg
+			var whole []serviceChangeSection
+			if engineOf(sv.Template) == "postgres" {
+				whole = wholeSections
+			}
+			putBackSettings(cfg, old.Settings, whole)
+			return s.mayConfigure(r, sv, was, *cfg)
+		}); err != nil || !kept || sv.Kind != "app" {
+			return err
+		}
+		vars, err := s.store.listVariables(ctx, tx, `WHERE environment_id=$1 AND service_id=$2 ORDER BY id FOR UPDATE`, old.EnvironmentID, sv.ID)
+		if err != nil {
+			return err
+		}
+		set := map[string]string{}
+		var remove, seal []string
+		for _, c := range diffVariables(snap.Own, snapshotOf(vars, sv.ID).Own) {
+			switch c.Change {
+			case "added":
+				remove = append(remove, c.Key)
+			case "removed":
+				if slices.Contains(snap.Sealed, c.Key) {
+					seal = append(seal, c.Key)
+				}
+				fallthrough
+			default:
+				set[c.Key] = snap.Own[c.Key]
+			}
+		}
+		return s.store.upsertVariables(ctx, tx, sv.ProjectID, old.EnvironmentID, &sv.ID, set, remove, seal)
+	})
 }
 
 // volumePath names a volume that was added, among a service's changes: it is no setting, and only a

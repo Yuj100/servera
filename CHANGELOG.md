@@ -109,8 +109,8 @@ you, and a way back for a week from every delete.
 
 ### Changed
 
-- **Settings have one form.** Servera's own have seven panes, and a project's and a service's look the
-  same. A field saves when you leave it, and old links lead to where things are now.
+- **Settings have one form.** Servera's own have seven panes, a project's look the same, and a service's
+  are one page. A field saves when you leave it, and old links lead to where things are now.
 - **What waits for a deploy is one pill.** It is the same on the map and in a service: "2 changes",
   Review, Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -161,6 +161,13 @@ you, and a way back for a week from every delete.
   app's health. It fails at once and says what Docker said.
 - **An app without an address** when it needed a while before it answered for the first time.
 - **Put back, but not started,** when Servera itself restarted at that moment.
+- **An app that listens on another port** than its address leads to says so on its Overview, with the port it
+  does listen on, and **Use Port 3000** mends it.
+- **Put This One Back** takes back the variables and the saved settings too, so the next deploy does not
+  undo it. It asks first when changes wait.
+- **A cron schedule** applies with a deploy, as every other setting does.
+- **Two people in one function's code** no longer overwrite each other: whoever saves second sees both.
+- **Deploy** waits for a field that is still being saved.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new one by itself.

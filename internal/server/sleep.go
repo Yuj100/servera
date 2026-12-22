@@ -108,11 +108,11 @@ func (s *Store) sleepCandidates(ctx context.Context) ([]sleepCandidate, error) {
 		JOIN environments e ON e.id=si.environment_id AND e.deleted_at IS NULL
 		JOIN previews pr ON pr.environment_id=e.id
 		JOIN projects p ON p.id=sv.project_id AND p.deleted_at IS NULL
-		JOIN LATERAL (SELECT updated_at FROM deployments WHERE service_id=si.service_id AND environment_id=si.environment_id
+		JOIN LATERAL (SELECT updated_at, config FROM deployments WHERE service_id=si.service_id AND environment_id=si.environment_id
 			AND status='active' ORDER BY created_at DESC LIMIT 1) d ON true
 		WHERE si.asleep_at IS NULL
 			AND EXISTS (SELECT 1 FROM domains WHERE service_id=si.service_id AND environment_id=si.environment_id)
-			AND coalesce(si.config->'deploy'->>'cronSchedule','') = ''`)
+			AND coalesce(d.config->'deploy'->>'cronSchedule','') = ''`)
 	if err != nil {
 		return nil, err
 	}

@@ -215,8 +215,8 @@ function DifferenceRow({ row, on, toggle, chooses }: { row: Difference; on: bool
 }
 
 /** "1 → 3": what this environment has, then what it gets, each on a line of its own where they are long. */
-function Values({ now, next, code, taken }: NonNullable<Difference['values']> & { taken: boolean }) {
-  const say = (value: string | null, className?: string) => (value === null ? 'Not set' : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>)
+function Values({ now, next, unset, code, taken }: NonNullable<Difference['values']> & { taken: boolean }) {
+  const say = (value: string | null, className?: string) => (value === null ? unset : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>)
   return (
     <span className="max-w-full text-fg-muted wrap-anywhere">
       <span className="inline-block max-w-full">

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asDomain,
   checkAbsolute,
   checkAmount,
   checkCPU,
@@ -15,6 +14,7 @@ import {
   memoryText,
   parseCPU,
   parseMemory,
+  readAddress,
   wholeNumber,
 } from './checks'
 
@@ -39,8 +39,8 @@ describe('what a field takes', () => {
   })
 
   it('refuses what the server would refuse', () => {
-    expect(checkImage('ghcr.io/acme/api:1.2@sha256:ab12')).toBeUndefined()
-    expect(checkImage('docker run nginx')).toBeDefined()
+    for (const image of ['nginx', `ghcr.io/acme/api:1.2@sha256:${'ab12'.repeat(16)}`, 'localhost:5000/api', 'https://hub.docker.com/_/nginx', 'docker pull acme/api:2']) expect(checkImage(image)).toBeUndefined()
+    for (const wrong of ['docker run nginx', 'UPPER', 'https://x.y/z', 'a b']) expect(checkImage(wrong)).toBeDefined()
     expect(checkUser('1000:1000')).toBeUndefined()
     expect(checkUser('node')).toBeUndefined()
     expect(checkUser('a b')).toBeDefined()
@@ -87,12 +87,22 @@ describe('a size', () => {
   })
 })
 
+const hostOf = (text: string) => readAddress(text).hostname
+
 describe('a domain', () => {
   it('is taken out of an address that was pasted', () => {
-    expect(asDomain(' https://Shop.Acme.dev/cart?x=1 ')).toBe('shop.acme.dev')
-    expect(asDomain('shop.acme.dev:8443')).toBe('shop.acme.dev')
-    expect(asDomain('shop.acme.dev.')).toBe('shop.acme.dev')
-    expect(asDomain('*.stores.acme.dev')).toBe('*.stores.acme.dev')
+    expect(hostOf(' https://Shop.Acme.dev/cart?x=1 ')).toBe('shop.acme.dev')
+    expect(hostOf('shop.acme.dev:8443')).toBe('shop.acme.dev')
+    expect(hostOf('shop.acme.dev.')).toBe('shop.acme.dev')
+    expect(hostOf('*.stores.acme.dev')).toBe('*.stores.acme.dev')
+  })
+  it('may be written with any letters, as DNS has them', () => {
+    expect(hostOf('Müller.example')).toBe('xn--mller-kva.example')
+    expect(checkDomain(hostOf('*.bücher.example'))).toBeUndefined()
+    expect(checkDomain(hostOf('mü ller.example'))).toBeDefined()
+  })
+  it('may come with its port', () => {
+    expect(['shop.acme.dev:8080', 'http://shop.acme.dev:8080/cart', 'shop.acme.dev', 'shop.acme.dev:x'].map((t) => readAddress(t).port)).toEqual(['8080', '8080', undefined, undefined])
   })
   it('has at least two parts', () => {
     for (const ok of ['', 'acme.dev', 'a.b.c.acme.dev', '*.acme.dev', 'xn--mller-kva.example']) expect(checkDomain(ok)).toBeUndefined()

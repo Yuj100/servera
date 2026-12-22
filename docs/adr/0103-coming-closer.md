@@ -29,6 +29,8 @@ anyway, and the Mac and the iPhone each had solved the same thing in their own w
 - **The rail, the underlined tabs, the frame, the panel and the chips of sections are gone.**
 - **All settings have one form**: a list of words and a pane, for the installation, a project and a
   service.
+  *Amended 2026-12-22:* a service's settings are one page of parts under their names. Six panes for some
+  twenty rows made people guess which word held the port; the addresses of the panes lead to the parts.
 - **One ground, one kind of box.** Pages are white or black, and what belongs together stands in a
   grey pane without a line around it.
 - **Agents and Tokens** is one page under You, since an agent is a token with a name.

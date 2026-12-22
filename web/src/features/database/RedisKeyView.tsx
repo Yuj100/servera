@@ -30,7 +30,7 @@ import { useWriteKey } from './useWriteKey'
 const Editor = lazy(() => import('./Editor'))
 
 /** One key: what it is in a line, and all it holds, each type in the shape it has. */
-export function RedisKeyView({ of, address, held, canEdit, narrow, onGone }: { of: { serviceId: string; envId: string }; address: string; held: HeldEdits; canEdit: boolean; narrow: boolean; onGone: () => void }) {
+export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: { of: { serviceId: string; envId: string }; address: string; held: HeldEdits; canEdit: boolean; narrow: boolean; onDeleted: () => void }) {
   const { serviceId, envId } = of
   const hex = addressHex(address)
   const detail = useQuery({
@@ -70,8 +70,8 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onGone }: { o
     setDraft(undefined)
   }
 
-  if (detail.isError && !d) {
-    const gone = detail.error instanceof ApiError && detail.error.status === 404
+  const gone = detail.error instanceof ApiError && detail.error.status === 404
+  if (detail.isError && (gone ? !editing && asking !== 'delete' : !d)) {
     return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
   }
   return (
@@ -186,7 +186,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onGone }: { o
                     held.change(collectionId(d.type, hex), () => NONE)
                     toast.success(`${address} deleted`)
                     setAsking(undefined)
-                    onGone()
+                    onDeleted()
                   },
                 },
               )

@@ -5,8 +5,7 @@ A private metasearch engine that queries dozens of search engines without tracki
 - Category: AI
 - License: AGPL-3.0-or-later
 - Website: https://searxng.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/searxng
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/searxng/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ No sign-in: anyone with its address can search, by SearXNG's design. Its limiter
 
 ## Start it
 
-On a Servera installation: New Project → Template → SearXNG, or `servera add -t searxng`.
+`servera add -t searxng`, or press + on a Servera dashboard and type SearXNG.

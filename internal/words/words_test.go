@@ -77,8 +77,8 @@ func TestWords(t *testing.T) {
 		want string
 	}{
 		{Service("online", "", false, false), "Online"},
-		{Service("online", "", true, false), "Online · last deploy failed"},
-		{Service("online", "", true, true), "Online · last deploy was held back"},
+		{Service("online", "", true, false), "Online · last deployment failed"},
+		{Service("online", "", true, true), "Online · last deployment was held back"},
 		{Service("online", "building", true, false), "Building"},
 		{Service("down", "", false, false), "Down"},
 		{Service("none", "queued", false, false), "Queued"},

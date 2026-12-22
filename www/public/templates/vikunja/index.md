@@ -5,8 +5,7 @@ Tasks and projects as lists, boards, Gantt charts and tables, on Postgres.
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://vikunja.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/vikunja
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/vikunja/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ Starts closed: no sign-up page. Make your account in a shell: servera ssh -s Vik
 
 ## Start it
 
-On a Servera installation: New Project → Template → Vikunja, or `servera add -t vikunja`.
+`servera add -t vikunja`, or press + on a Servera dashboard and type Vikunja.

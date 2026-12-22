@@ -5,8 +5,7 @@ Uptime monitoring and status pages for your sites and services.
 - Category: Monitoring
 - License: MIT
 - Website: https://uptime.kuma.pet
-- Template: https://github.com/servera-build/servera/tree/main/templates/uptime-kuma
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/uptime-kuma/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ The first visit creates the admin account: make it right after deploying.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Uptime Kuma, or `servera add -t uptime-kuma`.
+`servera add -t uptime-kuma`, or press + on a Servera dashboard and type Uptime Kuma.

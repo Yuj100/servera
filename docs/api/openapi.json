@@ -8094,6 +8094,55 @@
         "x-servera-access": "member"
       }
     },
+    "/services/{serviceID}/cron/stop": {
+      "post": {
+        "description": "Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs.",
+        "operationId": "stopCronRun",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopCronResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
     "/services/{serviceID}/database/actions": {
       "post": {
         "description": "",
@@ -17308,7 +17357,8 @@
               "running",
               "succeeded",
               "failed",
-              "skipped"
+              "skipped",
+              "stopped"
             ],
             "type": "string"
           },
@@ -27523,6 +27573,20 @@
         "required": [
           "version",
           "password"
+        ],
+        "type": "object"
+      },
+      "StopCronResponse": {
+        "properties": {
+          "status": {
+            "enum": [
+              "stopping"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },

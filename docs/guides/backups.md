@@ -1,4 +1,4 @@
-# Backups and point-in-time recovery
+# Backups
 
 Every database Servera makes is backed up every day, and Postgres and MySQL can go back to any second.
 Two things are left to you: a storage elsewhere, so that losing the server does not lose the backups
@@ -231,9 +231,9 @@ The apps go on using the original. Look at the restored data first: copy the row
 the apps use the new database. Its Overview says who uses the original ("api and worker use postgres"),
 with **Use This One**. That changes their variables, and the shared ones, wherever they name the original
 (`${{postgres.DATABASE_URL}}`, `postgres.servera.internal`), sealed ones too. As any change of a variable
-it waits: each app uses the new database from its next deployment, and until then the change can be
-discarded. The original stays until you delete it. Over the API it is
-`POST /services/{serviceID}/use-instead`.
+it waits: each app uses the new database from its next deployment, and until then its change can be
+discarded; a shared variable is changed back by hand. The original stays until you delete it. Over the
+API it is `POST /services/{serviceID}/use-instead`.
 
 ## Test restores
 

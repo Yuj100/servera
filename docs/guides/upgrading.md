@@ -1,4 +1,4 @@
-# Upgrading Servera
+# Updates
 
 Servera releases are versioned container images (`ghcr.io/servera-build/servera-server` and
 `servera-agent`, `linux/amd64` and `linux/arm64`, signed with cosign) built by the release workflow

@@ -5,8 +5,7 @@ A server for audiobooks and podcasts, with apps that keep your progress in sync.
 - Category: Media
 - License: GPL-3.0
 - Website: https://www.audiobookshelf.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/audiobookshelf
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/audiobookshelf/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ root with AUDIOBOOKSHELF_ROOT_PASSWORD (the Root user service's variables). Audi
 
 ## Start it
 
-On a Servera installation: New Project → Template → Audiobookshelf, or `servera add -t audiobookshelf`.
+`servera add -t audiobookshelf`, or press + on a Servera dashboard and type Audiobookshelf.

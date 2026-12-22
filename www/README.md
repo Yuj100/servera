@@ -5,24 +5,27 @@ App Store links to.
 
 | Path | Page |
 |---|---|
-| `/` | Home: what Servera is, the platform, the Mac app and agents, the templates, moving a project in |
-| `/templates/` | The template gallery, by category, with search |
-| `/templates/<key>/` | One page per template: what it creates, which secrets are generated, how the first sign-in is protected, how to start it |
+| `/` | Home: a small company to break, the second before a mistake, and the line that installs it |
+| `/templates/` | Every template on one wall; "Run what?" is finished by typing and the names that answer stand out |
+| `/templates/<key>/` | One page per template: the map of what it creates, the command that starts it, how the first sign-in works |
 | `/privacy` | Privacy policy for the app, the push relay and this site |
 | `/support` | Where to get help |
-| `/index.md`, `/llms.txt` | The home page in Markdown, and a short guide to the project for AI assistants |
+| `/404.html` | An address that leads nowhere |
+| `/index.md`, `/templates/index.md`, `/templates/<key>/index.md`, `/llms.txt` | The home page and the templates in Markdown (a template's also names the secrets generated for it), and a short guide to the project for AI assistants |
 | `/sitemap.xml`, `/robots.txt` | For search engines; every crawler is allowed, AI search and training included |
 
 `build.py` writes everything in `public/` from:
 
-- `src/home.html`, `src/site.css` and `src/site.js`: the home page's markup, the shared stylesheet and
-  the page's script (the canvas, tabs and other moments that play once when they come into view);
-- the privacy and support text inside `build.py`;
-- each template's `compose.yaml` (its description, licence, website, services and secrets) and the
+- `src/home.html`, `src/home.css` and `src/home.js`: the home page, see below;
+- `src/site.css` and `src/site.js`: what every page shares, with the dashboard's tokens for light and
+  dark, which follow the reader's setting;
+- `src/templates.css` and `src/templates.js`: the list of templates and a template's page;
+- `src/privacy.html` and `src/support.html`: what these two pages say; when the policy changes, change
+  the date in `build.py` too;
+- each template's `compose.yaml` (its description, license, website, services and secrets) and the
   table in `docs/guides/template-sign-in.md`, for the template pages; a template is listed
   there before its page says how to sign in;
-- the mark in `web/src/app/mark.ts`, the template gallery from `templates/`, the Mac recording in
-  `docs/images/mac-folder-drop.mp4`, and the release from the newest git tag.
+- the mark in `web/src/app/mark.ts`, and the release from `CHANGELOG.md`.
 
 Edit those, not the HTML, then build and commit `public/`:
 
@@ -30,12 +33,81 @@ Edit those, not the HTML, then build and commit `public/`:
 python3 www/build.py
 ```
 
-`--og` also renders the social preview images with headless Chrome: `public/og.png` for the site and
-one per template in `public/og/templates/`.
+`--og` also renders the social previews of the list and of every template (`public/og/`), which are their
+first screens, with headless Chrome; `--og=n8n,ghost` only those named (`templates` is the list). A new
+template shows the home page's preview until its own is rendered. The home page's, `public/og.png`, is a
+picture of its map with one plug out and is made by hand.
 
-The page follows the dashboard's design: its colours, type and surfaces, the product drawn from its
-own parts rather than screenshots, a few words per section, and numbers only where the docs back
-them. Motion plays once, and not at all with reduced motion.
+## The templates
+
+- **The search finds what the dashboard's finds.** `templates.js` weighs words as
+  `web/src/features/add/find.ts` does, and `build.py` reads the names of other products ("notion" finds
+  a wiki) from that file: change the weighing in both. What is typed stands in the address, so
+  `/templates/#wiki` is a link to a search; the category on a template's page is one.
+- **The map is read from `compose.yaml`:** a card for each service, its domain, its volumes, the version
+  of a database, and a line where a service names another's address or waits for it (`depends_on`). It is drawn twice,
+  for a wide window and for a phone.
+- **The line under a name** is the template's `description` up to its first semicolon; what follows
+  stands further down. In the list it is cut to one line.
+
+## The home page
+
+Three scenes, each one moved by the reader's hand and none by scrolling:
+
+1. **Go ahead. Break it.** A map of a small company: a shop, its Postgres and a standby, on three
+   servers that hang by their cables. Servera itself runs on helsinki, the one with the mark: without
+   it the apps go on, and nothing is moved. The reader breaks it, by the ways in the pill or by pulling
+   a plug, and the map answers as Servera does. While something is broken, what depends on it says so.
+2. **You forgot the WHERE. Go back one second.** The clock and the seconds of that shop's database,
+   around the one that emptied its orders. The strip is dragged, thrown, tapped or moved with the
+   arrow keys, and the button in the headline goes back a second at a time.
+3. **Now plug in yours.** The same parts and a server that is not plugged in yet: copying the
+   line that installs Servera plugs it in.
+
+- **Every answer is true.** What the headline and the cards say comes from the guides:
+  [deleted things](../docs/guides/deleted.md), [backups](../docs/guides/backups.md),
+  [high availability](../docs/guides/high-availability.md) and
+  [several servers](../docs/guides/multi-node.md), and the guides of the first visitor (a broken
+  version) and of what an agent has to ask for. When one of them changes, change the sentence in
+  `home.js`, and the same answer in `home.html`, where it stands in words for a reader without the
+  script and for `index.md`.
+- **A way is one line** in the `{{WAYS}}` block of `home.html`: its key, its name, its name on a
+  phone, its answer in words and the guide that proves it. Words in `[brackets]` lead to that guide
+  once it is in `docs/guides`; until then they are only words, and the build says that the site is not
+  ready. Take the line out and that way is gone from the pill, from the page without the script, from
+  `index.md` and from what has to be tried before the pill opens; `home.js` needs no change.
+- **The number that runs was measured:** 37 seconds is the median of the 72-hour test in
+  [high availability](../docs/guides/high-availability.md#measured). It is
+  counted from zero, about fourteen seconds in one. Other waits are said in words ("A few minutes."),
+  because an installation can set them.
+- **Sizes are in `home.css` only.** The map is drawn in units of its own; `.stage` has the place of
+  every part, once for each shape of the window (wide, upright, a phone, a tall phone, a low window). `home.js`
+  reads these numbers to move the parts, and `build.py` reads them to draw the cables into the HTML,
+  so the page is whole before the script runs and without it. The line of a resting cable is worked
+  out in both (`lie`, `even`, `slopes` and `thread`): change them together.
+- **`home.js`** has one loop that runs only while something moves. A cable that is plugged in swings
+  about its drawn curve; one that is pulled is a rope. The ways are plays, one at a time: a new one
+  ends the one before and makes everything well again first. If nobody touches the page, the first
+  plug slips twice and falls after 18 seconds, so that a reader who only looks sees an answer too.
+  What the cards say is worked out in one place (`tell`) from what runs, never set by a play.
+- **The dashboard is shown once,** by the Backups page of a sample project: `public/product-*.webp`, for a
+  wide window (1120 × 752) and a phone (390 × 640), light and dark, at twice that size. They are made by hand;
+  take them again when that page changes, and say in `build.py` what they show.
+- With reduced motion nothing flies or swings, there are no visitors, and the words still change.
+  Everything works by keyboard, and what happens is told to a screen reader in one sentence.
+
+## Before it goes out
+
+A push to `main` that touches `www/` puts the site out, so what it says has to be released first:
+
+1. The first visitor (`docs/guides/first-visitor.md`) and an agent that has to ask
+   (`docs/guides/ask-first.md`) are merged. `build.py` warns until both guides are here.
+2. A release of Servera and of the Mac app has them, and Put Back, `--private` and Use This Mac.
+3. `python3 www/build.py` ran after that release, so that the footer names it.
+
+What is not ready by then goes: take its line out of `{{WAYS}}` and out of the project's `README.md`.
+
+## Where it runs
 
 It runs as a Servera service on the project's own installation (nginx, `Dockerfile`, root directory
 `www`), with the custom domain `servera.build`. It deploys on its own when a push to `main` changes

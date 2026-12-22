@@ -32,9 +32,10 @@ const meanings: Array<[RegExp, string]> = [
   [/^cannot build .*/, 'The repository cannot be built'],
   [/^branch, tag or commit "(.+)" not found.*/, 'There is no branch, tag or commit $1'],
   [/^(.+) is now at \S+, not the commit .*/, '$1 has moved on'],
-  [/^pull image: the registry refused the saved credentials for ([^\s,:]+).*/, '$1 refused the saved password'],
+  [/^pull image: the registry refused the saved credentials for ([^\s/,:]+\.[^\s/,]+)[/,].*/, '$1 refused the saved password'],
+  [/^pull image: the registry refused the saved credentials\b.*/, 'The registry refused the saved password'],
   [/^pull image: \S+ has no build for .*/, "The image does not run on this server's processor"],
-  [/^pull image: there is no image (?:.*\/)?([^\s/]+).*/, 'There is no $1'],
+  [/^pull image: there is no image (?:\S*\/)?([^\s/]+?):?(?:\s.*)?$/, 'There is no $1'],
   [/^pull image: (.+?) limits how often .*/, '$1 lets no more be pulled for now'],
   [/^pull image: .*/, 'The image cannot be pulled'],
   [/^pre-deploy command .*/, 'The pre-deploy command failed'],
@@ -49,6 +50,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^container exited .*/, 'It stopped while starting'],
   [/^the container crashed .*/, 'It keeps stopping while it starts'],
   [/^(?:not healthy before timeout: )?port (\d+) .*/, 'Nothing answers on port $1'],
+  [/^not healthy before timeout: health check .*:(\d+): connect: connection refused.*/, 'Nothing answers on port $1'],
   [/^not healthy before timeout: health check (\S+): .*/, 'Nothing answered at $1'],
   [/^not healthy before timeout: health .*/, 'It never passed its health check'],
   [/^(not healthy before timeout|deployment did not become healthy)\b.*/, 'It was not ready in time'],
@@ -61,7 +63,8 @@ export function reasonOf(d: Partial<Pick<Deployment, 'statusDetail'>> | null | u
   const held = heldFor(d?.statusDetail)
   if (held) return `Held back: ${held.replace(' on the new version', '')}`
   const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
-  if (printed) return firstSentence(printed)
+  // One that kept running and was never ready did not say why: its last line may be "Listening on :80".
+  if (printed && !what.startsWith('not healthy')) return firstSentence(printed)
   const said = firstSentence(what)
   const meaning = meanings.find(([words]) => words.test(said))
   return meaning ? said.replace(...meaning) : said.charAt(0).toUpperCase() + said.slice(1)

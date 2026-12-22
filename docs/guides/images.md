@@ -1,4 +1,4 @@
-# Images: pinned, updated by you
+# Images
 
 A service that runs a Docker image (an app such as `ghcr.io/acme/api:latest`, or a database such as
 `mysql:9.7`) names it by a tag, and a tag moves: its publisher points it at each new release. Servera

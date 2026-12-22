@@ -5,8 +5,7 @@ Single sign-on and identity management with OpenID Connect and SAML, on Postgres
 - Category: Security
 - License: Apache-2.0
 - Website: https://www.keycloak.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/keycloak
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/keycloak/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with KC_BOOTSTRAP_ADMIN_PASSWORD at /admin. It is a temporary account: cre
 
 ## Start it
 
-On a Servera installation: New Project → Template → Keycloak, or `servera add -t keycloak`.
+`servera add -t keycloak`, or press + on a Servera dashboard and type Keycloak.

@@ -1,48 +1,64 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createCssVariablesTheme } from 'shiki'
 import { defineConfig } from 'vitepress'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const content = join(here, '..', 'content')
-const title = (rel) => readFileSync(join(content, rel), 'utf8').match(/^# (.+)$/m)?.[1] ?? rel
+const github = 'https://github.com/servera-build/servera'
+const page = (rel) => ({ name: readFileSync(join(content, `${rel}.md`), 'utf8').match(/^# (.+)$/m)?.[1] ?? rel, link: `/${rel}` })
 
-// The guides in the order someone meets them; every guide is in exactly one group.
+// Every guide, in the order someone meets them; its name is its first line. One that is named here
+// and not written yet is left out, and one that is written and not named here lands in "More".
 const groups = [
-  ['Getting started', ['installation', 'your-own-computer', 'hetzner', 'new-project', 'template-sign-in', 'drop-a-folder', 'languages', 'import-from-railway', 'compose', 'local-development']],
-  ['Deploying', ['builds', 'deployments', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'first-visitor', 'github', 'git-servers', 'images']],
-  ['Data', ['databases', 'database-passwords', 'volumes', 'buckets', 'backups', 'deleted', 'high-availability', 'disaster-recovery']],
-  ['Operating', ['needs', 'search', 'logs', 'http-logs', 'observability', 'alerts', 'servers', 'disks', 'moving-domains', 'upgrading']],
-  ['Accounts and teams', ['workspaces', 'sign-in', 'account-security', 'phones', 'api-tokens']],
-  ['CLI and AI agents', ['cli', 'mcp', 'agents']],
+  ['Start', ['installation', 'new-project', 'template-sign-in', 'drop-a-folder', 'compose', 'import-from-railway', 'your-own-computer', 'hetzner']],
+  ['Apps', ['deployments', 'first-visitor', 'changes', 'variables', 'builds', 'languages', 'images', 'github', 'git-servers', 'previews', 'health-checks', 'cron-jobs', 'functions']],
+  ['Domains', ['domains', 'tcp-proxy', 'moving-domains']],
+  ['Data', ['databases', 'backups', 'deleted', 'volumes', 'buckets', 'database-passwords', 'high-availability', 'disaster-recovery']],
+  ['Servers', ['servers', 'disks', 'upgrading']],
+  ['Health', ['needs', 'observability', 'logs', 'http-logs', 'alerts']],
+  ['People', ['workspaces', 'account-security', 'sign-in', 'api-tokens']],
+  ['Tools', ['search', 'phones', 'cli', 'agents', 'ask-first', 'mcp', 'config-as-code']],
 ]
-const grouped = new Set(groups.flatMap(([, g]) => g))
-grouped.add('multi-node') // only says that it is now 'servers'
-const others = readdirSync(join(content, 'guides')).map((f) => f.replace(/\.md$/, '')).filter((g) => !grouped.has(g)).sort()
-if (others.length) groups.push(['More guides', others])
+// Written for contributors, or only pointing at another guide.
+const elsewhere = ['local-development', 'multi-node']
 
-const guides = groups.map(([text, items]) => ({
-  text,
-  collapsed: false,
-  items: items.map((g) => ({ text: title(`guides/${g}.md`), link: `/guides/${g}` })),
-}))
-const adrs = readdirSync(join(content, 'adr'))
-  .filter((f) => /^\d{4}-.*\.md$/.test(f))
-  .sort()
-  .map((f) => ({ text: title(`adr/${f}`).replace(/^\d{4}\.\s*/, (m) => m), link: `/adr/${f.replace(/\.md$/, '')}` }))
+const written = readdirSync(join(content, 'guides')).map((f) => f.replace(/\.md$/, ''))
+const named = new Set([...groups.flatMap(([, g]) => g), ...elsewhere])
+const more = written.filter((g) => !named.has(g)).sort()
+if (more.length) groups.push(['More', more])
+
+const guides = groups.map(([name, items]) => ({ name, items: items.filter((g) => existsSync(join(content, 'guides', `${g}.md`))).map((g) => page(`guides/${g}`)) }))
+const about = {
+  name: 'About Servera',
+  items: [
+    { name: 'Architecture', link: '/architecture/overview' },
+    { name: 'Security', link: '/architecture/security' },
+    { name: 'Decisions', link: '/adr/README', holds: '/adr/' },
+    page('guides/local-development'),
+    { name: 'Roadmap', link: '/ROADMAP' },
+    { name: 'Changelog', link: `${github}/blob/main/CHANGELOG.md` },
+  ],
+}
 
 export default defineConfig({
-  title: 'Servera',
-  description: 'Deploy apps, databases and domains on servers you control: guides for installing and running Servera.',
+  title: 'Servera Docs',
+  titleTemplate: ':title · Servera Docs',
+  description: 'How to install and use Servera, the open-source platform for your apps, databases and domains on servers you control.',
   srcDir: 'content',
-  // public/ holds the guides' plain Markdown for agents: files to serve, not pages to build.
   srcExclude: ['public/**'],
   cleanUrls: true,
   lastUpdated: false,
   sitemap: { hostname: 'https://docs.servera.build' },
-  appearance: 'dark',
+  // The pages follow the reader's own light or dark, in CSS alone.
+  appearance: false,
+  // A heading reached by a link stops below the bar.
+  scrollOffset: 72,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+    ['meta', { name: 'theme-color', media: '(prefers-color-scheme: light)', content: '#ffffff' }],
+    ['meta', { name: 'theme-color', media: '(prefers-color-scheme: dark)', content: '#000000' }],
     ['meta', { property: 'og:site_name', content: 'Servera' }],
     ['meta', { property: 'og:image', content: 'https://servera.build/og.png' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
@@ -50,35 +66,14 @@ export default defineConfig({
     ['script', { defer: '', src: 'https://stats.servera.build/script.js', 'data-website-id': '553f1964-76bf-4c2d-be7e-5a5cd93bd6d1', 'data-domains': 'docs.servera.build', 'data-do-not-track': 'true' }],
   ],
   markdown: {
+    theme: createCssVariablesTheme({ name: 'servera', variablePrefix: '--code-', fontStyle: false }),
+    codeCopyButtonTitle: 'Copy',
+    headers: { level: [2, 2] },
     // Inline code holds ${{Service.VAR}} references: Vue must not read them as interpolations.
     config(md) {
       const inline = md.renderer.rules.code_inline
       md.renderer.rules.code_inline = (tokens, idx, options, env, self) => inline(tokens, idx, options, env, self).replace('<code', '<code v-pre')
     },
   },
-  themeConfig: {
-    logo: { light: '/mark.svg', dark: '/mark-white.svg', alt: 'Servera' },
-    siteTitle: 'Servera',
-    nav: [
-      { text: 'Guides', link: '/guides/installation', activeMatch: '/guides/' },
-      { text: 'Architecture', link: '/architecture/overview', activeMatch: '/architecture/' },
-      { text: 'Decisions', link: '/adr/README', activeMatch: '/adr/' },
-      { text: 'Roadmap', link: '/ROADMAP' },
-      { text: 'Changelog', link: 'https://github.com/servera-build/servera/blob/main/CHANGELOG.md' },
-      { text: 'servera.build', link: 'https://servera.build' },
-    ],
-    sidebar: {
-      '/guides/': guides,
-      '/architecture/': [{ text: 'Architecture', items: [
-        { text: title('architecture/overview.md'), link: '/architecture/overview' },
-        { text: title('architecture/security.md'), link: '/architecture/security' },
-      ] }],
-      '/adr/': [{ text: 'Decisions', items: [{ text: 'All decisions', link: '/adr/README' }, ...adrs] }],
-    },
-    search: { provider: 'local' },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/servera-build/servera' }],
-    editLink: { pattern: 'https://github.com/servera-build/servera/edit/main/docs/:path', text: 'Edit this page on GitHub' },
-    outline: { level: [2, 3] },
-    footer: { message: 'Released under the Apache-2.0 license.', copyright: 'Servera' },
-  },
+  themeConfig: { github, guides, about, search: { provider: 'local' } },
 })

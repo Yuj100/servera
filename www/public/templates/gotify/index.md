@@ -5,8 +5,7 @@ A simple server for sending and receiving push messages in real time.
 - Category: Communication
 - License: MIT
 - Website: https://gotify.net
-- Template: https://github.com/servera-build/servera/tree/main/templates/gotify
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/gotify/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ admin with GOTIFY_DEFAULTUSER_PASS.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Gotify, or `servera add -t gotify`.
+`servera add -t gotify`, or press + on a Servera dashboard and type Gotify.

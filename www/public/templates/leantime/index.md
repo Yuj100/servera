@@ -5,8 +5,7 @@ Project management for non-project-managers, with tasks as lists, boards and tim
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://leantime.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/leantime
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/leantime/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com (LEANTIME_ADMIN_EMAIL) with LEANTIME_ADMIN_PASSWORD. Leantime 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Leantime, or `servera add -t leantime`.
+`servera add -t leantime`, or press + on a Servera dashboard and type Leantime.

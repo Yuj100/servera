@@ -5,8 +5,7 @@ Retrieval-augmented generation over a knowledge graph built from your documents,
 - Category: AI
 - License: MIT
 - Website: https://github.com/HKUDS/LightRAG
-- Template: https://github.com/servera-build/servera/tree/main/templates/lightrag
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/lightrag/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ admin (LIGHTRAG_ADMIN_USER) with LIGHTRAG_ADMIN_PASSWORD in its web UI; API and 
 
 ## Start it
 
-On a Servera installation: New Project → Template → LightRAG, or `servera add -t lightrag`.
+`servera add -t lightrag`, or press + on a Servera dashboard and type LightRAG.

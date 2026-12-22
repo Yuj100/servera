@@ -1,13 +1,15 @@
-# Signing in with an identity provider
+# Sign-in
 
 **Settings → People → Sign-In** lets people sign in with an account they already have: Google,
 Microsoft Entra, Okta, Keycloak, Authentik, GitLab or any other OpenID Connect provider, a SAML 2.0
-identity provider (ADFS, OneLogin, Shibboleth…), or GitHub through the installation's GitHub App
-([ADR 0065](../adr/0065-sign-in-with-an-identity-provider.md),
-[ADR 0073](../adr/0073-groups-scim-and-saml.md)). A provider's groups can give workspaces, and SCIM
-lets it add and deactivate people. Only the installation's administrators see this page, and only
-from the dashboard or the Servera app, which asks for your password first
-([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)): an API token cannot change it.
+identity provider (ADFS, OneLogin, Shibboleth…), or GitHub through the installation's GitHub App.
+
+A provider's groups can give workspaces, and SCIM lets it add and deactivate people. Only the
+installation's administrators see this page, and only from the dashboard or the Servera app, which
+asks for your password first: an API token cannot change it. Design:
+[ADR 0065](../adr/0065-sign-in-with-an-identity-provider.md),
+[ADR 0073](../adr/0073-groups-scim-and-saml.md),
+[ADR 0079](../adr/0079-paired-apps-confirm-the-password.md).
 
 A provider sends people back to a public address: an installation that only runs
 [on your own computer](your-own-computer.md) has to be published first.

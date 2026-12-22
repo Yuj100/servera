@@ -1,5 +1,5 @@
 # Flagsmith with its Postgres. A Servera template (templates/README.md); `docker compose up` runs it too.
-# The first person to sign up becomes the organisation's administrator.
+# The first person to sign up becomes the organization's administrator.
 x-servera:
   name: Flagsmith
   description: Feature flags and remote config for web, mobile and server apps, on Postgres.

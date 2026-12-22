@@ -88,7 +88,7 @@ function heldBack(ctx: ServiceContext, info: PGVersionInfo): { why: string; show
   if (ctx.allServices.some((n) => n.service.standbyOf === ctx.node.service.id))
     return { why: 'Remove its standby first, and add it again after.', show: 'Show Standby', at: { section: 'database', target: 'standby' } }
   if (info.freeBytes > 0 && info.freeBytes < info.needBytes)
-    return { why: `The volume has ${bytes(info.freeBytes)} free, and the copy needs ${bytes(info.needBytes)}.`, show: 'Open Storage', at: { section: 'storage' } }
+    return { why: `The volume has ${bytes(info.freeBytes)} free, and the copy needs ${bytes(info.needBytes)}.`, show: 'Show Volume', at: { section: 'storage' } }
   return undefined
 }
 

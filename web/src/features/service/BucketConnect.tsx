@@ -57,7 +57,7 @@ function Ways({ name, b }: { name: string; b: BucketInfo }) {
               <ShowButton shown={shown} onChange={setShown} />
             </Value>
           ) : (
-            <Value key={f.key} name={f.name} text={f.text} shown={way === 'references' ? <Joints text={f.text} at={/(?=\.)|(?<=_)/} /> : undefined} />
+            <Value key={f.key} name={f.name} text={f.text} shown={<Joints text={f.text} at={/(?=\.)|(?<=_)/} />} />
           ),
         )}
         <Fact name="URL style">

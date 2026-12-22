@@ -1,123 +1,71 @@
 # Servera
 
-**An open-source, self-hosted platform for deploying apps, databases and domains with a
-Railway-like experience, on servers you control.**
+Your apps and databases on your own servers, with a way back. An open-source alternative to Railway.
 
-[Documentation](https://docs.servera.build) · [Install](https://docs.servera.build/guides/installation) ·
-[Download for Mac](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg) ·
-[Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/servera-build/servera/discussions)
-
-> **Status: public preview.** Servera runs real projects, but it is young: expect rough edges,
-> read the [upgrade notes](CHANGELOG.md) before upgrading, and keep off-site backups on. Issues and
-> pull requests are very welcome.
-
-![A project in Servera: a storefront, an admin panel and a worker calling an API, backed by Postgres, Redis and a bucket](docs/images/project-canvas.png)
-
-## Why
-
-Usage-based PaaS pricing is great until it isn't. Most of a growing bill pays for memory held by
-idle containers and for traffic, while the same workload fits on one dedicated server for a flat
-monthly price. Servera keeps the experience (push to deploy, one-click databases, domains with
-automatic TLS, variables, logs, a clean dashboard) and drops the per-minute meter.
-
-## What you get
-
-- **Apps from a repository, a directory or an image**: Railpack or Dockerfile builds, zero-downtime
-  deploys, automatic rollback of a database deploy that does not start, cron services, TCP proxies.
-- **Databases that are safe to depend on**: PostgreSQL 16–18 with about 95 extensions (pgvector,
-  PostGIS, TimescaleDB, pg_cron…), MySQL and MariaDB LTS releases, Redis on Valkey with JSON, search
-  and Bloom filters (or Redis itself, with time series and vector sets), MongoDB. Daily backups with off-site copies, weekly test restores,
-  point-in-time recovery for Postgres, verified rebuilds and upgrades, and a check that refuses an
-  image that cannot open your data.
-- **Private networking that does not break clients**: every service keeps one stable private name
-  and address across deploys, restarts and moves, checked with long-running clients in Node, Bun,
-  Python, Go and Java ([ADR 0028](docs/adr/0028-stable-service-addresses.md)).
-- **Start in one step**: a repository, a database, a Docker image or a template (n8n, Umami, Ghost,
-  WordPress, Dify and dozens more) from one field that takes a link, a name or a need, with its
-  database wired by references.
-- **Domains with automatic TLS**, optionally set up through Cloudflare's API.
-- **A preview per pull request**: each open pull request runs its branch in an environment of its
-  own, with empty databases and its own domains, linked on the pull request and deleted when it
-  closes ([guide](docs/guides/previews.md)).
-- **Bring a Docker Compose file**: its services become Servera services and its databases managed
-  ones, shown on a map before anything is created ([guide](docs/guides/compose.md)).
-- **Move from Railway**: import a project with its services, variables and domains, and copy its
-  Postgres, MySQL, MariaDB, Redis and MongoDB data.
-- **Several servers**: add them over an encrypted mesh; services find each other by name wherever
-  they run, replicas spread across servers, and when a server is lost its stateless services run
-  again on the others, from a copy of their image.
-- **Made for AI agents**: a CLI and an MCP server whose tools are named like Railway's, so Claude
-  Code, Cursor, Codex and others deploy and operate projects for you. Config as code in `servera.ts`.
-
-![Starting a project: one field that takes a link, a name or a need, and under it the ways to start, from a Git repository to a prompt for an agent](docs/images/new-project.png)
-
-## Servera for Mac
-
-![Dragging a folder onto Servera for Mac: it offers to add it to a project or make a new one, reads the folder as a static site, and the site is running seconds after Deploy](docs/images/mac-folder-drop.gif)
-
-<sub>Servera for Mac 1.2 on a local installation; the build is sped up.
-[Video](docs/images/mac-folder-drop.mp4).</sub>
-
-Drag a folder or a `.zip` onto the app and it deploys: it recognizes what is inside (Node, Python,
-Go, PHP, a static site, a Compose file and more), asks for the values the app needs, offers a
-database, and builds it on your server ([guide](docs/guides/drop-a-folder.md)). Everything else the
-dashboard does is there too, with the Mac's menus and shortcuts, and a notification when a deploy
-finishes or a service fails.
-
-![Excalidraw picked from the templates in Servera for Mac, live five seconds later, and open in a browser](docs/images/deploy-template.gif)
-
-<sub>A template deployed from Servera for Mac 1.2.1 on a local installation, in real time.
-[Video](docs/images/deploy-template.mp4).</sub>
-
-**[Download Servera for Mac](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg)** (macOS 26 or later, notarized by Apple; it updates itself),
-then pair it from your dashboard: **Settings → You → Connect iPhone or Mac**
-([guide](docs/guides/phones.md)).
-
-## Quick start
-
-![From a fresh server to a running app: one install command, the owner account, a template, and Umami with its Postgres live in 38 seconds](docs/images/first-deploy.gif)
-
-<sub>The whole first deploy on a fresh Ubuntu server, v0.1.0-rc.18; the deploy is sped up, its real
-time shown. [Video](docs/images/first-deploy.mp4).</sub>
-
-**On a server** (Ubuntu 24.04 or 26.04, 2 GB of RAM, ports 80 and 443 open), with DNS records for
-the dashboard and the apps pointing at it:
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.png">
+  <img src="docs/images/map-light.png" alt="A project in Servera: a website uses an API, the API uses Postgres and Redis, and a worker runs beside them. All of them are online.">
+</picture>
+</p>
 
 ```bash
 curl -fsSL https://get.servera.build | sudo bash
 ```
 
-It asks for the dashboard's and the apps' domains, says what it will do, and installs the newest
-release. It runs [`scripts/get.sh`](scripts/get.sh), which checks and runs the release's own
-installer; to read that first, or to install without questions, see
-[Installation](docs/guides/installation.md). For a production server, see
-[Hetzner](docs/guides/hetzner.md).
+[One line](docs/guides/installation.md), on Ubuntu 24.04 or 26.04 with 2 GB of memory. No domain? It gets a free name. No server?
+[The Mac app](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg) (macOS 26)
+turns your Mac into one.
 
-**With your AI agent**: copy the prompt in **Settings → You → Agents and Tokens** and paste it into
-your agent; it installs the CLI, asks you to approve its sign-in and deploys your project
-([AI agents](docs/guides/agents.md)). By hand:
+## Go ahead. Break it.
+
+- **Ship a broken version.** Servera opens your pages on it first. When one fails, visitors keep the version before.
+- **Delete the database.** It is [kept for seven days](docs/guides/deleted.md), with its data. Put Back, and every row is there.
+- **Forget the WHERE.** Postgres, MySQL and MariaDB go back to [any second of the past seven days](docs/guides/backups.md#point-in-time-recovery-postgres).
+- **Let an agent loose.** It has to ask you. Deleting a database waits for a person's yes.
+- **Pull the plug.** The [standby](docs/guides/high-availability.md) takes over: 37 seconds, the median of 189 takeovers in a
+  [72-hour test](docs/guides/high-availability.md#measured). Three servers, and a beta: you turn it on.
+
+It runs apps from Git, an image, a folder, a Compose file or a [template](https://servera.build/templates/),
+and Postgres, MySQL, MariaDB, Redis, MongoDB, buckets, functions and cron jobs.
+
+Every week a test [restores your database backups](docs/guides/backups.md#test-restores). A
+project [moves in from Railway](docs/guides/import-from-railway.md), with its databases. A real Mac app.
+[Drop a folder on it](docs/guides/drop-a-folder.md) and it deploys. No meter, no paid tier.
+
+[Site](https://servera.build) · [Documentation](https://docs.servera.build) ·
+[AI agents](docs/guides/agents.md) · [Changelog](CHANGELOG.md) ·
+[Discussions](https://github.com/servera-build/servera/discussions)
+
+Servera is young, a public preview that runs real projects. Read the changelog before you upgrade, and
+keep [a copy of your backups elsewhere](docs/guides/backups.md#copies-elsewhere).
+
+## The code
+
+A control plane in Go with a PostgreSQL of its own, an agent in Go on every server, and a dashboard
+in React that is part of the control plane's binary. The control plane says what a server should run;
+the agent makes it so. [The overview](docs/architecture/overview.md) has the whole picture.
 
 ```bash
-curl -fsSL https://servera.example.com/cli/install.sh | sh
-servera login https://servera.example.com
-servera mcp install          # or: servera up
+make dev     # the local stack, at http://servera.localhost (needs Docker, Go and Node.js)
+make test    # unit tests
 ```
 
-**On your machine, to work on Servera**: `make dev` (needs Docker, Go and Node.js), then open
-http://servera.localhost ([local development](docs/guides/local-development.md)).
+| Path | What is in it |
+|---|---|
+| [`internal/server`](internal/server) | The control plane: the API, deploys, backups, takeovers |
+| [`internal/agent`](internal/agent) | What runs on every server: containers, network, builds, the edge |
+| [`internal/cli`](internal/cli) | The command line and the MCP server |
+| [`web`](web) | The dashboard |
+| [`templates`](templates) | One Compose file for each template |
+| [`images`](images) | Servera's PostgreSQL, its edge and its function runtimes |
+| [`scripts`](scripts) | The installer, the upgrade and the end-to-end tests |
+| [`docs`](docs) | The guides, the [decisions](docs/adr/README.md), the [security model](docs/architecture/security.md), the [roadmap](docs/ROADMAP.md) |
 
-## Documentation
+The iPhone and Mac apps are in [servera-build/ios](https://github.com/servera-build/ios).
 
-[Install](docs/guides/installation.md) · [Your first project](docs/guides/new-project.md) ·
-[Move from Railway](docs/guides/import-from-railway.md) · [All guides](https://docs.servera.build)
+Before a change, read [CONTRIBUTING.md](CONTRIBUTING.md), and for anything on screen
+[the experience design](docs/design/experience.md). Please report a vulnerability in private, as
+[SECURITY.md](SECURITY.md) says.
 
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md): how to run the stack and the tests, and the conventions
-(docs and an ADR with the change, the client matrix for anything that touches how services run).
-Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone follows the
-[code of conduct](CODE_OF_CONDUCT.md).
-
-## License
-
-[Apache License 2.0](LICENSE) ([ADR 0010](docs/adr/0010-license.md)).
+[Apache License 2.0](LICENSE)

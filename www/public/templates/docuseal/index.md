@@ -5,8 +5,7 @@ Create, fill and sign documents online, with a PDF form builder, signing links b
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://www.docuseal.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/docuseal
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/docuseal/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com (DOCUSEAL_ADMIN_EMAIL) with DOCUSEAL_ADMIN_PASSWORD. DocuSeal 
 
 ## Start it
 
-On a Servera installation: New Project → Template → DocuSeal, or `servera add -t docuseal`.
+`servera add -t docuseal`, or press + on a Servera dashboard and type DocuSeal.

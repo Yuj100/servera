@@ -1,4 +1,4 @@
-# Buckets (S3-compatible object storage)
+# Buckets
 
 A bucket is private, S3-compatible object storage for uploads, user files, exports and static
 assets. It works with every S3 client and SDK (AWS SDKs, `aws s3`, rclone, boto3, Laravel's

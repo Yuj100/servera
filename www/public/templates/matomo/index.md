@@ -5,8 +5,7 @@ Web analytics on your own server, with goals and ecommerce, and funnels or heatm
 - Category: Analytics
 - License: GPL-3.0-or-later
 - Website: https://matomo.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/matomo
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/matomo/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin (MATOMO_ADMIN_USER) with MATOMO_ADMIN_PASSWORD. Matomo installs from a web
 
 ## Start it
 
-On a Servera installation: New Project → Template → Matomo, or `servera add -t matomo`.
+`servera add -t matomo`, or press + on a Servera dashboard and type Matomo.

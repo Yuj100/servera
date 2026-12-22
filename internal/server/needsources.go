@@ -172,7 +172,7 @@ func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
 	return snap, nil
 }
 
-// serviceNeeds: services that are down, whose last deploy failed, or whose server is away.
+// serviceNeeds: services that are down, whose last deployment failed, or whose server is away.
 func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	states, err := s.instanceStates(ctx, nil)
 	if err != nil {
@@ -761,6 +761,9 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 		case "variables":
 			label = "Open Variables"
 			title += " in " + n.Service.Name
+			if a.Deleted != nil {
+				title = n.Service.Name + " uses " + a.Deleted.Name + ", which was deleted"
+			}
 		case "source":
 			title, label = n.Service.Name+" has nothing to run yet", "Connect"
 		case "database":

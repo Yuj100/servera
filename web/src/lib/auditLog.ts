@@ -23,6 +23,7 @@ const SAYS: Record<string, Says> = {
   'deployment.cancel': 'cancelled a deployment of {t}',
   'changes.deploy': (d) => `deployed the changes of ${pluralize(number(d.services), 'service')} in {t}`,
   'cron.run': 'started a run of {t}',
+  'cron.stop': 'stopped a run of {t}',
 
   'service.create': 'created {service}',
   'service.update': (d) => `renamed a service to ${text(d.name) || '{t}'}`,

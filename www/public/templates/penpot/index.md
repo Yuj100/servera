@@ -5,8 +5,7 @@ Open-source design and prototyping for teams, a Figma alternative, on Postgres a
 - Category: Design
 - License: MPL-2.0
 - Website: https://penpot.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/penpot
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/penpot/compose.yaml
 
 ## What it creates
 
@@ -25,4 +24,4 @@ admin@example.com (PENPOT_ADMIN_EMAIL) with PENPOT_ADMIN_PASSWORD. Anyone could 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Penpot, or `servera add -t penpot`.
+`servera add -t penpot`, or press + on a Servera dashboard and type Penpot.

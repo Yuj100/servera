@@ -1,4 +1,4 @@
-# Import a project from Railway
+# Move from Railway
 
 Servera can recreate a Railway project from Railway's public API: services, their source and
 settings, variables (with `${{…}}` references intact), shared variables, domains, volumes and
@@ -261,7 +261,7 @@ A generated domain outside the main environment gets the environment's name:
 What comes over says "Uploaded with railway up: connect a repository after the import" under such a
 service. Everything else about it comes over: its variables, domains, health check, build settings
 (Dockerfile path, Railpack) and its databases with their data. On the map its card reads
-**No source connected**, and Moving from Railway names it among the services that are not online until
+**There is nothing to deploy yet**, and Moving from Railway names it among the services that are not online until
 it has its code.
 
 Give it its code in one of three ways, then check it on its generated address as usual:

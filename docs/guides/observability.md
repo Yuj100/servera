@@ -16,8 +16,8 @@ whole page and stands in its address, so a link opens on the same one.
   changes [deployed together](changes.md#deploy). Press one to open its deployment; where its line
   cannot say all that was changed, it lists the changes first.
 
-A service keeps its colour in every chart, by its place in the project. Beyond the eighth, lines are
-grey until their service is chosen.
+A service keeps its color in every chart, by its place in the project. Beyond the eighth, lines are
+gray until their service is chosen.
 
 ## Other charts
 

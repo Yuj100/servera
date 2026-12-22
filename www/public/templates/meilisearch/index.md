@@ -5,8 +5,7 @@ A fast, typo-tolerant search engine for your apps, behind a REST API and a maste
 - Category: Developer tools
 - License: MIT AND BUSL-1.1
 - Website: https://www.meilisearch.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/meilisearch
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/meilisearch/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ No sign-in: every request carries MEILI_MASTER_KEY or a key made with it. A new 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Meilisearch, or `servera add -t meilisearch`.
+`servera add -t meilisearch`, or press + on a Servera dashboard and type Meilisearch.

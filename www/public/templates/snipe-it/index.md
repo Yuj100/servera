@@ -1,12 +1,11 @@
 # Snipe-IT on Servera
 
-IT asset management for hardware, software licences, accessories and consumables, and who has them, on MariaDB.
+IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
 
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://snipeitapp.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/snipe-it
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/snipe-it/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin (SNIPEIT_ADMIN_USER) with SNIPEIT_ADMIN_PASSWORD. Snipe-IT sends every pag
 
 ## Start it
 
-On a Servera installation: New Project → Template → Snipe-IT, or `servera add -t snipe-it`.
+`servera add -t snipe-it`, or press + on a Servera dashboard and type Snipe-IT.

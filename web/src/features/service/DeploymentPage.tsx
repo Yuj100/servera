@@ -1,5 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Group, Row } from '@/components/Pane'
@@ -9,8 +10,10 @@ import { DoneButton } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
+import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { sourceOf } from '@/lib/deploymentSource'
@@ -18,7 +21,7 @@ import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
-import { useDeployments } from '@/lib/queries'
+import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
@@ -26,6 +29,7 @@ import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
 import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
+import { FixButton } from './FixButton'
 import type { ServiceContext } from './ServicePage'
 import { usePeople } from './usePeople'
 
@@ -50,7 +54,11 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
-  const d = newer(streamed, list.data?.find((x) => x.id === deploymentId))
+  const known = newer(streamed, list.data?.find((x) => x.id === deploymentId))
+  // A stream that is refused does not say why.
+  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: !known && (state === 'error' || state === 'ended'), retry: false })
+  const d = known ?? alone.data?.deployment
+  const person = usePeople(ctx.projectId, d ? [d] : [])
   const actions = useDeploymentActions(ctx, (started) => onOpen(started.id))
   const log = useRef<DeploymentLogHandle>(null)
   const [query, setQuery] = useState<string | null>(null)
@@ -69,7 +77,12 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   if (!d) {
     return (
       <Closer title="" onClose={onClose}>
-        {(state === 'error' || state === 'ended') && <PageError title="This deployment could not be read" onRetry={onRetry} className="h-full" />}
+        {alone.error &&
+          (isApiError(alone.error) && alone.error.status === 404 ? (
+            <PageError title="There is no such deployment" className="h-full" />
+          ) : (
+            <PageError title="This deployment could not be read" message={errorMessage(alone.error)} onRetry={onRetry} className="h-full" />
+          ))}
       </Closer>
     )
   }
@@ -83,10 +96,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : 'redeploy'
   const main =
     next === 'open' ? (
-      <a href={domainHref(domain!)} target="_blank" rel="noreferrer noopener" className={linkButton()}>
-        Open
-        <ArrowUpRight className="size-4 text-fg-muted" />
-      </a>
+      <LinkButton href={domainHref(domain!)}>Open</LinkButton>
     ) : !actions.canDeploy || problem || !next ? null : next === 'cancel' ? (
       <Button loading={actions.pending.cancel} onClick={() => actions.cancel(d)}>
         Cancel
@@ -119,12 +129,14 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
     </MenuRoot>
   )
 
-  const facts = <Facts d={d} projectId={ctx.projectId} />
+  const title = titleOf(d, person(d))
+  const who = whoOf(d, person(d))
+  const facts = <Facts d={d} who={who === title ? '' : who} />
   return (
     <Closer
       title={
         <span className="block leading-tight" title={imageOf(d) || undefined}>
-          <span className="block truncate max-sm:line-clamp-2 max-sm:whitespace-normal">{titleOf(d)}</span>
+          <span className="block truncate max-sm:line-clamp-2 max-sm:whitespace-normal">{title}</span>
           <span className="mt-0.5 block truncate text-caption font-normal text-fg-muted max-sm:hidden">{facts}</span>
         </span>
       }
@@ -174,13 +186,6 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   )
 }
 
-/** A link that looks like the buttons beside it. */
-const linkButton = (primary = false) =>
-  cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-body font-medium whitespace-nowrap transition-[background-color,scale] active:scale-[0.98]',
-    primary ? 'bg-accent text-accent-fg hover:bg-accent-hover' : 'bg-surface-2 hover:bg-surface-3',
-  )
-
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
   const a = document.createElement('a')
@@ -210,11 +215,11 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       </span>
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
-          <h3 className="min-w-0 flex-1 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className="inline-block animate-label-in">
+          <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
+            <span key={says} role="status" className="animate-label-in">
               {says}
             </span>
-            {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
+            {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
           </h3>
           <span className="contents sm:hidden">{main}</span>
         </div>
@@ -227,14 +232,13 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
 }
 
 /** Who deployed it, from where, and when. */
-function Facts({ d, projectId }: { d: Deployment; projectId: string }) {
+function Facts({ d, who }: { d: Deployment; who: string }) {
   const src = sourceOf(d)
-  const person = usePeople(projectId, [d])(d)
   const now = useNow(30_000)
   const busy = isInProgress(d.status)
   const author = d.source.authorName && d.trigger !== 'push' ? `${src.repo}, by ${d.source.authorName}` : src.repo
   const parts: Array<[string, ReactNode]> = [
-    ['who', whoOf(d, person)],
+    ['who', who],
     ['branch', src.branch],
     [
       'commit',
@@ -268,33 +272,12 @@ function Facts({ d, projectId }: { d: Deployment; projectId: string }) {
 /** The way to what mends it, then another try. */
 function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fix: Fix | undefined; actions: ReturnType<typeof useDeploymentActions> }) {
   const navigate = useNavigate()
-  const place = (search: Record<string, unknown>) =>
-    void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, deployment: undefined, service: ctx.node.service.id, ...search }) })
-  const checks = fix && 'checks' in fix ? checksUrl(d) : ''
+  const logs = () => void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, deployment: undefined, tab: 'logs' }) })
   return (
     <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
-      {fix && actions.canDeploy && !('checks' in fix) && (
-        <Button
-          variant="primary"
-          loading={'latest' in fix && actions.pending.latest}
-          onClick={() => {
-            if ('tab' in fix) place({ tab: fix.tab, section: fix.section })
-            else if ('pane' in fix) void navigate({ to: '/settings/$pane', params: { pane: fix.pane } })
-            else if ('servers' in fix) void navigate({ to: '/servers' })
-            else actions.latest()
-          }}
-        >
-          {fix.label}
-        </Button>
-      )}
-      {checks && (
-        <a href={checks} target="_blank" rel="noreferrer noopener" className={linkButton(true)}>
-          {fix!.label}
-          <ArrowUpRight className="size-4 opacity-70" />
-        </a>
-      )}
+      <FixButton ctx={ctx} d={d} fix={fix} actions={actions} />
       {/* What a running one printed is in the service's log, not in its deployment's. */}
-      {d.status === 'crashed' && <Button onClick={() => place({ tab: 'logs' })}>View Logs</Button>}
+      {d.status === 'crashed' && <Button onClick={logs}>View Logs</Button>}
       {actions.canDeploy && (
         <Button loading={actions.pending.again} onClick={() => actions.redeploy(d)}>
           {d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
@@ -302,13 +285,6 @@ function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fi
       )}
     </div>
   )
-}
-
-/** Where a commit's checks are, on servers whose address says which kind they are. */
-function checksUrl(d: Deployment): string {
-  const { commitUrl, provider } = sourceOf(d)
-  if (!commitUrl) return ''
-  return provider === 'github' ? `${commitUrl}/checks` : provider === 'gitlab' ? `${commitUrl}/pipelines` : commitUrl
 }
 
 // ---- how it got there ---------------------------------------------------------------------------

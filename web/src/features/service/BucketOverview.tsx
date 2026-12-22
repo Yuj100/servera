@@ -306,18 +306,18 @@ function BackupRow({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
   const mend = words.mend ?? (problem ? 'backup' : undefined)
   const more = [
     loses ? (
-      <MenuItem key="lose" danger icon={loses === 'all' ? <Trash2 /> : <CloudUpload />} onSelect={() => setAsk('lose')}>
+      <MenuItem key="lose" danger disabled={words.busy} icon={loses === 'all' ? <Trash2 /> : <CloudUpload />} onSelect={() => setAsk('lose')}>
         {loses === 'all' ? 'Empty Backup…' : 'Back Up as It Is…'}
       </MenuItem>
     ) : (
       mend !== 'backup' && (
-        <MenuItem key="now" icon={<CloudUpload />} onSelect={() => run.mutate(false)}>
+        <MenuItem key="now" disabled={words.busy} icon={<CloudUpload />} onSelect={() => run.mutate(false)}>
           Back Up Now
         </MenuItem>
       )
     ),
     mend !== 'restore' && mirroredObjects > 0 && (
-      <MenuItem key="restore" icon={<History />} onSelect={() => setAsk('restore')}>
+      <MenuItem key="restore" disabled={words.busy} icon={<History />} onSelect={() => setAsk('restore')}>
         Restore…
       </MenuItem>
     ),
@@ -338,7 +338,7 @@ function BackupRow({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
             )
           }
           to={!offsite && installation ? { to: '/settings/$pane', params: { pane: 'backups' } } : undefined}
-          menu={admin && offsite && !words.busy && more.length > 0 && more}
+          menu={admin && offsite && more.length > 0 && more}
           menuLabel="Backup"
         >
           {admin && mend && !words.busy && (

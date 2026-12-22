@@ -612,7 +612,10 @@ func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
 	if s.authorizeProject(r, sv.ProjectID, "member") == nil {
 		out.AccessKeyID, out.SecretAccessKey = &b.AccessKeyID, &b.Secret
 	}
-	info, err := s.garage.bucketInfo(r.Context(), b.GarageBucketID)
+	// A storage that hangs does not hold up what is known without it.
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	info, err := s.garage.bucketInfo(ctx, b.GarageBucketID)
 	if err == nil {
 		out.Objects, out.SizeBytes = &info.Objects, &info.Bytes
 	}
@@ -622,7 +625,7 @@ func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
 		out.Backup.Offsite = t != nil
 	}
 	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil {
-		out.CORS = s.browsersMayUse(r.Context(), b, inst.Config)
+		out.CORS = s.browsersMayUse(ctx, b, inst.Config)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

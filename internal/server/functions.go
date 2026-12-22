@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -419,6 +420,100 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		d.logf(dep.ID, "build", "These files were prepared on this server already")
 	}
 	return true
+}
+
+// codeMessage names a new deployment of a function's files, which have no commit to do it, by what they
+// change from the deployment before: "index.ts +3 −1", "4 files +80 −2". Files that were deployed last
+// keep the name they had then.
+func (s *Server) codeMessage(ctx context.Context, serviceID, envID uuid.UUID, bundle string) string {
+	deps, err := s.store.ListDeployments(ctx, serviceID, envID, 20)
+	if err != nil {
+		return ""
+	}
+	var was []codebundle.File
+	if i := slices.IndexFunc(deps, func(d Deployment) bool { return d.Config.Source.Bundle != "" }); i >= 0 {
+		before := deps[i]
+		if before.Config.Source.Bundle == bundle {
+			return before.Source.Message
+		}
+		if was, err = s.store.FunctionFiles(ctx, before.Config.Source.Bundle); err != nil {
+			return ""
+		}
+	}
+	is, err := s.store.FunctionFiles(ctx, bundle)
+	if err != nil {
+		return ""
+	}
+	return changeOf(was, is)
+}
+
+// changeOf says in a few words what changed between two versions of a function's files.
+func changeOf(was, is []codebundle.File) string {
+	texts := map[string][2]string{} // what each path had, and has
+	for _, f := range was {
+		texts[f.Path] = [2]string{f.Content}
+	}
+	for _, f := range is {
+		texts[f.Path] = [2]string{texts[f.Path][0], f.Content}
+	}
+	var paths []string
+	added, removed := 0, 0
+	for _, path := range slices.Sorted(maps.Keys(texts)) {
+		if t := texts[path]; t[0] != t[1] {
+			paths = append(paths, path)
+			a, r := changedLines(t[0], t[1])
+			added, removed = added+a, removed+r
+		}
+	}
+	what := plural(len(paths), "file")
+	switch len(paths) {
+	case 0:
+		return ""
+	case 1, 2:
+		what = strings.Join(paths, " and ")
+	}
+	if added > 0 {
+		what += fmt.Sprintf(" +%d", added)
+	}
+	if removed > 0 {
+		what += fmt.Sprintf(" −%d", removed)
+	}
+	return what
+}
+
+// changedLines counts the lines a diff of two texts adds and removes.
+func changedLines(was, is string) (added, removed int) {
+	a, b := linesOf(was), linesOf(is)
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	// The most lines both have in the same order stay; in a text rewritten at this length, none.
+	stay := make([]int, len(b)+1)
+	if len(a)*len(b) <= 4_000_000 {
+		for _, line := range a {
+			corner := 0
+			for j, other := range b {
+				above := stay[j+1]
+				if line == other {
+					stay[j+1] = corner + 1
+				} else {
+					stay[j+1] = max(above, stay[j])
+				}
+				corner = above
+			}
+		}
+	}
+	return len(b) - stay[len(b)], len(a) - stay[len(b)]
+}
+
+func linesOf(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
 // functionSpec is what an agent needs to run a function's files.

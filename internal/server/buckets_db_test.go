@@ -1,10 +1,16 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -79,14 +85,84 @@ func TestLostBucket(t *testing.T) {
 	if b := ask().Backup; b.Reason != "the other storage cannot be reached" {
 		t.Errorf("a storage that went away: %+v", b)
 	}
-	// Until it is settled, the hourly backup would drop what is not back yet.
-	if b, err := f.store.bucketsToMirror(ctx); err != nil || len(b) != 0 {
-		t.Errorf("backed up half restored: %v %v", b, err)
+}
+
+// memoryStore is an off-site storage in memory.
+type memoryStore map[string][]byte
+
+func (m memoryStore) Put(_ context.Context, key string, r io.Reader) (err error) {
+	m[key], err = io.ReadAll(r)
+	return err
+}
+func (m memoryStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(m[key])), nil
+}
+func (m memoryStore) Delete(_ context.Context, key string) error { delete(m, key); return nil }
+func (m memoryStore) List(context.Context, string) ([]string, error) {
+	return slices.Collect(maps.Keys(m)), nil
+}
+func (m memoryStore) Close() error { return nil }
+
+// What a restore did not bring back stays in the backup, until someone says that it need not.
+func TestBackupOfHalfRestoredBucket(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	// The bucket has one of the three objects of its backup.
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/uploads-a1/" {
+			_, _ = io.WriteString(w, `<ListBucketResult><Contents><Key>a.pdf</Key><ETag>"1"</ETag><Size>1</Size></Contents></ListBucketResult>`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"accessKeyId":"GKtemporary","secretAccessKey":"secret"}`)
+	}))
+	defer storage.Close()
+	f.s.cfg.StorageAdminToken, f.s.cfg.StorageS3Addr = "test", strings.TrimPrefix(storage.URL, "http://")
+	f.s.garage = &garageClient{url: storage.URL, token: "test", http: storage.Client(), layoutOK: true}
+	sv, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "Uploads", Kind: "bucket", Template: bucketTemplate})
+	if err != nil {
+		t.Fatal(err)
 	}
-	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/services/"+sv.ID.String()+"/bucket/mirror?environment="+f.env.ID.String(), nil)
-	r.Header.Set("Authorization", "Bearer "+token)
-	w := httptest.NewRecorder()
-	if f.mux.ServeHTTP(w, r); w.Code != http.StatusConflict {
-		t.Errorf("backed up by hand, unasked: %d %s", w.Code, w.Body)
+	b := BucketInstance{ServiceID: sv.ID, EnvironmentID: f.env.ID, BucketName: "uploads-a1", GarageBucketID: "b1", AccessKeyID: "GK", Secret: "secret"}
+	if err := f.store.CreateBucketInstance(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	identity, recipient, err := f.s.backupIdentity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, prefix := memoryStore{}, bucketMirrorPrefix(sv.ID, f.env.ID)
+	if err := saveManifest(ctx, elsewhere, recipient, prefix, &bucketManifest{Objects: map[string]mirroredObject{"a.pdf": {ETag: "1"}, "b.pdf": {ETag: "2"}, "c.pdf": {ETag: "3"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		restore string
+		asIs    bool
+		err     error
+		kept    int
+	}{
+		{"failed", false, errRestoring, 3},
+		{"running", true, errRestoring, 3},
+		{"failed", true, nil, 1},
+	} {
+		if _, err := f.store.db.Exec(ctx, `UPDATE bucket_instances SET restore_state=$2 WHERE service_id=$1`, sv.ID, c.restore); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.mirrorBucket(ctx, elsewhere, identity, recipient, b, c.asIs); !errors.Is(err, c.err) {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		m, err := loadManifest(ctx, elsewhere, identity, prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := 0
+		for _, o := range m.Objects {
+			if o.DeletedAt == nil {
+				kept++
+			}
+		}
+		if kept != c.kept {
+			t.Errorf("%+v: the backup has %d objects", c, kept)
+		}
 	}
 }

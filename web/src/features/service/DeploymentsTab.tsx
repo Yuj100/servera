@@ -42,11 +42,12 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   const [there, setThere] = useState<Set<string> | null>(null)
   if (!there && list.data) setThere(new Set(list.data.map((d) => d.id)))
   const now = useNow(rows.some((d) => isInProgress(d.status)) ? 1000 : 30_000)
-  // The same image or commit again: who deployed it tells the rows apart.
-  const again = useMemo(() => {
-    const seen = new Map<string, number>()
-    for (const d of rows) seen.set(titleOf(d), (seen.get(titleOf(d)) ?? 0) + 1)
-    return (d: Deployment) => seen.get(titleOf(d))! > 1
+  // The same image or commit again, by another person or in another way: that tells the rows apart.
+  const told = useMemo(() => {
+    const by = (d: Deployment) => d.triggeredBy ?? undefined // whose name may still be on its way
+    const ways = new Map<string, Set<string>>()
+    for (const d of rows) ways.set(titleOf(d, by(d)), (ways.get(titleOf(d, by(d))) ?? new Set()).add(whoOf(d, by(d))))
+    return (d: Deployment) => ways.get(titleOf(d, by(d)))!.size > 1
   }, [rows])
   const person = usePeople(ctx.projectId, rows)
   const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: 'smooth' }))
@@ -98,7 +99,8 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
           <DeploymentRow
             key={d.id}
             d={d}
-            who={again(d) ? whoOf(d, person(d)) : undefined}
+            title={titleOf(d, person(d))}
+            who={told(d) ? whoOf(d, person(d)) : undefined}
             now={now}
             fresh={!!there && !there.has(d.id) && Date.parse(d.createdAt) > now - 60_000}
             menu={actions.items(d, d === live)}
@@ -116,9 +118,18 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   )
 }
 
-function DeploymentRow({ d, who, now, fresh, menu, onOpen }: { d: Deployment; who: string | undefined; now: number; fresh: boolean; menu: ReactNode; onOpen: () => void }) {
+interface RowProps {
+  d: Deployment
+  title: string
+  who: string | undefined
+  now: number
+  fresh: boolean
+  menu: ReactNode
+  onOpen: () => void
+}
+
+function DeploymentRow({ d, title, who, now, fresh, menu, onOpen }: RowProps) {
   const phone = useMediaQuery('(max-width: 639px)')
-  const title = titleOf(d)
   const reason = reasonOf(d)
   const when = <When d={d} now={now} failed={!!reason} />
   return (

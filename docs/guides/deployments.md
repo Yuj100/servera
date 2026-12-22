@@ -1,9 +1,11 @@
 # Deployments
 
 A service's **Deployments** lists everything that was deployed, newest first: the commit's subject,
-the image, or the note its changes were deployed with ([changes](changes.md)). The live one has a
-green dot, one on its way says what it is doing and for how long, and one that failed says why. Rows
-with the same commit or image also say who deployed them.
+the image, or the note its changes were deployed with ([changes](changes.md)). A
+[function](functions.md) has no commit, so it is what changed in its files, such as
+`index.ts +3 −1`. The live one has a green dot, one on its way says what it is doing and for how long,
+and one that failed says why. Where the same commit or image was deployed by several people, or in
+several ways, its rows also say by whom.
 
 ## One deployment
 

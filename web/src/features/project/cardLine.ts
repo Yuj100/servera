@@ -42,6 +42,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^preparing the function failed\b.*/, 'The function could not be prepared'],
   [/^this server's agent is older than .*/, 'Its server needs an update first'],
   [/^the previous deployment did not stop\b.*/, 'The previous deployment did not stop'],
+  [/^server offline: the node holding this service's volume .*/, 'The server its volume is on does not answer'],
   [/^server offline: .*/, 'No server could take it'],
   [/^container exited .*/, 'It stopped while starting'],
   [/^the container crashed .*/, 'It keeps stopping while it starts'],

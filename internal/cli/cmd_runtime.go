@@ -1367,7 +1367,7 @@ func serverCmd() *cobra.Command {
 		for _, n := range ns {
 			rows = append(rows, []string{fmt.Sprint(n["name"]), stateWord(state(n)), fmt.Sprint(services(n))})
 		}
-		table(rows)
+		listed(rows, "No servers.")
 		return nil
 	}}
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")

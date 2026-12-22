@@ -329,10 +329,11 @@ keyboard hints are not.
 ### First run
 
 The installer prints a link that carries its token. It opens **Create Your Account**: name, email,
-password (with Show). Then the first screen is Add: "Put your first app online". Nothing asks for
-something the person cannot answer yet. What an installation should have (a copy of the backups
-elsewhere, a channel, the recovery kit) comes as rows of the one list, once there is something to
-lose.
+password (with Show). It is the one page with a picture behind it ([brand
+guide](../brand.md#the-entrance)); the other pages before signing in are their words alone. Then the
+first screen is Add: "Put your first app online". Nothing asks for something the person cannot
+answer yet. What an installation should have (a copy of the backups elsewhere, a channel, the
+recovery kit) comes as rows of the one list, once there is something to lose.
 
 ### Ship
 

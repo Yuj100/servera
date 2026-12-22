@@ -11601,8 +11601,20 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Takes a backup of the installation's own database.",
+        "description": "Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made.",
         "operationId": "createControlPlaneBackup",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when.",
+            "schema": {
+              "default": true,
+              "description": "Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": "",
@@ -11620,6 +11632,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ControlPlaneBackup"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingResponse"
                 }
               }
             }
@@ -15055,6 +15077,10 @@
           },
           "logsFailed": {
             "type": "integer"
+          },
+          "ownBackupSince": {
+            "format": "date-time",
+            "type": "string"
           },
           "volumes": {
             "type": "integer"

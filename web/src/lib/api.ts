@@ -654,7 +654,8 @@ export const api = {
   backupCoverage: () => request<BackedUp[]>('GET', '/settings/backups/coverage'),
   sftpHostKey: (input: { host: string; port: number }) => request<SFTPHostKey>('POST', '/settings/backup-target/host-key', { body: input }),
   controlPlaneBackups: () => request<ControlPlaneBackup[]>('GET', '/settings/control-plane-backups'),
-  createControlPlaneBackup: () => request<ControlPlaneBackup>('POST', '/settings/control-plane-backups'),
+  /** Starts one more in the background; the overview says since when it is being made. */
+  createControlPlaneBackup: () => request<BackupAccepted>('POST', '/settings/control-plane-backups', { query: { wait: 'false' } }),
 
   // GitHub App
   github: () => request<GitHubStatus>('GET', '/github'),

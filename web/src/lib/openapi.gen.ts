@@ -3173,7 +3173,7 @@ export interface paths {
         };
         get: operations["listControlPlaneBackups"];
         put?: never;
-        /** @description Takes a backup of the installation's own database. */
+        /** @description Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made. */
         post: operations["createControlPlaneBackup"];
         delete?: never;
         options?: never;
@@ -4310,6 +4310,8 @@ export interface components {
             /** Format: date-time */
             lastOffsite?: string;
             logsFailed: number;
+            /** Format: date-time */
+            ownBackupSince?: string;
             volumes: number;
             waiting: number;
         };
@@ -16155,7 +16157,10 @@ export interface operations {
     };
     createControlPlaneBackup: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when. */
+                wait?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16169,6 +16174,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlPlaneBackup"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingResponse"];
                 };
             };
             default: {

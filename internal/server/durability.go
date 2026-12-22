@@ -1169,12 +1169,26 @@ func (s *Server) ownBackupNode(ctx context.Context) (uuid.UUID, bool) {
 	return uuid.Nil, false
 }
 
-func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
+var errOwnBackupRuns = conflictError{errors.New("Servera is being backed up already")}
+
+// beginOwnBackup says at once why Servera's own database cannot be backed up now. What it gives back
+// makes the backup, one at a time and to its end: who asked for it can leave meanwhile.
+func (s *Server) beginOwnBackup(ctx context.Context) (func() (*controlPlaneBackup, error), error) {
 	node, ok := s.ownBackupNode(ctx)
 	if !ok {
 		return nil, errors.New("no server is online")
 	}
 	now := time.Now().UTC()
+	if !s.ownBackup.CompareAndSwap(nil, &now) {
+		return nil, errOwnBackupRuns
+	}
+	return func() (*controlPlaneBackup, error) {
+		defer s.ownBackup.Store(nil)
+		return s.controlPlaneBackup(context.WithoutCancel(ctx), node, now)
+	}, nil
+}
+
+func (s *Server) controlPlaneBackup(ctx context.Context, node uuid.UUID, now time.Time) (*controlPlaneBackup, error) {
 	name := now.Format("20060102T150405Z") + "-" + uuid.NewString() + ".dump"
 	req := protocol.BackupRequest{Engine: "postgres", Container: s.cfg.ControlPlaneDBContainer, Target: "control-plane/" + name}
 	if t, err := s.backupTarget(ctx); err == nil && t != nil {
@@ -1217,7 +1231,9 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 			if target != nil && o.OffsiteKey != "" {
 				req.Offsite, req.OffsiteKey = target, o.OffsiteKey
 			}
-			_ = s.hub.RequestOK(ctx, node, protocol.RequestDeleteBackup, req, nil, nil)
+			dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			_ = s.hub.RequestOK(dctx, node, protocol.RequestDeleteBackup, req, nil, nil)
+			cancel()
 		}
 	}
 }
@@ -1303,7 +1319,14 @@ func (s *Server) runControlPlaneBackups(ctx context.Context) {
 			return
 		case <-time.After(time.Until(next)):
 		}
-		if _, err := s.controlPlaneBackup(ctx); err != nil {
+		run, err := s.beginOwnBackup(ctx)
+		if errors.Is(err, errOwnBackupRuns) {
+			continue // somebody asked for one just now: it is today's
+		}
+		if err == nil {
+			_, err = run()
+		}
+		if err != nil {
 			s.log.Error("control-plane backup failed", "err", err)
 			s.dispatchChannels(ctx, &Event{ID: ids.New(), Type: EventControlPlaneBkp, Timestamp: time.Now().UTC(), URL: s.publicURL() + "/settings",
 				Message: "🔴 The daily backup of Servera's own database failed: " + words.Cut(err.Error(), 200) + ". Without it, projects and settings cannot be recovered after losing the server."})
@@ -1317,9 +1340,29 @@ func (s *Server) listControlPlaneBackups(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, list)
 }
 
+type ownBackupParams struct {
+	Wait bool `query:"wait" json:"-" default:"true" description:"Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when."`
+}
+
+// createControlPlaneBackup waits for the backup unless told not to: apps from before that was possible
+// read it from the answer.
 func (s *Server) createControlPlaneBackup(w http.ResponseWriter, r *http.Request) {
+	run, err := s.beginOwnBackup(r.Context())
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	s.audit(r, nil, "control_plane.backup", "settings", nil, nil)
-	b, err := s.controlPlaneBackup(r.Context())
+	if r.URL.Query().Get("wait") == "false" {
+		go func() {
+			if _, err := run(); err != nil {
+				s.log.Warn("backup of Servera's own database failed", "err", err)
+			}
+		}()
+		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
+		return
+	}
+	b, err := run()
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

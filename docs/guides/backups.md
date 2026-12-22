@@ -90,7 +90,7 @@ what is wrong first:
 | **Copies elsewhere** | where they go and when the newest one arrived, or why they do not |
 | **Recovery kit** | when it was saved |
 | **Databases, volumes and buckets** | how many of what holds data is backed up. It opens the list: what each has and what is missing, and every row leads to its own backups |
-| **Servera's own backup** | when projects, settings and variables were backed up last. Every day; the newest 14 good ones are kept. It opens the list and **Back Up Now** |
+| **Servera's own backup** | when projects, settings and variables were backed up last. Every day; the newest 14 good ones are kept. It opens the list and **Back Up Now**, which goes on when you close the page |
 
 **Set Up…** on Copies elsewhere asks for the storage first, then only what it needs:
 

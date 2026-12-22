@@ -30,8 +30,9 @@ var settingsRoutes = []route{
 	{Method: http.MethodGet, Path: "/settings/control-plane-backups", Access: accessInstanceAdmin,
 		Response: []controlPlaneBackup{}, Handler: (*Server).listControlPlaneBackups},
 	{Method: http.MethodPost, Path: "/settings/control-plane-backups", Access: accessInstanceAdmin,
-		Description: "Takes a backup of the installation's own database.",
-		Response:    controlPlaneBackup{}, Status: http.StatusCreated, Handler: (*Server).createControlPlaneBackup},
+		Description: "Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made.",
+		Request:     ownBackupParams{}, Response: controlPlaneBackup{}, Status: http.StatusCreated,
+		AlternateStatus: http.StatusAccepted, AlternateResponse: pendingResponse{}, Handler: (*Server).createControlPlaneBackup},
 
 	// The installation's domains (ADR 0095).
 	{Method: http.MethodGet, Path: "/settings/domains", Access: accessInstanceAdmin,

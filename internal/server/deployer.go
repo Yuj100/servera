@@ -46,11 +46,14 @@ type deployer struct {
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
 	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
-	ctx     context.Context    // ends when Servera stops; nil before run
+	// switching are the deployments that visitors are being sent to: the servers serve them as live, and
+	// they are called that once the servers do.
+	switching map[uuid.UUID]bool
+	ctx       context.Context // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}, switching: map[uuid.UUID]bool{}}
 }
 
 // buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
@@ -1121,11 +1124,15 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			deadline = time.Now().Add(timeout)
 			continue
 		case healthy >= want:
+			defer d.sendVisitors(ctx, cur)()
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
 				if errors.Is(err, errSuperseded) {
 					d.logf(dep.ID, "deploy", "Superseded by a newer deployment")
 					d.srv.reportStatus(cur, "cancelled", "Superseded by a newer deployment")
 					d.srv.hub.PushAll(ctx)
+					return
+				}
+				if errors.Is(err, errOver) {
 					return
 				}
 				d.fail(cur, err)
@@ -1162,6 +1169,50 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// switchLimit is how long a deployment waits to be called live for the servers to say that they serve it. One
+// that is busy starting something else says so late, and holds nobody up.
+const switchLimit = 10 * time.Second
+
+// sendVisitors gives a deployment that passed its checks the service's addresses and waits until the
+// servers that hold them have taken it: "Live" beside an Open that still shows the version before looks
+// like a deploy that did not work. What it returns ends the switch, whichever way it went.
+func (d *deployer) sendVisitors(ctx context.Context, dep Deployment) (end func()) {
+	d.mu.Lock()
+	d.switching[dep.ID] = true
+	d.mu.Unlock()
+	d.srv.hub.PushAll(ctx)
+	for until := time.Now().Add(switchLimit); time.Now().Before(until) && ctx.Err() == nil && !d.srv.hub.serves(dep.ServiceID, dep.EnvironmentID); {
+		select {
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return func() {
+		d.mu.Lock()
+		delete(d.switching, dep.ID)
+		d.mu.Unlock()
+	}
+}
+
+// asServed is how the servers treat the deployments: one that visitors are being sent to is live, and what it
+// takes over from is not any more. One that got its end meanwhile (cancelled, overtaken) has no visitors.
+func (d *deployer) asServed(deps []Deployment) []Deployment {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i := range deps {
+		if !d.switching[deps[i].ID] || deps[i].Status != StatusDeploying {
+			continue
+		}
+		for j := range deps {
+			if deps[j].ServiceID == deps[i].ServiceID && deps[j].EnvironmentID == deps[i].EnvironmentID && slices.Contains(currentStatuses(), deps[j].Status) {
+				deps[j].Status = StatusRemoved
+			}
+		}
+		deps[i].Status = StatusActive
+	}
+	return deps
 }
 
 // onNodeStatus reacts to a node's reported workload states: an active deployment whose

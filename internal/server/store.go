@@ -2321,23 +2321,24 @@ func (s *Store) SetDeploymentNode(ctx context.Context, id, nodeID uuid.UUID) err
 // so an older one must not take its place.
 var errSuperseded = errors.New("superseded by a newer deployment")
 
+// errOver: the deployment got its end, by a person or a newer one, before it could go live.
+var errOver = errors.New("the deployment is over")
+
 // ActivateDeployment marks a deployment active and every other active deployment of the
 // same service instance removed (draining), in one transaction. A deployment that a newer one
 // has overtaken is cancelled instead (errSuperseded): the newest request always wins.
 func (s *Store) ActivateDeployment(ctx context.Context, d Deployment) error {
-	return s.tx(ctx, func(tx pgx.Tx) error {
-		var newer bool
+	var newer bool
+	err := s.tx(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments d, deployments me WHERE me.id=$3
 			AND d.service_id=$1 AND d.environment_id=$2 AND d.id<>$3 AND d.created_at > me.created_at AND d.status `+sqlIn(liveOrStartingStatuses())+`)`,
 			d.ServiceID, d.EnvironmentID, d.ID).Scan(&newer); err != nil {
 			return err
 		}
 		if newer {
-			if _, err := tx.Exec(ctx, `UPDATE deployments SET status='cancelled', status_detail='superseded by a newer deployment',
-				finished_at=now(), updated_at=now() WHERE id=$1`, d.ID); err != nil {
-				return err
-			}
-			return errSuperseded
+			_, err := tx.Exec(ctx, `UPDATE deployments SET status='cancelled', status_detail='superseded by a newer deployment',
+				finished_at=now(), updated_at=now() WHERE id=$1 AND NOT status = ANY($2)`, d.ID, endedStatuses())
+			return err
 		}
 		// A crashed one is retired too: it would otherwise stay in its node's desired state (a node
 		// that comes back after its services ran elsewhere must not start it again, ADR 0031).
@@ -2346,9 +2347,17 @@ func (s *Store) ActivateDeployment(ctx context.Context, d Deployment) error {
 			d.ServiceID, d.EnvironmentID, d.ID, runningStatuses()); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE deployments SET status='active', status_detail='', updated_at=now(), live_at=coalesce(live_at, now()) WHERE id=$1`, d.ID)
+		tag, err := tx.Exec(ctx, `UPDATE deployments SET status='active', status_detail='', updated_at=now(), live_at=coalesce(live_at, now())
+			WHERE id=$1 AND NOT status = ANY($2)`, d.ID, endedStatuses())
+		if err == nil && tag.RowsAffected() == 0 {
+			return errOver // cancelled in this moment: the version before stays
+		}
 		return err
 	})
+	if err == nil && newer {
+		return errSuperseded
+	}
+	return err
 }
 
 // SupersedeDeploying cancels older deployments of the same service instance that are still

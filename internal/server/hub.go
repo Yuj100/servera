@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -163,6 +164,13 @@ type agentConn struct {
 	pushMu       sync.Mutex
 	lastPushHash [32]byte
 	hasPushed    bool
+	pushed       atomic.Pointer[pushedState]
+}
+
+// pushedState is what an agent was told last.
+type pushedState struct {
+	revision int64
+	routes   []protocol.Route
 }
 
 type pendingRequest struct {
@@ -775,10 +783,26 @@ func (h *Hub) pushWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clus
 		h.srv.log.Warn("push desired state", "node", nodeID, "err", err)
 		return
 	}
+	ac.pushed.Store(&pushedState{revision: ds.Revision, routes: ds.Routes})
 	if hashErr == nil {
 		ac.lastPushHash = hash
 		ac.hasPushed = true
 	}
+}
+
+// serves reports whether every connected server that holds an address of a service has done what it was told
+// last. A service without an address has nobody to wait for.
+func (h *Hub) serves(serviceID, envID uuid.UUID) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	sv, env := serviceID.String(), envID.String()
+	for node, ac := range h.agents {
+		if p := ac.pushed.Load(); p != nil && h.status[node].Revision < p.revision &&
+			slices.ContainsFunc(p.routes, func(r protocol.Route) bool { return r.ServiceID == sv && r.EnvironmentID == env }) {
+			return false
+		}
+	}
+	return true
 }
 
 // PushAll sends the desired state to every connected node in parallel (bounded), loading the

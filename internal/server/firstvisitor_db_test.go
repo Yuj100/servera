@@ -97,6 +97,9 @@ type visitAgent struct {
 	conn  *wire.Conn
 	asked atomic.Int32
 	last  atomic.Pointer[protocol.CheckPagesRequest]
+	busy  atomic.Bool // with something else: it does not say that it did what it was told
+	told  atomic.Pointer[protocol.DesiredState]
+	did   func(revision int64)
 }
 
 var errNoAnswer = errors.New("say nothing")
@@ -126,11 +129,25 @@ func (f *visitFixture) agent(t *testing.T, boot string, features []string, pages
 		up = append(up, protocol.WorkloadStatus{Name: workloadName("web", d.ID, 0), DeploymentID: d.ID.String(), State: protocol.StateHealthy, IP: "10.9.0.2"})
 	}
 	send(protocol.TypeNodeStatus, "", protocol.NodeStatus{Workloads: up})
+	a.did = func(revision int64) {
+		f.s.hub.mu.Lock() // in what it reported last, which a test may have changed
+		defer f.s.hub.mu.Unlock()
+		st := f.s.hub.status[f.node.ID]
+		st.Revision = revision
+		f.s.hub.status[f.node.ID] = st
+	}
 	go func() {
 		for {
 			env, err := a.conn.Recv(context.Background())
 			if err != nil {
 				return
+			}
+			var ds protocol.DesiredState
+			if env.Type == protocol.TypeDesiredState && json.Unmarshal(env.Data, &ds) == nil {
+				a.told.Store(&ds)
+				if !a.busy.Load() {
+					a.did(ds.Revision)
+				}
 			}
 			var req protocol.Request
 			if env.Type != protocol.TypeRequest || json.Unmarshal(env.Data, &req) != nil {
@@ -779,6 +796,97 @@ func TestDeployAnyway(t *testing.T) {
 	}
 	if code, body := f.call(t, http.MethodPost, path+"&rollback=true", nil); code != http.StatusCreated {
 		t.Errorf("rolling back to it on purpose: %d %s", code, body)
+	}
+}
+
+// "Live" is said once the address leads to the new version: whoever presses Open at that word sees it.
+func TestLiveOnceItIsServed(t *testing.T) {
+	t.Parallel()
+	leadsTo := func(a *visitAgent, d Deployment) bool {
+		ds := a.told.Load()
+		return ds != nil && slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool {
+			return r.Host == visitDomain && len(r.Upstreams) == 1 && strings.HasPrefix(r.Upstreams[0], workloadName("web", d.ID, 0))
+		})
+	}
+	start := func(t *testing.T) (*visitFixture, *visitAgent, chan struct{}) {
+		f := newVisitFixture(t)
+		f.exec(t, `UPDATE deployments SET image='shop:1'`)
+		a := f.agent(t, "1", nil, nil, same)
+		a.busy.Store(true)
+		over := make(chan struct{})
+		go func() { defer close(over); f.s.deployer.watch(t.Context(), f.new) }()
+		for until := time.Now().Add(10 * time.Second); !leadsTo(a, f.new); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(until) {
+				t.Fatal("no server was told to send visitors to the new version")
+			}
+		}
+		return f, a, over
+	}
+	t.Run("in time", func(t *testing.T) {
+		t.Parallel()
+		f, a, over := start(t)
+		time.Sleep(300 * time.Millisecond)
+		if was, is := f.both(t); was.Status != StatusActive || is.Status != StatusDeploying || strings.Contains(f.log(t), "is live") {
+			t.Errorf("before the server serves it: old %s, new %s", was.Status, is.Status)
+		}
+		a.busy.Store(false)
+		a.did(a.told.Load().Revision)
+		<-over
+		if was, is := f.both(t); was.Status != StatusRemoved || is.Status != StatusActive {
+			t.Errorf("served: old %s, new %s", was.Status, is.Status)
+		}
+		if !leadsTo(a, f.new) {
+			t.Error("the address leads somewhere else once it is live")
+		}
+	})
+	t.Run("a server that is busy", func(t *testing.T) {
+		t.Parallel()
+		f, _, over := start(t)
+		select {
+		case <-over:
+		case <-time.After(switchLimit + 10*time.Second):
+			t.Fatal("it waits for ever")
+		}
+		if _, is := f.both(t); is.Status != StatusActive {
+			t.Errorf("new %s", is.Status)
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		t.Parallel()
+		f, a, over := start(t)
+		if code, body := f.call(t, http.MethodPost, "/deployments/"+f.new.ID.String()+"/cancel", nil); code >= 300 {
+			t.Fatalf("cancel: %d %s", code, body)
+		}
+		for until := time.Now().Add(5 * time.Second); !leadsTo(a, f.old); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(until) {
+				t.Fatal("the address did not go back to the version before")
+			}
+		}
+		<-over
+		if was, is := f.both(t); was.Status != StatusActive || is.Status != StatusCancelled {
+			t.Errorf("old %s, new %s", was.Status, is.Status)
+		}
+	})
+}
+
+// What got its end while it waited for the servers does not go live after all.
+func TestAnEndIsKept(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	ctx := t.Context()
+	f.exec(t, `UPDATE deployments SET status='cancelled' WHERE id=$1`, f.new.ID)
+	if err := f.s.store.ActivateDeployment(ctx, f.new); !errors.Is(err, errOver) {
+		t.Errorf("a cancelled one: %v", err)
+	}
+	if was, is := f.both(t); was.Status != StatusActive || is.Status != StatusCancelled {
+		t.Errorf("cancelled: old %s, new %s", was.Status, is.Status)
+	}
+	f.exec(t, `UPDATE deployments SET status='deploying'`)
+	if err := f.s.store.ActivateDeployment(ctx, f.old); !errors.Is(err, errSuperseded) {
+		t.Errorf("an overtaken one: %v", err)
+	}
+	if was, is := f.both(t); was.Status != StatusCancelled || is.Status != StatusDeploying {
+		t.Errorf("overtaken: old %s, new %s", was.Status, is.Status)
 	}
 }
 

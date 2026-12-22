@@ -413,6 +413,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		}
 		cancel()
 		a.desiredMu.Lock()
+		news := a.applied != ds.Revision
 		a.applied = ds.Revision
 		a.applyErr = ""
 		if err != nil {
@@ -420,6 +421,9 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 			a.log.Error("apply desired state", "revision", ds.Revision, "err", err)
 		}
 		a.desiredMu.Unlock()
+		if news {
+			a.runtime.kickStatus() // a deployment waits to be called live until its address leads to it
+		}
 	}
 }
 

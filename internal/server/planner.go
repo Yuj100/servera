@@ -136,6 +136,9 @@ func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, err
 	if err != nil {
 		return nil, err
 	}
+	if s.deployer != nil {
+		deps = s.deployer.asServed(deps)
+	}
 	svcIDSet := map[uuid.UUID]struct{}{}
 	envIDSet := map[uuid.UUID]struct{}{}
 	var crons []Deployment

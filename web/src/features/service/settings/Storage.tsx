@@ -11,7 +11,7 @@ import { keys } from '@/lib/queries'
 import { checkMountPath } from './checks'
 import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
-import { useSettings } from './useSettings'
+import { tellPill, useSettings } from './useSettings'
 
 /** The volume a service keeps its files on. How full it is, its server and its removal are on its own page. */
 export function Storage() {
@@ -59,7 +59,7 @@ export function Storage() {
 }
 
 function VolumeForm({ onDone }: { onDone: () => void }) {
-  const { ctx } = useSettings()
+  const { ctx, config } = useSettings()
   const { service } = ctx.node
   const env = ctx.environment.id
   const qc = useQueryClient()
@@ -71,8 +71,7 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
     meta: { silent: true },
     onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: keys.volumes(service.id, env) })
-      // It is there with the next deployment.
-      ctx.markPending()
+      tellPill(ctx, config)
       await qc.invalidateQueries({ queryKey: keys.canvas(ctx.projectId, env) })
     },
   })

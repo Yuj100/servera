@@ -6,6 +6,11 @@ import { allEdits, NONE, withTable, type Edits, type TableEdits } from './edits'
  * another table, another place or another service and back loses none of them.
  */
 
+type Press = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
+
+/** ⌘S applies the changes, and a value that is still being typed with them. */
+export const isApply = (e: Press) => (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === 's'
+
 interface Held {
   edits: Edits
   /** What the edits were before each step, the latest last. */
@@ -34,6 +39,8 @@ const subscribe = (read: () => void) => {
 
 export interface HeldEdits {
   edits: Edits
+  /** The edits as they are at this moment, also in a key press that has just changed them. */
+  now: () => Edits
   /** One step: changes a table's edits. */
   change: (table: string, step: (t: TableEdits) => TableEdits) => void
   /** Puts back what was before the last step. */
@@ -57,6 +64,7 @@ export function useHeldEdits(serviceId: string, envId: string): HeldEdits {
   return useMemo(
     () => ({
       edits,
+      now: () => (held.get(id) ?? EMPTY).edits,
       change: (table, fn) => step((e) => withTable(e, table, fn(e[table] ?? NONE))),
       undo: () => {
         const now = held.get(id) ?? EMPTY

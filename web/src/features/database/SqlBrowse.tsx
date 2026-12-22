@@ -1,6 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, Copy, CopyPlus, Filter, Maximize2, Pencil, Slash, Trash2, Undo2 } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -14,9 +15,10 @@ import { describeBinary } from './binary'
 import type { Catalog } from './catalog'
 import { ColumnMenu, Filters } from './ColumnMenu'
 import { kindOf, naturalWidth, typeChoices } from './columns'
+import { copyRead } from './copy'
 import { BackLine, Over, Reload, Split, TopLine } from './DataFrame'
 import { DataGrid } from './DataGrid'
-import { addRow, dropNew, NONE, putBack, rowId, setCell, setNew, setRemoved, type Values } from './edits'
+import { addRows, dropNew, MOST, NONE, putBack, rowId, setCell, setNew, setRemoved, type TableEdits, type Values } from './edits'
 import { sameValue, withFilter, type Sort } from './filters'
 import { spanOf, type GridColumn, type GridEditing, type GridHandle, type GridRow, type Spot } from './grid'
 import type { HeldEdits } from './held'
@@ -25,7 +27,7 @@ import { NameList } from './NameList'
 import { tableId, useNarrow, type DataPlace } from './place'
 import { refusal } from './problem'
 import { RowPage, type FieldEditing } from './RowPage'
-import { cutOf, duplicate, keyOf, newRowView, PAGE, plain, rowView, toJSON, toSheet } from './rowView'
+import { cutOf, duplicate, keyOf, newRows, newRowView, PAGE, plain, rowView, toJSON, toSheet, wholeOf } from './rowView'
 import { useRows } from './useRows'
 
 const NOTHING: DBFilter[] = []
@@ -123,15 +125,18 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     return rowView(key ? rowId(key) : String(index), columns, s.cells, cutOf(s.page, s.at), key && mine.rows[rowId(key)])
   }
 
-  /** Changes one value: of a new row, or of a stored one, whose shortened value `was` replaces. */
+  /** One changed value: of a new row, or of a stored one, whose shortened value `was` replaces. */
+  const put = (t: TableEdits, index: number, col: number, value: string | null, was?: string | null) => {
+    const { name } = columns![col]
+    if (index < added.length) return setNew(t, added[index].id, name, value)
+    const s = stored(index)
+    const key = s && keyOf(columns!, s.cells)
+    return key ? setCell(t, key, name, value, was === undefined ? s.cells[col] : was) : t
+  }
   const set = (index: number, col: number, value: string | null, was?: string | null) => {
     const c = columns![col]
     // Nothing typed into a number or a date is no value; into a text it is an empty one.
-    const v = value === '' && c.nullable && kindOf(c.type) !== 'text' ? null : value
-    if (index < added.length) return change(id, (t) => setNew(t, added[index].id, c.name, v))
-    const s = stored(index)
-    const key = s && keyOf(columns!, s.cells)
-    if (key) change(id, (t) => setCell(t, key, c.name, v, was === undefined ? s.cells[col] : was))
+    change(id, (t) => put(t, index, col, value === '' && c.nullable && kindOf(c.type) !== 'text' ? null : value, was))
   }
   /** Gives a value back as the database has it; in a new row it is left to the database again. */
   const reset = (index: number, col: number) => {
@@ -159,7 +164,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     })
   }
   const begin = (values: Values) => {
-    change(id, (t) => addRow(t, values))
+    change(id, (t) => addRows(t, values))
     // The first column a person fills in is where typing starts.
     const col = Math.max(0, columns!.findIndex((c) => !c.generated && c.default === null))
     if (narrow) setReading(0)
@@ -176,7 +181,27 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     const v = row.cells[col]
     return !(v && kindOf(c.type) === 'binary' && describeBinary(v, row.cut?.has(col)))
   }
-  const editing: GridEditing | undefined = canAdd ? { can, set, nullable, choices: (col) => choicesOf(columns![col]), remove } : undefined
+  /** A sheet's values go over the cells from there on; rows that came with their names are new ones. */
+  const paste = (at: { row: number; col: number } | null, sheet: string[][]) => {
+    if (sheet.length > MOST) return void toast.error(`Paste at most ${count(MOST)} rows at once`)
+    const fresh = newRows(columns!, sheet)
+    if (fresh) {
+      change(id, (t) => addRows(t, ...fresh))
+      return grid.current?.select({ row: 0, col: 0 })
+    }
+    if (!at) return
+    // Rows past the end, and ones that were never scrolled to, have no cell to put a value in.
+    const fits = sheet.filter((_, i) => rowAt(at.row + i)).length
+    change(id, (t) => {
+      let next = t
+      for (const [i, line] of sheet.entries()) {
+        for (const [j, v] of line.entries()) if (can(at.row + i, at.col + j)) next = put(next, at.row + i, at.col + j, v === '' && nullable(at.col + j) ? null : v)
+      }
+      return next
+    })
+    if (fits < sheet.length) toast.error(`${pluralize(sheet.length - fits, 'row')} did not fit`)
+  }
+  const editing: GridEditing | undefined = canAdd ? { can, set, nullable, choices: (col) => choicesOf(columns![col]), remove, paste } : undefined
 
   const filterBy = (f: DBFilter) => setFilters(withFilter(filters, f))
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
@@ -192,46 +217,50 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     }
   }
 
-  const span = (from: number, to: number) => {
-    const some: GridRow[] = []
-    for (let i = from; i <= to; i++) {
-      const row = rowAt(i)
-      if (row) some.push(row)
-    }
+  /** The rows of a selection that are here; the ones that were never scrolled to are not. */
+  const span = ([from, to]: [number, number]) => {
+    const some: number[] = []
+    for (let i = from; i <= to; i++) if (rowAt(i)) some.push(i)
     return some
   }
-  const copyRows = ([from, to]: [number, number]) => {
-    const some = span(from, to)
-    void copyText(toSheet(look.map((c) => c.name), some.map((r) => r.cells)), pluralize(some.length, 'row'))
+  /** A row's values, the ones a page shortens read whole. */
+  const whole = async (index: number): Promise<GridRow['cells']> => {
+    const row = rowAt(index)!
+    const s = stored(index)
+    if (!s || !row.cut?.size) return row.cells
+    const read = wholeOf(s.cells, await qc.fetchQuery(rowQuery(of, id, columns!, s.cells, { offset: index - added.length, sort, filters })))
+    if (!read) throw new Error('Another row stands there by now')
+    return row.cells.map((v, i) => (row.cut!.has(i) ? read[i] : v))
   }
-  const copyJSON = (index: number) => {
-    const row = rowAt(index)
-    if (row) void copyText(toJSON(look, row.cells), 'Row')
-  }
+  const copyOf = (at: number[], write: (rows: Array<GridRow['cells']>) => string, what: string, cut = at.some((i) => !!rowAt(i)?.cut?.size)) =>
+    void (cut ? copyRead(Promise.all(at.map(whole)).then(write), what) : copyText(write(at.map((i) => rowAt(i)!.cells)), what))
+  const copyRows = (at: number[]) => copyOf(at, (rows) => toSheet(look.map((c) => c.name), rows), pluralize(at.length, 'row'))
+  const copyJSON = (index: number) => copyOf([index], ([r]) => toJSON(look, r), 'Row')
   const copy = (spot: Spot) => {
-    if (spot.to !== undefined) return copyRows(spanOf(spot))
-    const v = rowAt(spot.row)?.cells[spot.col]
-    if (v != null) void copyText(v, 'Value')
+    if (spot.to !== undefined) return copyRows(span(spanOf(spot)))
+    const row = rowAt(spot.row)
+    if (row?.cells[spot.col] != null) copyOf([spot.row], ([r]) => r[spot.col]!, 'Value', !!row.cut?.has(spot.col))
   }
 
-  const again = (index: number) => {
-    const row = rowAt(index)
-    if (row) begin(duplicate(columns!, row.cells))
+  const again = async (index: number) => {
+    try {
+      begin(duplicate(columns!, await whole(index)))
+    } catch {
+      toast.error('The row could not be read')
+    }
   }
   const removable = (index: number) => index < added.length || canChange
   const menu = (spot: Spot) => {
     if (spot.to !== undefined) {
-      const at = spanOf(spot)
-      // Rows that were never scrolled to are not here to copy or to delete.
-      const n = span(...at).length
+      const at = span(spanOf(spot))
       return (
         <>
           <MenuItem icon={<Copy />} onSelect={() => copyRows(at)}>
-            Copy {pluralize(n, 'Row')}
+            Copy {pluralize(at.length, 'Row')}
           </MenuItem>
           {canChange && (
-            <MenuItem icon={<Trash2 />} danger onSelect={() => remove(at, true)}>
-              Delete {pluralize(n, 'Row')}
+            <MenuItem icon={<Trash2 />} danger onSelect={() => remove(spanOf(spot), true)}>
+              Delete {pluralize(at.length, 'Row')}
             </MenuItem>
           )}
         </>
@@ -280,7 +309,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
         <RowItems
           state={row?.state}
           onCopy={() => copyJSON(spot.row)}
-          onDuplicate={canAdd ? () => again(spot.row) : undefined}
+          onDuplicate={canAdd ? () => void again(spot.row) : undefined}
           onRemove={removable(spot.row) ? () => remove([spot.row, spot.row]) : undefined}
         />
       </>
@@ -376,13 +405,13 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
             look={look}
             row={rowAt(reading)}
             stored={stored(reading)?.cells}
-            position={{ index: reading, offset: reading - added.length, sort, filters }}
+            position={{ offset: reading - added.length, sort, filters }}
             onStep={{ previous: reading > 0 ? () => setReading(reading - 1) : undefined, next: reading < count_ - 1 ? () => setReading(reading + 1) : undefined }}
             menu={
               <RowItems
                 state={rowAt(reading)?.state}
                 onCopy={() => copyJSON(reading)}
-                onDuplicate={canAdd ? () => again(reading) : undefined}
+                onDuplicate={canAdd ? () => void again(reading) : undefined}
                 onRemove={removable(reading) ? () => remove([reading, reading]) : undefined}
               />
             }
@@ -428,6 +457,31 @@ function facts(c: DBColumn): string {
   return [c.type, c.pk && 'primary key', !c.nullable && !c.pk && 'not NULL', c.generated ? 'generated' : c.default !== null && `default ${c.default}`].filter(Boolean).join(' · ')
 }
 
+/** Where a row stands among the ones that are shown. */
+interface Position {
+  offset: number
+  sort: Sort | undefined
+  filters: DBFilter[]
+}
+
+/** One row with every value whole: by its key, or, in a table without one, by where it stands. */
+function rowQuery({ serviceId, envId }: Of, table: string, columns: DBColumn[], stored: ReadonlyArray<string | null> | undefined, { offset, sort, filters }: Position) {
+  const key = stored && keyOf(columns, stored)
+  return queryOptions({
+    queryKey: keys.dbRow(serviceId, envId, table, key ?? { '#': String(offset) }),
+    queryFn: () =>
+      api
+        .dbRows(serviceId, envId, {
+          table,
+          limit: 1,
+          full: true,
+          count: false,
+          ...(key ? { filters: Object.entries(key).map(([c, v]) => ({ c, op: 'eq' as const, v })) } : { offset, sort: sort?.column, desc: sort?.desc, filters }),
+        })
+        .then(plain),
+  })
+}
+
 /** One row of the table, with the values the page shortened read whole first. */
 function OpenRow({
   of,
@@ -449,36 +503,18 @@ function OpenRow({
   look: GridColumn[]
   row: GridRow | undefined
   stored: ReadonlyArray<string | null> | undefined
-  position: { index: number; offset: number; sort: Sort | undefined; filters: DBFilter[] }
+  position: Position
   onStep: { previous?: () => void; next?: () => void }
   menu: React.ReactNode
   edit?: Omit<FieldEditing, 'set'> & { set: (col: number, value: string | null, was?: string | null) => void }
   refersTo: (col: number, value: string) => { label: string; open: () => void } | undefined
   onClose: () => void
 }) {
-  const { serviceId, envId } = of
   const id = tableId(table)
   const key = stored && keyOf(columns, stored)
   const cut = !!row?.cut && row.cut.size > 0
-  const full = useQuery({
-    queryKey: keys.dbRow(serviceId, envId, id, key ?? { '#': String(position.offset) }),
-    queryFn: () =>
-      api
-        .dbRows(serviceId, envId, {
-          table: id,
-          limit: 1,
-          full: true,
-          count: false,
-          ...(key
-            ? { filters: Object.entries(key).map(([c, v]) => ({ c, op: 'eq' as const, v })) }
-            : { offset: position.offset, sort: position.sort?.column, desc: position.sort?.desc, filters: position.filters }),
-        })
-        .then(plain),
-    enabled: cut && !!stored,
-  })
-  // Without a key the row is read again by its place: another one may stand there by now.
-  const read = full.data?.rows[0]
-  const cells = read && stored?.every((v, i) => (v === null || read[i] === null ? v === read[i] : read[i]!.startsWith(v))) ? read : undefined
+  const full = useQuery({ ...rowQuery(of, id, columns, stored, position), enabled: cut && !!stored })
+  const cells = stored && full.data && wholeOf(stored, full.data)
   const name = row?.state === 'new' ? 'New Row' : key ? Object.values(key).join(', ') : count(position.offset + 1)
   return (
     <RowPage

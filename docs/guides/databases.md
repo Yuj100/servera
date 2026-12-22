@@ -229,6 +229,8 @@ seconds, and otherwise estimated ("about").
 - **To change a value**, press it twice, or Enter on it, or type over it; an enum offers its values.
   **Add Row** begins a new one, and a row's menu duplicates or deletes it. In the open row values are
   changed where they stand.
+- **Pasting from a sheet** fills the cells from the chosen one on. Rows that come with the names of
+  their columns in the first line, as the grid copies them, are added as new ones.
 
 Changes wait in the browser, in blue, over as many tables as you like, until **Apply** (⌘S) saves
 them, each table's in one transaction. ⌘Z takes back the last one, **Discard** all of them. Every

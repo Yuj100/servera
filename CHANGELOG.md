@@ -103,6 +103,9 @@ How to write an entry:
   then done by itself, perhaps hours later. It is now refused at once, and signing in says that the
   device is offline. Servera on the same computer does not need the network, and is not waited for.
 - A move is refused before anything stops when the target has no room for the data.
+- **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
+  that is taken is refused now, for a new environment and for a renamed one.
+- The page of an offline server no longer lists what already runs on another.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

@@ -157,6 +157,24 @@ describe('what to offer', () => {
     expect(first('postgres')).toBe('Postgres.DATABASE_URL')
   })
 
+  test('offers a bucket’s keys as what it is reached by, first where a name ends in one', () => {
+    const uploads = { ...service('files', 'uploads', 'uploads', [], ['ACCESS_KEY_ID', 'BUCKET', 'ENDPOINT', 'REGION', 'SECRET_ACCESS_KEY', 'SERVERA_BUCKET_NAME', 'SERVERA_PRIVATE_DOMAIN']), kind: 'bucket' }
+    const all = referenceCandidates({ shared: ['REGION'], services: [...refs.services, uploads] }, 'api')
+    const offered = (name: string) => rankCandidates('', all, name).map((m) => m.candidate.path)
+    expect(offered('SOMETHING_ELSE').slice(0, 7)).toEqual([
+      'Postgres.DATABASE_URL',
+      'api-example-com.SERVERA_PRIVATE_DOMAIN',
+      'uploads.ACCESS_KEY_ID',
+      'uploads.BUCKET',
+      'uploads.ENDPOINT',
+      'uploads.REGION',
+      'uploads.SECRET_ACCESS_KEY',
+    ])
+    expect(offered('AWS_ACCESS_KEY_ID')[0]).toBe('uploads.ACCESS_KEY_ID')
+    expect(offered('S3_BUCKET')[0]).toBe('uploads.BUCKET')
+    expect(offered('AWS_REGION').slice(0, 2)).toEqual(['uploads.REGION', 'shared.REGION'])
+  })
+
   test('finds a service or a variable from a few of its letters', () => {
     expect(first('pgs')).toMatch(/^Postgres\./)
     expect(first('pghost')).toBe('Postgres.PGHOST')

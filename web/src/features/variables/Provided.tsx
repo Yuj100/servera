@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { ActionRow } from '@/components/Pane'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { cn } from '@/lib/cn'
+import { isFact } from '@/lib/references'
 import { Line, NameText, valueButton, valueText } from './Line'
-import { isFact, named } from './model'
+import { named } from './model'
 import { Dots, Plain, Word } from './Value'
 
 /** The variables Servera provides a service: one folded row, since nobody has to do anything with them. */

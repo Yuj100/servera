@@ -314,9 +314,6 @@ export function spoken(v: Variable, shown: boolean): string {
   return shown ? v.value : 'hidden'
 }
 
-/** Servera's own facts about a service are no secret; a pooler's address and a bucket's keys are. */
-export const isFact = (name: string) => /^(SERVERA|RAILWAY)_/.test(name)
-
 /** The name being typed as it can be: what stands between words becomes "_". */
 export const asName = (typed: string) => typed.replace(/[\s-]+/g, '_')
 

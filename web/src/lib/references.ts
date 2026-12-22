@@ -91,11 +91,14 @@ export interface Candidate {
   rank: number
 }
 
+/** Servera's own facts about a service. What else it provides lets someone in: a pooler's address, a bucket's keys. */
+export const isFact = (name: string) => /^(SERVERA|RAILWAY)_/.test(name)
+
 /**
  * What is offered first while nothing typed says more: what values are most often led to. Servera's
- * facts come last, except the private name others reach a service by.
+ * facts come last, except the private name others reach an app by.
  */
-const RANK = { databaseAddress: 0, privateName: 1, shared: 2, ofAnother: 3, own: 4, fact: 5 }
+const RANK = { databaseAddress: 0, reachedBy: 1, shared: 2, ofAnother: 3, own: 4, fact: 5 }
 
 /**
  * The references a value can use: for a service's own value, its variables as ${{KEY}}; the shared
@@ -120,7 +123,8 @@ export function referenceCandidates(refs: References, selfId?: string, except?: 
     const address = s.kind === 'database' ? s.own.find((k) => k.endsWith('_URL') && !k.includes('PUBLIC')) : undefined
     const add = (key: string, rank: number) => out.push({ path: `${scope}.${key}`, kind: 'service', key, serviceId: s.id, rank })
     for (const key of s.own) add(key, key === address ? RANK.databaseAddress : RANK.ofAnother)
-    for (const key of s.provided) add(key, key === 'SERVERA_PRIVATE_DOMAIN' && !address ? RANK.privateName : RANK.fact)
+    const reachedBy = (key: string) => !isFact(key) || (key === 'SERVERA_PRIVATE_DOMAIN' && !address && s.kind !== 'bucket')
+    for (const key of s.provided) add(key, reachedBy(key) ? RANK.reachedBy : RANK.fact)
   }
   return out
 }
@@ -208,7 +212,8 @@ const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 /**
  * How well a candidate suits the variable being written, by name alone: DATABASE_URL most likely
- * wants another DATABASE_URL, PG_HOST a PGHOST, API_URL something of the service api. 0: nothing says so.
+ * wants another DATABASE_URL, PG_HOST a PGHOST, API_URL something of the service api and
+ * AWS_ACCESS_KEY_ID a bucket's ACCESS_KEY_ID. 0: nothing says so.
  */
 export function suits(name: string, c: Candidate): number {
   const want = flat(name)
@@ -220,7 +225,8 @@ export function suits(name: string, c: Candidate): number {
   const inScope = asked.filter((w) => w.length > 1 && scope !== 'shared' && scope.includes(w))
   // One word in common ("URL") says little; together with the service, or all of them, it does.
   if (inKey.length + inScope.length >= asked.length) return 6
-  return inScope.length > 0 ? 3 + inKey.length : 0
+  if (inScope.length > 0) return 3 + inKey.length
+  return name.toUpperCase().endsWith(`_${c.key.toUpperCase()}`) ? 2 : 0
 }
 
 /**

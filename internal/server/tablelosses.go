@@ -881,7 +881,7 @@ var lossRoutes = []route{
 		Request: lossParams{}, Response: DataLoss{}, Handler: (*Server).getLoss},
 	{Method: http.MethodPost, Path: "/losses/{lossID}/reopen", Access: accessSignedIn, NoAsk: onlyAdds,
 		Description: "Opens the tables again in a copy beside the live database, as it was right before they went. Runs in the background: read copy.state. Asking again while a copy is being made or exists changes nothing. 409 with a sentence when it cannot be done, such as too little disk space. Takes the admin role.",
-		Request:     lossParams{}, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).reopenLoss},
+		Request:     reopenLossRequest{}, OptionalBody: true, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).reopenLoss},
 	{Method: http.MethodGet, Path: "/losses/{lossID}/bring-back", Access: accessSignedIn,
 		Description: "What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready.",
 		Request:     lossParams{}, Response: BackPlan{}, Handler: (*Server).planBringBack},

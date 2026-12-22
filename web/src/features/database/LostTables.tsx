@@ -13,6 +13,7 @@ import { sentence } from '@/lib/sentence'
 import type { DataLoss } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { restoredName } from '../backups/moments'
 import type { ServiceContext } from '../service/ServicePage'
 import { lossRow, openLosses, planWords, tableName } from './losses'
 import { useLossNews } from './useLossNews'
@@ -44,13 +45,13 @@ function useLossActions({ projectId, environment }: ServiceContext) {
   const put = (l: DataLoss) => qc.setQueryData<DataLoss[]>(queryKey, (all) => all?.map((x) => (x.id === l.id ? l : x)))
   // Asked anew when it is refused: what the row says may be from before.
   const onError = () => void qc.invalidateQueries({ queryKey })
-  const reopen = useMutation({ mutationFn: api.reopenLoss, onSuccess: put, onError })
+  const reopen = useMutation({ mutationFn: (l: DataLoss) => api.reopenLoss(l.id, restoredName(l.service, l.happenedAt)), onSuccess: put, onError })
   const back = useMutation({ mutationFn: api.bringBack, onSuccess: put, onError })
   const meant = useMutation({
     mutationFn: api.dismissLoss,
     onSuccess: (l) => {
       put(l)
-      toast('Not a loss', { description: l.title, action: admin && !l.copy ? { label: `Open ${l.title.startsWith('The ') ? 'It' : 'Them'} Again`, onClick: () => reopen.mutate(l.id) } : undefined })
+      toast('Not a loss', { description: l.title, action: admin && !l.copy ? { label: `Open ${l.title.startsWith('The ') ? 'It' : 'Them'} Again`, onClick: () => reopen.mutate(l) } : undefined })
     },
   })
   const show = (service: string) => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: environment.id, service } })
@@ -68,7 +69,7 @@ export function Loss({ loss: l, ctx, onCopy }: { loss: DataLoss; ctx: ServiceCon
   const r = lossRow(l, now, onCopy)
 
   const button = r.step && admin && (
-    <Button size="sm" loading={r.busy || reopen.isPending || back.isPending} onClick={() => (r.step === 'back' ? setAsking(true) : reopen.mutate(l.id))}>
+    <Button size="sm" loading={r.busy || reopen.isPending || back.isPending} onClick={() => (r.step === 'back' ? setAsking(true) : reopen.mutate(l))}>
       {r.step === 'back' ? `Bring ${r.one ? 'It' : 'Them'} Back…` : `Open ${r.one ? 'It' : 'Them'} Again`}
     </Button>
   )

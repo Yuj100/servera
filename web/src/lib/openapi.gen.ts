@@ -8131,6 +8131,10 @@ export interface components {
         RenameWorkspaceRequest: {
             name: string;
         };
+        ReopenLossRequest: {
+            /** @description Name of the copy. By default the time in UTC, then the database's name. */
+            name?: string;
+        };
         ReplaceGitTokenRequest: {
             token: string;
         };
@@ -11696,7 +11700,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReopenLossRequest"];
+            };
+        };
         responses: {
             /** @description Accepted */
             202: {

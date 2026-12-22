@@ -3238,6 +3238,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenLossRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "",
@@ -28325,6 +28334,15 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "ReopenLossRequest": {
+        "properties": {
+          "name": {
+            "description": "Name of the copy. By default the time in UTC, then the database's name.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReplaceGitTokenRequest": {

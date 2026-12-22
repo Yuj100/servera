@@ -126,8 +126,8 @@ func (s *Server) planFile(id uuid.UUID) string {
 
 // planTarget is where a plan is meant to go: a project the caller may create services in, or a
 // workspace they may create a project in.
-func (s *Server) planTarget(r *http.Request, projectID, environmentID, workspaceID *uuid.UUID) (p *Project, env *Environment, ws uuid.UUID, err error) {
-	ctx, min := r.Context(), routeAccess(r)
+func (s *Server) planTarget(r *http.Request, min string, projectID, environmentID, workspaceID *uuid.UUID) (p *Project, env *Environment, ws uuid.UUID, err error) {
+	ctx := r.Context()
 	if projectID != nil {
 		if err := s.authorizeProject(r, *projectID, min); err != nil {
 			return nil, nil, ws, err
@@ -202,7 +202,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 			*to = &id
 		}
 	}
-	p, env, ws, err := s.planTarget(r, in.ProjectID, in.EnvironmentID, in.WorkspaceID)
+	p, env, ws, err := s.planTarget(r, routeAccess(r), in.ProjectID, in.EnvironmentID, in.WorkspaceID)
 	if err != nil {
 		s.refusePlan(w, r, err)
 		return

@@ -139,7 +139,7 @@ func (s *Server) applyPlan(w http.ResponseWriter, r *http.Request) {
 		job.update = pl.Source.Update
 		in.ProjectID, in.EnvironmentID = &job.update.ProjectID, &job.update.EnvironmentID
 	}
-	if job.project, job.env, job.workspace, err = s.planTarget(r, in.ProjectID, in.EnvironmentID, in.WorkspaceID); err != nil {
+	if job.project, job.env, job.workspace, err = s.planTarget(r, routeAccess(r), in.ProjectID, in.EnvironmentID, in.WorkspaceID); err != nil {
 		s.refusePlan(w, r, err)
 		return
 	}

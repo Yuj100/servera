@@ -1,4 +1,4 @@
-import { API_BASE, ApiError } from '@/lib/api'
+import { API_BASE, ApiError, AWAY, NO_ANSWER } from '@/lib/api'
 import type { components } from '@/lib/openapi.gen'
 import type { UUID } from '@/lib/types'
 
@@ -50,9 +50,9 @@ function post<T>(path: string, body: Blob | string, type: string, { onProgress, 
         // a proxy answered, not Servera
       }
       if (x.status >= 200 && x.status < 300 && data) resolve(data as T)
-      else reject(new ApiError(x.status, data?.error ?? `Request failed (${x.status})`, data?.code))
+      else reject(new ApiError(x.status, data?.error ?? ([502, 503, 504].includes(x.status) ? AWAY : NO_ANSWER), data?.code))
     }
-    x.onerror = () => reject(new ApiError(0, 'Cannot reach the Servera API. Check your connection.'))
+    x.onerror = () => reject(new ApiError(0, AWAY))
     x.onabort = () => reject(new DOMException('Stopped', 'AbortError'))
     signal?.addEventListener('abort', () => x.abort(), { once: true })
     if (signal?.aborted) return reject(new DOMException('Stopped', 'AbortError'))

@@ -288,8 +288,8 @@ function SignIn({ ctx }: { ctx: ServiceContext }) {
   if (!signIn || !mayRead) return null
   const { resolved, sealed } = variables.data ?? {}
   const password = resolved?.[signIn.passwordVariable]
-  // One that is sealed is shown to nobody.
-  if (sealed?.includes(signIn.passwordVariable)) return null
+  // One that is sealed is shown to nobody, and one that was taken away since leads nowhere.
+  if (sealed?.includes(signIn.passwordVariable) || (resolved && !password)) return null
   const user = signIn.userVariable ? resolved?.[signIn.userVariable] : signIn.user
   const at = orderDomains(domains).find((d) => !d.hostname.startsWith('*.'))
   return (

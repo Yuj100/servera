@@ -60,6 +60,11 @@ How to write an entry:
   stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
   leave it, and a service that sleeps stays awake while it is open.
 
+- **A new token for a Git server**, before the old one expires: **Replace Token…** in its menu under
+  Settings → Sources. Its webhooks and workspaces stay. ([guide](docs/guides/git-servers.md))
+- **Remove the email server** at the foot of its dialog, once no channel sends emails.
+  ([guide](docs/guides/alerts.md#the-email-server))
+
 ### Changed
 
 - **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
@@ -133,6 +138,11 @@ How to write an entry:
 
 ### Fixed
 
+- **Back Up Now for Servera itself** goes on when the page is closed, and is on the list when it failed.
+- **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
+- **A server that did not follow an update** was counted like one that did. Its reason is there while the
+  others go on.
+- **The second half of a double click** pressed what a dialog had just put under the pointer, or closed it.
 - **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
   listed as failed with "context canceled", and sends no failure alert.
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling

@@ -184,6 +184,7 @@ const SAYS: Record<string, Says> = {
   'notification_channel.update': 'changed where notifications go',
   'notification_channel.delete': 'removed a notification channel',
   'settings.smtp': 'changed the email server',
+  'settings.smtp.delete': 'removed the email server',
   'settings.backup_target.update': 'changed where backups are copied',
   'settings.backup_target.delete': 'stopped copying backups elsewhere',
   'settings.offsite_notice': 'dismissed the reminder to copy backups elsewhere',

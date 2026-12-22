@@ -3514,7 +3514,8 @@ export interface paths {
         /** @description An empty password keeps the stored password when the host and username match. */
         put: operations["putSMTP"];
         post?: never;
-        delete?: never;
+        /** @description Forgets the email server and its password. Returns 409 with their names while channels send emails through it. */
+        delete: operations["deleteSMTP"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16971,6 +16972,32 @@ export interface operations {
                 "application/json": components["schemas"]["PutSMTPRequest"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSMTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {

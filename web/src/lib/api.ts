@@ -594,6 +594,7 @@ export const api = {
   telegramLookup: (input: Schemas['TelegramLookupRequest']) =>
     request<Schemas['TelegramLookup']>('POST', '/settings/notifications/telegram', { body: input }),
   putSMTP: (input: Schemas['PutSMTPRequest']) => request<void>('PUT', '/settings/smtp', { body: input }),
+  deleteSMTP: () => request<void>('DELETE', '/settings/smtp'),
   /** Sends a test to your own address with an email server not saved yet. */
   checkSMTP: (input: Schemas['PutSMTPRequest']) => request<Schemas['CheckChannelResponse']>('POST', '/settings/smtp/check', { body: input }),
   tcpProxies: (id: UUID, environmentId: UUID) =>

@@ -94,7 +94,13 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
    `restore`, its image and settings unchanged; the data was not touched) and
    `deployment.restored` is sent. A failed restore is not retried.
 7. **Health**: HTTP health path → 2xx, else TCP port open, else running for 3 s.
-8. **Switch**: the deployment becomes active, routes move to it, the previous one drains for
+8. **First visit** ([ADR 0105](../adr/0105-the-first-visitor.md)): the agent of the new containers'
+   server opens the pages people open most on both versions, inside the environment's network, and
+   looks for secrets anybody could read. A page that worked and is broken ends the deployment as
+   failed (`check` on it says why); a check that cannot be made is skipped. Not for a first
+   deployment, a service with a volume or without a domain, functions and cron jobs. The agents
+   count the pages from the proxy's access log, in memory; `service_pages` keeps the counts.
+9. **Switch**: the deployment becomes active, routes move to it, the previous one drains for
    `drainSeconds` and is removed.
 
 ## Networking

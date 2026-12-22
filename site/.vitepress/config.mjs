@@ -10,7 +10,7 @@ const title = (rel) => readFileSync(join(content, rel), 'utf8').match(/^# (.+)$/
 // The guides in the order someone meets them; every guide is in exactly one group.
 const groups = [
   ['Getting started', ['installation', 'your-own-computer', 'hetzner', 'new-project', 'languages', 'import-from-railway', 'compose', 'local-development']],
-  ['Deploying', ['builds', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'github', 'git-servers', 'images']],
+  ['Deploying', ['builds', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'first-visitor', 'github', 'git-servers', 'images']],
   ['Data', ['databases', 'database-passwords', 'volumes', 'buckets', 'backups', 'deleted', 'high-availability', 'disaster-recovery']],
   ['Operating', ['needs', 'logs', 'http-logs', 'observability', 'alerts', 'multi-node', 'disks', 'moving-domains', 'upgrading']],
   ['Accounts and teams', ['workspaces', 'sign-in', 'account-security', 'api-tokens']],

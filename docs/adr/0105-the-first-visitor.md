@@ -74,7 +74,8 @@ restarts in the middle finds the deployment still starting and opens the pages a
 ## Consequences
 
 - A good deploy takes as long as its slowest page: usually a fraction of a second.
-- It opens each page once on both versions, so apps see up to ten more requests of theirs per deploy.
+- Apps see a few more requests per deploy: up to ten pages, on both versions, and on the new one the
+  scripts they load and the two files. An app that prints its requests shows them, from `Servera-Check`.
 - It cannot see what is behind a sign-in (it is not signed in), a page that answers 200 with an error in
   it, and what breaks only under load. The guide says so.
 - What the new version did before it was opened has happened: its pre-deploy command, changes it makes to

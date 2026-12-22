@@ -43,19 +43,24 @@ attributes each request to a service through the routes it configured and keeps,
 |---|---|
 | Individual requests | the last 5,000 per service and environment, per node |
 | Per-minute counts by status class and a latency histogram | 24 hours |
+| How often each page was opened | 24 hours |
+
+The pages opened most, by path and count, are also saved in the control plane's database for 30 days:
+[the first visitor](first-visitor.md) of the next deploy opens them.
 
 The control plane asks every online node and merges the answers, because any node's edge can
 serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
 1, 2.5, 5, 10 s) with linear interpolation, which is precise enough for alerting and trends.
 
-Limits, by design for now: restarting an agent clears its node's HTTP history, and nothing is
-archived. Long-term request storage and alerting on these metrics are part of M7 (observability).
+Limits, by design for now: restarting an agent clears its node's HTTP history, and no
+request is archived. Long-term request storage and alerting on these metrics are part of M7 (observability).
 Caddy's `soft_start` keeps the proxy serving if the agent is down; requests during that time are
 simply not recorded.
 
 ## Privacy
 
 Paths with query strings, client IPs and user agents are personal data in many jurisdictions. They
-stay on your servers, in memory, for at most 24 hours (metrics carry no personal data). Caddy
+stay on your servers, in memory, for at most 24 hours (metrics carry no personal data, and a page is
+saved without its query or anybody's address, once three different addresses opened it). Caddy
 redacts `Cookie` and `Authorization` headers, and Servera records no request headers other than
 the user agent.

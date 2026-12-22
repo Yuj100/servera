@@ -17,6 +17,11 @@ How to write an entry:
 
 ### Added
 
+- **The first visitor of every deploy is Servera.** Before a new version goes live, Servera opens the
+  pages your visitors open, on it and on the version that is running, and compares. When one that
+  worked is broken, or a secret can be read in one, nothing is switched: visitors keep the version
+  they had, and you read which page, what it answered before and now, and what the app printed.
+  **Deploy Anyway** is there when you know better. ([guide](docs/guides/first-visitor.md))
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
@@ -40,6 +45,8 @@ How to write an entry:
 
 ### Changed
 
+- `servera redeploy` waits until the deployment is live, as `servera up` does, and exits with 1 when it is
+  not; `--detach` returns at once. The agent tools that deploy wait too, for up to three minutes.
 - A service that runs well says "Online" everywhere, as servers and projects do.
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its

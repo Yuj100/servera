@@ -660,7 +660,7 @@ func metricText(metric string, v float64) string {
 	case "cpu_percent":
 		return fmt.Sprintf("%.0f%% CPU", v)
 	case "memory_mb":
-		return fmt.Sprintf("%.0f MB of memory", v)
+		return words.Bytes(v*(1<<20)) + " of memory"
 	case "memory_percent":
 		return fmt.Sprintf("%.0f%% of its memory", v)
 	case "restarts":
@@ -668,9 +668,9 @@ func metricText(metric string, v float64) string {
 	case "http_error_rate":
 		return fmt.Sprintf("%.1f%% failed requests", v)
 	case "http_p95_ms":
-		return fmt.Sprintf("%.0f ms for 95%% of requests", v)
+		return words.Latency(v) + " for 95% of requests"
 	}
-	return fmt.Sprintf("%.0f requests a minute", v)
+	return words.Count(int(math.Round(v))) + " requests a minute"
 }
 
 // attentionNeeds: what a service's settings say needs someone (attention.go). Reading them opens a

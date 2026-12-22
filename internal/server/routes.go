@@ -56,13 +56,6 @@ type route struct {
 	Handler   func(*Server, http.ResponseWriter, *http.Request)
 }
 
-func (rt route) status() int {
-	if rt.Status == 0 {
-		return http.StatusOK
-	}
-	return rt.Status
-}
-
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
 	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes)

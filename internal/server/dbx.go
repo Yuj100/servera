@@ -65,14 +65,8 @@ func (s *Server) dbExec(ctx context.Context, t *dbTarget, cmd []string, env map[
 	return res, nil
 }
 
-// splitSQL splits a script into statements at semicolons outside quotes, dollar quotes and
-// comments. Empty statements are dropped.
-func splitSQL(sql string) []string {
-	out, _ := scanSQL(sql)
-	return out
-}
-
-// scanSQL splits sql into statements as splitSQL does, and also says whether a backslash stands
+// scanSQL splits a script into statements at semicolons outside quotes, dollar quotes and comments,
+// without the empty ones. It also says whether a backslash stands
 // outside every quote and comment, where psql would read it as one of its own commands (\! runs
 // a shell command).
 func scanSQL(sql string) (out []string, meta bool) {

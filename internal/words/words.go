@@ -169,18 +169,6 @@ func Count(n int) string {
 	return s
 }
 
-// Short is a number where there is little room: 6.3k.
-func Short(n int) string {
-	v := float64(n)
-	switch {
-	case v < 1000:
-		return fmt.Sprint(n)
-	case v < 999_500:
-		return trim(v/1000) + "k"
-	}
-	return trim(v/1_000_000) + "M"
-}
-
 // Plural counts things: "1 service", "2 services".
 func Plural(n int, one, many string) string {
 	if n == 1 {

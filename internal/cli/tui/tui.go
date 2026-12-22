@@ -21,14 +21,12 @@ var (
 	rowBg, matchFg                       color.Color
 	Title, Text, Muted, Subtle, Key      lipgloss.Style
 	Success, Warning, Danger, Link, Rule lipgloss.Style
-	dark                                 = true
 )
 
 func init() { Init(true) }
 
 // Init picks the tokens for a dark or light terminal background.
 func Init(isDark bool) {
-	dark = isDark
 	pick := lipgloss.LightDark(isDark)
 	c := func(light, dark string) color.Color { return pick(lipgloss.Color(light), lipgloss.Color(dark)) }
 	fg, muted, subtle, border = c("#1d1d1f", "#f5f5f7"), c("#58585d", "#aeaeb2"), c("#6e6e73", "#8e8e93"), c("#d2d2d7", "#3a3a3c")
@@ -41,9 +39,6 @@ func Init(isDark bool) {
 	Success, Warning, Danger = s.Foreground(success), s.Foreground(warning), s.Foreground(danger)
 	Link = s.Foreground(change).Underline(true)
 }
-
-// Dark says which background Init was given.
-func Dark() bool { return dark }
 
 // Println writes a screen to w in the colours w can show: true colour, 256, 16 or none (NO_COLOR,
 // TERM=dumb, a pipe).

@@ -350,3 +350,8 @@ func TestRedisWriteScript(t *testing.T) {
 		}
 	}
 }
+
+func splitSQL(sql string) []string {
+	out, _ := scanSQL(sql)
+	return out
+}

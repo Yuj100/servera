@@ -122,13 +122,8 @@ func pgStartCommandWith(cmd, image string, extensions []string, probe *protocol.
 	return strings.Replace(cmd, startEntrypoint, startEntrypoint+flags, 1)
 }
 
-// pgStartArgs are the start options the declared extensions need on an image: the libraries to
-// load (pg_stat_statements always) and the extensions' own settings.
-func pgStartArgs(image string, extensions []string) []string {
-	return pgStartArgsWith(image, extensions, nil)
-}
-
-// pgStartArgsWith are the start options knowing what the image is: the libraries the image loads
+// pgStartArgsWith are the start options the declared extensions need: the libraries to load
+// (pg_stat_statements always) and their own settings. The libraries the image loads
 // itself come first (Citus must be first), and a declared extension's library is loaded on a
 // custom image that ships the extension.
 func pgStartArgsWith(image string, extensions []string, probe *protocol.PGProbeResult) []string {

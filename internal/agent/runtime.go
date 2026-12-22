@@ -751,7 +751,11 @@ func (r *Runtime) pullImageRetrying(ctx context.Context, ref, auth string, note 
 		wait := pullBackoff[attempt]
 		r.log.Warn("pull refused for now, trying again", "image", ref, "in", wait, "err", err)
 		if note != nil {
-			note(fmt.Sprintf("The registry refused the pull for now (%v); trying again in %s", err, wait))
+			why := words.Why(err.Error()).String()
+			if limitedPull(err.Error()) {
+				why = registryName(ref) + " limits how often images can be pulled"
+			}
+			note(fmt.Sprintf("%s. Trying again in %s", strings.TrimSuffix(why, "."), words.Duration(wait)))
 		}
 		select {
 		case <-ctx.Done():
@@ -791,12 +795,9 @@ func pullError(ref string, private bool, err error) error {
 		return fmt.Errorf("%s has no build for this server's processor (%s): run it on a server with one it has, "+
 			"or pick a tag or image built for %s", ref, goruntime.GOARCH, goruntime.GOARCH)
 	case limitedPull(msg):
-		host := registryHost(ref)
-		if host == "docker.io" {
-			host = "Docker Hub"
-		}
+		// What the registry answered is a page of advice about its own accounts: the agent's log has it.
 		return fmt.Errorf("%s limits how often images can be pulled: try again later, or add an account there under "+
-			"Settings → Sources (%w)", host, err)
+			"Settings → Sources", registryName(ref))
 	case missingImage(msg):
 		return fmt.Errorf("there is no image %s (%w)", ref, err)
 	case refusedPull(msg) && private:
@@ -828,6 +829,14 @@ func missingImage(msg string) bool {
 func lookupFailed(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "no such host") || strings.Contains(msg, "temporary failure in name resolution")
+}
+
+// registryName is what people call the registry a reference pulls from.
+func registryName(ref string) string {
+	if host := registryHost(ref); host != "docker.io" {
+		return host
+	}
+	return "Docker Hub"
 }
 
 // registryHost is the registry a reference pulls from: docker.io when it names none.

@@ -483,7 +483,7 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 			}
 			logf("system", away.Error())
 		} else {
-			logf("system", fmt.Sprintf("Fetched %d WAL files from off-site storage", n))
+			logf("system", fmt.Sprintf("Fetched %d WAL files from the storage elsewhere", n))
 		}
 		look() // after a failure too: the files that arrived before it are replayed like any other
 	}

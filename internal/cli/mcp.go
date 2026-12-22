@@ -1088,7 +1088,7 @@ func NewMCPServer() *mcp.Server {
 		return "restored " + in.BackupID, restoreBackup(ctx, cl, in.BackupID)
 	}, destructive)
 
-	tool(s, "run-restore-drill", "Test restore: a database's newest backup into a throwaway container (from the off-site copy when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "run-restore-drill", "Test restore: a database's newest backup into a throwaway container (from the copy kept elsewhere when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err

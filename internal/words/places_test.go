@@ -91,7 +91,7 @@ func TestMessagesLeadToPlacesThatExist(t *testing.T) {
 		}
 	}
 	// A database's settings are one page: a message names the row.
-	row := regexp.MustCompile(`\btitle="([^"{]+)"`)
+	row := regexp.MustCompile(`\b(?:title="|name = ')([^"'{]+)["']`)
 	for _, dir := range []string{"web/src/features/service/settings", "web/src/features/database"} {
 		files(t, dir, func(_, text string) {
 			for _, m := range row.FindAllStringSubmatch(text, -1) {

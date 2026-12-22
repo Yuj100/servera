@@ -130,17 +130,26 @@ function Row({
   onEnd: () => void
 }) {
   const { icon: Icon, word } = KINDS[item.kind]
-  const where = [named && item.kind !== 'project' && item.project, twin && relativeTime(item.deletedAt)].filter(Boolean).join(', ')
+  // What is cut is at the end, so what tells it apart goes first.
+  const where = [twin && relativeTime(item.deletedAt), named && item.kind !== 'project' && item.project].filter(Boolean).join(', ')
+  // When it goes is worth a word only once it is near.
+  const soon = left < DAY ? 'Last day' : left < 3 * DAY && `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`
   return (
     <li className="flex min-h-13 items-center gap-3 max-sm:min-h-15">
       <span className="grid w-6 shrink-0 place-items-center">{item.mark ? <ServiceIcon service={item.mark} size="sm" /> : <Icon className="size-5 stroke-[1.75] text-fg-muted" aria-hidden />}</span>
       <span className="sr-only">{word}</span>
       <span className="flex min-w-0 flex-1 max-sm:flex-col sm:items-baseline sm:gap-2.5">
         <span className="truncate text-body font-medium">{item.name}</span>
-        {where && <span className="min-w-0 truncate text-caption text-fg-subtle sm:shrink-[3]">{where}</span>}
+        {(where || soon) && (
+          <span className="min-w-0 truncate text-caption text-fg-subtle sm:shrink-[3]">
+            {/* On a phone the name has the line to itself. */}
+            {soon && <span className="text-warning sm:hidden">{soon}</span>}
+            {soon && where && <span className="sm:hidden">, </span>}
+            {where}
+          </span>
+        )}
       </span>
-      {/* When it goes is worth a word only once it is near. */}
-      {left < 3 * DAY && <span className="shrink-0 text-caption text-warning">{left < DAY ? 'Last day' : `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`}</span>}
+      {soon && <span className="shrink-0 text-caption text-warning max-sm:hidden">{soon}</span>}
       <Button size="sm" loading={busy} disabled={disabled} onClick={(e) => onPutBack(e.timeStamp)}>
         Put Back
       </Button>

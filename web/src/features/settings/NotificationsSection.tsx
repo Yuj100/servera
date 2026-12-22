@@ -13,6 +13,7 @@ import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { AddressRow } from './AddressRow'
 import { NameLine } from './NameLine'
 import { AddChannel, EditChannel } from './notifications/ChannelDialog'
@@ -43,8 +44,9 @@ export function NotificationsSection() {
     },
   })
 
-  if (data.isPending) return <SkeletonRows rows={3} mark />
-  if (data.isError) return <PageError error={data.error} onRetry={() => void data.refetch()} />
+  const failure = useFailure(data)
+  if (failure) return <PageError error={failure} onRetry={() => void data.refetch()} />
+  if (!data.data) return <SkeletonRows rows={3} mark />
   const d = data.data
 
   const add = () => openDialog(null)

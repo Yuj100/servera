@@ -34,6 +34,7 @@ func TestGeneratedHost(t *testing.T) {
 		{"Store", "shop", "shop", "store"},
 		{"Store", "shop", "store", "store"},
 		{"Shop", "shop-2", "api", "api-shop-2"},
+		{"商店", "shop", "api", "api-shop"},
 	} {
 		got := s.generatedHost(context.Background(), Service{Slug: c.service}, Project{Name: c.name, Slug: c.slug}, prod, true)
 		if got != c.want+".apps.example.com" {

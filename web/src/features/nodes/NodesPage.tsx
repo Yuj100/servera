@@ -26,7 +26,7 @@ export function NodesPage() {
   const adding = useAddServer()
   const told = useTold()
   if (!isAdmin) return <NotYours who="administrators" />
-  if (failure) return <PageError className="h-full" error={failure} onRetry={() => void servers.refetch()} />
+  if (failure) return <PageError page error={failure} onRetry={() => servers.refetch()} />
   const list = servers.list
   if (!list || !told.ready) return <ListShape />
   return (

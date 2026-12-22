@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn'
 import { bytes, clockTime, cores, dayTime, percent, px, RANGES } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { clockMarks, drawn, moments, nearest, pieces, scaleTop, usualStep, type Moment } from './day'
 import { MEASURES, usage, type Measure } from './node'
 
@@ -51,6 +52,7 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
   const [over, setOver] = useState<number | null>(null)
   const { hours, says } = CHOICES.find((c) => c.value === range)!
   const history = useQuery({ queryKey: keys.nodeMetrics(n.id, range), queryFn: () => api.nodeMetrics(n.id, range), refetchInterval: 60_000 })
+  const failure = useFailure(history)
   const list = moments(history.data?.points ?? [], measure)
   const step = usualStep(list)
   const read = history.dataUpdatedAt
@@ -110,8 +112,8 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
             {amount(n, measure, top)}
           </span>
         ) : (
-          !history.isPending && (
-            <p className="absolute inset-0 flex items-center justify-center text-body text-fg-muted">{history.isError ? 'Could not be read' : 'Nothing measured yet'}</p>
+          (failure || !history.isPending) && (
+            <p className="absolute inset-0 flex items-center justify-center text-body text-fg-muted">{failure ? 'Could not be read' : 'Nothing measured yet'}</p>
           )
         )}
       </div>

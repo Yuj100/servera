@@ -17,6 +17,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { StandbyStatus, TakeoverView } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import type { ServiceContext } from '../service/ServicePage'
 import { Anchor } from '../service/settings/fields'
 import { sentence } from './format'
@@ -76,15 +77,16 @@ export function AvailabilityRows({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const admin = useIsAdmin()
   const status = useStandby(ctx)
+  const failure = useFailure(status)
   if (service.standbyOf) {
     const of = ctx.allServices.find((n) => n.service.id === service.standbyOf)?.service
     return <Row title="Standby of" value={of?.name ?? 'another database'} to={of && opens(of.id)} />
   }
   const s = status.data
   if (!s) {
-    if (!status.isError) return <Row title="Standby" value={<Skeleton className="h-3 w-24 animate-appear" />} />
+    if (!failure) return <Row title="Standby" value={<Skeleton className="h-3 w-24 animate-appear" />} />
     return (
-      <Row title="Standby" note={errorMessage(status.error)} tone="danger">
+      <Row title="Standby" note={errorMessage(failure)} tone="danger">
         <Button size="sm" onClick={() => void status.refetch()}>
           Try Again
         </Button>

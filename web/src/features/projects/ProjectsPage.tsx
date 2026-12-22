@@ -42,7 +42,7 @@ export function ProjectsPage() {
     <Page width="wide">
       <h1 className="sr-only">Projects</h1>
       {failure ? (
-        <PageError className="min-h-[60dvh]" title="The projects could not be read" error={failure} onRetry={projects.refetch} />
+        <PageError page error={failure} onRetry={projects.refetch} />
       ) : !known ? (
         <div className={cn(grid(before), 'animate-appear')} role="status" aria-label="Loading projects">
           {Array.from({ length: before }, (_, i) => (

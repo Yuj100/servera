@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Page } from '@/components/Page'
 import { useDiscardSome, usePatchVariables, useServiceChanges, useVariables } from '@/lib/queries'
 import type { VariablesPatch } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import type { VariableList } from '../variables/model'
 import { Variables } from '../variables/Variables'
 import type { ServiceContext } from './ServicePage'
@@ -31,6 +32,7 @@ export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
     return { variables, resolved, unreadable: sealed, provided, warnings, changes: Object.fromEntries(waiting.map((c) => [c.key, c])) }
   }, [q.data, changes.data, known, kept])
 
+  const failure = useFailure(q)
   const { refetch } = q
   const { refetch: refetchChanges } = changes
   const settled = useCallback(() => Promise.all([refetch({ cancelRefetch: false }), refetchChanges({ cancelRefetch: false })]), [refetch, refetchChanges])
@@ -57,8 +59,8 @@ export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
         key={`${serviceId}.${environment.id}`}
         scope={{ projectId, environmentId: environment.id, serviceId }}
         list={list}
-        error={q.error}
-        onRetry={() => void q.refetch()}
+        error={failure}
+        onRetry={() => q.refetch()}
         deployed={deployed}
         send={send}
         settled={settled}

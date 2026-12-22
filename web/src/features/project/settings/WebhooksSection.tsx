@@ -17,6 +17,7 @@ import { plainError, relativeTime } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Environment, Webhook } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { DeliveriesDialog } from './DeliveriesDialog'
 import { WebhookDialog } from './WebhookDialog'
@@ -27,6 +28,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
   const qc = useQueryClient()
   const key = keys.webhooks(projectId)
   const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api.webhooks(projectId), refetchInterval: 30_000 })
+  const failure = useFailure({ data, error })
   const refresh = () => qc.invalidateQueries({ queryKey: key })
   const admin = useIsProjectAdmin(projectId)
   const [fresh, markFresh] = useFresh(2400)
@@ -44,7 +46,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
       void refresh()
     },
   })
-  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
+  if (failure) return <PageError error={failure} onRetry={() => refetch()} />
   if (!data) return <SkeletonRows rows={3} />
 
   const { webhooks, catalog } = data

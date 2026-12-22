@@ -67,7 +67,7 @@ export function Variables({
   /** What the server says, once all of it is here. */
   list: VariableList | undefined
   error?: unknown
-  onRetry: () => void
+  onRetry: () => unknown
   /** Something runs with these, so that a change waits for a deploy. */
   deployed: boolean
   /** Saves; resolves when the server took it. */
@@ -288,7 +288,7 @@ export function Variables({
         </Group>
       )
     }
-    return <PageError error={error} onRetry={onRetry} />
+    return <PageError page={!!selfId} error={error} onRetry={onRetry} />
   }
 
   const looking = find.trim() !== ''

@@ -41,7 +41,7 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const envId = ctx.environment.id
   const code = useQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId) })
   const failure = useFailure(code)
-  if (failure) return <PageError className="h-full" title="The code could not be read" error={failure} onRetry={() => void code.refetch()} />
+  if (failure) return <PageError page error={failure} onRetry={() => code.refetch()} />
   if (!code.data) {
     return (
       <div role="status" aria-label="Loading" className="h-full pt-15">

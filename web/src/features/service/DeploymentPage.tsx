@@ -7,12 +7,13 @@ import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
-import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Gone } from '@/features/project/Gone'
 import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
@@ -78,14 +79,10 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   })
 
   if (!d) {
+    const gone = isApiError(alone.error) && alone.error.status === 404
     return (
-      <Closer title="" atOnce={atOnce} onClose={onClose}>
-        {alone.error &&
-          (isApiError(alone.error) && alone.error.status === 404 ? (
-            <EmptyState title="This deployment is not here" description="It may have been deleted." action={<Button onClick={onClose}>All Deployments</Button>} className="h-full" />
-          ) : (
-            <PageError title="This deployment could not be read" error={alone.error} onRetry={onRetry} className="h-full" />
-          ))}
+      <Closer title="" atOnce={atOnce} leads={gone} onClose={onClose}>
+        {gone ? <Gone what="deployment" action="All Deployments" onAction={onClose} /> : alone.error && <PageError page error={alone.error} onRetry={onRetry} />}
       </Closer>
     )
   }

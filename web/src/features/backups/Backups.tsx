@@ -14,6 +14,7 @@ import { useIsAdmin } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { sentence } from '@/lib/sentence'
 import type { Backup } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { BackupDialog, ImportDialog, TestsDialog } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
@@ -41,6 +42,7 @@ export function Backups({ subject }: { subject: Subject }) {
   const [open, setOpen] = useState<'tests' | 'import' | null>(null)
   const [moment, setMoment] = useState<Ask | null>(null)
   const [backup, setBackup] = useState<Backup | null>(null)
+  const failure = useFailure(backups)
 
   // One that had no backups yet has no list to wait for.
   const lastTime = useRowsLastTime(`backups.${service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
@@ -93,13 +95,7 @@ export function Backups({ subject }: { subject: Subject }) {
     ),
   }[lead]
 
-  if (backups.isError && !backups.data) {
-    return (
-      <Page>
-        <PageError title="The backups could not be read" error={backups.error} onRetry={backups.refetch} />
-      </Page>
-    )
-  }
+  if (failure) return <PageError page error={failure} onRetry={backups.refetch} />
 
   const stopped = whyNot(subject)
   return (

@@ -15,6 +15,7 @@ import { megabytes, percent, relativeTime } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { Monitor, MonitorList } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { alertSpan, alertText, givenName, isWindowed, METRICS, metricText } from './alertWords'
 import { checkAmount, wholeNumber } from './checks'
@@ -31,6 +32,7 @@ export function Alerts() {
   const key = keys.monitors(service.id, env)
   const monitors = useQuery({ queryKey: key, queryFn: () => api.monitors(service.id, env), refetchInterval: 60_000 })
   const { data } = monitors
+  const failure = useFailure(monitors)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Monitor>()
   const [fresh, markFresh] = useFresh(2400)
@@ -57,10 +59,10 @@ export function Alerts() {
       toast('Alert deleted', { duration: 10_000, action: { label: 'Put Back', onClick: () => putBack.mutate(m) } })
     },
   })
-  if (monitors.isLoadingError)
+  if (failure)
     return (
       <Group>
-        <Unread title="Alerts" error={monitors.error} onRetry={monitors.refetch} />
+        <Unread title="Alerts" error={failure} onRetry={monitors.refetch} />
       </Group>
     )
   if (!data) return <SkeletonRows rows={1} />

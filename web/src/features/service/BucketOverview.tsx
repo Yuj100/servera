@@ -33,11 +33,7 @@ export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
   const failure = useFailure(bucket)
   const b = bucket.data
   if (failure && !notCreated(failure)) {
-    return (
-      <Page>
-        <PageError error={failure} onRetry={() => void bucket.refetch()} />
-      </Page>
-    )
+    return <PageError page error={failure} onRetry={() => bucket.refetch()} />
   }
   return (
     <Page>

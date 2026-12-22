@@ -9,7 +9,7 @@ import { DOUBLE_CLICK, still } from '@/lib/motion'
  * Escape goes back; the page underneath kept its place, and hears nothing meanwhile. It covers what stands
  * before it. `atOnce`: it is there with its page, as when its address is opened, so it does not come up over it.
  */
-export function Closer({ title, aside, atOnce = false, onClose, children }: { title: ReactNode; aside?: ReactNode; atOnce?: boolean; onClose: () => void; children: ReactNode }) {
+export function Closer({ title, aside, atOnce = false, leads = false, onClose, children }: { title: ReactNode; aside?: ReactNode; atOnce?: boolean; /** What it says has the way back in a button: it needs no arrow. */ leads?: boolean; onClose: () => void; children: ReactNode }) {
   const close = useEffectEvent(onClose)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,7 +54,7 @@ export function Closer({ title, aside, atOnce = false, onClose, children }: { ti
     >
       {/* Without its arrow the title stands over what is under it. */}
       <header className="mx-auto mt-2 flex h-14 w-full shrink-0 items-center gap-2 px-3 max-sm:pl-5 sm:px-4 sm:max-lg:pl-15">
-        <BackArrow onBack={onClose} />
+        {!leads && <BackArrow onBack={onClose} />}
         <h2 id={name} className="min-w-0 flex-1 truncate text-subtitle font-semibold">
           {title}
         </h2>

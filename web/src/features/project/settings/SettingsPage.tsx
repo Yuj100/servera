@@ -6,6 +6,7 @@ import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { PROJECT_PANE_NAMES, PROJECT_PANES, type ProjectPane } from '@/lib/places'
 import { environmentAt, useProject } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { useCanDeploy } from '@/lib/workspace'
 import { useInstead } from '../useInstead'
 import { AccessSection } from './AccessSection'
@@ -44,7 +45,8 @@ export function SettingsPage() {
 
 function PaneBody({ projectId, pane, env }: { projectId: string; pane: ProjectPane; env?: string }) {
   const { data, error, refetch } = useProject(projectId)
-  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
+  const failure = useFailure({ data, error })
+  if (failure) return <PageError error={failure} onRetry={() => refetch()} />
   if (!data) return <SkeletonRows rows={3} />
   const { project, environments } = data
   switch (pane) {

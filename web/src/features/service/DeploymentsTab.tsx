@@ -73,7 +73,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: scrolling() }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
-  if (failure) return <PageError error={failure} onRetry={() => void list.refetch()} className="h-full" />
+  if (failure) return <PageError page error={failure} onRetry={() => list.refetch()} />
   if (!list.data) {
     return (
       <Page>

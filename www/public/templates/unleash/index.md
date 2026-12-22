@@ -5,8 +5,7 @@ Feature flags with gradual rollouts, targeting and A/B tests, on Postgres.
 - Category: Developer tools
 - License: AGPL-3.0
 - Website: https://www.getunleash.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/unleash
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/unleash/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with ADMIN_PASSWORD.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Unleash, or `servera add -t unleash`.
+`servera add -t unleash`, or press + on a Servera dashboard and type Unleash.

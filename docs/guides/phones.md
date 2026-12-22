@@ -1,4 +1,4 @@
-# The iPhone and Mac apps
+# iPhone and Mac apps
 
 The Servera app for iPhone, iPad and Mac ([servera-build/ios](https://github.com/servera-build/ios))
 shows your projects and how their services are doing; on the Mac it does what the dashboard does.
@@ -11,7 +11,7 @@ shows your projects and how their services are doing; on the Mac it does what th
   and drag Servera to Applications. It is notarized by Apple, and updates itself: **Servera → Check
   for Updates…** checks at once.
 
-## Pair an app
+## Connect an app
 
 1. On the dashboard, open **Settings → You** and choose **Connect iPhone or Mac**.
 2. On an iPhone, scan the code with the camera, or open the app and choose **Scan Code**. On a Mac,
@@ -37,22 +37,24 @@ an identity provider has no password to confirm, and makes these changes in the 
 ## Sign an app out
 
 Choose **Sign Out** in the app's ⋯ menu under **Settings → You → Where you are signed in**, or
-**Sign Out** in the app's own account menu. Either signs the app out at once.
+**Sign Out…** in the app's own account menu. Either signs the app out at once.
 
 ## Approve a CLI sign-in
 
-`servera login` shows a code. In the app, **Settings → You → Agents and Tokens → Approve a Sign-In**,
-type it: the app shows the machine's name, its address and when it asked, and approves with Face ID or the
-passcode. As in the dashboard, the code is typed, never followed from a link, so a code someone
-sends you is a reason to stop. The token the CLI receives expires no later than the phone's own.
+`servera login` shows a code. In the app, open **Settings → You → Agents and Tokens**, choose
+**Approve a Sign-In** and type it: the app shows the computer's name, its address and when it asked,
+and approves with Face ID or the passcode. As in the dashboard, the code is typed, never followed
+from a link, so a code someone sends you is a reason to stop. The token the CLI receives expires no
+later than the phone's own.
 
 ## Notifications
 
-In the app, open **Settings → Notifications** and turn **Notifications** on. iOS asks for
-permission the first time. The phone then receives what you choose there: by default every event
-that is critical or a warning (a crash, a failed deploy or backup, a takeover, an alert of a service),
-and, if you administer the installation, a server going offline, a disk filling up or failing.
-**Send** under *Send a test* checks the whole way.
+In the app, open **Settings → Notifications** and turn on **Notifications on this iPhone** (or iPad,
+or Mac). The system asks for permission the first time. The device then receives what you choose
+under **What it gets**: by default every event that is critical or a warning (a crash, a failed
+deploy or backup, a takeover, an alert of a service), and, if you administer the installation, a
+server going offline, a disk filling up or failing. **Send a Test**, in the same dialog, checks the
+whole way.
 
 Each phone sets its own notifications, for each installation it is paired with. A phone receives a
 project's events only while you are a member of its workspace; removing you, or signing the phone

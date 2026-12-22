@@ -1,4 +1,4 @@
-# HTTP logs and request metrics
+# Requests
 
 Every request that reaches a service through the edge proxy (Caddy) is recorded: method, path,
 status, response time, size, client IP, user agent and a request ID. From that, Servera shows

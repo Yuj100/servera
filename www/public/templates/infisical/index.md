@@ -5,8 +5,7 @@ Secrets management for teams and their apps, with environments, versioning, rota
 - Category: Security
 - License: MIT
 - Website: https://infisical.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/infisical
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/infisical/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin@example.com (INFISICAL_ADMIN_EMAIL) with INFISICAL_ADMIN_PASSWORD. Infisic
 
 ## Start it
 
-On a Servera installation: New Project → Template → Infisical, or `servera add -t infisical`.
+`servera add -t infisical`, or press + on a Servera dashboard and type Infisical.

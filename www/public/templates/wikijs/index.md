@@ -5,8 +5,7 @@ A wiki with a visual and a Markdown editor, versioned pages and search, on Postg
 - Category: Content
 - License: AGPL-3.0
 - Website: https://js.wiki
-- Template: https://github.com/servera-build/servera/tree/main/templates/wikijs
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/wikijs/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ No admin is made for you: open its domain right after deploying and finish the s
 
 ## Start it
 
-On a Servera installation: New Project → Template → Wiki.js, or `servera add -t wikijs`.
+`servera add -t wikijs`, or press + on a Servera dashboard and type Wiki.js.

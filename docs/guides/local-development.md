@@ -1,4 +1,4 @@
-# Local development
+# Work on Servera
 
 The local stack is a complete Servera on one server, running on Docker: the same images and the
 same code paths as production, with `*.localhost` domains instead of real ones.

@@ -5,8 +5,7 @@ Track stocks, ETFs and crypto across your accounts in one private wealth dashboa
 - Category: Finance
 - License: AGPL-3.0
 - Website: https://ghostfol.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/ghostfolio
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/ghostfolio/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ Right after deploying: 1. sign up with Get Started; that first account is the ad
 
 ## Start it
 
-On a Servera installation: New Project → Template → Ghostfolio, or `servera add -t ghostfolio`.
+`servera add -t ghostfolio`, or press + on a Servera dashboard and type Ghostfolio.

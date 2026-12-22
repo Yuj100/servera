@@ -1,14 +1,35 @@
-# High availability for Postgres
+# A standby for Postgres
 
 A Postgres database can have a **standby**: a copy on another server that follows it as it changes.
-If the database's server is lost, one confirmed click makes the standby the database, under the
-same name, address and variables, so apps reconnect on their own. Design:
-[ADR 0032](../adr/0032-postgres-high-availability.md).
+When the database's server is lost, the standby becomes the database, under the same name, address
+and variables, so apps reconnect on their own.
 
-> Comes with v0.1.0-rc.7. Every server must run it.
+- **With three servers** it can take over [by itself](#automatic-takeover-three-servers-or-more).
+  That is a beta: you turn it on.
+- **With two** it asks you: [one confirmed click](#when-the-database-s-server-is-lost).
+- **With one** there is no standby. The protection is [backups](backups.md) and
+  [disaster recovery](disaster-recovery.md).
 
-It needs a second server ([Several servers](servers.md)). With one server, the protection is
-backups: see [Backups](backups.md) and [Disaster recovery](disaster-recovery.md).
+Every server must run v0.1.0-rc.7 or newer. How to add a server: [Several servers](servers.md). The
+design: [ADR 0032](../adr/0032-postgres-high-availability.md).
+
+## Measured
+
+For 72 hours in December 2026, on three servers of three providers in three countries, over the
+internet, a database took constant writes under random power cuts, network cuts and restarts
+(`scripts/takeover-soak-test.sh`):
+
+| | |
+|---|---|
+| Rounds | 782 |
+| Automatic takeovers | 189 |
+| A takeover, in the median | 37 seconds |
+| The slowest | 43 seconds |
+| Commits confirmed to the client | 2.7 million |
+| Of these, lost | none |
+
+On the dev stack a takeover confirmed by a person lost no confirmed commit either: the client wrote
+again 80 seconds after the power cut, without a restart (`scripts/failover-test.sh`).
 
 ## Adding a standby
 
@@ -96,16 +117,6 @@ when there is no storage elsewhere). After a takeover, the new server ships that
 recovery reaches every time up to the takeover: it takes the lost server's base backup from the copies,
 replays its WAL, and crosses to the new timeline where the takeover started it.
 
-Measured on the dev stack (`scripts/failover-test.sh`), with a client writing a row every 100 ms
-through the database's name: after a power cut on the database's server, every commit the client was
-told succeeded was in the promoted database, and the client wrote again 80 seconds after the power
-cut, without a restart.
-
-Measured for 72 hours on three servers of three providers in three countries, over the internet
-(`scripts/takeover-soak-test.sh`, December 2026), under constant writes with random power cuts,
-network cuts and restarts: 782 rounds and 189 automatic takeovers, 37 seconds each in the median and
-43 at most. Of the 2.7 million commits the client was told succeeded, none was lost.
-
 ## Your application's connections
 
 New connections reach the database wherever it runs: its name and address do not change. A
@@ -145,10 +156,9 @@ counts as a voter, so two servers and a small third one are enough: join it with
 
 ```bash
 sudo bash install.sh --join https://servera.example.com --node-token srvnode_... --witness
-``` Design:
-[ADR 0033](../adr/0033-automatic-takeover.md).
+```
 
-> Beta, off until you turn it on. Comes with v0.1.0-rc.7; every server must run it.
+> Beta, off until you turn it on. The design: [ADR 0033](../adr/0033-automatic-takeover.md).
 
 How it decides:
 

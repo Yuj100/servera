@@ -1,12 +1,11 @@
 # Karakeep on Servera
 
-Bookmark manager for links, notes and images that tags and summarises them with AI, with full-text search on Meilisearch.
+Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
 
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://karakeep.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/karakeep
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/karakeep/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin@example.com (KARAKEEP_ADMIN_EMAIL) with KARAKEEP_ADMIN_PASSWORD. Karakeep 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Karakeep, or `servera add -t karakeep`.
+`servera add -t karakeep`, or press + on a Servera dashboard and type Karakeep.

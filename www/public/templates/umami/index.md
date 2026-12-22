@@ -5,8 +5,7 @@ Privacy-friendly web analytics, a Google Analytics alternative, on Postgres.
 - Category: Analytics
 - License: MIT
 - Website: https://umami.is
-- Template: https://github.com/servera-build/servera/tree/main/templates/umami
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/umami/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with UMAMI_ADMIN_PASSWORD, which replaces the umami every Umami starts wit
 
 ## Start it
 
-On a Servera installation: New Project → Template → Umami, or `servera add -t umami`.
+`servera add -t umami`, or press + on a Servera dashboard and type Umami.

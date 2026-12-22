@@ -1,4 +1,4 @@
-# Workspaces
+# People and workspaces
 
 A workspace holds projects and the people who work on them. An installation starts with one,
 **Personal**, and someone who works alone never needs another or anyone in it: nothing asks. Make
@@ -21,7 +21,7 @@ person or an invitation, its name stands in the bar and is a menu:
 An empty workspace you own can be deleted in Settings → People; your last one stays.
 
 A workspace can have a **logo**, shown next to its name in the bar and the menu; without one, the
-name stands alone. Any image the browser can open works: it is cropped to its centre and kept as a
+name stands alone. Any image the browser can open works: it is cropped to its center and kept as a
 256×256 PNG. The API takes a square PNG or JPEG of at most 256 KiB (`PUT
 /api/v1/workspaces/{id}/logo`), never SVG, which can carry script.
 

@@ -5,8 +5,7 @@ Newsletters and mailing lists, with subscribers, campaigns and templates, on Pos
 - Category: Marketing
 - License: AGPL-3.0
 - Website: https://listmonk.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/listmonk
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/listmonk/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with LISTMONK_ADMIN_PASSWORD; then set Settings → General → Root URL t
 
 ## Start it
 
-On a Servera installation: New Project → Template → listmonk, or `servera add -t listmonk`.
+`servera add -t listmonk`, or press + on a Servera dashboard and type listmonk.

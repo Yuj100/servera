@@ -39,7 +39,8 @@ function rewrite(md, fileDocsRel) {
 }
 
 // HTML the documentation means as HTML; any other <word> in prose is a placeholder (<name>,
-// <service>-<project>) that Vue would take for a tag, and {{ for an interpolation.
+// <service>-<project>) that Vue would take for a tag, and {{ for an interpolation. An address in
+// angle brackets is a link.
 const html = new Set(['a', 'b', 'br', 'code', 'details', 'div', 'em', 'i', 'img', 'kbd', 'p', 'pre', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul', 'ol', 'li'])
 function escapeProse(md) {
   let fence = null
@@ -60,7 +61,7 @@ function escapeProse(md) {
           i % 2 === 1
             ? part
             : part
-                .replace(/<(\/?)([A-Za-z][\w.-]*)([^<>]*)>/g, (m, slash, tag) => (html.has(tag.toLowerCase()) ? m : `&lt;${slash}${tag}${m.slice(1 + slash.length + tag.length, -1)}&gt;`))
+                .replace(/<(\/?)([A-Za-z][\w.-]*)([^<>]*)>/g, (m, slash, tag, rest) => (html.has(tag.toLowerCase()) || rest.startsWith('://') ? m : `&lt;${slash}${tag}${m.slice(1 + slash.length + tag.length, -1)}&gt;`))
                 .replace(/\{\{/g, '&#123;&#123;'),
         )
         .join('')

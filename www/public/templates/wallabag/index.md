@@ -5,8 +5,7 @@ Read-it-later app that saves web pages to read without clutter, on Postgres.
 - Category: Content
 - License: MIT
 - Website: https://wallabag.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/wallabag
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/wallabag/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ wallabag with WALLABAG_ADMIN_PASSWORD. The first start installs it and replaces 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Wallabag, or `servera add -t wallabag`.
+`servera add -t wallabag`, or press + on a Servera dashboard and type Wallabag.

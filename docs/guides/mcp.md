@@ -1,4 +1,4 @@
-# The Servera MCP server
+# MCP server
 
 `servera mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI
 agents (Claude Code, Claude Desktop, Cursor, VS Code, …) deploy, inspect and operate your Servera

@@ -5,8 +5,7 @@ A no-code database and Airtable alternative, with an app builder and automations
 - Category: Productivity
 - License: MIT
 - Website: https://baserow.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/baserow
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/baserow/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin@example.com (BASEROW_ADMIN_EMAIL) with BASEROW_ADMIN_PASSWORD. Baserow's f
 
 ## Start it
 
-On a Servera installation: New Project → Template → Baserow, or `servera add -t baserow`.
+`servera add -t baserow`, or press + on a Servera dashboard and type Baserow.

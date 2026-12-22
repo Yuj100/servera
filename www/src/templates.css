@@ -1,0 +1,123 @@
+/* The templates. The list is one sentence to finish, "Run ...", over a wall of names; a template is
+   its name, the map of what it creates, and the line that starts it. A name that is chosen grows
+   into the headline of its page, where the browser can do that. */
+@view-transition{navigation:auto}
+::view-transition-group(*){animation-duration:.44s;animation-timing-function:var(--ease,cubic-bezier(.22,1,.36,1))}
+::view-transition-old(root){animation-duration:.14s}
+::view-transition-new(root){animation-duration:.3s}
+#nav{view-transition-name:bar}
+.app h1 span{view-transition-name:name}
+
+.all li,.app li{--mark:var(--brand,var(--fg))}
+
+/* what can be typed: the letters stand in a span, which gives the field its width */
+.all{min-height:calc(100svh - 56px)}
+.all h1{white-space:nowrap}
+.field{position:relative}
+.field>span{white-space:pre;color:var(--subtle)}
+.typed .field>span{visibility:hidden}
+.field input{position:absolute;inset:-.2em 0;width:calc(100% + .2em);padding:0;border:0;border-radius:0;outline:0!important;background:none;color:var(--fg);font:inherit;letter-spacing:inherit;word-spacing:inherit;appearance:none;cursor:text}
+.field::after{content:"";position:absolute;left:-.035em;top:.09em;width:.032em;min-width:2px;height:.88em;border-radius:99px;background:var(--fg);pointer-events:none;animation:blink 1.1s steps(1) infinite}
+.typed .field::after{left:calc(100% + .015em)}
+.inside .field::after{display:none}
+.field input{caret-color:transparent}
+.inside .field input{caret-color:var(--fg)}
+@keyframes blink{55%{opacity:0}}
+.all .head p{height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the wall: what fits stands out, and nothing moves */
+.all ul{list-style:none;margin:min(5svh,52px) auto 0;padding:0 28px;max-width:58em;text-align:center;font:600 max(19px,min(1.84vw,2.9svh))/1.74 var(--display);letter-spacing:-.022em}
+.all li{display:inline-block;margin:0 .46em;transition:opacity .2s}
+.all li a{display:block;white-space:nowrap}
+.all li svg{width:.96em;height:.96em;margin-right:.36em;vertical-align:-.15em;filter:grayscale(1)}
+.all li:is(.in,:hover,:focus-within) svg{color:var(--mark);filter:none}
+.all li span{text-decoration:underline transparent;text-decoration-thickness:.07em;text-underline-offset:.2em;transition:text-decoration-color .2s}
+.all li:is(.best,:hover) span{text-decoration-color:currentColor}
+.seek li{opacity:.13}
+.seek li:is(.in,:hover,:focus-within){opacity:1}
+.ask a{color:var(--subtle)}
+.ask:is(.in,:hover,:focus-within) a{color:var(--fg)}
+@media (prefers-color-scheme:dark){.all li,.app li{--mark:oklch(from var(--brand,var(--fg)) max(l,.62) c h)}.seek li{opacity:.2}}
+
+/* a template: its first screen is a window */
+.app .first{position:relative;isolation:isolate;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);min-height:calc(100svh - 56px)}
+.app .first::before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(circle at 10px 10px,var(--grain) 1px,transparent 1.5px) 50% 0/20px 20px;-webkit-mask:linear-gradient(transparent 32%,#000 48%,#000 80%,transparent);mask:linear-gradient(transparent 32%,#000 48%,#000 80%,transparent)}
+.app h1{font-size:min(9.2vw,17svh,(100vw - 56px)/var(--em))}
+.app .head p{max-width:46em}
+.room{container-type:size;display:grid;place-items:center;min-height:calc(var(--H)*.86px);margin:min(4svh,44px) 28px}
+.map{--u:min(100cqw/var(--W),100cqh/var(--H),calc(var(--most,1)*max(1.16px,.082vw)));position:relative;width:calc(var(--u)*var(--W));height:calc(var(--u)*var(--H))}
+.map ul{list-style:none;margin:0;padding:0}
+.map li{position:absolute;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*280)}
+.map>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--edge);stroke-width:1.5;stroke-dasharray:5 5}
+.map .tip{fill:var(--edge);stroke:none}
+.narrow{display:none}
+.card{position:relative;z-index:1;display:flex;align-items:center;gap:calc(var(--u)*13);height:calc(var(--u)*80);padding:0 calc(var(--u)*18) 0 calc(var(--u)*17);border-radius:calc(var(--u)*20);background:var(--surface);box-shadow:var(--card-shade)}
+.card>svg{flex:none;width:calc(var(--u)*28);height:calc(var(--u)*28);color:var(--mark)}
+.card p{flex:1;min-width:0;white-space:nowrap}
+.card :is(b,em){display:block;overflow:hidden;text-overflow:ellipsis}
+.card b{font-size:calc(var(--u)*16.5);line-height:1.25;font-weight:600;letter-spacing:-.015em}
+.card em{margin-top:calc(var(--u)*2);font-size:max(11px,calc(var(--u)*13));line-height:1.3;font-style:normal;color:var(--muted)}
+.card>i{flex:none;width:calc(var(--u)*8);width:round(calc(var(--u)*8),1px);aspect-ratio:1;border-radius:50%;background:var(--success)}
+.disk{height:calc(var(--u)*54);margin-top:calc(var(--u)*-20);padding:calc(var(--u)*20) calc(var(--u)*18) 0;border-radius:0 0 calc(var(--u)*20) calc(var(--u)*20);background:var(--surface-3);font-size:max(11px,calc(var(--u)*13));line-height:calc(var(--u)*34);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the line that starts it */
+.run{padding:0 20px min(4svh,36px);text-align:center;color:var(--muted);text-wrap:balance}
+.line{display:inline-flex;align-items:center;gap:22px;height:60px;padding:7px 7px 7px 28px;border-radius:99px;background:var(--accent);color:var(--on-accent)}
+.line code{font:500 17px/1 var(--mono);letter-spacing:-.01em;white-space:nowrap;cursor:text;user-select:all;-webkit-user-select:all}
+.line button{height:100%;padding:0 22px;border:0;border-radius:99px;background:var(--on-accent);color:var(--accent);font-size:15px;font-weight:600;cursor:pointer;transition:transform .16s var(--ease)}
+.line button:active{transform:scale(.97)}
+.line button span{display:grid}
+.line button i{grid-area:1/1;font-style:normal;transition:opacity .2s}
+.line button i+i,.line button.done i{opacity:0}
+.line button.done i+i{opacity:1}
+.line :focus-visible{outline-color:var(--on-accent);outline-offset:-4px;border-radius:99px}
+.run p{margin-top:16px;font-size:15px}
+.run p span{display:inline-block}
+
+/* how one gets in, and the rest in a line */
+.know{max-width:46em;margin:0 auto;padding:clamp(40px,8vh,96px) 28px 40px;text-align:center;font-size:clamp(17px,1.35vw,24px);line-height:1.55;color:var(--muted);text-wrap:pretty}
+.know p+p,.know details+p{margin-top:.7em}
+.know b{color:var(--fg);font-weight:600}
+.know code{font:.88em var(--mono);color:var(--fg);overflow-wrap:anywhere}
+.know summary{display:inline-block;margin-top:10px;color:var(--fg);cursor:pointer;list-style:none;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:.22em}
+.know summary::-webkit-details-marker{display:none}
+.know [open] summary{display:none}
+.know details p{margin-top:14px;font-size:max(16px,.8em);line-height:1.65;text-align:left}
+.know [open]+p:not(.quiet){font-size:max(16px,.8em);text-align:left}
+.know .quiet{margin-top:min(6svh,56px);font-size:14px;color:var(--subtle)}
+.know .quiet a{color:inherit}
+
+@media (max-aspect-ratio:1/1){
+  .app h1{font-size:min(17.4vw,12.5svh,(100vw - 40px)/var(--word))}
+  .all ul{font-size:max(19px,2.5vw)}
+}
+@media (max-width:760px){
+  /* The wall is longer than the window: what fits comes up to the words. */
+  .seek li{display:none}
+  .seek li.in{display:inline-block}
+  .all ul{display:flex;flex-wrap:wrap;justify-content:center;padding:0 12px;line-height:1.9}
+  .all li{margin:0 .4em;order:var(--at,0)}
+  .all .head p{height:2.8em;white-space:normal}
+  .room{container-type:inline-size;min-height:0;margin:28px 20px}
+  .map{--u:min(100cqw/var(--V),1.2px);width:calc(var(--u)*var(--V));height:calc(var(--u)*var(--K))}
+  .map li{left:calc(var(--u)*var(--a));top:calc(var(--u)*var(--b));width:calc(var(--u)*var(--w))}
+  .wide{display:none}
+  .narrow{display:block}
+  .card{gap:calc(var(--u)*8);height:calc(var(--u)*64);padding:0 calc(var(--u)*11) 0 calc(var(--u)*12)}
+  .card>svg{width:calc(var(--u)*24);height:calc(var(--u)*24)}
+  .card p{white-space:normal}
+  .card b{font-size:calc(var(--u)*14.8);line-height:1.2;letter-spacing:-.02em}
+  .card em{margin-top:0;font-size:calc(var(--u)*12.5)}
+  .disk{height:calc(var(--u)*48);padding-inline:calc(var(--u)*14);font-size:calc(var(--u)*12.5);line-height:calc(var(--u)*28)}
+  .line{height:56px;gap:16px;padding-left:22px;max-width:100%}
+  .line code{font-size:min(14.5px,(100vw - 172px)/(var(--n)*.6))}
+  .line button{padding:0 18px;font-size:14.5px}
+  .know{padding-inline:20px}
+}
+/* Without the script the sentence stands, and the wall is the list. */
+@media (scripting:none){
+  .field>span{color:inherit}
+  .field input,.field::after,.all #say span,.line button{display:none}
+  .line{padding-right:28px}
+}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}

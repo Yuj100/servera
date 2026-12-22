@@ -5,8 +5,7 @@ Build AI agents, RAG pipelines and MCP servers visually, and serve them as an AP
 - Category: AI
 - License: MIT
 - Website: https://www.langflow.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/langflow
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/langflow/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin (LANGFLOW_SUPERUSER) with LANGFLOW_SUPERUSER_PASSWORD. Langflow creates it
 
 ## Start it
 
-On a Servera installation: New Project → Template → Langflow, or `servera add -t langflow`.
+`servera add -t langflow`, or press + on a Servera dashboard and type Langflow.

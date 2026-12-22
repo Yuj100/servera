@@ -5,8 +5,7 @@ Chat with your documents and run agents on the LLM provider you choose, with a v
 - Category: AI
 - License: MIT
 - Website: https://anythingllm.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/anythingllm
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/anythingllm/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ The instance password is AUTH_TOKEN; AnythingLLM has no sign-in until it has one
 
 ## Start it
 
-On a Servera installation: New Project → Template → AnythingLLM, or `servera add -t anythingllm`.
+`servera add -t anythingllm`, or press + on a Servera dashboard and type AnythingLLM.

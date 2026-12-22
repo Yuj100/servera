@@ -5,8 +5,7 @@ Cron job and background task monitoring that alerts you when a ping is late, on 
 - Category: Monitoring
 - License: BSD-3-Clause
 - Website: https://healthchecks.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/healthchecks
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/healthchecks/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com with HC_ADMIN_PASSWORD. Sign-up is closed, as it needs an emai
 
 ## Start it
 
-On a Servera installation: New Project → Template → Healthchecks, or `servera add -t healthchecks`.
+`servera add -t healthchecks`, or press + on a Servera dashboard and type Healthchecks.

@@ -5,8 +5,7 @@ Vector database and similarity search for embeddings, with a REST API and a web 
 - Category: AI
 - License: Apache-2.0
 - Website: https://qdrant.tech
-- Template: https://github.com/servera-build/servera/tree/main/templates/qdrant
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/qdrant/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ Every request needs the generated QDRANT__SERVICE__API_KEY, in the api-key heade
 
 ## Start it
 
-On a Servera installation: New Project → Template → Qdrant, or `servera add -t qdrant`.
+`servera add -t qdrant`, or press + on a Servera dashboard and type Qdrant.

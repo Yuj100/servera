@@ -1,4 +1,4 @@
-# Reviewing and deploying changes
+# Changes
 
 A change to a service's settings or variables is saved at once and reaches its containers on the
 next deploy. Until then its card on the map says in blue how many changes wait, and a pill at the foot

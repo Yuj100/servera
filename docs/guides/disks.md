@@ -1,4 +1,4 @@
-# Disks and RAID
+# Disks
 
 A dedicated server keeps its data on its own disks, so a disk failure has to be noticed and handled
 quickly. Servera watches two things on every server and alerts on both

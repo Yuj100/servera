@@ -1,4 +1,4 @@
-# The servera CLI
+# CLI
 
 `servera` deploys and operates apps and databases on your Servera installation from a terminal.
 Its commands and flags follow the Railway CLI, so `railway up` becomes `servera up`, `railway
@@ -8,7 +8,7 @@ logs -b` becomes `servera logs -b`, and so on. The full mapping is in the
 
 In a terminal its screens look like the dashboard: aligned tables, states as a dot and a word,
 lists to move through and filter, a deployment's steps redrawn in place. Piped, with `--json` or
-`--ci`, it prints plain text for scripts. `NO_COLOR` turns colours off, and `SERVERA_THEME=light`
+`--ci`, it prints plain text for scripts. `NO_COLOR` turns colors off, and `SERVERA_THEME=light`
 or `dark` skips asking the terminal for its background ([ADR 0092](../adr/0092-the-cli-looks-like-the-dashboard.md)).
 
 ## Install
@@ -60,9 +60,9 @@ your terminal (the link never carries it, so nobody can send you a link that app
 CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
 an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
-sessions, containers). A paired phone approves it too: in the Servera app, **Settings → You → Agents
-and Tokens → Approve a Sign-In**, type the code and confirm with Face ID
-([Phones](phones.md#approve-a-cli-sign-in)).
+sessions, containers). A paired phone approves it too: in the Servera app,
+**Settings → You → Agents and Tokens → Approve a Sign-In**, type the code and confirm with Face ID
+([iPhone and Mac apps](phones.md#approve-a-cli-sign-in)).
 
 An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
 <hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
@@ -285,7 +285,7 @@ name here (`servera delete`, `servera deploy -t`, `servera service logs`) work w
 
 Every listing command takes `--json`: its values are the API's and do not change, while a table says
 things in the dashboard's words. Commands that destroy something ask for confirmation in a
-terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colours.
+terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
 
 ## Exit codes
 

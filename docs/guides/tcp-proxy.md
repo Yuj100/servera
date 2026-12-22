@@ -1,4 +1,4 @@
-# TCP proxies: public ports for databases and non-HTTP services
+# TCP proxies
 
 HTTP services get domains through the edge. Everything else (a database you want to open from
 your laptop, a game server, an MQTT broker) can get a **TCP proxy**: a public port on the server

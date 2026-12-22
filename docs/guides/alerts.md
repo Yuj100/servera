@@ -1,4 +1,4 @@
-# Alerts: notification channels, webhooks and a service's own alerts
+# Notifications and alerts
 
 Servera tells you when something needs attention:
 

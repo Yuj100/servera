@@ -50,7 +50,7 @@ sends you is a reason to stop. The token the CLI receives expires no later than 
 
 In the app, open **Settings → Phone notifications** and turn **Notifications** on. iOS asks for
 permission the first time. The phone then receives what you choose there: by default every event
-that is critical or a warning (a crash, a failed deploy or backup, a takeover, a triggered monitor),
+that is critical or a warning (a crash, a failed deploy or backup, a takeover, an alert of a service),
 and, if you administer the installation, a server going offline, a disk filling up or failing.
 **Send** under *Send a test* checks the whole way.
 

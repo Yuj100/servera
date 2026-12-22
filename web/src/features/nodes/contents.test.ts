@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/types'
-import { takers } from './contents'
+import { lostWith, takers } from './contents'
 
 const MB = 2 ** 20
 const node = { name: 'a', online: true, capacity: { diskBytes: 1000 * MB, diskFree: 400 * MB } } as ClusterNode
@@ -12,6 +12,8 @@ const contents: NodeContents = {
   services: [service('small', 10, 80), service('large', 300, 1, { environmentName: 'staging' })],
   others: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB }],
   volumes: [volume('one', 'large', 20), volume('two', 'large', 100), volume('left', '', 5)],
+  deleted: [],
+  onlyBackups: 0,
   reported: true,
 }
 
@@ -61,4 +63,11 @@ it('gives no figures of now for a server that does not answer', () => {
   const away = takers({ ...node, online: false }, { ...contents, services: [service('a', 9, 1, { state: 'failed' })] }, 'memory')
   expect(away).toHaveLength(1)
   expect(away[0]).toMatchObject({ figure: '', trouble: undefined })
+})
+
+it('names what is lost with a server that is removed', () => {
+  expect(lostWith({ deleted: [], onlyBackups: 0 })).toBe('')
+  expect(lostWith({ deleted: [], onlyBackups: 1 })).toBe('1 backup without a copy elsewhere goes with it.')
+  expect(lostWith({ deleted: ['orders-db', 'photos'], onlyBackups: 0 })).toBe('orders-db and photos can no longer be put back.')
+  expect(lostWith({ deleted: ['a', 'b', 'c', 'd'], onlyBackups: 12 })).toBe('12 backups without a copy elsewhere go with it, and 4 deleted things can no longer be put back.')
 })

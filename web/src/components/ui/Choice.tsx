@@ -1,6 +1,17 @@
+import type { ReactNode } from 'react'
+import { chooseByArrow } from '@/lib/arrows'
 import { cn } from '@/lib/cn'
 
-/** One option of a radio group that needs a line to tell it from the next; the chosen one is outlined. */
+/** A question that one of a few Choices answers, and one of them always is the answer. */
+export function Choices({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label={label} onKeyDown={chooseByArrow} className={className}>
+      {children}
+    </div>
+  )
+}
+
+/** One option of Choices that needs a line to tell it from the next; the chosen one is outlined. */
 export function Choice({
   on,
   onSelect,
@@ -21,6 +32,8 @@ export function Choice({
       type="button"
       role="radio"
       aria-checked={on}
+      // Tab stops at the one that is chosen; the arrows go through the others.
+      tabIndex={on ? 0 : -1}
       disabled={disabled}
       onClick={onSelect}
       className={cn(

@@ -1,8 +1,9 @@
+import { fold, oneSlip } from '@/lib/fold'
 import { repoName, repoSource } from '@/lib/github'
 import type { FunctionRuntime, GitHubRepo, Stack, Template } from '@/lib/types'
 import { CHOICES, choiceName, type Choice } from './choices'
 import { readSchedule } from './schedule'
-import { understand, type Meaning } from './understand'
+import { isImage, understand, type Meaning } from './understand'
 
 /** Everything there is to add by name. */
 export interface Catalogue {
@@ -34,16 +35,6 @@ const KIN = 420
 const INSIDE = 400
 /** A sentence is work for an agent, unless something here answers most of it. */
 const SENTENCE = 350
-
-/** Small letters without accents, words apart: "Uptime-Kuma" and "uptime kuma" are one name. */
-const fold = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replaceAll('ı', 'i')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
 
 /** Words that say nothing about what is wanted. */
 const SAYS_NOTHING = new Set(
@@ -245,9 +236,10 @@ const choicesOf = ({ versions }: Template): Array<string | undefined> => (versio
 /** What is named, without its version: "postgres:16-alpine", "16 postgres". */
 const unversioned = (text: string) => fold(text.replace(/^\s*v?\d[\d.]*\s+/i, '').replace(/[\s:@]+v?\d.*$/i, ''))
 
+const versionIn = (text: string) => /(?:^|[\s:@v])(\d+(?:\.\d+)*)/i.exec(text)?.[1]
 /** The versions of a database that a text asks for: "16", "v8", "9.7.4". */
 function versionsNamed(database: Template, text: string) {
-  const typed = /(?:^|[\s:@v])(\d+(?:\.\d+)*)/i.exec(text)?.[1]
+  const typed = versionIn(text)
   const fits = (v = '') => v === typed || v.startsWith(`${typed}.`) || !!typed?.startsWith(`${v}.`)
   return typed ? choicesOf(database).filter((version) => fits(versionOf({ database, version }))) : []
 }
@@ -265,10 +257,10 @@ export function findDatabases(databases: Template[], text: string): FoundDatabas
   // "mysql" is MySQL; MariaDB, which only speaks like it, is for "sql". Which version is asked of the one named.
   const named = scored.filter((d) => d.score >= STARTS)
   if (!named.length) return newest(best(scored))
-  return best(named).flatMap((d) => {
-    const asked = versionsNamed(d, text)
-    return inVersions(d, asked.length ? asked : choicesOf(d))
-  })
+  // Redis and Valkey share a name: the one that has the very version is meant.
+  const exact = (d: FoundDatabase) => Number(versionOf(d) === versionIn(text))
+  const asked = best(named).flatMap((d) => inVersions(d, versionsNamed(d, text))).sort((a, b) => exact(b) - exact(a))
+  return asked.length ? asked : best(named).flatMap((d) => inVersions(d, choicesOf(d)))
 }
 
 const byPush = (repos: GitHubRepo[]) => [...repos].sort((a, b) => b.pushedAt.localeCompare(a.pushedAt))
@@ -340,9 +332,10 @@ export function find(text: string, all: Catalogue, home: boolean): Found[] {
     results.splice(half ? 0 : results.length, 0, { is: 'prompt' })
   }
   if (results.length) return results
-  // One word nothing here is called: an image everybody has, or else a wish.
-  const image = /^[a-z0-9][a-z0-9._-]+$/.test(text.trim()) ? [{ is: 'image' as const, image: text.trim() }] : []
-  return KNOWN_IMAGES.includes(text.trim()) ? image : [{ is: 'prompt' }, ...image]
+  // One word nothing here is called: an image, before it is a wish.
+  const image = text.trim().toLowerCase()
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(image)) return [{ is: 'prompt' }]
+  return KNOWN_IMAGES.includes(image) ? [{ is: 'image', image }] : [{ is: 'image', image }, { is: 'prompt' }]
 }
 
 /**
@@ -354,6 +347,8 @@ export function isCertain(text: string, first: Found | undefined): boolean {
   const typed = fold(text)
   if (first.is === 'template') return [first.template.name, first.template.key].some((n) => fold(n).startsWith(typed))
   if (first.is === 'choice') return CHOICES.some((c) => c.key === first.choice && fold(c.name).startsWith(typed)) || !!readSchedule(text)
+  // A word that is only thought to be an image may turn out to be a repository.
+  if (first.is === 'image') return isImage(first.image) || KNOWN_IMAGES.includes(first.image)
   return first.is !== 'prompt' || typed.split(' ').length > 3
 }
 
@@ -376,15 +371,6 @@ function guesses(words: string[], all: Catalogue): Found[] {
     ...all.templates.filter((t) => near(templateEntry(t).names)).map((template) => ({ is: 'template' as const, template })),
     ...CHOICES.filter((c) => near(fold(c.name).split(' '))).map((c) => ({ is: 'choice' as const, choice: c.key })),
   ]
-}
-
-/** The same word but for one wrong, missing, doubled or swapped letter. */
-function oneSlip(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  const [x, y] = [a.slice(i), b.slice(i)]
-  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
 }
 
 /** As much as fits beside a name on one line. */

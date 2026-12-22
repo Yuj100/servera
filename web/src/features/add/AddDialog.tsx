@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { overlayClass, sheetClass } from '@/components/ui/Dialog'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
-import { openingEnvironment, useProject } from '@/lib/queries'
+import { environmentAt, openingEnvironment, useProject } from '@/lib/queries'
 import { Add, type AddHandle } from './Add'
 import { forgetTrip, tripFrom } from './trip'
 import type { Place } from './useCreate'
@@ -12,8 +12,10 @@ import type { Place } from './useCreate'
 export function AddDialog({ open, onOpenChange, projectId, environmentId: env }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; environmentId?: string }) {
   const add = useRef<AddHandle>(null)
   const project = useProject(projectId)
-  const environmentId = env ?? openingEnvironment(project.data?.environments ?? [])?.id
-  const place = useMemo<Place | undefined>(() => (environmentId ? { projectId, environmentId, env } : undefined), [projectId, environmentId, env])
+  const environments = project.data?.environments
+  // One that is gone takes nothing: it goes where the project opens.
+  const environmentId = environments ? (environmentAt(environments, env) ?? openingEnvironment(environments))?.id : env
+  const place = useMemo<Place | undefined>(() => (environmentId ? { projectId, environmentId, env: env && environmentId } : undefined), [projectId, environmentId, env])
   const [trip, setTrip] = useState(() => tripFrom(projectId, 'dialog'))
   // It is in place before it is opened: what is told on opening is kept until then.
   useEffect(() => {
@@ -53,6 +55,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
               place={place}
               trip={trip}
               onDone={() => change(false)}
+              closed={!open}
             />
           )}
         </RD.Content>

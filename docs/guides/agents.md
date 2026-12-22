@@ -10,7 +10,7 @@ would lose data or open it to strangers waits for that person's yes ([Ask first]
 
 ## The fastest way: one prompt
 
-**Copy Prompt** copies this, and you paste it into your agent:
+**Copy Prompt**, beside **New agent** at the end of the list, copies this, and you paste it into your agent:
 
 ```text
 Set up Servera for this project and deploy it:
@@ -25,11 +25,11 @@ The agent installs the CLI, starts the sign-in and waits for you to approve it i
 (the sign-in code is typed there, never carried by a link), registers the MCP server, and does the
 rest. In a folder that is linked to a project, the page that approves it also asks what it is for: this
 project only, for 30 days, or everything you can. The page says when it has signed in, and the agent is
-in the list below under its own name: "Claude Code on <hostname>".
+in the list under its own name: "Claude Code on <hostname>".
 
 ## By hand
 
-**Set Up by Hand** has these commands for each agent, the same with a token, and the note for
+**Set Up by Hand…**, in the ⋯ menu beside it, has these commands for each agent, the same with a token, and the note for
 `AGENTS.md`.
 
 ```bash

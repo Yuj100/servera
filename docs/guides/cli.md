@@ -133,7 +133,7 @@ watching, not the service.
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
-([multi-node guide](multi-node.md)).
+([Several servers](servers.md)).
 
 ## Services, databases, domains, volumes
 
@@ -268,7 +268,7 @@ servera restore old-project        # with its data, domains and ports
 servera config init && servera config plan && servera config apply   # servera.ts, see config as code
 servera cron list
 servera webhook add https://hooks.slack.com/services/…   # alerts, see the alerts guide
-servera monitor add memory_percent --threshold 90 --for 10
+servera alert add memory_percent --threshold 90 --for 10
 servera cron run -s nightly-report
 servera metrics --all              # CPU and memory of every service
 servera node list                  # servers of this installation

@@ -257,7 +257,7 @@ func checkServerURL(ctx context.Context, url, token, nodeID string) error {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	if nodeID != "" && out.NodeID != nodeID {
-		return fmt.Errorf("it answers as another node (%s)", out.NodeID)
+		return fmt.Errorf("it answers as another server (%s)", out.NodeID)
 	}
 	return nil
 }

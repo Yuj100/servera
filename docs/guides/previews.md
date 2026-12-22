@@ -27,9 +27,8 @@ installed on, with **Install…**.
   the project; a pull request over the limit waits and gets a preview when another closes.
 
 The rows below are the open pull requests the project sees. One with a preview opens it; the others
-say what they wait for (**Waiting for a slot**, a fork's commit to be let in) or that their preview
-was deleted. Their ⋯ menus lead to the pull request and delete its preview. **Check Now**, in the
-menu beside the switch, looks at the Git servers at once.
+say what they wait for (**Waiting for a slot**, a fork's commit to be run) or that their preview
+was deleted. Their ⋯ menus lead to the pull request and delete its preview.
 
 ## Which pull requests
 
@@ -37,18 +36,18 @@ A pull request gets a preview when it is open (drafts too), on a repository a se
 environment builds, and aimed at the branch that service follows (`main` for a service that
 follows `main`).
 
-**A pull request from a fork runs only once a project admin approves it.** A preview runs the pull
+**A pull request from a fork runs only when a project admin runs it.** A preview runs the pull
 request's code with a copy of the base environment's variables (not sealed ones), and anyone can
 open a pull request from a fork. Its row says whose fork it is from; **Run…** leads to its changes
-and approves the commit shown, and only that commit
+and runs the commit shown, and only that commit
 ([ADR 0059](../adr/0059-approving-pull-requests-from-forks.md)):
 
-- the preview builds exactly the approved commit, and a push to the fork deploys nothing;
-- a newer commit leaves the preview on the approved one, and the row says **New commit**, until
+- the preview builds exactly the commit you ran, and a push to the fork deploys nothing;
+- a newer commit leaves the preview on that one, and the row says **New commit**, until
   **Run…** again; the pull request's comment says so;
-- Deploy in the preview builds the approved commit too.
+- Deploy in the preview builds that commit too.
 
-The branches of the repository itself need no approval: anyone who can push one runs code with
+The branches of the repository itself run by themselves: anyone who can push one runs code with
 those variables before review. If the base environment holds secrets your repository's
 collaborators must not reach, copy from a staging environment instead, or keep previews off.
 
@@ -85,7 +84,7 @@ from: **Each preview** → **Data in** the database
   cannot restore their backups yet, so their previews start empty.
 - **The backup's data reaches the code of every pull request that gets a preview.** Prefer a backup
   of an environment whose data is anonymized, such as a staging environment kept for it. Pull
-  requests from forks always start empty, approved or not.
+  requests from forks always start empty.
 - A new preview deploys its databases first, restores each chosen backup into its own copy of the
   database (with its new password), and then deploys its apps, so their pre-deploy migrations run
   on top of the restored data. A database gets ten minutes to start and its restore an hour.
@@ -117,7 +116,7 @@ Settings → Environments → **Each preview** → **Sleep after** changes it: 1
 - **Wake Up** on the service's Overview, or a new deployment, wakes it too.
 - Databases, workers and cron jobs never sleep: nothing reaches them through a domain to wake them.
   Calls from another service over the private network do not wake a sleeping app either.
-- The canvas shows a sleeping app as **Asleep**.
+- The map shows a sleeping app as **Asleep**.
 
 See [ADR 0066](../adr/0066-sleeping-previews.md).
 

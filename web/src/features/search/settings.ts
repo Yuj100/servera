@@ -114,7 +114,7 @@ export const PROJECT: Record<ProjectPane, Entry[]> = {
     e('Pull request previews', 'pr preview environments branches'),
     e('Build logs on GitHub', 'checks pull request public details'),
   ],
-  access: [e('Access', 'project tokens ci')],
+  access: [e('Tokens', 'project access api ci')],
   webhooks: [e('Webhooks', 'events callback http slack discord notify')],
 }
 

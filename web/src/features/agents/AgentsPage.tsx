@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Group, Groups } from '@/components/Pane'
+import { Group } from '@/components/Pane'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { Unread } from '@/features/settings/Unread'
 import { api } from '@/lib/api'
@@ -15,8 +15,8 @@ import { SetUp } from './SetUp'
 const PATIENCE = 20 * 60_000
 
 /**
- * Settings → You → Agents and Tokens: a prompt that sets any agent up, and one list of everything
- * that signs in as you without a browser (an agent is a token with a name).
+ * Settings → You → Agents and Tokens: one list of everything that signs in as you without a browser
+ * (an agent is a token with a name), and at its end the two ways to one more.
  */
 export function AgentsPage() {
   // The tokens there were when the prompt was copied: the next sign-in is the agent that got it.
@@ -38,18 +38,16 @@ export function AgentsPage() {
     void tokens.refetch().then(({ data }) => data && setBefore(new Set(data.map((t) => t.id))))
   }
 
+  if (failure)
+    return (
+      <Group>
+        <Unread title="Agents and tokens" error={failure} busy={tokens.isFetching} onRetry={tokens.refetch} />
+      </Group>
+    )
+  if (!tokens.data) return <SkeletonRows rows={lastTime} mark />
   return (
-    <Groups>
+    <KeyList tokens={tokens.data} arrived={arrived?.id}>
       <SetUp waiting={before !== undefined && !arrived} arrived={arrived && nameOf(arrived)} onCopied={wait} />
-      {failure ? (
-        <Group>
-          <Unread title="Agents and tokens" error={failure} busy={tokens.isFetching} onRetry={tokens.refetch} />
-        </Group>
-      ) : tokens.data ? (
-        <KeyList tokens={tokens.data} arrived={arrived?.id} />
-      ) : (
-        <SkeletonRows rows={lastTime} mark />
-      )}
-    </Groups>
+    </KeyList>
   )
 }

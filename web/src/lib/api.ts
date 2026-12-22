@@ -326,7 +326,6 @@ export const api = {
   previews: (projectId: UUID) => request<ProjectPreviews>('GET', `/projects/${projectId}/previews`),
   setPreviews: (projectId: UUID, settings: Schemas['PutPreviewsRequest']) =>
     request<ProjectPreviews>('PUT', `/projects/${projectId}/previews`, { body: settings }),
-  syncPreviews: (projectId: UUID) => request<ProjectPreviews>('POST', `/projects/${projectId}/previews/sync`),
   /** Lets a fork's pull request run its preview, at exactly this commit (ADR 0059). */
   approvePreview: (projectId: UUID, previewId: UUID, sha: string) =>
     request<ProjectPreviews>('POST', `/projects/${projectId}/previews/${previewId}/approve`, { body: { sha } }),
@@ -532,6 +531,8 @@ export const api = {
     request<Schemas['ListWebhooksResponse']>('GET', `/projects/${projectId}/webhooks`),
   createWebhook: (projectId: UUID, input: Schemas['CreateWebhookRequest']) =>
     request<Schemas['CreateWebhookResponse']>('POST', `/projects/${projectId}/webhooks`, { body: input }),
+  checkWebhook: (projectId: UUID, input: Schemas['CheckWebhookRequest']) =>
+    request<Schemas['CheckChannelResponse']>('POST', `/projects/${projectId}/webhooks/check`, { body: input }),
   updateWebhook: (id: UUID, input: WebhookInput) => request<Webhook>('PATCH', `/webhooks/${id}`, { body: input }),
   webhookDeliveries: (id: UUID) => request<WebhookDelivery[]>('GET', `/webhooks/${id}/deliveries`),
   renameEnvironment: (projectId: UUID, envId: UUID, name: string) =>
@@ -764,7 +765,7 @@ export const api = {
     request<void>('POST', `/services/${id}/database/key`, { query: env(environmentId), body: w }),
 
   // The move from Railway kept with an imported project (ADR 0025).
-  migration: (projectId: UUID) => request<Migration>('GET', `/projects/${projectId}/migration`),
+  migration: (projectId: UUID) => request<Migration | null>('GET', `/projects/${projectId}/migration`),
   cutoverPlan: (projectId: UUID, environmentId: UUID) =>
     request<CutoverPlan>('GET', `/projects/${projectId}/migration/cutover`, { query: env(environmentId) }),
   startCutover: (projectId: UUID, environmentId: UUID, input: Schemas['CutoverRequest']) =>

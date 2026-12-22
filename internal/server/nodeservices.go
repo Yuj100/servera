@@ -72,6 +72,11 @@ type NodeContents struct {
 	Services []NodeService   `json:"services" nullable:"false"`
 	Others   []NodeContainer `json:"others" nullable:"false"`
 	Volumes  []NodeVolume    `json:"volumes" nullable:"false"`
+	// Deleted names what was deleted, can still be put back, and has its data on this server: it goes
+	// for good with the server.
+	Deleted []string `json:"deleted" nullable:"false"`
+	// OnlyBackups is how many backups have no copy anywhere but on this server.
+	OnlyBackups int `json:"onlyBackups"`
 	// Reported is false for a server that has not said what runs on it since Servera started.
 	Reported bool `json:"reported"`
 }
@@ -97,7 +102,7 @@ func (s *Server) nodeServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeContents, error) {
-	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}}
+	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}, Deleted: []string{}}
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
@@ -112,7 +117,29 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 		return out, err
 	}
 	out.Volumes = vols
-	return out, nil
+	out.Deleted, out.OnlyBackups, err = s.store.onlyOnNode(ctx, nodeID)
+	return out, err
+}
+
+// onlyBackupsSQL picks the backups that a server's removal loses: finished, kept on it, and copied
+// nowhere else. $1 is the server.
+const onlyBackupsSQL = `node_id=$1 AND status='succeeded' AND offsite_status <> 'uploaded'`
+
+// onlyOnNode says what else is lost with a server, beside what runs on it: the data of deleted things
+// that can still be put back, and backups without a copy elsewhere.
+func (s *Store) onlyOnNode(ctx context.Context, nodeID uuid.UUID) (deleted []string, backups int, err error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT d.name FROM deletions d JOIN volumes v ON v.deletion_id=d.id
+		WHERE v.node_id=$1 AND v.purged_at IS NULL AND d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now() ORDER BY d.name`, nodeID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if deleted, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return nil, 0, err
+	}
+	// The backups of what is gone for good lead nowhere.
+	err = s.db.QueryRow(ctx, `SELECT count(*) FROM backups b WHERE `+onlyBackupsSQL+` AND EXISTS (SELECT 1 FROM services sv LEFT JOIN deletions d ON d.id=sv.deletion_id
+		WHERE sv.id=b.service_id AND (sv.deleted_at IS NULL OR d.gone_at IS NULL AND d.keep_until > now()))`, nodeID).Scan(&backups)
+	return deleted, backups, err
 }
 
 // servicesOn sorts what a server reported by service. One that is away goes on having what it said

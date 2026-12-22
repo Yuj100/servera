@@ -8,6 +8,8 @@ Development is **local-first**: everything up to M11 is built and tested on a de
 machine (Docker + an Ubuntu VM that mirrors production). The production server is bought
 only when we are ready to migrate real projects (M12).
 
+**Now: public preview.** What each release brought is in the [changelog](../CHANGELOG.md).
+
 Status: ✅ done · 🚧 in progress · ⏳ next · ○ planned
 
 ---
@@ -41,167 +43,6 @@ A milestone is done only when all of these hold:
 - **Documented:** user docs, operator docs and ADRs for decisions that are hard to reverse.
 
 ---
-
-## Current state (2026-12-18): public preview, v0.1.0-rc.28
-
-The repository is public under Apache-2.0, release candidates are published with signed images, and
-a staging installation runs on a real server. The work covers most of M1-M11; each milestone below
-lists what is done (✅) and what remains.
-
-- ✅ Control plane: projects, environments (with copy), services, per-environment config,
-  encrypted variables with references, deployments with logs, domains, volumes, backups,
-  users/sessions/API tokens, RBAC, audit log
-- ✅ Node agent: desired-state reconciliation, health checks, crash/OOM detection, metrics,
-  builds (Railpack/Dockerfile via BuildKit), edge configuration, log streaming, backups/restores
-- ✅ Zero-downtime deploys, rollback/redeploy, cancel, pre-deploy commands, cron services
-- ✅ Databases (Postgres, Valkey/Redis, MySQL, MongoDB) with daily backups by default,
-  restore with checksum + safety backup, final backup before delete
-- ✅ Auto-deploy on new commits (polling, works without a public URL)
-- ✅ Railway importer: plan preview and import of every environment, each with its own services and branches (services, settings, variables with
-  references, domains, volumes, databases with their credentials) + database data import from a URL
-  ([guide](guides/import-from-railway.md))
-- ✅ Data of a database: browse and edit Postgres, MySQL and MariaDB tables, MongoDB documents and
-  Redis keys, read-only queries by default, health findings with fixes, Postgres extensions
-  ([guide](guides/databases.md), [ADR 0026](adr/0026-database-browser.md)); ✅ PgBouncer connection pooling
-  ([ADR 0062](adr/0062-connection-pooling.md));
-  🚧 high availability: Postgres with a standby and automatic takeover (beta), MySQL and MongoDB next
-  (M12.5)
-- 🚧 Database images ([ADR 0027](adr/0027-database-images.md)): ✅ Servera's PostgreSQL 16/17/18
-  images with ~95 extensions, built, tested and signed per release; ✅ version choice and a stable
-  collation for new databases; ✅ declared extensions (loaded at start when needed, created after each
-  deploy, in `servera.ts` too); ✅ rebuilds (image family, major upgrade, collation) with verification,
-  Put Back and Finish, and image updates; ✅ custom images with compatibility checks; ✅ Valkey bundle with data checks; ✅ MySQL and MariaDB LTS releases with in-place upgrades and data checks; ✅ pinned images, image updates and the version catalog with end-of-support warnings ([ADR 0029](adr/0029-pinned-images-and-version-catalog.md)); ○ MongoDB
-  versions
-- ✅ Moving from Railway: the move kept with the project, verified data copies of Postgres, MySQL,
-  MariaDB, Redis and MongoDB (rows counted on both sides), a guided switch (pause Railway's apps, last copy, DNS through Cloudflare, certificates)
-  with Move Back ([ADR 0025](adr/0025-moving-from-railway.md)); ○ continuous replication until the
-  switch for large databases; ○ automated volume copy of apps
-- ✅ Dashboard: projects, Railway-style canvas, service panel (deployments, live build/runtime logs, a terminal into the container,
-  variables with references suggested as they are typed, metrics, settings, domains, volumes, backups, data import),
-  environments, shared variables, connection lines between services, undeployed-change states, Health per environment (charts, errors, who changed what), a central searchable log store per environment, nodes, ⌘K palette, Railway import, dark/light themes
-- ✅ Off-site backups (SFTP / S3, age-encrypted) with recovery key, continuous WAL archiving and
-  point-in-time recovery for Postgres into a new service ([backups guide](guides/backups.md))
-- ✅ Daily control-plane database backups and a tested disaster-recovery runbook
-  ([disaster recovery](guides/disaster-recovery.md))
-- ✅ Installer for Ubuntu 24.04/26.04 ([installation guide](guides/installation.md)); tested on a fresh
-  VM and on a real server (staging)
-- ✅ GitHub App via one-click manifest flow: private repositories, verified webhooks with watch paths,
-  commit statuses, repository listing ([GitHub guide](guides/github.md)); ✅ check runs and GitHub
-  deployments with View deployment, opt-in failed build logs for private repositories
-  ([ADR 0064](adr/0064-github-deployments.md))
-- ✅ One list that starts everything, for a new project and in one: a repository (by name or link,
-  with the account connected on the way), a database, a template, an image, a function, a cron job, a
-  bucket, a Compose file, a move from Railway, or a prompt for an agent
-  ([guide](guides/new-project.md))
-- ✅ Templates: n8n, Uptime Kuma, Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden,
-  NocoDB and GlitchTip with the databases they need, wired by references
-  ([ADR 0030](adr/0030-stacks.md)); ✅ each a Compose file in `templates/`, tested on every change
-  ([ADR 0040](adr/0040-templates-as-compose-files.md)); ✅ from the CLI (`servera add -t`) and the
-  MCP tools; ✅ a larger catalog (79 apps, AI apps among them: Dify, Langflow, LiteLLM, LocalAI…);
-  ○ save a project as a template
-- ✅ Pull request previews: an environment per open pull request of the same repository, empty
-  databases with new passwords, its own domains, deleted on close; webhook and polling, a limit,
-  commit statuses and a pull request comment ([ADR 0041](adr/0041-pull-request-previews.md),
-  [guide](guides/previews.md)); ✅ previews for forks after approval ([ADR 0059](adr/0059-approving-pull-requests-from-forks.md)); ✅ previews' apps sleep while unvisited ([ADR 0066](adr/0066-sleeping-previews.md)); ✅ variables kept out of previews (sealed variables, [ADR 0051](adr/0051-sealed-variables.md));
-  ✅ seeding a preview from a chosen backup ([ADR 0087](adr/0087-seeding-previews-from-a-chosen-backup.md))
-- ✅ Importing a Docker Compose file: ordinary services, managed databases, previewed on a canvas
-  ([ADR 0038](adr/0038-docker-compose-import.md), [guide](guides/compose.md))
-- ✅ One stable private name and address per service across deploys, restarts and moves, checked
-  with long-running clients ([ADR 0028](adr/0028-stable-service-addresses.md))
-- ✅ Canvases laid out by how requests flow, with Arrange
-- ✅ Multi-node: join command, WireGuard mesh with routed subnets and cross-node isolation, proxies for
-  private names across nodes, edge routing to any node, placement, cordon/drain, moving services and
-  volumes with checksummed transfer ([multi-node guide](guides/multi-node.md), [ADR 0011](adr/0011-multi-node.md))
-- ✅ Servers behind a router (home and office machines with no public address): they dial out, take
-  only the work moved to them, do not vote, and reach each other through a public server; the
-  Servers page shows a private network that does not connect ([ADR 0085](adr/0085-servers-without-a-public-address.md));
-  ○ TCP proxies for their services, published on a public server
-- ✅ An installation with no public server, reached through a Cloudflare Tunnel the control plane
-  keeps, with a proxied record for every hostname it serves ([ADR 0086](adr/0086-an-installation-with-no-public-server.md));
-  ○ more servers in a tunnel installation; ○ moving it to a public address
-- ✅ Servera on your own computer: a guide for an Ubuntu VM on a Mac (checked with Lima on Apple
-  Silicon), Windows or another Linux ([guide](guides/your-own-computer.md)); ○ checked on Windows
-- ✅ A Mac as a server in one click: Servera for Mac's This Mac → Use This Mac (1.3) runs a Linux VM
-  with a bundled Lima and joins it behind a router, starts it at login and keeps the Mac awake
-  ([ADR 0088](adr/0088-a-mac-as-a-server-in-one-click.md)), checked on a real installation;
-  ○ Windows
-- ✅ `servera` CLI with Railway's commands and flags (device login, `up` from a local directory,
-  logs, variables, `run`/`shell`, `ssh`/`connect` into containers, domains, volumes, backups, PITR,
-  `api`) and a local MCP server with Railway's tool names plus Postgres tuning tools
-  ([CLI guide](guides/cli.md), [MCP guide](guides/mcp.md), [parity matrix](research/railway-cli-mcp-parity.md),
-  [ADR 0012](adr/0012-cli-and-mcp.md))
-- ✅ An Agents page with a set-up prompt for AI agents, a CLI installer served by every installation,
-  and `mcp install` for Claude Code, Cursor, VS Code, Codex, Gemini CLI and Windsurf ([guide](guides/agents.md))
-- ✅ CLI screens in the dashboard's look for people in a terminal: aligned tables, filterable
-  choices, `up` and `service move` steps, readable logs across services; plain text for scripts
-  ([ADR 0092](adr/0092-the-cli-looks-like-the-dashboard.md)), and installers that open with the mark
-  ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)); ○ `servera logs -i`, a full-screen log viewer
-- 🚧 From your own computer to a server ([ADR 0097](adr/0097-the-public-door.md), [ADR 0098](adr/0098-from-your-computer-to-a-server.md), [ADR 0099](adr/0099-a-private-installation-on-your-mac.md)):
-  ✅ moves with data that survive a dropped home line; ✅ a whole installation on a Mac from the app,
-  private until it is published ([guide](guides/your-own-computer.md));
-  ○ Publish with one button (directly, or through the owner's own Cloudflare account); ○ connect a
-  real server and make it the home; ○ move everything there and switch the computer off
-- ✅ A free name under `servera.run` for installations without a domain, until they move to their own
-  ([ADR 0094](adr/0094-a-free-name-for-every-installation.md)); ✅ the page, terms and abuse contacts ([names/](../names/README.md)),
-  the names service at `names.servera.build`, the installer's `--free-name`, renewal and release, the
-  edge's wildcard certificate
-- ✅ Moving the installation's dashboard and apps domains from Settings → Domains: proven first, old names
-  served until retired, other servers following on their own ([guide](guides/moving-domains.md),
-  [ADR 0095](adr/0095-moving-the-installations-domains.md))
-- ✅ TCP proxies with Railway's variables and `*_PUBLIC_URL` connection strings ([guide](guides/tcp-proxy.md));
-  ✅ TLS for databases, with a certificate clients can verify and Require TLS
-  ([ADR 0037](adr/0037-tls-for-tcp-proxies.md))
-- ✅ HTTP logs with request IDs, request/error-rate/latency metrics ([guide](guides/http-logs.md))
-- ✅ Webhooks (Slack, Discord, signed JSON) for deploy, crash, OOM, backup and monitor events, with
-  names, custom headers and per-environment scope, and metric monitors ([alerts guide](guides/alerts.md))
-- ✅ Project settings pages: environments (add, rename, delete) and previews, project-only tokens for
-  CI and AI agents, webhooks, deleting the project ([experience design](design/experience.md))
-- ✅ Database password rotation with dependent redeploys ([guide](guides/database-passwords.md))
-- ✅ File browse/download for services and volumes from the CLI
-- ✅ Config as code: typed `servera.ts` (or `servera.json`) and `railway.json` ([guide](guides/config-as-code.md))
-- ✅ Scoped API tokens with revocation ([guide](guides/api-tokens.md))
-- ✅ Cron run history with a Cron run failed alert ([guide](guides/cron-jobs.md), [ADR 0055](adr/0055-cron-runs.md))
-- ✅ Change sets: every waiting change reviewed with its values and author, put back one at a time,
-  and deployed together with a note kept in Activity, in the order their references need ([guide](guides/changes.md), [ADR 0056](adr/0056-change-sets.md))
-- ✅ Environment sync: copy the chosen settings and variables of one environment into another, to
-  review and deploy there ([guide](guides/changes.md#sync-from-another-environment), [ADR 0057](adr/0057-environment-sync.md))
-- ✅ Domains for the team only: a domain behind Servera's sign-in, open only to people who can see
-  its project ([guide](guides/domains.md#only-the-team), [ADR 0058](adr/0058-domains-behind-sign-in.md))
-- ✅ Previews for pull requests from forks, each commit approved by a project admin
-  ([guide](guides/previews.md#which-pull-requests), [ADR 0059](adr/0059-approving-pull-requests-from-forks.md))
-- ✅ Overlap and draining as two settings, as on Railway ([ADR 0060](adr/0060-overlap-and-draining.md))
-- ✅ Wildcard domains, each name with its own certificate ([guide](guides/domains.md#wildcards), [ADR 0061](adr/0061-wildcard-domains.md))
-- ✅ An audit log for workspace admins, with the installation's own entries for its administrator
-  ([workspaces guide](guides/workspaces.md#activity-log), [ADR 0054](adr/0054-audit-log.md))
-- ✅ Automatic image updates in a window, once per image ([images guide](guides/images.md#update-automatically),
-  [ADR 0053](adr/0053-automatic-image-updates.md))
-- ✅ Health checks by path or command, and Keep checking after deploy with restarts by the restart
-  policy ([guide](guides/health-checks.md), [ADR 0052](adr/0052-liveness-checks.md))
-- ✅ Sealed variables: deployments get them, the API never returns them, copies and previews leave
-  them out ([variables guide](guides/variables.md#sealed-variables), [ADR 0051](adr/0051-sealed-variables.md))
-- ✅ Private container registries per workspace or namespace, used for every pull and the update check
-  ([images guide](guides/images.md#private-registries), [ADR 0050](adr/0050-private-registries.md))
-- ✅ Automatic test restores (weekly, from the copy elsewhere first, alert on failure) ([backups](guides/backups.md#test-restores))
-- ✅ Stored metrics history (7 days) for nodes and services
-- ✅ Notification channels (Slack, Discord, Telegram, email, webhook) and platform alerts
-- ✅ Signed multi-arch release images, CLI release binaries, upgrades with database backup and automatic
-  rollback ([upgrading](guides/upgrading.md), [ADR 0015](adr/0015-releases-and-upgrades.md))
-- ✅ Build isolation: escaping symlinks removed, scoped Git credentials, per-service caches, private
-  BuildKit ([ADR 0016](adr/0016-build-isolation.md))
-- ✅ Security hardening from the first review: setup token, outbound request guard (SSRF), sign-in
-  limits per address and account, session lifetime, CLI login phishing protection, scoped
-  installation endpoints, container limits, CSP ([security model](architecture/security.md))
-- ✅ Buckets: S3-compatible object storage on Garage, one bucket and key per environment, hourly
-  encrypted off-site copies with restore ([guide](guides/buckets.md), [ADR 0017](adr/0017-object-storage.md))
-- ✅ An S3 server in a Compose file or a template becomes a bucket, with browser uploads (CORS)
-  ([ADR 0080](adr/0080-s3-servers-in-compose-files-become-buckets.md))
-- ✅ A service's user, working directory and shared memory, carried from Compose files too
-  ([ADR 0081](adr/0081-container-user-working-directory-and-shared-memory.md))
-- ✅ Language guides with tested examples: Node, Python, Go, PHP, Ruby, Java, Rust, static,
-  Dockerfile ([languages](guides/languages.md), `scripts/languages-test.sh`)
-- ✅ Experience redesign: black-and-white visual language, sidebar window, Overview, inspector with an
-  Overview section, System Settings–style settings ([experience design](design/experience.md))
-- ⏳ Next: shared certificates across nodes, network/DNS logs
 
 ## Road to 1.0
 
@@ -257,6 +98,21 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
 
 From 1.0 on, the API (`/api/v1`), the CLI's commands and flags, `servera.ts` and the template format
 change only in ways that keep working, and anything to remove is deprecated for a release first.
+
+## Also open
+
+Wanted, not held to 1.0, and in none of the milestones below:
+
+- 🚧 From your own computer to a server ([ADR 0098](adr/0098-from-your-computer-to-a-server.md)):
+  ○ **Publish** with one button; ○ connect a real server and make it the home; ○ move everything there
+  and switch the computer off
+- ○ Servers behind a router: TCP proxies for their services, published on a public server; more
+  servers in a tunnel installation, and moving it to a public address
+- ○ Your own computer as a server on Windows: the guide checked, then one click
+- ○ A project saved as a template
+- ○ A choice of MongoDB versions
+- ○ `servera logs -i`, a full-screen log viewer
+- ○ Certificates shared between servers; network and DNS logs
 
 ---
 
@@ -447,8 +303,8 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Read a Railway project through Railway's public API: services, sources, build/deploy settings,
   variables and references, domains, volumes, cron, health checks, replicas
 - Recreate it in Servera with a dry-run diff before applying
-- Data migration: Postgres (`pg_dump`/`pg_restore` or logical replication for near-zero downtime),
-  MySQL, Redis, MongoDB, volume contents
+- Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
+  switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.

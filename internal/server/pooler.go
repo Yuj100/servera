@@ -52,25 +52,18 @@ func (s *Server) putPooling(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("connection pooling is for Postgres databases")})
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	cfg := inst.Config
-	if cfg.Database == nil {
-		cfg.Database = &model.DatabaseConfig{}
-	} else {
-		d := *cfg.Database
-		cfg.Database = &d
-	}
 	p := in.PoolingConfig
-	cfg.Database.Pooling = &p
-	if err := cfg.Validate(); err != nil {
-		s.fail(w, validationError{err})
-		return
-	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	cfg, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) error {
+		if cfg.Database == nil {
+			cfg.Database = &model.DatabaseConfig{}
+		}
+		cfg.Database.Pooling = &p
+		if err := cfg.Validate(); err != nil {
+			return validationError{err}
+		}
+		return nil
+	})
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

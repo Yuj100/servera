@@ -662,7 +662,7 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 		b.WriteString("\n" + seedLines(r.Databases, baseName))
 	}
 	if row.State == "approval" {
-		fmt.Fprintf(&b, "\nNewer commits of this %s come from a fork: they run once a maintainer of the project approves them in Servera.\n", change)
+		fmt.Fprintf(&b, "\nNewer commits of this %s come from a fork: they run once a maintainer of the project runs them in Servera.\n", change)
 	}
 	fmt.Fprintf(&b, "\n[Open in Servera](%s/projects/%s?env=%s) · The preview's databases start empty unless the project starts them from a backup, and it is deleted when the %s is closed.\n",
 		s.publicURL(), p.ID, envID, change)
@@ -1019,11 +1019,11 @@ func (s *Server) approvePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	case row.State != "fork" && row.State != "approval":
 		previewMu.Unlock()
-		s.fail(w, validationError{errors.New("only a pull request from a fork waits for approval")})
+		s.fail(w, validationError{errors.New("only a pull request from a fork waits to be run")})
 		return
 	case in.SHA == "" || in.SHA != row.HeadSHA:
 		previewMu.Unlock()
-		s.fail(w, conflictError{errors.New("the pull request has new commits since this list was loaded: look at them, then approve again")})
+		s.fail(w, conflictError{errors.New("the pull request has new commits since this list was loaded: look at them, then run it again")})
 		return
 	}
 	uid := principal(r.Context()).UserID

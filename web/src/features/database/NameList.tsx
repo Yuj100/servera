@@ -45,7 +45,7 @@ export function NameList({
 
   if (!tables) {
     return (
-      <div role="status" aria-label="Loading" className="flex flex-col gap-0.5 pr-3 pl-5 animate-appear">
+      <div role="status" aria-label="Loading" className="flex flex-col pt-0.5 pr-3 pl-5 animate-appear">
         {['w-24', 'w-32', 'w-20', 'w-28', 'w-16'].map((w) => (
           <span key={w} className="flex h-9 items-center px-3.5">
             <Skeleton className={cn('h-3', w)} />
@@ -57,7 +57,8 @@ export function NameList({
   return (
     <nav
       aria-label={label}
-      className="flex h-full flex-col overflow-y-auto overscroll-contain pr-3 pb-(--foot) pl-5"
+      // Line for line with the grid beside it: a schema stands where that has its names, a table as high as a row.
+      className={cn('flex h-full flex-col overflow-y-auto overscroll-contain pr-3 pb-(--foot) pl-5', !several && tables.length <= MANY && 'pt-0.5')}
       onKeyDown={(e) => listKeys(e, 'a')}
     >
       {tables.length > MANY && (
@@ -66,8 +67,8 @@ export function NameList({
         </div>
       )}
       {groups.map(([schema, names]) => (
-        <div key={schema} role="group" aria-label={several ? schema : undefined} className="flex shrink-0 flex-col gap-0.5 not-last:pb-4">
-          {several && <h3 className="truncate px-3.5 pb-1 font-sans text-caption text-fg-subtle">{schema}</h3>}
+        <div key={schema} role="group" aria-label={several ? schema : undefined} className="group/schema flex shrink-0 flex-col">
+          {several && <h3 className="h-9 shrink-0 truncate px-3.5 pt-3 text-caption text-fg-subtle group-first-of-type/schema:h-10 group-first-of-type/schema:pt-2.5">{schema}</h3>}
           {names.map((t) => {
             const id = tableId(t)
             const current = id === open

@@ -1281,7 +1281,7 @@ func parseTime(s string) (time.Time, error) {
 func nodeCmd() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{Use: "node", Aliases: []string{"nodes"}, Short: "List the servers of this installation"}
-	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List nodes", RunE: func(cmd *cobra.Command, _ []string) error {
+	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the servers", RunE: func(cmd *cobra.Command, _ []string) error {
 		cfg, err := LoadConfig()
 		if err != nil {
 			return err

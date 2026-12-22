@@ -22,7 +22,7 @@ What is broken comes first, then what waits for you. In a project, its own rows 
 | Dot | Examples |
 |---|---|
 | Red: broken now | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails |
-| Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A deploy from a fork that waits for approval |
+| Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A pull request from a fork that runs only when you run it |
 
 While nothing needs you there may be **one suggestion** under what was checked: an update is ready, a
 database has a newer image, your account has no second step. Suggestions are not counted, and never

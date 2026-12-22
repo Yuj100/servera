@@ -105,13 +105,13 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
     next === 'open' ? (
       <LinkButton href={domainHref(domain!)}>Open</LinkButton>
     ) : !actions.canDeploy || problem || !next ? null : next === 'cancel' ? (
-      <Button loading={actions.pending.cancel} onClick={() => actions.cancel(d)}>
+      <Next is={next} loading={actions.pending.cancel} onPress={() => actions.cancel(d)}>
         Cancel
-      </Button>
+      </Next>
     ) : (
-      <Button loading={actions.pending.again} onClick={() => (next === 'putBack' ? actions.putBack(d) : actions.redeploy(d))}>
+      <Next is={next} loading={actions.pending.again} onPress={() => (next === 'putBack' ? actions.putBack(d) : actions.redeploy(d))}>
         {next === 'putBack' ? 'Put This One Back' : actions.againLabel(d)}
-      </Button>
+      </Next>
     )
   const menu = (
     <MenuRoot>
@@ -195,6 +195,22 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   )
 }
 
+/**
+ * A press can put the opposite in its own place, Cancel where Redeploy was: the second half of a double
+ * click is not meant for that one.
+ */
+function Next({ is, loading, onPress, children }: { is: string; loading: boolean; onPress: () => void; children: ReactNode }) {
+  const since = useRef(0)
+  useEffect(() => {
+    since.current = Date.now()
+  }, [is])
+  return (
+    <Button loading={loading} onClick={() => Date.now() - since.current > 600 && onPress()}>
+      {children}
+    </Button>
+  )
+}
+
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
   const a = document.createElement('a')
@@ -227,8 +243,11 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
           <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className={cn(says !== first && 'animate-label-in')}>
-              {says}
+            {/* Not a status: in a heading that is left out of what the heading says. */}
+            <span aria-live="polite">
+              <span key={says} className={cn('inline-block', says !== first && 'animate-label-in')}>
+                {says}
+              </span>
             </span>
             {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
           </h3>

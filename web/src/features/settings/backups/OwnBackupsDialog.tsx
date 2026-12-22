@@ -5,6 +5,7 @@ import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { cn } from '@/lib/cn'
 import { absoluteTime, bytes } from '@/lib/format'
 import type { ControlPlaneBackup } from '@/lib/types'
+import { reasonOf } from '../../backups/reasons'
 import { moment } from '../../backups/words'
 import { isGood } from './own'
 import { storageFault } from './problems'
@@ -73,5 +74,5 @@ export function OwnBackupsDialog({
 /** Why it failed, or did not reach the storage elsewhere, or was never copied there. */
 function noteOf(b: ControlPlaneBackup, elsewhere: boolean): string | undefined {
   if (b.offsite === 'failed') return storageFault(b.error ?? '')
-  return b.error || (elsewhere && b.offsite === 'none' ? 'On this server only' : undefined)
+  return (b.error && reasonOf(b.error)) || (elsewhere && b.offsite === 'none' ? 'On this server only' : undefined)
 }

@@ -123,20 +123,18 @@ test('says when it updates by itself, and what it leaves to a person', () => {
   const window = { startHour: 2, endHour: 5, days: [0] }
   const tuesday = new Date('2026-12-22T12:00:00Z')
   const row = (over: Partial<UpgradeInfo>, version = v()) => autoRow(version, u(over), tuesday)
-  expect(row({})).toEqual({ value: 'Off' })
-  expect(row({ auto: { window } })).toEqual({ value: 'Sun', hours: ', 02:00–05:00 UTC' })
-  expect(row({ auto: { window: { startHour: 0, endHour: 0, days: [1, 2, 3, 4, 5] } } })).toEqual({ value: 'Weekdays' })
-  expect(row({ auto: { window, next: 'v0.1.1' } })).toEqual({ value: '0.1.1, Sunday', hours: ' 02:00 UTC' })
-  expect(row({ auto: { window: { startHour: 10, endHour: 14 }, next: 'v0.1.1' } })).toEqual({ value: '0.1.1, in a few minutes' })
+  expect(row({})).toEqual({})
+  expect(row({ auto: { window } })).toEqual({})
+  expect(row({ auto: { window, next: 'v0.1.1' } })).toEqual({ next: '0.1.1, Sunday' })
+  expect(row({ auto: { window: { startHour: 10, endHour: 14 }, next: 'v0.1.1' } })).toEqual({ next: '0.1.1, in a few minutes' })
   expect(row({ auto: { window, asks: 'v0.1.1' } })).toMatchObject({ tone: 'warning', note: expect.stringMatching(/^0\.1\.1 waits for you/) })
   expect(row({ auto: { window } }, v({ checkEnabled: false }))).toMatchObject({ tone: 'warning' })
   const failed = plan('failed', { version: 'v0.1.1', auto: true, finishedAt: '2026-12-20T03:00:00Z' })
   expect(row({ auto: { window }, plan: failed }, newer())).toMatchObject({ tone: 'danger', note: '0.1.1 failed 2 days ago.' })
   // The head says it already, also when no newer release is known.
-  const quiet = { value: 'Sun', hours: ', 02:00–05:00 UTC' }
-  expect(row({ auto: { window }, plan: failed }, newer('v0.1.1'))).toEqual(quiet)
-  expect(row({ auto: { window }, plan: failed })).toEqual(quiet)
-  expect(row({ auto: { window, asks: 'v0.1.1' }, plan: failed }, newer('v0.1.1'))).toEqual(quiet)
+  expect(row({ auto: { window }, plan: failed }, newer('v0.1.1'))).toEqual({})
+  expect(row({ auto: { window }, plan: failed })).toEqual({})
+  expect(row({ auto: { window, asks: 'v0.1.1' }, plan: failed }, newer('v0.1.1'))).toEqual({})
 })
 
 test('says why the releases could not be looked up', () => {

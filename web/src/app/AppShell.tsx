@@ -4,11 +4,13 @@ import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { useVisits } from '@/features/search/visits'
+import { isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
 import { useLiveChanges } from '@/lib/liveChanges'
 import { isTypingTarget } from '@/lib/platform'
+import { useProject } from '@/lib/queries'
 import { HomeBar } from './HomeBar'
 import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -38,7 +40,10 @@ export function AppShell() {
   const [opened, setOpened] = useState<Layer[]>(['search'])
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
-  const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
+  const named = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
+  // One that is gone is no place to be in: the window is that of everything you have.
+  const { error } = useProject(named ?? '')
+  const projectId = isApiError(error) && error.status === 404 ? undefined : named
   // A project's map fills the window and lies under the bar; every other page begins below it.
   const map = /^\/projects\/[^/]+\/?$/.test(location.pathname)
   const servers = location.pathname.startsWith('/servers')
@@ -90,6 +95,8 @@ export function AppShell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A code editor has its own use for some of them: it deletes a line with ⇧⌘K.
+      if (e.defaultPrevented) return
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         if (layer === (e.shiftKey ? 'add' : 'search')) setLayer(null)

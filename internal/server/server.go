@@ -258,6 +258,9 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.store.InterruptCronRuns(ctx); err != nil {
 		s.log.Warn("close interrupted cron runs", "err", err)
 	}
+	if err := s.store.InterruptBackups(ctx); err != nil {
+		s.log.Warn("close interrupted backups", "err", err)
+	}
 	go s.runScheduler(ctx)
 	go s.runAutoDeploy(ctx)
 	go s.runGitHooks(ctx)

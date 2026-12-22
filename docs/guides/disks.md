@@ -1,7 +1,7 @@
 # Disks and RAID
 
 A dedicated server keeps its data on its own disks, so a disk failure has to be noticed and handled
-quickly. Servera watches two things on every node and alerts on both
+quickly. Servera watches two things on every server and alerts on both
 ([alerts](alerts.md#notification-channels-and-platform-alerts)):
 
 - **RAID arrays** (Linux software RAID, `md`): read by the agent from `/proc/mdstat` every minute.

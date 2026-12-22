@@ -1,5 +1,6 @@
 import { ArrowUpRight, FileText, History, RefreshCw, SquareTerminal } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
@@ -9,21 +10,21 @@ import { pluralize, stopwatch } from '@/lib/format'
 import { newsOf } from '@/lib/releaseNotes'
 import { sentence } from '@/lib/sentence'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
-import { autoRow, isRelease, laggingWhy, phaseOf, plain, serversOf, standing, unreachableWhy, type AutoRow, type Standing } from '@/lib/upgrade'
+import { isRelease, laggingWhy, phaseOf, plain, serversOf, standing, unreachableWhy, type Standing } from '@/lib/upgrade'
 import { useNow } from '@/lib/useNow'
-import { NameLine } from './NameLine'
-import { AutoUpdateDialog, Commands, LastUpgradeDialog, NewsDialog, TerminalDialog, UpgradeQuestion } from './updates/dialogs'
+import { AutoUpdates } from './updates/AutoUpdates'
+import { Commands, LastUpgradeDialog, NewsDialog, TerminalDialog, UpgradeQuestion } from './updates/dialogs'
 import { Head, Waiting, type Says } from './updates/Head'
 import { LogGroup } from './updates/Log'
 import { News } from './updates/News'
 import { ServerSteps, UpgradeSteps } from './updates/Steps'
 import { useUpgrade } from './updates/useUpgrade'
 
-type Asks = 'upgrade' | 'servers' | 'news' | 'terminal' | 'last' | 'auto'
+type Asks = 'update' | 'servers' | 'news' | 'terminal' | 'last'
 
 /**
  * Settings, Updates: which version runs and, when there is something to do about it, the one thing
- * to do. Upgrading (ADR 0022, ADR 0070) shows its steps, waits while Servera restarts, and goes on
+ * to do. Updating (ADR 0022, ADR 0070) shows its steps, waits while Servera restarts, and goes on
  * in the new version's own dashboard.
  */
 export function UpdatesSection() {
@@ -31,7 +32,12 @@ export function UpdatesSection() {
   const [asks, setAsks] = useState<Asks | null>(null)
   if (!v || !u) return error ? <PageError message={errorMessage(error)} onRetry={retry} /> : <Waiting />
 
-  const at = standing(v, u)
+  const known = standing(v, u)
+  // Servera itself did not answer the check: what stood there before is not news of now.
+  const at: Standing = check.isError && (known.is === 'current' || known.is === 'unchecked') ? { is: 'unreachable', why: errorMessage(check.error) } : known
+  const checkNow = () =>
+    // Something more important stands in the head, so a failure is said beside it.
+    check.mutate('hand', { onError: (err) => !(known.is === 'current' || known.is === 'unchecked') && toast.error(`Could not check for updates: ${errorMessage(err)}`) })
   const others = u.nodes.filter((n) => !n.controlPlane).length
   const release = isRelease(v.current)
   // Servera cannot move itself to the release: what to do instead is on the page.
@@ -50,18 +56,18 @@ export function UpdatesSection() {
           </MenuItem>
         ),
         v.checkEnabled && at.is !== 'unreachable' && (
-          <MenuItem key="check" icon={<RefreshCw />} onSelect={() => check.mutate('hand')}>
+          <MenuItem key="check" icon={<RefreshCw />} onSelect={checkNow}>
             Check Now
           </MenuItem>
         ),
         ((v.updateAvailable && !byHand) || at.is === 'behind') && (
           <MenuItem key="terminal" icon={<SquareTerminal />} onSelect={() => setAsks('terminal')}>
-            Upgrade from a Terminal…
+            Update from a Terminal…
           </MenuItem>
         ),
         at.is !== 'failed' && u.status && (
           <MenuItem key="last" icon={<History />} onSelect={() => setAsks('last')}>
-            Last Upgrade…
+            Last Update…
           </MenuItem>
         ),
       ].filter(Boolean)
@@ -74,19 +80,19 @@ export function UpdatesSection() {
         says={checking ? { mark: 'neutral', busy: true, title: 'Checking for updates', aside: plain(v.current) } : saysOf(at, v, u, { away, greets })}
         action={
           at.is === 'new' && u.available ? (
-            <Button variant="primary" onClick={() => setAsks('upgrade')}>
-              Upgrade
+            <Button variant="primary" onClick={() => setAsks('update')}>
+              Update
             </Button>
           ) : at.is === 'failed' && u.available ? (
-            <Button variant="primary" onClick={() => setAsks('upgrade')}>
+            <Button variant="primary" onClick={() => setAsks('update')}>
               Try Again
             </Button>
           ) : at.is === 'behind' && at.servers.some((n) => n.online) ? (
             <Button variant="primary" onClick={() => setAsks('servers')}>
-              Upgrade {at.servers.length === 1 ? 'Server' : 'Servers'}
+              Update {at.servers.length === 1 ? 'Server' : 'Servers'}
             </Button>
           ) : at.is === 'unreachable' ? (
-            <Button loading={checking} onClick={() => check.mutate('hand')}>
+            <Button loading={checking} onClick={checkNow}>
               Try Again
             </Button>
           ) : null
@@ -109,54 +115,30 @@ export function UpdatesSection() {
       {at.is === 'new' && <News releases={behind} />}
       {at.is === 'current' && greets && v.installed && <News releases={[v.installed]} before={false} />}
 
-      {release && at.is !== 'upgrading' && (v.checkEnabled || u.auto) && (
-        <Group>
-          <AutoUpdates {...autoRow(v, u)} onPress={() => setAsks('auto')} />
-        </Group>
-      )}
+      {release && at.is !== 'upgrading' && (v.checkEnabled || u.auto) && <AutoUpdates v={v} u={u} />}
 
       {v.latest && (
         <UpgradeQuestion
-          {...dialog('upgrade')}
-          title={`Upgrade to ${plain(v.latest.version)}?`}
+          {...dialog('update')}
+          title={`Update to ${plain(v.latest.version)}?`}
           description={scopeOf(others, u.runningDeploys)}
-          label="Upgrade"
+          label="Update"
           run={(password, code) => api.startUpgrade(v.latest!.version, password, code).then(follow)}
         />
       )}
       <UpgradeQuestion
         {...dialog('servers')}
-        title={at.is === 'behind' && at.servers.length === 1 ? `Upgrade ${at.servers[0].name} to ${plain(v.current)}?` : `Upgrade the servers to ${plain(v.current)}?`}
+        title={at.is === 'behind' && at.servers.length === 1 ? `Update ${at.servers[0].name} to ${plain(v.current)}?` : `Update the servers to ${plain(v.current)}?`}
         description="Apps keep running."
-        label="Upgrade"
+        label="Update"
         run={(password, code) => api.upgradeNodes(password, code).then(follow)}
       />
       <NewsDialog {...dialog('news')} version={at.is === 'failed' ? at.to : v.current} releases={at.is === 'failed' ? behind : v.installed ? [v.installed] : []} />
       <TerminalDialog {...dialog('terminal')} v={v} own={at.is !== 'behind'} others={others} />
       <LastUpgradeDialog {...dialog('last')} u={u} />
-      <AutoUpdateDialog {...dialog('auto')} v={v} u={u} />
     </Groups>
   )
 }
-
-const AutoUpdates = ({ value, hours, note, tone, onPress }: AutoRow & { onPress: () => void }) => (
-  <Row
-    title={
-      <NameLine
-        name="Update automatically"
-        value={
-          <>
-            {value}
-            {hours && <span className="max-sm:hidden">{hours}</span>}
-          </>
-        }
-      />
-    }
-    note={note}
-    tone={tone}
-    onPress={onPress}
-  />
-)
 
 /** The head's words for each standing. */
 function saysOf(at: Standing, v: VersionInfo, u: UpgradeInfo, { away, greets }: { away: boolean; greets?: boolean }): Says {
@@ -167,13 +149,13 @@ function saysOf(at: Standing, v: VersionInfo, u: UpgradeInfo, { away, greets }: 
       return {
         mark: 'warning',
         busy: true,
-        title: at.serversOnly ? `Upgrading ${servers.length === 1 ? servers[0] : 'the servers'}` : `Upgrading to ${plain(at.to)}`,
+        title: at.serversOnly ? `Updating ${servers.length === 1 ? servers[0] : 'the servers'}` : `Updating to ${plain(at.to)}`,
         aside: at.serversOnly ? undefined : <Running since={u.plan?.startedAt ?? u.status?.startedAt} />,
         why: away ? 'Servera is restarting. This page comes back by itself.' : 'Apps keep running, and you can leave this page.',
       }
     }
     case 'failed':
-      return { mark: 'danger', title: `The upgrade to ${plain(at.to)} failed`, aside: `still on ${version}`, why: at.why }
+      return { mark: 'danger', title: `The update to ${plain(at.to)} failed`, aside: `still on ${version}`, why: at.why }
     case 'new':
       return { mark: v.mustUpdate ? 'warning' : 'success', title: `${plain(at.release.version)} is available`, aside: `you run ${version}`, why: u.available ? (v.mustUpdate ? urgency(v) : undefined) : sentence(u.reason ?? '') }
     case 'behind': {
@@ -182,7 +164,7 @@ function saysOf(at: Standing, v: VersionInfo, u: UpgradeInfo, { away, greets }: 
       const mark = why ? 'danger' : 'warning'
       return at.servers.length > 1
         ? { mark, title: `${at.servers.length} servers run an older Servera` }
-        : { mark, title: `${n.name} runs an older Servera`, aside: `${plain(n.version)} → ${version}`, why: n.online ? why : 'It is offline. Upgrade it once it is back.' }
+        : { mark, title: `${n.name} runs an older Servera`, aside: `${plain(n.version)} → ${version}`, why: n.online ? why : 'It is offline. Update it once it is back.' }
     }
     case 'source':
       return { mark: 'neutral', title: 'Development build', aside: version === 'dev' ? undefined : version }
@@ -204,7 +186,7 @@ function urgency(v: VersionInfo): string {
   return `You are ${pluralize(v.behind.length, 'release')} behind.`
 }
 
-/** What one upgrade moves, and what it interrupts. */
+/** What one update moves, and what it interrupts. */
 function scopeOf(others: number, deploys: number): string {
   const then = others === 0 ? '' : others === 1 ? ' The other server follows.' : ` The ${others} other servers follow.`
   const now = deploys === 0 ? 'Apps keep running.' : `Apps keep running, and ${deploys === 1 ? 'the deploy' : `the ${deploys} deploys`} under way now ${deploys === 1 ? 'starts' : 'start'} over.`

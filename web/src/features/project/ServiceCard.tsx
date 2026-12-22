@@ -4,7 +4,7 @@ import { memo, useContext, useEffect, useState, type MouseEvent, type PointerEve
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { cn } from '@/lib/cn'
-import { bytes, stopwatch } from '@/lib/format'
+import { stopwatch } from '@/lib/format'
 import { serves, serviceWord, toneBg } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
 import { NODE_WIDTH } from './canvasLayout'
@@ -104,7 +104,7 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
           className="map-volume"
         >
           <HardDrive className="size-3.5 shrink-0" />
-          <span className="truncate tabular-nums">{volume.usedBytes > 0 ? bytes(volume.usedBytes) : volume.name}</span>
+          <span className="truncate">{volume.name}</span>
         </button>
       )}
     </div>

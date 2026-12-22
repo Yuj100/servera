@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { APIToken } from '@/lib/types'
-import { doesNotAsk, factsOf, noteOf, tokensOf, waysToUse } from './tokens'
+import { accessFor, doesNotAsk, factsOf, noteOf, tokensOf, waysToUse } from './tokens'
 
 const NOW = Date.parse('2026-03-10T12:00:00Z')
 const token = (id: string, o: Partial<APIToken> = {}): APIToken => ({
@@ -60,4 +60,14 @@ it('says under its name that a token does not ask, or ends soon', () => {
   expect(note({ asks: false, role: 'viewer' })).toBeFalsy()
   expect(note({ asks: false, expiresAt: '2026-03-12T12:00:00Z' })).toMatch(/^Stops working .* · Does Not Ask$/)
   expect(note({ asks: false, expiresAt: '2026-03-01T12:00:00Z' })).toBeFalsy()
+})
+
+it('offers no more than one may do oneself', () => {
+  const offered = (...args: Parameters<typeof accessFor>) => accessFor(...args).map((a) => a.role)
+  expect(offered(['viewer'], false)).toEqual(['viewer'])
+  expect(offered(['viewer'], true)).toEqual(['viewer'])
+  expect(offered(['member'], true)).toEqual(['member', 'viewer'])
+  expect(offered(['viewer', 'member'], false)).toEqual(['member', 'viewer', ''])
+  expect(offered(['owner', 'viewer'], false)).toEqual(['member', 'viewer', 'admin', ''])
+  expect(offered(['admin'], true)).toEqual(['member', 'viewer', 'admin'])
 })

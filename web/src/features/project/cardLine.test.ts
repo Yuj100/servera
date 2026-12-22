@@ -39,6 +39,13 @@ describe('the line of a card', () => {
     expect(cardLine(service({ ...all, attention: [], state: { is: 'online' } }))).toEqual({ text: '2 changes', tone: 'change' })
   })
 
+  it('leaves out what is only worth doing, and what cannot be known', () => {
+    const idea = [{ kind: 'database', title: 'A newer image is available', idea: true }] as unknown as CanvasService['attention']
+    expect(cardLine(service({ attention: idea }))).toBeNull()
+    expect(cardLine(service({ attention: [...idea!, ...attention!] }))?.text).toBe('Listens on 127.0.0.1 only')
+    expect(cardLine(service({ attention, changes: 2, variablesChanged: true, state: { is: 'unknown' } }))).toEqual({ text: 'Cannot reach', tone: 'quiet' })
+  })
+
   it('times what is under way, not what waits', () => {
     const next = deployment({ id: 'next' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'deploying' } }))?.since).toBe('2026-01-01T10:00:00Z')
@@ -74,7 +81,7 @@ describe('a reason', () => {
     ['build failed: process "npm run build" did not complete', 'The build failed'],
     ['railpack could not determine how to build this app; add a Dockerfile or set build/start commands', 'Servera cannot tell how to build this app'],
     ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
-    ['server offline: no schedulable node is online to run this deployment', 'No server could take it'],
+    ['server offline: no server that takes new services is online to run this deployment', 'No server could take it'],
     ['deployment failed: container exited with code 1', 'It stopped while starting'],
     ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
     ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],

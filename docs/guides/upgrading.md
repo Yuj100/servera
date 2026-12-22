@@ -8,15 +8,15 @@ directly to the newest one ([ADR 0021](../adr/0021-upgrade-compatibility.md)).
 ## Is there a new version?
 
 **Settings → Updates** says where the installation stands in one line: up to date, a newer version is
-available, an upgrade is running, or the last one failed. With a newer version, what is new in it is
+available, an update is running, or the last one failed. With a newer version, what is new in it is
 below: first what has to be done or known before upgrading, when there is something, then one line for
 each change that opens for the rest. When everything is current, the page has the version and nothing
-else.
+else. When GitHub cannot be asked, it says so instead of calling an old answer current.
 
 The **⋯** beside it holds the rest: **What’s New** (the notes of the version you run), **Check Now**,
-**Upgrade from a Terminal…** (the commands that do the same) and **Last Upgrade…** (when, from which
+**Update from a Terminal…** (the commands that do the same) and **Last Update…** (when, from which
 version, how long it took, and its log). Servers that were left behind are named with their version, and
-**Upgrade Servers** takes them along.
+**Update Servers** takes them along.
 
 Administrators also see it in [the list of what needs them](needs.md): as something worth doing, which
 **Not Now** puts aside, or as something that waits and cannot be put aside, when a release fixes a security
@@ -37,7 +37,7 @@ sudo /opt/servera/upgrade.sh --check
 
 ## Upgrade from the dashboard
 
-**Settings → Updates → Upgrade** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
+**Settings → Updates → Update** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
 password (and a current code, with two-step sign-in on), and Servera upgrades itself the way the command below does, backup and automatic
 rollback included.
 
@@ -53,7 +53,7 @@ rollback included.
   servers**, with the upgrader's log below. While Servera restarts (a few seconds) the page waits for
   it without errors, and your session stays: it is kept in Servera's database. Once the new version
   answers, the page loads that version's dashboard, which shows how it ended: **Servera is on X** with
-  what is new, or **The upgrade to X failed** with the reason, the log and **Try Again**. You can leave
+  what is new, or **The update to X failed** with the reason, the log and **Try Again**. You can leave
   the page meanwhile; the list of what needs you says so when it failed, and the result is kept in
   `/var/lib/servera/upgrade/status.json`, the log beside it.
 - **One upgrade carries every server** ([ADR 0070](../adr/0070-one-click-upgrade-of-every-server.md)):
@@ -61,7 +61,7 @@ rollback included.
   time, stopping at the first that does not come back. The page does not have to stay open.
   A server that cannot reach the registry for a moment (a laptop just woken or on another network)
   keeps trying for about a minute and a half before it gives up. One that is asleep or offline is
-  passed over and listed as running an older version; **Upgrade Servers** takes it on once it is back.
+  passed over and listed as running an older version; **Update Servers** takes it on once it is back.
 - A deploy running at the time starts over: the question before the upgrade says so.
 
 The button needs a release that publishes `images.txt` (from v0.1.0-rc.5 on) and an agent that can
@@ -82,7 +82,7 @@ choose the days and hours, in UTC, and confirm with your password. It is off unt
   Settings → Updates with the reason; the next release of the series gets its own try.
 - The row says what it takes next and when, such as "0.4.3, Sunday 02:00 UTC".
 
-**Turn Off** in the same dialog stops it at once. The activity log has every change of it and every
+The switch turns it off at once. **Update window**, below it, changes the days and hours. The activity log has every change of it and every
 upgrade it made.
 
 ## Upgrade the control-plane server from the terminal
@@ -128,22 +128,22 @@ Running the installer again (`install.sh --version …`) does the same.
 **From the 0.1.0 release candidates**, run the installer again instead of `upgrade.sh`: their
 upgrade script cannot take over the new stack definition.
 
-## Upgrade worker nodes
+## Upgrade the other servers
 
-On each additional node, after the control plane:
+On each additional server, after the control plane's:
 
 ```bash
 sudo /opt/servera/upgrade.sh --agent-only
 ```
 
-The agent and the node's stack definition are switched; the agent must reconnect within 3 minutes,
+The agent and the server's stack definition are switched; the agent must reconnect within 3 minutes,
 otherwise the previous ones come back. Agents of the previous version keep working with the new
-control plane, so nodes can be upgraded one at a time.
+control plane, so servers can be upgraded one at a time.
 
 **An installation built from source** (`--build`) has no images in a registry: each server builds
 its own, Servera's PostgreSQL images included, tagged with the version it was built from. Upgrade
 every server, the control plane's first, by running the installer again on each with `--build` and
-the same `--ref` (a worker node with its `--join` and `--node-token`). Give a full commit hash rather
+the same `--ref` (an additional server with its `--join` and `--node-token`). Give a full commit hash rather
 than a branch: a branch that moves while the servers build gives them different versions. Until a server is rebuilt, new
 databases cannot be placed on it: it does not have the new version's PostgreSQL images, and
 Servera's own images are never pulled from a public registry.
@@ -182,9 +182,9 @@ The installer does this automatically when `cosign` is installed.
    schema, tests the hand-over to a newer upgrade script, an edge restart (the app may go at most
    3 s without an answer, measured from request to request), an edge recreated outside an
    upgrade, and a rollback.
-3. **Regression**: `scripts/regression.sh` on the dev stack with node 2 and node 3 runs every
+3. **Regression**: `scripts/regression.sh` on the dev stack with a second and a third server runs every
    end-to-end test the release needs, each in the conditions it was written for (two-server tests
-   with node 3 out of placement, takeover with all three, a pause for the sign-in limit), and prints
+   with the third out of placement, takeover with all three, a pause for the sign-in limit), and prints
    one summary. The templates run in CI (`templates.yml`, every night and by hand).
 4. **Release notes**: rename `## Unreleased` in `CHANGELOG.md` to the version and date, with
    **Upgrade notes** when anyone has to do something: an installation that updates itself then leaves

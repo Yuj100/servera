@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1434,6 +1435,36 @@ func (s *Store) UpdateInstanceConfig(ctx context.Context, serviceID, envID uuid.
 	return err
 }
 
+// ChangeInstanceConfig changes some of a service's settings and leaves the rest as they are at that
+// moment: it reads, changes and saves them in one go, so that two changes at once both stay. It
+// returns the settings as saved; an error from change saves nothing.
+func (s *Store) ChangeInstanceConfig(ctx context.Context, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
+	var cfg model.ServiceConfig
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
+			return mapErr(err)
+		}
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return err
+		}
+		before, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if err := change(&cfg); err != nil {
+			return err
+		}
+		next, err := json.Marshal(cfg)
+		if err != nil || bytes.Equal(before, next) {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
+		return err
+	})
+	return cfg, err
+}
+
 func (s *Store) SetInstanceNode(ctx context.Context, serviceID, envID, nodeID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `UPDATE service_instances SET node_id=$3 WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, nodeID)
 	return err
@@ -1608,15 +1639,13 @@ func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) 
 	return err
 }
 
-// DomainsToCheck returns the domains whose check is due: never checked, not working yet
-// (every 10 minutes), or working (every 6 hours, to notice a DNS move or a lapsed certificate).
+// DomainsToCheck returns the domains whose check is due: never checked, or ten minutes ago.
 func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	// A new domain that points here waits only for its certificate, which usually comes within a
 	// minute: it is looked at every minute in its first hour, so it shows as live soon after.
 	rows, err := s.db.Query(ctx, `SELECT `+domainCols+` FROM domains WHERE dns_checked_at IS NULL
 		OR (dns_state = 'ready' AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
-		OR (dns_state <> 'live' AND dns_checked_at < now() - interval '10 minutes')
-		OR (dns_state = 'live' AND dns_checked_at < now() - interval '10 minutes')
+		OR dns_checked_at < now() - interval '10 minutes'
 		ORDER BY dns_checked_at NULLS FIRST LIMIT 50`)
 	if err != nil {
 		return nil, err
@@ -1662,6 +1691,13 @@ func (s *Store) EnvironmentsDomains(ctx context.Context, envIDs []uuid.UUID) (ma
 func (s *Store) CreateDomain(ctx context.Context, serviceID, envID uuid.UUID, host, kind string, port *int) (Domain, error) {
 	return scanDomain(s.db.QueryRow(ctx, `INSERT INTO domains (id,service_id,environment_id,hostname,kind,target_port,status)
 		VALUES ($1,$2,$3,lower($4),$5,$6,'active') RETURNING `+domainCols, ids.New(), serviceID, envID, host, kind, port))
+}
+
+// ProjectSlugTaken says whether another project was made with the slug.
+func (s *Store) ProjectSlugTaken(ctx context.Context, slug string, projectID uuid.UUID) bool {
+	var taken bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE slug=$1 AND id<>$2 AND deleted_at IS NULL)`, slug, projectID).Scan(&taken)
+	return err != nil || taken // unsure: as taken, so its own slug is used
 }
 
 // HostnameTakenByOther says whether another service has the hostname, in any environment.
@@ -2270,9 +2306,17 @@ func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) er
 	return err
 }
 
+// DeleteNode forgets a server. The backups that were only on it went with it, and no longer count as
+// good ones.
 func (s *Store) DeleteNode(ctx context.Context, id uuid.UUID) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
-	return err
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE backups SET status='failed', location='', offsite_status='none',
+			status_detail='It was only on '||(SELECT name FROM nodes WHERE id=$1)||', which was removed' WHERE `+onlyBackupsSQL, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
+		return err
+	})
 }
 
 // EnsureNodeNetwork returns the routable subnet of an environment's network on a node,
@@ -2483,6 +2527,18 @@ func (s *Store) GetWALShipping(ctx context.Context, serviceID, envID uuid.UUID) 
 func (s *Store) FinishBackup(ctx context.Context, id uuid.UUID, status, detail, location, sha string, size int64) error {
 	_, err := s.db.Exec(ctx, `UPDATE backups SET status=$2, status_detail=$3, location=$4, sha256=$5, size_bytes=$6, finished_at=now() WHERE id=$1`,
 		id, status, detail, location, sha, size)
+	return err
+}
+
+// InterruptBackups closes what a control plane that stopped left open. A backup nobody recorded the
+// end of cannot be restored, so it failed; a test restore without an end tested nothing, and the
+// next one is due as if it had not been.
+func (s *Store) InterruptBackups(ctx context.Context) error {
+	if _, err := s.db.Exec(ctx, `UPDATE backups SET status='failed', finished_at=now(),
+		status_detail='Servera restarted while it was being made' WHERE status IN ('pending','running')`); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `DELETE FROM restore_drills WHERE status='running'`)
 	return err
 }
 

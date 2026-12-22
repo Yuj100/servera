@@ -105,15 +105,11 @@ func (s *Server) putBucketCORS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("this service is not a bucket")})
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
+	cfg, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Bucket = &in.BucketConfig
+		return nil
+	})
 	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	cfg := inst.Config
-	b := in.BucketConfig
-	cfg.Bucket = &b
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -127,7 +123,7 @@ func (s *Server) putBucketCORS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &sv.ProjectID, "bucket.cors", "service", &sv.ID, map[string]any{"environment": env.ID, "cors": b.CORS})
+	s.audit(r, &sv.ProjectID, "bucket.cors", "service", &sv.ID, map[string]any{"environment": env.ID, "cors": in.CORS})
 	s.hub.PushAll(r.Context())
-	writeJSON(w, http.StatusOK, b)
+	writeJSON(w, http.StatusOK, in.BucketConfig)
 }

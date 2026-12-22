@@ -1,0 +1,12 @@
+{
+  "name": "@studio/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "PORT=4000 node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@studio/words": "workspace:*"
+  }
+}

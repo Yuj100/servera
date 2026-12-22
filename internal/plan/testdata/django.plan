@@ -1,0 +1,10 @@
+app: django (Django with Postgres)
+
+app django: Django, railpack in .
+  build: /app/.venv/bin/python -m pip install gunicorn
+  start: python manage.py migrate --noinput && gunicorn --bind 0.0.0.0:${PORT:-8000} library.wsgi:application
+
+database Postgres for django
+SECRET_KEY: secret hex:32
+ALLOWED_HOSTS: address django {host}
+DATABASE_URL: database Postgres {DATABASE_URL}

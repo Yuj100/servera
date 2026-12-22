@@ -1,0 +1,10 @@
+app: php (PHP with MySQL)
+
+app php: PHP, railpack in .
+  with RAILPACK_PHP_EXTENSIONS: pdo_mysql,mysqli
+
+database MySQL for php
+DB_HOST: database MySQL {MYSQLHOST}
+DB_NAME: database MySQL {MYSQLDATABASE}
+DB_USER: database MySQL {MYSQLUSER}
+DB_PASSWORD: database MySQL {MYSQLPASSWORD}

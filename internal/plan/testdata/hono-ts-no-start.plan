@@ -1,0 +1,5 @@
+app: hono-ts-no-start (Hono)
+
+app hono-ts-no-start: Hono, railpack in .
+  start: npx tsx src/index.ts
+  port: 8787

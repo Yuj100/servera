@@ -1,0 +1,12 @@
+apps: front-and-back (backend (FastAPI) and frontend (React) with MongoDB)
+
+app backend: FastAPI, railpack in backend
+  start: uvicorn main:api --host 0.0.0.0 --port ${PORT:-8000}
+
+app frontend: React, railpack in frontend
+  with RAILPACK_SPA_OUTPUT_DIR: build
+
+database MongoDB for backend
+MONGO_URL: database MongoDB {MONGO_URL} for backend
+FRONTEND_URL: address frontend {url} for backend
+REACT_APP_API_URL: address backend {url} for frontend

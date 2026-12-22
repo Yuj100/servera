@@ -1,0 +1,17 @@
+{
+  "name": "trips",
+  "type": "module",
+  "scripts": {
+    "build": "remix vite:build",
+    "dev": "remix vite:dev"
+  },
+  "dependencies": {
+    "@remix-run/node": "2.17.2",
+    "@remix-run/react": "2.17.2",
+    "@remix-run/serve": "2.17.2"
+  },
+  "devDependencies": {
+    "@remix-run/dev": "2.17.2",
+    "vite": "6.4.1"
+  }
+}

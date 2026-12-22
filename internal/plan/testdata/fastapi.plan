@@ -1,0 +1,9 @@
+app: fastapi (FastAPI with Postgres)
+
+app fastapi: FastAPI, railpack in .
+  start: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+
+database Postgres for fastapi
+WEATHER_API_KEY: asked
+DATABASE_URL: database Postgres postgresql+asyncpg://{PGUSER}:{PGPASSWORD}@{PGHOST}:{PGPORT}/{PGDATABASE}
+SECRET_KEY: secret hex:32

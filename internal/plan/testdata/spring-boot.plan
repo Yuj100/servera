@@ -1,0 +1,9 @@
+app: spring-boot (Spring Boot with Postgres)
+
+app spring-boot: Spring Boot, railpack in .
+
+database Postgres for spring-boot
+MAIL_KEY: asked
+SPRING_DATASOURCE_URL: database Postgres jdbc:postgresql://{PGHOST}:{PGPORT}/{PGDATABASE}
+SPRING_DATASOURCE_USERNAME: database Postgres {PGUSER}
+SPRING_DATASOURCE_PASSWORD: database Postgres {PGPASSWORD}

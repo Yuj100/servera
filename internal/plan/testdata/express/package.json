@@ -1,0 +1,10 @@
+{
+  "name": "links",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "5.1.0"
+  }
+}

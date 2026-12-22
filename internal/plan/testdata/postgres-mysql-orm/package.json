@@ -1,0 +1,11 @@
+{
+  "name": "orders",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "knex": "3.1.0",
+    "pg": "8.16.3",
+    "mysql2": "3.15.3"
+  }
+}

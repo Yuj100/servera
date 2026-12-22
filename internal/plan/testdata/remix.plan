@@ -1,0 +1,8 @@
+app: remix (React Router with Postgres)
+
+app remix: React Router, railpack in .
+  before: npx drizzle-kit migrate
+
+database Postgres for remix
+DATABASE_URL: database Postgres {DATABASE_URL}
+SESSION_SECRET: secret hex:32

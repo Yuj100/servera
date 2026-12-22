@@ -1,0 +1,14 @@
+{
+  "name": "short",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "hono": "4.10.7",
+    "@hono/node-server": "1.19.6"
+  },
+  "devDependencies": {
+    "tsx": "4.21.0"
+  }
+}

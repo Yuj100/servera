@@ -1,0 +1,2 @@
+unclear: too-low
+  This looks like the inside of a project. Drop the folder that has its package.json, or add a Dockerfile.

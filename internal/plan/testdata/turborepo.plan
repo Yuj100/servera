@@ -1,0 +1,15 @@
+apps: turborepo (docs (Vite) and web (Next.js) with Postgres)
+
+app docs: Vite, railpack in apps/docs
+  built in: .
+  build: pnpm exec turbo run build --filter=docs --env-mode=loose
+  with RAILPACK_SPA_OUTPUT_DIR: apps/docs/dist
+
+app web: Next.js, railpack in apps/web
+  built in: .
+  build: (cd packages/db && pnpm exec prisma generate) && pnpm exec turbo run build --filter=web --env-mode=loose
+  before: cd packages/db && pnpm exec prisma migrate deploy
+  start: cd apps/web && pnpm run start
+
+database Postgres for web
+DATABASE_URL: database Postgres {DATABASE_URL} for web

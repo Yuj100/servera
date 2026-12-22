@@ -1,0 +1,21 @@
+{
+  "name": "recipes",
+  "type": "module",
+  "scripts": {
+    "build": "react-router build",
+    "dev": "react-router dev",
+    "start": "react-router-serve ./build/server/index.js"
+  },
+  "dependencies": {
+    "@react-router/node": "7.9.6",
+    "@react-router/serve": "7.9.6",
+    "react-router": "7.9.6",
+    "drizzle-orm": "0.44.7",
+    "postgres": "3.4.7"
+  },
+  "devDependencies": {
+    "@react-router/dev": "7.9.6",
+    "drizzle-kit": "0.31.7",
+    "vite": "7.2.6"
+  }
+}

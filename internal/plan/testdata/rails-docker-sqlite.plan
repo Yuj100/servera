@@ -1,0 +1,8 @@
+app: rails-docker-sqlite (Rails)
+
+app rails-docker-sqlite: Rails, dockerfile in .
+  Dockerfile: Dockerfile
+  port: 80
+  volume: /rails/storage
+
+RAILS_MASTER_KEY: asked "what is in config/master.key"

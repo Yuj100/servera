@@ -1,0 +1,14 @@
+app: nestjs (NestJS with MySQL)
+
+app nestjs: NestJS, railpack in .
+  start: npm run start:prod
+
+database MySQL for nestjs
+CORS_ORIGIN: optional "http://localhost:5173"
+DB_HOST: database MySQL {MYSQLHOST}
+DB_PORT: database MySQL {MYSQLPORT}
+DB_USERNAME: database MySQL {MYSQLUSER}
+DB_PASSWORD: database MySQL {MYSQLPASSWORD}
+DB_DATABASE: database MySQL {MYSQLDATABASE}
+JWT_SECRET: secret hex:32
+JWT_EXPIRES_IN: folder 7d

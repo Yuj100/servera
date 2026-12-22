@@ -1,0 +1,6 @@
+app: discord-bot (Discord bot)
+
+app discord-bot: Discord bot, railpack in .
+  no address
+
+DISCORD_TOKEN: asked

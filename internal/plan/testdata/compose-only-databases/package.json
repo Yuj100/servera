@@ -1,0 +1,9 @@
+{
+  "name": "wiki",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "typeorm": "0.3.28"
+  }
+}

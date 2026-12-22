@@ -1,0 +1,11 @@
+app: flask-factory (Flask with Postgres and Redis)
+
+app flask-factory: Flask, railpack in .
+  before: flask --app ledger db upgrade
+  start: gunicorn --bind 0.0.0.0:${PORT:-8000} 'ledger:create_app()'
+
+database Postgres for flask-factory
+database Redis for flask-factory
+SECRET_KEY: secret hex:32
+DATABASE_URL: database Postgres {DATABASE_URL}
+REDIS_URL: database Redis {REDIS_URL}

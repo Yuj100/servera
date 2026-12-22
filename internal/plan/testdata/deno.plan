@@ -1,0 +1,4 @@
+app: deno (Deno)
+
+app deno: Deno, railpack in .
+  port: 8000

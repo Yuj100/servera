@@ -1,0 +1,13 @@
+{
+  "name": "web",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "16.0.7",
+    "@acme/db": "workspace:*",
+    "@acme/ui": "workspace:*"
+  }
+}

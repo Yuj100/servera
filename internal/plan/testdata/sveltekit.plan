@@ -1,0 +1,8 @@
+app: sveltekit (SvelteKit with MongoDB)
+
+app sveltekit: SvelteKit, railpack in .
+  start: node build
+
+database MongoDB for sveltekit
+RESEND_API_KEY: asked
+MONGODB_URI: database MongoDB {MONGO_URL}

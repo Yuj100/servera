@@ -106,6 +106,7 @@ record supersedes an earlier one.
 | [0098](0098-from-your-computer-to-a-server.md) | From your own computer to a server | Accepted |
 | [0099](0099-a-private-installation-on-your-mac.md) | A private installation on your Mac | Accepted |
 | [0100](0100-deleted-things-can-be-put-back.md) | Deleted things can be put back | Accepted |
+| [0106](0106-one-planner-for-every-folder.md) | A folder is planned on the server, and made whole or not at all | Accepted |
 
 ## Template
 

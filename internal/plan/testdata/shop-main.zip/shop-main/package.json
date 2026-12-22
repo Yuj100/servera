@@ -1,0 +1,7 @@
+{
+  "name": "shop",
+  "scripts": {
+    "start": "node ."
+  },
+  "main": "index.js"
+}

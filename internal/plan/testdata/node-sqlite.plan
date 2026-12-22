@@ -1,0 +1,6 @@
+app: node-sqlite (Node.js)
+
+app node-sqlite: Node.js, railpack in .
+  volume: /data
+
+DATABASE_PATH: folder /data/notes.db

@@ -1,0 +1,6 @@
+app: dotnet (.NET with Postgres)
+
+app dotnet: .NET, railpack in .
+
+database Postgres for dotnet
+ConnectionStrings__DefaultConnection: database Postgres Host={PGHOST};Port={PGPORT};Database={PGDATABASE};Username={PGUSER};Password={PGPASSWORD}

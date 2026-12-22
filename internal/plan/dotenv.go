@@ -1,0 +1,127 @@
+package plan
+
+import (
+	"regexp"
+	"strings"
+)
+
+// envLine is one KEY=value of a dotenv file, with what is written about it.
+type envLine struct {
+	Key, Value string
+	// Comment is the text above it and after it.
+	Comment string
+	// optional says that whoever looked at the app knows it starts without it.
+	optional bool
+	// Off is a line behind a "#": the file shows it, and does not set it.
+	Off bool
+}
+
+var (
+	envKey  = regexp.MustCompile(`^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*(?:=|:\s)\s*(.*)$`)
+	envOff  = regexp.MustCompile(`^#+\s?((?:export\s+)?[A-Z][A-Z0-9_]*\s*=.*)$`)
+	ruler   = regexp.MustCompile(`^[\s#=*~_+-]*$`)
+	valueIn = regexp.MustCompile(`^(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|` + "`([^`]*)`" + `)\s*(?:#\s*(.*))?$`)
+)
+
+// parseEnv reads a dotenv file. A comment belongs to the line right below it, and to those after it
+// that begin with the same word: "# from the Stripe dashboard" is for every STRIPE_ line under it.
+func parseEnv(content string) []envLine {
+	var out []envLine
+	var above []string
+	fresh, about := true, "" // nothing was set since the comment began; the word its first line begins with
+	for _, raw := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		off := false
+		if m := envOff.FindStringSubmatch(line); m != nil {
+			line, off = strings.TrimSpace(m[1]), true
+		}
+		switch {
+		case line == "":
+			above, fresh = nil, true
+			continue
+		case strings.HasPrefix(line, "#"):
+			if !fresh {
+				above, fresh = nil, true
+			}
+			if text := strings.TrimSpace(strings.TrimLeft(line, "# ")); !ruler.MatchString(text) {
+				above = append(above, text)
+			}
+			continue
+		}
+		m := envKey.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		value, after := envValue(m[2])
+		word, _, _ := strings.Cut(m[1], "_")
+		if fresh {
+			about = word
+		} else if word != about {
+			above = nil
+		}
+		comment := strings.Join(above, " ")
+		if after != "" {
+			comment = strings.TrimSpace(after + " " + comment)
+		}
+		fresh = false
+		out = append(out, envLine{Key: m[1], Value: value, Comment: comment, Off: off})
+	}
+	return out
+}
+
+// envValue separates a value from the comment behind it.
+func envValue(s string) (value, comment string) {
+	s = strings.TrimSpace(s)
+	if m := valueIn.FindStringSubmatch(s); m != nil {
+		return strings.TrimSpace(m[1] + m[2] + m[3]), m[4]
+	}
+	if strings.HasPrefix(s, "#") {
+		return "", strings.TrimSpace(s[1:])
+	}
+	if i := strings.Index(s, " #"); i >= 0 {
+		return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+2:])
+	}
+	return s, ""
+}
+
+var (
+	localURL = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal)(?::\d+)?(?:[/?#]\S*)?$`)
+	webLocal = regexp.MustCompile(`(?i)^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(?:/[\w./-]*)?$`)
+	// nearby is a name without a dot, as a Compose file gives one, or an address of the same house.
+	nearby    = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?(?:[a-z0-9_-]+|10\.[\d.]+|192\.168\.[\d.]+)(?::\d+)?(?:[/?#]\S*)?$`)
+	scheme    = regexp.MustCompile(`(?i)^([a-z][a-z0-9+.-]*)://`)
+	plainWord = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|\d{1,6}|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$`)
+)
+
+// keptMark stands for a value that stayed where it was.
+const keptMark = "[kept]"
+
+// NamesOnly is what may be known of a dotenv file that holds values: the names in it, and of the
+// values only what cannot be a secret (a switch, a number, the address of this computer, what kind
+// of database an address is for). It is what a client sends in place of the file, and all the server
+// keeps of one that was sent whole.
+func NamesOnly(content string) string {
+	var b strings.Builder
+	for _, l := range parseEnv(content) {
+		if l.Off {
+			continue
+		}
+		v := l.Value
+		switch {
+		case v == "" || v == keptMark || databaseWhich.MatchString(l.Key) && kindOfWord(v) != "":
+		case localHosts.MatchString(v) && !strings.Contains(v, ","):
+		case plainWord.MatchString(v) && !hides(l.Key), webLocal.MatchString(v):
+		case sqlitePath.MatchString(v):
+		case scheme.MatchString(v) && !strings.HasPrefix(strings.ToLower(v), "http"):
+			at := ""
+			if localURL.MatchString(v) || nearby.MatchString(v) {
+				at = "localhost"
+			}
+			v = scheme.FindString(v) + at
+		default:
+			v = keptMark
+		}
+		b.WriteString(l.Key + "=" + v + "\n")
+	}
+	return b.String()
+}

@@ -1,0 +1,4 @@
+app: bun (Bun)
+
+app bun: Bun, railpack in .
+  port: 4000

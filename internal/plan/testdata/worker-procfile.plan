@@ -1,0 +1,12 @@
+apps: worker-procfile (web (Node.js) and worker (Node.js) with Postgres)
+
+app web: Node.js, railpack in .
+  before: node migrate.js
+  start: node web.js
+
+app worker: Node.js, railpack in .
+  start: node worker.js
+  no address
+
+database Postgres for web, worker
+DATABASE_URL: database Postgres {DATABASE_URL} for web, worker

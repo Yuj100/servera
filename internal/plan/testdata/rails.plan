@@ -1,0 +1,12 @@
+app: rails (Rails with Postgres)
+
+app rails: Rails, railpack in .
+  before: bundle exec rails db:prepare
+  with RAILS_ENV: production
+  with RAILS_LOG_TO_STDOUT: true
+  with RAILS_SERVE_STATIC_FILES: true
+
+database Postgres for rails
+RAILS_MASTER_KEY: asked "what is in config/master.key"
+APP_HOST: address rails {host}
+DATABASE_URL: database Postgres {DATABASE_URL}

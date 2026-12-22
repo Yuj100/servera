@@ -1,0 +1,8 @@
+app: phoenix (Phoenix with Postgres)
+
+app phoenix: Phoenix, railpack in .
+  with PHX_SERVER: true
+
+database Postgres for phoenix
+DATABASE_URL: database Postgres {DATABASE_URL}
+SECRET_KEY_BASE: secret hex:32

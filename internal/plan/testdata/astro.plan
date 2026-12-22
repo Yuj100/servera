@@ -1,0 +1,4 @@
+app: astro (Astro)
+
+app astro: Astro, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: dist

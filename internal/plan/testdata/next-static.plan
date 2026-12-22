@@ -1,0 +1,4 @@
+app: next-static (Next.js)
+
+app next-static: Next.js, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: out

@@ -1,0 +1,12 @@
+{
+  "name": "counter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite --port 3000",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "7.2.6"
+  }
+}

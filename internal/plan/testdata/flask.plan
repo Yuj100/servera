@@ -1,0 +1,4 @@
+app: flask (Flask)
+
+app flask: Flask, railpack in .
+  start: flask --app app run --host 0.0.0.0 --port ${PORT:-8000}

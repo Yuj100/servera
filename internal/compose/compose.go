@@ -247,7 +247,9 @@ var ownVariables = map[string]bool{"SERVERA_PUBLIC_DOMAIN": true, "SERVERA_PRIVA
 // token stands for a variable without a value while the file is loaded.
 func token(name string) string { return "__servera_variable_" + name + "__" }
 
-// replace swaps old for new in every text of the plan that came from the file.
+// Replace swaps old for new in every text of the plan that came from the file.
+func (p *Plan) Replace(old, new string) { p.replace(old, new) }
+
 func (p *Plan) replace(old, new string) {
 	r := func(s string) string { return strings.ReplaceAll(s, old, new) }
 	for i := range p.Services {

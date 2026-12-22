@@ -1,0 +1,5 @@
+app: go-cmd (Go)
+
+app go-cmd: Go, railpack in .
+  port: 8081
+  with RAILPACK_GO_BIN: server

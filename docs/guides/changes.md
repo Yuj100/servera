@@ -13,7 +13,7 @@ that service alone.
   `Not set → /health`;
 - a **variable** by name, added, edited or removed (values are never shown here);
 - a **shared** variable the same way, once for all the services that use it;
-- who made the changes and when, as the [audit log](workspaces.md#audit-log) recorded it.
+- who made the changes and when, as the [Activity Log](workspaces.md#activity-log) recorded it.
 
 **Put Back** (↶) restores one change to what the running deployment has, and nothing is redeployed.
 A removed sealed variable comes back sealed. Shared variables belong to every service: change them

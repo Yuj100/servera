@@ -57,7 +57,7 @@ src/
   features/
     add/        starting anything: one field and its list, as a page, in a dialog and on
                 an empty map
-    agents/     connecting an AI agent or a CLI (MCP)
+    agents/     agents and tokens: setting an agent up, and the list of both
     auth/       setup (first run), login, CLI login, invitations
     compose/    import from a Docker Compose file: the file and its map
     database/   a database's Data (browse, query, health) and its settings

@@ -124,7 +124,7 @@ export function finalBackupFailure(err: unknown): string | null {
   return err.message.replace(/^final backup failed, nothing was deleted: /, '')
 }
 
-/** A human-readable message for any thrown value. */
+/** A human-readable message for any thrown value: a sentence, though the server writes it in lower case. */
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return sentence(err.message)
   if (typeof err === 'string') return sentence(err)

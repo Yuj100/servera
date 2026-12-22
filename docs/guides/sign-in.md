@@ -1,21 +1,26 @@
 # Signing in with an identity provider
 
-Settings → **Sign-in** lets people sign in with an account they already have: Google, Microsoft
-Entra, Okta, Keycloak, Authentik, GitLab or any other OpenID Connect provider, a SAML 2.0 identity
-provider (ADFS, OneLogin, Shibboleth…), or GitHub through the installation's GitHub App
+**Settings → People → Sign-In** lets people sign in with an account they already have: Google,
+Microsoft Entra, Okta, Keycloak, Authentik, GitLab or any other OpenID Connect provider, a SAML 2.0
+identity provider (ADFS, OneLogin, Shibboleth…), or GitHub through the installation's GitHub App
 ([ADR 0065](../adr/0065-sign-in-with-an-identity-provider.md),
 [ADR 0073](../adr/0073-groups-scim-and-saml.md)). A provider's groups can give workspaces, and SCIM
 lets it add and deactivate people. Only the installation's administrators see this page, and only
 from the dashboard or the Servera app, which asks for your password first
 ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)): an API token cannot change it.
 
+A provider sends people back to a public address: an installation that only runs
+[on your own computer](your-own-computer.md) has to be published first.
+
 ## Adding a provider
 
-Settings → Sign-in → **Add Provider**, then pick the provider. The dialog shows where to register
-Servera there and copies the **redirect URI** for you
-(`https://<your panel>/api/v1/auth/sso/callback`); the provider gives back a **client ID** and a
-**client secret**. Servera asks the provider for its configuration before it saves, so a mistyped
-address is caught there. The sign-in page then offers **Continue with <name>**.
+**Add Provider**, then pick the provider. The dialog says where to register Servera there and has the
+**redirect URI** to copy (`https://<your panel>/api/v1/auth/sso/callback`); the provider gives back a
+**client ID** and a **client secret**. Servera asks the provider for its configuration before it
+saves, so a mistyped address is caught there. The sign-in page then offers **Continue with <name>**.
+
+The provider's row opens the same settings again. Its ⋯ menu has its groups, SCIM, the redirect URI
+and **Remove…**.
 
 ### Google
 
@@ -60,25 +65,26 @@ you named; only add a tenant whose accounts you control.
 
 ### Another OpenID Connect provider
 
-Authentik, GitLab, Auth0, Zitadel and the rest: register Servera as a web application (sometimes
-called a confidential client) with the redirect URI, and give Servera its **issuer**: the address
-that comes before `/.well-known/openid-configuration` in the provider's discovery URL, such as
-`https://gitlab.com` or `https://auth.example.com/application/o/servera/`.
+Authentik, GitLab, Auth0, Zitadel and the rest: pick **Another with OpenID Connect**. Register
+Servera there as a web application (sometimes called a confidential client) with the redirect URI,
+and give Servera its **issuer**: the address that comes before `/.well-known/openid-configuration`
+in the provider's discovery URL, such as `https://gitlab.com` or
+`https://auth.example.com/application/o/servera/`.
 
 The secret is stored encrypted and never shown again; leave it empty when you edit the provider to
 keep it.
 
 ### SAML 2.0
 
-For an identity provider that speaks SAML rather than OpenID Connect, pick **SAML 2.0**:
+For an identity provider that speaks SAML rather than OpenID Connect, pick **Another with SAML**:
 
 1. Add Servera to the identity provider as a SAML application (in ADFS, a relying party trust).
    Give it Servera's **entity ID** (`https://<your panel>/api/v1/auth/saml/metadata`, which is
    also Servera's metadata, for providers that import it) and its **ACS URL**
    (`https://<your panel>/api/v1/auth/saml/acs`). The dialog copies both.
-2. Have it send the person's e-mail address, as the NameID or in a `mail` / `email` attribute,
+2. Have it send the person's email address, as the NameID or in a `mail` / `email` attribute,
    **sign its assertions**, and send groups if you map them (below).
-3. Give Servera the identity provider's **metadata URL** (or paste its XML). Servera reads it when
+3. Give Servera the identity provider's metadata **URL** (or **Paste XML**). Servera reads it when
    you save; save again to pick up a renewed signing certificate.
 
 Servera accepts only signed answers to its own requests, from the browser that asked: sign-in starts
@@ -88,25 +94,25 @@ what it says.
 
 ## Who gets in
 
-- **Someone with a Servera account** signs in to it when the provider confirms the same e-mail
+- **Someone with a Servera account** signs in to it when the provider confirms the same email
   address. The first time links the provider's account to it; after that the provider's own id finds
   it, even if the address changes.
 - **An account with two-step sign-in, or an administrator's,** is never opened by an address
   alone: a provider would skip its second step. Its owner signs in with the password and code once,
-  then chooses **Connect** next to the provider in **Settings → Account**; from then on the provider
+  then chooses **Connect** next to the provider in **Settings → You**; from then on the provider
   signs them in.
 - **Someone new** needs an invitation for their address: they choose **Join with <name>** on the
   invitation (or simply sign in), and the account is made with the invitation's workspace and role.
 - **Someone with an account and a new invitation** joins its workspace the next time they sign in
   through a provider, which has just confirmed the address the invitation is for; the dashboard says
   which workspaces they joined. Already signed in, they find it in the workspace menu.
-- **A domain can join without invitations**: set the provider's **E-mail domains**
-  (`example.com`) and **Without an invitation, join** a workspace, with a role. Anyone the provider
-  signs in with an address of those domains gets an account in that workspace.
-- **E-mail domains** alone limit who may sign in with that provider at all.
+- **A domain can join without invitations**: set the provider's **Email domains** (`example.com`),
+  and under **New people** the workspace they join, with a role. Anyone the provider signs in with an
+  address of those domains gets an account in that workspace.
+- **Email domains** alone limit who may sign in with that provider at all.
 - An address the provider does not say it checked is refused: anyone could put someone else's
   address on an account. Microsoft Entra does not say so at all, so a Microsoft provider trusts its
-  tenant's addresses. For another provider that does not say so, tick **Trust its e-mail
+  tenant's addresses. For another provider that does not say so, tick **Trust its email
   addresses**, which only makes sense when you control who has an account there.
 
 Two-step sign-in is the provider's job here: Servera does not ask for its own code after a provider.
@@ -121,8 +127,8 @@ once, as always. Signing out forgets the provider, so the next sign-in is a choi
 
 ## Groups
 
-A provider can give workspaces by group. Under **Groups** in the provider's dialog, each row names a
-group as the provider sends it, a workspace and a role (viewer, member or admin):
+A provider can give workspaces by group. **Groups…** in its ⋯ menu has a line for each: the group as
+the provider sends it, a workspace and a role (viewer, member or admin):
 
 | Group | Workspace | Role |
 |---|---|---|
@@ -132,10 +138,10 @@ group as the provider sends it, a workspace and a role (viewer, member or admin)
 - At each sign-in, the mapped workspaces follow the person's groups: the highest role of their
   groups, and a workspace that a group gave and no group gives any longer is left. A membership made
   by an invitation or by hand is never changed by a group, nor one whose role was later changed by
-  hand. Members shows which memberships came from a group, and which accounts the provider
-  disabled.
+  hand. In **People**, a person's ⋯ menu says when a group gave their role, and an account that the
+  provider disabled says so in its row.
 - Someone new with a mapped group gets an account, as an invitation would give them.
-- **Only people in these groups** turns everyone else away at sign-in.
+- **Only people in these groups can sign in** turns everyone else away.
 - The groups come from the `groups` claim (OpenID Connect) or attribute (SAML); name another under
   **Groups claim** / **Groups attribute**. For SAML, the usual attributes of ADFS and Shibboleth are
   read too. Microsoft Entra sends group object IDs unless the app is set to send names; map what it
@@ -144,25 +150,25 @@ group as the provider sends it, a workspace and a role (viewer, member or admin)
 ## Provisioning (SCIM)
 
 With SCIM the identity provider adds people to Servera and, more importantly, deactivates them the
-moment they leave, instead of at their next sign-in. In the provider's dialog, **SCIM provisioning →
-Turn On** shows the **SCIM base URL** (`https://<your panel>/api/v1/scim/v2/<provider id>`) and a
-**token**, once; give both to the identity provider's provisioning settings (Okta: SCIM 2.0 with
-HTTP header authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
+moment they leave, instead of at their next sign-in. **Turn On SCIM** in the provider's ⋯ menu shows
+the **base URL** (`https://<your panel>/api/v1/scim/v2/<provider id>`) and a **token**, once; give
+both to the identity provider's provisioning settings (Okta: SCIM 2.0 with HTTP header
+authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
 
 - **Users**: a provisioned address that already has an account is linked to it; others get an
   account without a password, which signs in through the provider. Deactivating a user (or deleting
   it) disables the account: its sessions end, its API tokens stop working, and it cannot sign in
   until the provider activates it again. Accounts are never deleted: who deployed what stays in the
-  audit log.
+  Activity Log.
 - **Groups**: pushed groups feed the same mapping as sign-in groups, applied as soon as the provider
   sends a change.
-- The provider reaches the accounts of its **E-mail domains** (all, when it names none), never an
+- The provider reaches the accounts of its **Email domains** (all, when it names none), never an
   installation administrator's active state: an administrator is disabled in Servera.
-- **New Token** replaces the token; **Turn Off** stops it. Accounts stay as they are.
+- **New SCIM Token…** replaces the token; **Turn Off SCIM…** stops it. Accounts stay as they are.
 
 ## Providers only
 
-Settings → Sign-in → **Only through identity providers** turns passwords off for everyone except the
+Once there is a provider, **Passwords → Administrators** turns passwords off for everyone except the
 installation's administrators, who keep theirs so a provider that is down or misconfigured never
 locks the installation. The sign-in page then shows the providers, with **Use a Password** folded
 away below them. Removing the last provider turns passwords back on.

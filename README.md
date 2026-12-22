@@ -72,7 +72,7 @@ finishes or a service fails.
 [Video](docs/images/deploy-template.mp4).</sub>
 
 **[Download Servera for Mac](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg)** (macOS 26 or later, notarized by Apple; it updates itself),
-then pair it from your dashboard under **Account → Apps → Connect an App**
+then pair it from your dashboard: **Settings → You → Connect iPhone or Mac**
 ([guide](docs/guides/phones.md)).
 
 ## Quick start

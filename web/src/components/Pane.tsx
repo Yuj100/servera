@@ -251,14 +251,16 @@ export function Dot({ tone, label, className }: { tone: Tone; label?: string; cl
  * quiet circle when they have none. The size comes from the className, the same for both.
  */
 export function Initials({ name, src, className }: { name: string; src?: string; className?: string }) {
+  // cn only joins, so a second size next to the first would not win over it.
+  const size = !/\bsize-/.test(className ?? '') && 'size-9'
   if (src) {
-    return <img src={src} alt="" draggable={false} className={cn('size-9 shrink-0 rounded-full bg-surface-3 object-cover', className)} />
+    return <img src={src} alt="" draggable={false} className={cn(size, 'shrink-0 rounded-full bg-surface-3 object-cover', className)} />
   }
   // An email address gives its first letter only; a name its first two words' initials.
   const parts = name.includes('@') ? [name.trim()] : name.trim().split(/[\s._-]+/).filter(Boolean)
   const text = ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase()
   return (
-    <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
+    <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
       {text}
     </span>
   )

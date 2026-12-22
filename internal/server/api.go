@@ -178,7 +178,7 @@ func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
 	p := principal(r.Context())
-	s.store.Audit(r.Context(), ws, &p.UserID, p.Kind, action, targetKind, targetID, data)
+	s.store.Audit(r.Context(), ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
 	if projectID == nil || ws != nil {
 		s.publishChange(r.Context(), projectID, ws, targetKind, action, targetID)
 	} else {

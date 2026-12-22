@@ -176,7 +176,7 @@ until they are done, Projects shows them as a short checklist.
 
 ## After installing: five things to do
 
-1. **Settings → Profile & security:** turn on two-step sign-in, and save its recovery codes
+1. **Settings → You:** turn on two-step sign-in, and save its recovery codes
    ([your account](account-security.md)).
 2. **Back up `/opt/servera/.env` outside the server.** `SERVERA_SECRET_KEY` decrypts every variable.
 3. **Settings → Backups → Copies elsewhere → Set Up…:** a Hetzner Storage Box over SFTP, or S3 storage.

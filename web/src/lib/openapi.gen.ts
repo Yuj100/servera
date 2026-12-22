@@ -4059,6 +4059,8 @@ export interface components {
         AccountSecurity: {
             /** Format: date-time */
             enabledAt: null | string;
+            /** @description Whether the account has a password. One made by an identity provider has none, and no second step here. */
+            password: boolean;
             providers: components["schemas"]["AccountProvider"][];
             recoveryCodesLeft: number;
             sessions: components["schemas"]["AccountSession"][];
@@ -4138,9 +4140,10 @@ export interface components {
             email?: string;
             /** Format: uuid */
             id?: string;
-            /** @description user, token (a user's API token), agent or system. */
+            /** @description session or user (the dashboard), device (a paired app), token (a user's API token) or system. */
             kind: string;
             name?: string;
+            token?: string;
         };
         AuditEntry: {
             action: string;
@@ -4151,6 +4154,8 @@ export interface components {
             data: unknown;
             /** Format: uuid */
             id: string;
+            /** @description Whose membership, invitation or account it changed: a name, or an email. */
+            person?: string;
             project?: string;
             /** Format: uuid */
             projectId?: string;
@@ -4485,6 +4490,9 @@ export interface components {
             userCode: string;
         };
         CliLoginStartRequest: {
+            /** @description The coding agent that runs it, such as Claude Code; its token is named after it. */
+            agent?: string;
+            /** @description The computer it runs on. */
             client?: string;
         };
         CliLoginStartResponse: {
@@ -17591,7 +17599,7 @@ export interface operations {
             query?: {
                 /** @description The next of the previous page. */
                 before?: string;
-                /** @description The first part of the actions to keep, such as service, deployment, variables or domain. */
+                /** @description The first part of the actions to keep, such as service, deployment or domain; several with commas between them. */
                 category?: string;
                 /** @description Only what this user did. */
                 actor?: string;

@@ -63,6 +63,9 @@ an API token named "CLI on <hostname>" and stores it in `~/.config/servera/confi
 sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
 
+An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
+<hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
+
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,
 see [API tokens](api-tokens.md)) and either run
 `servera login https://… --token srv_…` or set environment variables, which override the config file:
@@ -228,7 +231,7 @@ servera volume files download 18/docker/PG_VERSION -s Postgres
 ```
 
 The remote exit code becomes the CLI's exit code. Sessions go through the control plane, which
-checks your project role and writes an audit log entry; nothing is opened on the nodes.
+checks your project role and writes an Activity Log entry; nothing is opened on the servers.
 
 The dashboard has the same sessions: **Terminal**, in a service's menu and in Search, opens a shell in
 the running container. A database opens with its own client, as `servera connect` does, with **Shell**

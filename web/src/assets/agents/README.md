@@ -1,6 +1,6 @@
 # Agent marks
 
-The marks of the AI agents the Agents page sets up, shown on their own brand-coloured tiles:
+The marks of the AI agents that Settings → Agents and Tokens sets up (`features/agents/AgentMark.tsx`):
 
 | File | Source | Licence |
 | --- | --- | --- |
@@ -8,5 +8,5 @@ The marks of the AI agents the Agents page sets up, shown on their own brand-col
 | `codex.svg` | Simple Icons 15.22.0 (`openai`; the icon left Simple Icons later) | CC0-1.0 |
 | `vscode.svg` | [Devicon](https://devicon.dev) 2.18.0 (`vscode-original`) | MIT (`../logos/LICENSE-devicon.txt`) |
 
-Glyphs are filled white for their tiles (Gemini's in its gradient); the shapes are unchanged. The
-marks belong to their owners and only name the agent a set-up step is for.
+They are drawn bare. A white shape takes its colour where it is used: Claude's its own, the others'
+the text's. The shapes are unchanged. The marks belong to their owners and only name an agent.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -91,11 +92,111 @@ func TestAuditLog(t *testing.T) {
 	if _, f := get(ownerToken, "?category=domain"); len(f.Entries) != 1 {
 		t.Errorf("category domain: %d entries", len(f.Entries))
 	}
-	if _, f := get(ownerToken, fmt.Sprintf("?actor=%s", member.ID)); len(f.Entries) != 1 {
+	// Several at once; an underscore is a letter of a name, not a wildcard.
+	store.Audit(ctx, &workspace.ID, &member.ID, "user", "tcp_proxy.create", "tcp_proxy", nil, nil)
+	if code, f := get(ownerToken, "?category=domain,tcp_proxy,tcp"); code != http.StatusOK || len(f.Entries) != 2 {
+		t.Errorf("categories domain and tcp_proxy: %d, %d entries", code, len(f.Entries))
+	}
+	if _, f := get(ownerToken, "?category=dom,tcp-proxy"); len(f.Entries) != 0 {
+		t.Errorf("part of a category matched %d entries", len(f.Entries))
+	}
+	if _, f := get(ownerToken, fmt.Sprintf("?actor=%s", member.ID)); len(f.Entries) != 2 {
 		t.Errorf("by the member: %d entries", len(f.Entries))
 	}
 	// The installation's own entries are its administrator's to read.
 	if _, f := get(ownerToken, "?installation=true&category=node"); len(f.Entries) != 1 {
 		t.Errorf("installation entries for its administrator: %d", len(f.Entries))
+	}
+}
+
+// An entry says which token or app it was made with and whom it was about, also once the token is
+// revoked and the person has left.
+func TestAuditLogNames(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	ctx := t.Context()
+	owner, workspace, err := store.CreateOwner(ctx, "owner@example.com", "Owner", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := func(email, name string) uuid.UUID {
+		t.Helper()
+		invite, err := store.CreateInvite(ctx, workspace.ID, email, "member", owner.ID, hashToken(email))
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := store.CreateInvitedUser(ctx, invite, name, "unused-password-hash")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	leaver := join("leaver@example.com", "Leaver")
+	waiting, err := store.CreateInvite(ctx, workspace.ID, "waiting@example.com", "viewer", owner.ID, hashToken("waiting"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := store.CreateProject(ctx, workspace.ID, "Shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentTok, agentHash := newToken(tokenPrefix)
+	agent, err := store.CreateScopedToken(ctx, owner.ID, "Agent on laptop", agentHash, agentTok[:8], nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := pairingCode()
+	if err := store.createDevicePairing(ctx, owner.ID, hashToken(code), nil); err != nil {
+		t.Fatal(err)
+	}
+	phoneTok, phoneHash := newToken(tokenPrefix)
+	if _, _, err := store.pairDevice(ctx, hashToken(code), phoneHash, phoneTok[:8], "Phone", "iPhone"); err != nil {
+		t.Fatal(err)
+	}
+	mux := (&Server{store: store}).routes()
+	call := func(method, path, tok, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec
+	}
+	ws := "/workspaces/" + workspace.ID.String()
+	call(http.MethodPatch, "/projects/"+p.ID.String(), agentTok, `{"name":"Store"}`)
+	call(http.MethodDelete, ws+"/members/"+leaver.String(), agentTok, "")
+	call(http.MethodDelete, ws+"/invites/"+waiting.ID.String(), phoneTok, "")
+	call(http.MethodDelete, "/tokens/"+agent.String(), phoneTok, "")
+
+	var log auditLogResponse
+	if err := json.Unmarshal(call(http.MethodGet, ws+"/audit-log?installation=true", phoneTok, "").Body.Bytes(), &log); err != nil {
+		t.Fatal(err)
+	}
+	type said struct{ kind, token, target, person string }
+	want := map[string]said{
+		"project.update":          {"token", "Agent on laptop", "Store", ""},
+		"workspace.member.remove": {"token", "Agent on laptop", workspace.Name, "Leaver"},
+		"workspace.invite.revoke": {"device", "Phone", workspace.Name, "waiting@example.com"},
+		"token.revoke":            {"device", "Phone", "Agent on laptop", ""},
+	}
+	for _, e := range log.Entries {
+		w, ok := want[e.Action]
+		if !ok {
+			continue
+		}
+		delete(want, e.Action)
+		if got := (said{e.Actor.Kind, e.Actor.Token, e.TargetName, e.Person}); got != w {
+			t.Errorf("%s: %+v, want %+v", e.Action, got, w)
+		}
+		if strings.Contains(string(e.Data), byTokenKey) {
+			t.Errorf("%s: the token's name is still in its data: %s", e.Action, e.Data)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("missing from the log: %v", want)
 	}
 }

@@ -12,6 +12,7 @@ import { keys } from '@/lib/queries'
 import type { DBExtension } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { chosen, inShort, isChosen, shelves } from './extensions'
 import { FindField } from './FindField'
 import { sentence } from './format'
@@ -43,13 +44,15 @@ export function ExtensionsRow({ ctx }: { ctx: ServiceContext }) {
   const waiting = mine.filter((e) => !e.installed)
   return (
     <>
-      <Row
-        title="Extensions"
-        note={waiting.length > 0 ? `${inShort(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for a deploy` : undefined}
-        tone="change"
-        value={list.data ? inShort(mine) : running ? <Skeleton className="h-3 w-24 animate-appear" /> : 'Shown while it runs'}
-        onPress={list.data ? () => setOpen(true) : undefined}
-      />
+      <Anchor id="extensions">
+        <Row
+          title="Extensions"
+          note={waiting.length > 0 ? `${inShort(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for a deploy` : undefined}
+          tone="change"
+          value={list.data ? inShort(mine) : running ? <Skeleton className="h-3 w-24 animate-appear" /> : 'Shown while it runs'}
+          onPress={list.data ? () => setOpen(true) : undefined}
+        />
+      </Anchor>
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title="Extensions" size="lg" className="h-full sm:h-[80dvh]">
           {list.data && <Shelves ctx={ctx} all={list.data} />}

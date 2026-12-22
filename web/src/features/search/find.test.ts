@@ -188,7 +188,7 @@ describe('settings', () => {
     expect(top('retention', api)).toEqual(['Keep backups for · postgres'])
     expect(top('postgis', api)).toEqual(['Extensions · postgres'])
     expect(top('bun', api)).toEqual(['Runtime · ingest · analytics'])
-    expect(top('connection string', api)).toEqual(['Connection · postgres'])
+    expect(top('connection string', api)).toEqual(['Overview · postgres'])
     expect(top('endpoint', { ...home, projects: [shop, project('media', [{ name: 'uploads', kind: 'bucket', template: 'bucket', source: '' }])] })).toEqual(['Overview · uploads · media'])
     expect(top('dockerfile', { ...home, projects: [project('site', [{ name: 'web', source: 'image' }]), shop] })).toEqual(['Dockerfile path · api · storefront'])
   })

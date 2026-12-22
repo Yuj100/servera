@@ -1,6 +1,6 @@
 # Databases: versions, extensions, browsing
 
-Settings → Database → **Version** shows the release a database runs and, when you point at it, **how
+Settings → **Version** shows the release a database runs and, when you point at it, **how
 long that release is supported**: the date its security fixes end, from the
 [version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before that date, and
 after it, the row says so in amber and the database is listed as needing attention, with the way to
@@ -21,7 +21,7 @@ never need rebuilding after an update. To sort by a language, use an ICU collati
 keeps Railway's collation (`en_US.UTF-8`), so the imported app sorts as before.
 
 A database keeps the image it was deployed with. When a newer Servera ships a newer build of the
-same major, Settings → Database shows it as **Newer image**, with **Update**: a change to deploy, with
+same major, Settings shows it as **Newer image**, with **Update**: a change to deploy, with
 the same data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
 they are rebuilt.
 
@@ -29,7 +29,7 @@ they are rebuilt.
 
 A database can run any image built on the official PostgreSQL image, keeping its entrypoint,
 variables and data directory: Citus, ParadeDB, PGroonga, `timescale/timescaledb-ha`, or a team's
-own build. Set it in Settings → Database, with **Use Another Image…** in the menu of its Image, and
+own build. Set it in Settings → Advanced, with **Use Another Image…** in the menu of its Image, and
 deploy (project admins).
 
 Before a deployment stops the database for a new image, Servera runs the image once, without a
@@ -51,7 +51,7 @@ extension. A node running an older agent skips the check and says so in the buil
 
 ## Rebuilds: another image, major or sorting
 
-Settings → Database → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
+Settings → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
 there is none. Both move the database with the same mechanism: to a newer major (16 to 18, for
 example), to Servera's image, to an image of your own, or to another sorting. The dialog then ticks
 off its steps; closed, the row goes on saying which one it is at.
@@ -91,7 +91,7 @@ plan it for a quiet hour.
 
 ## Extensions
 
-Settings → Database → **Extensions** opens a list: what is installed, then every extension the image
+Settings → **Extensions** opens a list: what is installed, then every extension the image
 ships, by category (AI & search, Geography, Time series & analytics, Graph, Jobs & partitions,
 Monitoring & tuning, Security, Foreign data, Languages & development, Data types), searchable.
 Among them: pgvector, PostGIS (raster, topology, SFCGAL), pgRouting, H3, TimescaleDB (the Apache
@@ -120,7 +120,7 @@ them: see [Custom images](#custom-images) above.
 
 PostgreSQL allows 100 connections by default, each a process of its own. Apps that open many (a pool
 per replica, serverless functions, many workers) run out long before the database is busy.
-Settings → Database → **Connection pooling** is a switch that puts PgBouncer in front of the database:
+Settings → **Connection pooling** is a switch that puts PgBouncer in front of the database:
 
 - It applies at once, with no deploy, and the database keeps running. Turning it off removes
   PgBouncer the same way.
@@ -159,7 +159,7 @@ newest.
   Valkey ([Compose import](compose.md)). A Railway project's Redis is imported as Redis of the same
   series, so its data copies across.
 
-Settings → Database shows the server's **Version** and the **Modules** it loads. **Update…** moves a
+Settings shows the server's **Version** and the **Modules** it loads. **Update…** moves a
 database to the newest image of its own family: an older Valkey to Valkey's bundle, a
 Redis older than 8.2 to Redis 8.2. It is a change to deploy, with the same data. A database does not
 move between families on its own: Redis cannot read the data Valkey 8 and later write.
@@ -184,7 +184,7 @@ image's entrypoint on its next deploy, without a change to its settings.
 innovation releases cannot go back to an LTS. Both use the same variables (`MYSQL_ROOT_PASSWORD`,
 `MYSQL_URL`, `MYSQLHOST`…), as Railway's template does; MariaDB's image accepts them.
 
-Settings → Database → **Version** shows the release and offers the next LTS release as an
+Settings → **Version** shows the release and offers the next LTS release as an
 **Upgrade…**: a change to deploy that upgrades in place. The deploy backs the database up first
 (trigger `pre-upgrade`) and does not upgrade if that backup fails; the server converts the data
 when it first opens it (MariaDB's system tables through `MARIADB_AUTO_UPGRADE`). There is no way
@@ -321,11 +321,12 @@ The database's **Overview** has its connection string to copy, the public one on
 URL and the reference another service uses, the host, port, user, password (shown on request) and
 database, for the private network, for the pool when it is on, and for the internet.
 
-### Settings → Database
+### Settings
 
-**Password** is reset in the database and every service that uses it (see
-[database passwords](database-passwords.md)). Below it are its version and what keeps it up to date, and
-for Postgres its extensions and its [standby](high-availability.md).
+One page: its name, its [public access](tcp-proxy.md), its password ([reset](database-passwords.md) in
+the database and every service that uses it) and pooling; its version, extensions and updates; its
+[standby](high-availability.md); its server, limits and volume; and its alerts. **Advanced** at the end
+holds the private address, the image, the restart policy and the start command.
 
 ### API
 

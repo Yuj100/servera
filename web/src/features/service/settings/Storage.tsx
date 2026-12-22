@@ -8,6 +8,7 @@ import { Field, Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { bytes } from '@/lib/format'
 import { keys } from '@/lib/queries'
+import type { Volume } from '@/lib/types'
 import { checkMountPath } from './checks'
 import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
@@ -16,22 +17,13 @@ import { tellPill, useSettings } from './useSettings'
 /** The volume a service keeps its files on. How full it is, its server and its removal are on its own page. */
 export function Storage() {
   const { ctx, config, canEdit } = useSettings()
-  const { volumes, deployment } = ctx.node
+  const { volumes } = ctx.node
   const [adding, setAdding] = useState(false)
   const replicas = config.deploy.replicas || 1
   return (
     <Group>
       {volumes.map((v) => (
-        <SettingRow
-          key={v.id}
-          id={v.id}
-          lead={<HardDrive className="size-5 text-fg-muted" />}
-          title={<span className="font-mono text-caption">{v.mountPath}</span>}
-          // The server it is on is known once something was deployed with it.
-          waiting={deployment && !v.nodeId ? 'Not deployed yet' : undefined}
-          value={v.usedBytes > 0 ? `${bytes(v.usedBytes)} used` : undefined}
-          to={{ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, volume: v.id, service: undefined, tab: undefined, section: undefined, target: undefined }) }}
-        />
+        <VolumeRow key={v.id} v={v} />
       ))}
       {volumes.length === 0 && (
         <EmptyRow
@@ -55,6 +47,21 @@ export function Storage() {
         </DialogContent>
       </DialogRoot>
     </Group>
+  )
+}
+
+export function VolumeRow({ v, id = v.id }: { v: Volume; id?: string }) {
+  const { deployment } = useSettings().ctx.node
+  return (
+    <SettingRow
+      id={id}
+      lead={<HardDrive className="size-5 text-fg-muted" />}
+      title={<span className="font-mono text-caption">{v.mountPath}</span>}
+      // The server it is on is known once something was deployed with it.
+      waiting={deployment && !v.nodeId ? 'Not deployed yet' : undefined}
+      value={v.usedBytes > 0 ? `${bytes(v.usedBytes)} used` : undefined}
+      to={{ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, volume: v.id, service: undefined, tab: undefined, section: undefined, target: undefined }) }}
+    />
   )
 }
 

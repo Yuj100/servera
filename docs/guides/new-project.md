@@ -135,7 +135,7 @@ sign-up on under Account → App Settings: do that right after signing in. Glitc
 account is the one you sign up with; sign-up closes after it (`ENABLE_USER_REGISTRATION`), and
 its emails go to its log until you set `EMAIL_URL` to an SMTP server. Its Postgres starts with
 `-c max_locks_per_transaction=512`, which GlitchTip's migrations need; the option stays in the
-database's start command (Settings → Database → Advanced), where it can be changed. WordPress's
+database's start command (Settings → Advanced), where it can be changed. WordPress's
 installer belongs to whoever opens the domain first, so finish it right after deploying. Its files
 live on the volume, which the image fills only while it is empty: from then on WordPress, its
 themes and its plugins update from its own dashboard, not through image updates.

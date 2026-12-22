@@ -90,7 +90,7 @@ function Findings({ ctx, findings, canEdit, place, onQuery }: { ctx: ServiceCont
     if (f.place === 'indexes') return () => place.go({ view: 'health', open: 'indexes' }, true)
     if (f.place === 'slow-log') return () => onQuery('SLOWLOG GET 20', true)
     if (!f.place) return undefined
-    return () => void navigate({ to: '.', search: (prev: ProjectSearch) => ({ ...prev, tab: 'settings' as const, section: f.place, open: undefined }) })
+    return () => void navigate({ to: '.', search: (prev: ProjectSearch) => ({ ...prev, tab: 'settings' as const, section: f.place, target: SETTING[f.place!]?.target, open: undefined }) })
   }
   const well = findings.every((f) => f.level === 'info')
   return (
@@ -113,7 +113,7 @@ function Findings({ ctx, findings, canEdit, place, onQuery }: { ctx: ServiceCont
                 title={<span className="whitespace-normal">{f.title}</span>}
                 note={waiting ? 'Waiting for a deploy' : f.detail && <Detail f={f} />}
                 tone={waiting ? 'change' : undefined}
-                value={f.place && PANES[f.place] ? <span className="text-caption">{PANES[f.place]}</span> : undefined}
+                value={f.place && SETTING[f.place] ? <span className="text-caption">{SETTING[f.place]!.name}</span> : undefined}
                 onPress={leads(f)}
               >
                 {f.action && canEdit && !waiting && (
@@ -140,8 +140,12 @@ function Detail({ f }: { f: DBFinding }) {
   )
 }
 
-/** The panes of the service's settings a finding leads to. */
-const PANES: Partial<Record<string, string>> = { scale: 'Scale', storage: 'Storage', database: 'Settings' }
+/** The settings of the database a finding leads to. */
+const SETTING: Partial<Record<string, { name: string; target: string }>> = {
+  scale: { name: 'Memory', target: 'deploy.resources.memoryMB' },
+  storage: { name: 'Volume', target: 'volume' },
+  database: { name: 'Pooling', target: 'pooling' },
+}
 
 function actionLabel(action: string): string {
   if (action === 'vacuum') return 'Vacuum'

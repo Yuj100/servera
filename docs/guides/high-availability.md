@@ -12,7 +12,7 @@ backups: see [Backups](backups.md) and [Disaster recovery](disaster-recovery.md)
 
 ## Adding a standby
 
-The database → Settings → Database → **Standby** → **Add…** (installation owner). Servera:
+The database → Settings → **Standby** → **Add…** (installation owner). Servera:
 
 1. gives the database a replication role with a generated password, allows it in `pg_hba.conf`, and
    creates a replication slot whose kept write-ahead log is capped at 10 GB, so a standby that is
@@ -74,7 +74,7 @@ Then Servera:
    database;
 2. gives the standby's data to the database: the database now runs on the standby's server, with its
    usual image and settings; its name, address and variables do not change;
-3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. Settings → Database
+3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. Settings
    has it as **Old data on <server>**, with the command that removes it there
    (`docker volume rm servera-vol-…`) once you no longer need anything from it. Servera keeps the
    latest previous data on each server: when a later takeover leaves a newer copy on the same
@@ -138,7 +138,7 @@ the database, on that server or another.
 
 ## Automatic takeover (three servers or more)
 
-With three servers that can vote, the standby can take over **without anyone**: Settings → Database →
+With three servers that can vote, the standby can take over **without anyone**: Settings →
 **Take over automatically**, below the standby (installation owner). A server that takes no work
 counts as a voter, so two servers and a small third one are enough: join it with `--witness`
 (1 GB of RAM and 10 GB of disk are enough; it never takes work):

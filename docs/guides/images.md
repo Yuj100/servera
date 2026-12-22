@@ -31,7 +31,7 @@ Every six hours Servera asks each registry what the tags in use point to now: on
 that counts against no pull limit (signed in with the workspace's credentials for a private
 registry). A tag that moved shows up:
 
-- in the service's **Settings → Source** (a database's **Settings → Database**), under its image:
+- in the service's **Settings → Source** (a database's **Settings**), under its image:
   **Newer image**, 9.7.4 → 9.7.5, with **Update**;
 - for a **database**, also as an amber "needs attention" item on its card, as it usually carries
   security fixes.
@@ -43,7 +43,7 @@ Update moves it to the new one.
 
 ### Update automatically
 
-Turn on **Update automatically** (under the image, or a database's **Settings → Database**) to have
+Turn on **Update automatically** (under the image, or in a database's **Settings**) to have
 a newer image taken by itself inside the **Update window** under it: the days and hours you pick, in
 UTC (the dialog says when that is where you are). A window whose end is before its start runs past
 midnight ([ADR 0053](../adr/0053-automatic-image-updates.md)).

@@ -292,7 +292,7 @@ same form: **General** (name, picture, Delete Project), **Variables** (shared on
 (with previews), **Access** (the project's tokens), **Webhooks**. So have a service's: **General**,
 **Source**, **Networking**, **Deploy**, **Scale**, **Storage**, **Alerts**. What most services leave
 alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
-shows.
+shows. A database has so few that they are one page, without the list of panes.
 
 **Agents and Tokens** is one page because an agent is a token with a name: **Copy Prompt** sets up an
 agent, **Create Token** makes a key, and one list shows both with when each was last used.

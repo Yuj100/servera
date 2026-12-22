@@ -7,6 +7,7 @@ import { Input, Switch } from '@/components/ui/Input'
 import { usePutPooling, useServiceConfig } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 
 const SMALLEST = 1
 const LARGEST = 1000
@@ -26,9 +27,11 @@ export function PoolingRows({ ctx }: { ctx: ServiceContext }) {
   const reference = `\${{${service.name}.DATABASE_POOL_URL}}`
   return (
     <>
-      <Row title="Connection pooling" value={canEdit ? undefined : on ? 'On' : 'Off'}>
-        {canEdit && <Switch label="Connection pooling" checked={on} onChange={(enabled) => !put.isPending && put.mutate({ enabled, poolSize: pooling?.poolSize })} />}
-      </Row>
+      <Anchor id="pooling">
+        <Row title="Connection pooling" value={canEdit ? undefined : on ? 'On' : 'Off'}>
+          {canEdit && <Switch label="Connection pooling" checked={on} onChange={(enabled) => !put.isPending && put.mutate({ enabled, poolSize: pooling?.poolSize })} />}
+        </Row>
+      </Anchor>
       {on && (
         <Row title="Pooled connection" className="animate-fade-in">
           <span className="max-w-80 truncate font-mono text-caption text-fg-muted max-sm:hidden">{reference}</span>

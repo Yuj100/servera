@@ -16,6 +16,7 @@ import { keys } from '@/lib/queries'
 import type { DBVersionInfo, MySQLVersionInfo, PGVersionInfo, RedisVersionInfo } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { RebuildDialog } from './RebuildDialog'
 import { useStaged } from './useStaged'
 import { useVersion } from './useVersion'
@@ -73,9 +74,11 @@ function VersionRow({
   const more = [support && !support.ends && support.text, ...facts].filter(Boolean).join(' · ')
   const name = <span>{info ? versionName(info) : nameOfImage(node.deployment?.config.source.image ?? next)}</span>
   return (
-    <Row title="Version" value={value ?? (more ? <Tooltip content={more}>{name}</Tooltip> : name)} {...row} {...note} className={row.note || note.note ? `${wide} max-sm:[&>span:nth-child(2)]:flex-1` : undefined}>
-      {children}
-    </Row>
+    <Anchor id="version">
+      <Row title="Version" value={value ?? (more ? <Tooltip content={more}>{name}</Tooltip> : name)} {...row} {...note} className={row.note || note.note ? `${wide} max-sm:[&>span:nth-child(2)]:flex-1` : undefined}>
+        {children}
+      </Row>
+    </Anchor>
   )
 }
 

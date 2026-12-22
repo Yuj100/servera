@@ -3,7 +3,7 @@
 Servera can replace the password of a database created from its templates (PostgreSQL, MySQL,
 Redis/Valkey, MongoDB) without manual steps, the equivalent of Railway's *reset database password*.
 
-- **Dashboard:** database → Settings → Database → Password → **Reset…**
+- **Dashboard:** database → Settings → Password → **Reset…**
 - **MCP:** `reset-database-password`, then `get-database-password-rotation-progress`.
 - **API / CLI:** `servera api POST "/services/<id>/database/reset-password?environment=<env>"` and
   `GET …/database/password-rotation`.

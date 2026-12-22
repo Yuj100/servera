@@ -34,7 +34,7 @@ type pgDataFacts struct {
 // pgImageProblem is why an image cannot open a volume's data, or nil. facts is nil when the
 // running database could not be asked (stopped, crashing, or a first deployment).
 func pgImageProblem(image string, probe protocol.PGProbeResult, facts *pgDataFacts) error {
-	rebuild := "The database keeps running on its current image. To move it, rebuild it: Settings → Database → Version → Rebuild…, which copies the data into a new cluster for the image."
+	rebuild := "The database keeps running on its current image. To move it, rebuild it: Settings → Version → Rebuild…, which copies the data into a new cluster for the image."
 	if probe.PGData == "" {
 		return fmt.Errorf("%s does not set PGDATA: Servera runs PostgreSQL images that keep the official image's contract (its entrypoint, variables and data directory)", image)
 	}

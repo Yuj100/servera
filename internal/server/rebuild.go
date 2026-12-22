@@ -592,6 +592,9 @@ func (s *Server) failRebuild(ctx context.Context, rb Rebuild, why string) {
 	s.log.Warn("database rebuild failed", "service", rb.ServiceID, "err", why)
 	ctx = context.WithoutCancel(ctx)
 	err := s.undoReadOnly(ctx, rb, rebuildPatience)
+	if errors.Is(err, errRebuildOver) {
+		return // its database was deleted
+	}
 	rb.Status, rb.Detail = "failed", why
 	if err == nil {
 		_ = s.store.UpdateRebuild(ctx, rb)
@@ -617,13 +620,30 @@ func (s *Server) untilWritable(ctx context.Context, rb Rebuild) {
 	_ = s.store.UpdateRebuild(ctx, rb)
 }
 
+var errRebuildOver = errors.New("the rebuild is over")
+
+// rebuildPause waits before something is tried again that began at that time: soon at first, then less
+// often, since a server can stay away for good. It fails when Servera stops.
+func rebuildPause(ctx context.Context, began time.Time) error {
+	pause := rebuildRetry
+	if time.Since(began) > rebuildPatience {
+		pause *= 5
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(pause):
+		return nil
+	}
+}
+
 // undoReadOnly makes the previous cluster writable, trying until the database answers on it, for as
 // long as patience says (0: for good). It fails when that ran out or the rebuild went another way.
 func (s *Server) undoReadOnly(ctx context.Context, rb Rebuild, patience time.Duration) error {
 	for began, said := time.Now(), ""; ; {
 		now, err := s.store.GetRebuild(ctx, rb.ID)
 		if errors.Is(err, ErrNotFound) || err == nil && rb.Status == "switched" && (now.Status != rb.Status || now.Step != rb.Step) {
-			return errors.New("the rebuild is over")
+			return errRebuildOver
 		}
 		if err == nil {
 			err = s.previousWritable(ctx, rb)
@@ -638,10 +658,8 @@ func (s *Server) undoReadOnly(ctx context.Context, rb Rebuild, patience time.Dur
 		if patience > 0 && time.Since(began) >= patience {
 			return err
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(rebuildRetry):
+		if err := rebuildPause(ctx, began); err != nil {
+			return err
 		}
 	}
 }
@@ -735,7 +753,7 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 	if !toNew {
 		aside = doc.Archive + "-rolled-back"
 	}
-	for {
+	for began := time.Now(); ; {
 		cur, err := s.store.ActiveDeployment(ctx, t.sv.ID, t.env.ID)
 		if err != nil || cur.NodeID == nil {
 			break
@@ -757,10 +775,8 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 			return fmt.Errorf("could not move the WAL archive aside: %v %s", err, resStderr(res))
 		}
 		// Its data is on that server and nowhere else: the switch goes on when it is back.
-		select {
-		case <-ctx.Done():
+		if rebuildPause(ctx, began) != nil {
 			return fmt.Errorf("could not move the WAL archive aside: %w", err)
-		case <-time.After(rebuildRetry):
 		}
 	}
 	if _, err := s.store.ChangeInstanceConfig(ctx, t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
@@ -810,8 +826,8 @@ func (s *Server) waitDeployment(ctx context.Context, id uuid.UUID, limit time.Du
 	for {
 		d, err := s.store.GetDeployment(ctx, id)
 		if err == nil {
-			if strings.HasPrefix(d.StatusDetail, waitingForServer) {
-				deadline = time.Now().Add(limit) // it starts once its server is back
+			if d.StatusDetail == waitingForServer {
+				deadline = time.Now().Add(limit)
 			}
 			switch {
 			case d.Status == StatusActive:
@@ -1001,7 +1017,7 @@ func (s *Server) recoverRebuild(ctx context.Context, rb Rebuild) {
 // settledTarget waits for the deployment that was on its way, which goes on by itself after a restart,
 // and says where the database runs then. It fails when the rebuild is gone, or Servera stops.
 func (s *Server) settledTarget(ctx context.Context, rb Rebuild) (t *dbTarget, onCopy bool, err error) {
-	for {
+	for began := time.Now(); ; {
 		if _, err := s.store.GetRebuild(ctx, rb.ID); errors.Is(err, ErrNotFound) {
 			return nil, false, err
 		}
@@ -1014,10 +1030,8 @@ func (s *Server) settledTarget(ctx context.Context, rb Rebuild) (t *dbTarget, on
 				return t, onCopy, nil
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
-		case <-time.After(rebuildRetry):
+		if err := rebuildPause(ctx, began); err != nil {
+			return nil, false, err
 		}
 	}
 }

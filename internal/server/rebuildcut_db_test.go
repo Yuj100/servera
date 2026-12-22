@@ -27,7 +27,8 @@ type cutAgent struct {
 	// answer says what a request comes to; false cuts the connection instead.
 	answer func(a *cutAgent, req protocol.Request) (protocol.Result, bool)
 
-	coming   sync.WaitGroup // connections under way
+	psql     func(stdin string) *protocol.ExecCaptureResult // answers before the database below does
+	coming   sync.WaitGroup                                 // connections under way
 	mu       sync.Mutex
 	readOnly bool
 	refused  int // resets the database is not up yet to take
@@ -110,6 +111,11 @@ func (a *cutAgent) exec(req protocol.Request) (res protocol.ExecCaptureResult) {
 	_ = json.Unmarshal(req.Payload, &p)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.psql != nil {
+		if own := a.psql(p.Stdin); own != nil {
+			return *own
+		}
+	}
 	switch {
 	case strings.Contains(p.Stdin, "ALTER SYSTEM SET default_transaction_read_only = on"):
 		a.readOnly = true
@@ -120,6 +126,21 @@ func (a *cutAgent) exec(req protocol.Request) (res protocol.ExecCaptureResult) {
 		a.readOnly = false
 	}
 	return res
+}
+
+// call sends a request of the fixture's owner to the API.
+func (a *cutAgent) call(method, path string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	token, hash := newToken(tokenPrefix)
+	if _, err := a.f.store.CreateAPIToken(a.t.Context(), a.f.owner.ID, "test", hash, token[:8]); err != nil {
+		a.t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(a.t.Context(), method, "/api/v1/services/"+a.f.service.ID.String()+path+"?environment="+a.f.env.ID.String(), strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	a.f.mux.ServeHTTP(rec, req)
+	return rec
 }
 
 func (a *cutAgent) isReadOnly() bool {
@@ -220,6 +241,79 @@ func TestRebuildCutLeavesDatabaseWritable(t *testing.T) {
 		})
 	}
 
+	// An agent up to v0.1.0-rc.41 says what being stopped did to its work, and the next one is cut off too.
+	t.Run("twice, and an older agent", func(t *testing.T) {
+		f := newKeptFixture(t)
+		a := newCutAgent(t, f)
+		var cuts int
+		a.answer = func(a *cutAgent, req protocol.Request) (protocol.Result, bool) {
+			var p protocol.ExecCaptureRequest
+			_ = json.Unmarshal(req.Payload, &p)
+			switch {
+			case req.Kind == protocol.RequestPGRebuild:
+				return protocol.Result{Error: "the copy failed: context canceled"}, true
+			case strings.Contains(p.Stdin, "RESET") && cuts == 0:
+				cuts++
+				return protocol.Result{Error: "context canceled"}, true
+			case strings.Contains(p.Stdin, "RESET") && cuts == 1:
+				cuts++
+				back(a)
+				return protocol.Result{}, false
+			}
+			return protocol.Result{OK: true}, true
+		}
+		a.connect()
+		f.s.runRebuild(a.newRebuild("running", "checking"), dbTarget{sv: f.service, env: f.env, dep: f.deployment, engine: "postgres"}, nil)
+		if rb := a.rebuild(); a.isReadOnly() || cuts != 2 || rb.Status != "failed" || rb.Doc.ReadOnly != "" {
+			t.Errorf("read-only: %v, after %d cuts, the rebuild: %+v", a.isReadOnly(), cuts, rb)
+		}
+	})
+
+	// The answer to moving the archive aside is lost: the switch goes on, it does not go back.
+	t.Run("an older agent stops while it switches", func(t *testing.T) {
+		f := newKeptFixture(t)
+		a := newCutAgent(t, f)
+		moves := 0
+		a.answer = func(a *cutAgent, req protocol.Request) (protocol.Result, bool) {
+			if strings.Contains(string(req.Payload), walArchiveDir) && moves == 0 {
+				moves++
+				return protocol.Result{Error: "context canceled"}, true
+			}
+			return protocol.Result{OK: true}, true
+		}
+		a.connect()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			f.s.runRebuild(a.newRebuild("running", "checking"), dbTarget{sv: f.service, env: f.env, dep: f.deployment, engine: "postgres"}, nil)
+		}()
+		a.deployed(theCopy, StatusActive)
+		a.until("it runs on the copy", func() bool { return a.rebuild().Status == "switched" })
+		<-done
+		if rb := a.rebuild(); moves != 1 || rb.Status != "switched" {
+			t.Errorf("after %d moves, the rebuild: %+v", moves, rb)
+		}
+	})
+
+	// Nobody is told that a deleted database takes no writes.
+	t.Run("the database is deleted meanwhile", func(t *testing.T) {
+		f := newKeptFixture(t)
+		a := newCutAgent(t, f)
+		a.answer = func(_ *cutAgent, req protocol.Request) (protocol.Result, bool) {
+			if req.Kind == protocol.RequestPGRebuild {
+				f.exec(t, `DELETE FROM rebuilds`)
+				return protocol.Result{}, false
+			}
+			return protocol.Result{OK: true}, true
+		}
+		a.connect()
+		f.s.runRebuild(a.newRebuild("running", "checking"), dbTarget{sv: f.service, env: f.env, dep: f.deployment, engine: "postgres"}, nil)
+		time.Sleep(200 * time.Millisecond)
+		if a.said() != "" {
+			t.Errorf("told: %q", a.said())
+		}
+	})
+
 	t.Run("its server stays away", func(t *testing.T) {
 		f := newKeptFixture(t)
 		a := newCutAgent(t, f)
@@ -319,6 +413,41 @@ func TestRestartLeavesRebuiltDatabaseWritable(t *testing.T) {
 		a.until("it takes writes on the old data", func() bool { return !a.isReadOnly() && a.rebuild().Status == "failed" })
 	})
 
+	// Going back gave up on its deployment, Servera restarted twice, and that deployment came up after all.
+	t.Run("after going back had failed", func(t *testing.T) {
+		f := newKeptFixture(t)
+		a := newCutAgent(t, f)
+		a.readOnly = true
+		if err := f.store.SetDeploymentEnv(t.Context(), f.deployment.ID, map[string]string{"PGDATA": theCopy}); err != nil {
+			t.Fatal(err)
+		}
+		rb := a.newRebuild("switched", "")
+		rb.Doc.ReadOnly = "Going back failed: x"
+		if err := f.store.UpdateRebuild(t.Context(), rb); err != nil {
+			t.Fatal(err)
+		}
+		first, stop := context.WithCancel(t.Context())
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			f.s.recoverRebuild(first, rb)
+		}()
+		a.connect()
+		time.Sleep(200 * time.Millisecond)
+		stop()
+		<-stopped
+		if rb := a.rebuild(); !a.isReadOnly() || rb.Status != "switched" {
+			t.Errorf("it runs on the copy, and the old data is read-only: %v, the rebuild: %+v", a.isReadOnly(), rb)
+		}
+		f.s.recoverRebuilds(t.Context(), later())
+		d := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, Trigger: "rollback"}
+		if err := f.store.CreateDeployment(t.Context(), &d); err != nil {
+			t.Fatal(err)
+		}
+		a.deployed("/var/lib/postgresql/data", StatusActive)
+		a.until("it takes writes on the old data", func() bool { return !a.isReadOnly() && a.rebuild().Status == "rolled-back" })
+	})
+
 	t.Run("while the old data was put back", func(t *testing.T) {
 		f := newKeptFixture(t)
 		a := newCutAgent(t, f)
@@ -329,4 +458,21 @@ func TestRestartLeavesRebuiltDatabaseWritable(t *testing.T) {
 		a.deployed("/var/lib/postgresql/data", StatusActive)
 		a.until("it takes writes on the old data", func() bool { return !a.isReadOnly() && a.rebuild().Status == "rolled-back" })
 	})
+}
+
+// What a server that is gone for good keeps waiting asks less often than what a lost connection does.
+func TestRebuildPauseGrows(t *testing.T) {
+	patience, retry := rebuildPatience, rebuildRetry
+	rebuildPatience, rebuildRetry = time.Minute, 50*time.Millisecond
+	t.Cleanup(func() { rebuildPatience, rebuildRetry = patience, retry })
+	took := func(ago time.Duration) time.Duration {
+		began := time.Now()
+		if err := rebuildPause(t.Context(), began.Add(-ago)); err != nil {
+			t.Fatal(err)
+		}
+		return time.Since(began)
+	}
+	if first, later := took(0), took(time.Hour); first >= 250*time.Millisecond || later < 250*time.Millisecond {
+		t.Errorf("it waited %s at first and %s after an hour", first, later)
+	}
 }

@@ -10,6 +10,17 @@ import (
 	"github.com/servera-build/servera/internal/model"
 )
 
+// runsItsImage gives the fixture's service the image it runs as its source, so that it can be deployed.
+func runsItsImage(t *testing.T, f *keptFixture) {
+	t.Helper()
+	if _, err := f.store.ChangeInstanceConfig(t.Context(), f.service.ID, f.env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: "servera/" + f.service.ID.String() + ":" + f.deployment.ID.String()}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A service that Servera stopped to move it starts on its server again however long that server is away:
 // nothing else would start it then. One a person deploys gives up, and what ran before it still does.
 func TestStoppedServiceWaitsForItsServer(t *testing.T) {
@@ -18,12 +29,7 @@ func TestStoppedServiceWaitsForItsServer(t *testing.T) {
 	t.Cleanup(func() { placementWait = old })
 	f := newKeptFixture(t)
 	ctx := t.Context()
-	if _, err := f.store.ChangeInstanceConfig(ctx, f.service.ID, f.env.ID, func(cfg *model.ServiceConfig) error {
-		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: "servera/" + f.service.ID.String() + ":" + f.deployment.ID.String()}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	runsItsImage(t, f)
 	inst, err := f.store.GetInstance(ctx, f.service.ID, f.env.ID)
 	if err != nil {
 		t.Fatal(err)

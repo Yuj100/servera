@@ -361,9 +361,11 @@ var (
 )
 
 // cutOff says whether a request ended because its server could not be asked or went away in the middle:
-// nothing is known then of the work itself.
+// nothing is known then of the work itself. An agent up to v0.1.0-rc.41 that is stopped says only what
+// that did to its work.
 func cutOff(err error) bool {
-	return errors.Is(err, ErrNodeOffline) || errors.Is(err, errAgentGone) || errors.Is(err, errAgentRestarted)
+	return errors.Is(err, ErrNodeOffline) || errors.Is(err, errAgentGone) || errors.Is(err, errAgentRestarted) ||
+		err != nil && strings.Contains(err.Error(), context.Canceled.Error())
 }
 
 // handleConnect upgrades an agent connection.

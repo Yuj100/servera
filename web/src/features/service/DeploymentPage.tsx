@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, Ellipsis, Search, SlidersHorizontal } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -20,11 +20,12 @@ import { sourceOf } from '@/lib/deploymentSource'
 import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
-import { isTypingTarget, overlayOpen, stayInField } from '@/lib/platform'
+import { stayInField } from '@/lib/platform'
 import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
+import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
 import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
@@ -69,15 +70,10 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
     setQuery((q) => q ?? '')
     field.current?.focus()
   }
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || overlayOpen()) return
-    e.preventDefault()
+  useSlash(() => {
     search()
+    return true
   })
-  useEffect(() => {
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   if (!d) {
     return (

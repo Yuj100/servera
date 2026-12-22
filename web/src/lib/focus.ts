@@ -20,8 +20,10 @@ if (typeof window !== 'undefined') {
 export function giveFocusBack(to: HTMLElement) {
   const pane = paneOf.get(to)
   if (to.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
-  const next = pane?.isConnected ? pane : document.getElementById('main')
-  if (!next) return
-  next.tabIndex = -1
-  next.focus({ preventScroll: true, focusVisible: false })
+  if (!pane?.isConnected) return focusPage()
+  pane.tabIndex = -1
+  pane.focus({ preventScroll: true, focusVisible: false })
 }
+
+/** To the page itself, from where Tab goes to the first thing in it: what had the focus is gone for good. */
+export const focusPage = () => document.getElementById('main')?.focus({ preventScroll: true, focusVisible: false })

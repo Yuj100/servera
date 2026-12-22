@@ -6,6 +6,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { cn } from '@/lib/cn'
+import { initialsOf } from '@/lib/initials'
 
 /*
  * What pages are built from (experience.md, "Settings"): a page is groups, a group is one grey pane
@@ -135,7 +136,7 @@ export function Row({
     )
   }
   return (
-    <div className={cn(row, 'max-sm:flex-wrap', className)}>
+    <div className={cn(row, 'pane-row max-sm:flex-wrap', className)}>
       {body}
       {children && <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:[&:has(input:not([type=checkbox]),select,textarea)]:w-full">{children}</span>}
       {more}
@@ -310,12 +311,9 @@ export function Initials({ name, src, className }: { name: string; src?: string;
   if (src) {
     return <img src={src} alt="" draggable={false} className={cn(size, 'shrink-0 rounded-full bg-surface-3 object-cover', className)} />
   }
-  // An email address gives its first letter only; a name its first two words' initials.
-  const parts = name.includes('@') ? [name.trim()] : name.trim().split(/[\s._-]+/).filter(Boolean)
-  const text = ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase()
   return (
     <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
-      {text}
+      {initialsOf(name)}
     </span>
   )
 }

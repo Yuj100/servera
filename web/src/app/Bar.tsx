@@ -84,7 +84,7 @@ export function Bar({
       </header>
       {/* On a phone the places stand where the thumb is. */}
       {places && (
-        <div className="at-foot pointer-events-none absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 flex justify-center px-2 md:hidden">
+        <div className="at-foot pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-2 md:hidden">
           <div className="pointer-events-auto max-w-full rounded-full bg-material p-1 shadow-float backdrop-blur-xl backdrop-saturate-150">
             <Places label={label} className="overflow-x-auto rounded-full px-px fade-more [scrollbar-width:none]">
               {places}

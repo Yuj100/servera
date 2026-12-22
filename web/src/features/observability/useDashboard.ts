@@ -66,7 +66,7 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
         id: undo,
         duration: OFFERED,
         action: {
-          label: 'Undo',
+          label: 'Put Back',
           // Everything as it was, or only this one when more was changed since.
           onClick: () => (ids(read()?.blocks ?? []) === after ? put(before) : change((now) => [...now.slice(0, at), block, ...now.slice(at)])),
         },
@@ -75,7 +75,7 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     reset: () => {
       const before = read()?.blocks ?? []
       put([], 'undo-default')
-      toast('Default charts are back', { id: 'undo-default', duration: OFFERED, action: { label: 'Undo', onClick: () => put(before) } })
+      toast('Default charts are back', { id: 'undo-default', duration: OFFERED, action: { label: 'Put Back', onClick: () => put(before) } })
     },
   }
 }

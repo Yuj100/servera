@@ -11,7 +11,6 @@ export function Disclosure({
   title,
   value,
   children,
-  startsOpen = false,
   inset = 'px-5',
 }: {
   /** A small mark before it: how it stands. */
@@ -20,11 +19,10 @@ export function Disclosure({
   /** Said at its end, in grey. */
   value?: ReactNode
   children: ReactNode
-  startsOpen?: boolean
   /** The room at its sides: a pane's by default, none in a dialog. */
   inset?: string
 }) {
-  const [open, setOpen] = useState(startsOpen)
+  const [open, setOpen] = useState(false)
   return (
     <div>
       <button

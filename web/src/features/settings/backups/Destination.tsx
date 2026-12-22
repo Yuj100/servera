@@ -265,7 +265,7 @@ function Server({ d, stored, edit }: Fields) {
           </Field>
         </div>
       )}
-      <Field label="User" htmlFor="dest-user">
+      <Field label="Username" htmlFor="dest-user">
         <Input id="dest-user" {...plain} value={d.user} onChange={(e) => edit({ user: e.target.value })} />
       </Field>
       <div className="relative">

@@ -11,7 +11,7 @@ import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig }
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
 import { CALLED, fit, fold, hasWord, rank, typedWords } from './rank'
-import { FIRST_WORDS, INSTALLATION, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
+import { FIRST_WORDS, INSTALLATION, mayDo, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 
 /** How near a line is when two fit what is typed just as well: what is open, what is around it, then the whole installation. */
@@ -212,15 +212,15 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
   const line = (e: Entry, glyph: Glyph, path: string, near = p.near): Line =>
     part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, of: [p.name], icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
   const { map, logs, health, settings } = PROJECT_PLACES
-  const looks = roleIn(w.projects.find((x) => x.id === p.id), w) === 'viewer'
-  const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || !looks)
+  const role = roleIn(w.projects.find((x) => x.id === p.id), w)
+  const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || role !== 'viewer')
   return [
     line(map, 'map', '', p.near + PLACE),
     line(logs, 'logs', '/logs', p.near + PLACE),
     line(health, 'health', '/health', p.near + PLACE),
     line(settings, 'settings', '/settings/general', p.near + PLACE - 1),
     // Its own name comes before that of a service nobody named.
-    ...panes.flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
+    ...panes.flatMap((pane) => PROJECT[pane].filter((e) => mayDo(e, { role })).map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
   ]
 }
 
@@ -296,7 +296,7 @@ function paneLines(pane: SettingsPane, w: World): Line[] {
   const near = EVERYWHERE + (w.path === href ? 0 : seen(w, 'pane', pane) / 10)
   return [
     { ...itself, id: `pane:${pane}`, where: 'Settings', icon: { glyph: 'settings' }, href, near: near + PLACE - 1 },
-    ...inIt.map((e) => part({ ...e, id: `pane:${pane}:${e.name}`, where: itself.name, within: 'Settings', icon: { glyph: 'settings' }, href, near })),
+    ...inIt.filter((e) => mayDo(e, w)).map((e) => part({ ...e, id: `pane:${pane}:${e.name}`, where: itself.name, within: 'Settings', icon: { glyph: 'settings' }, href, near })),
   ]
 }
 

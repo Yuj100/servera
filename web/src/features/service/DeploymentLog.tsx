@@ -1,7 +1,7 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/cn'
 import { absoluteTime, clockTime } from '@/lib/format'
-import { still } from '@/lib/motion'
+import { scrolling, still } from '@/lib/motion'
 import type { DeploymentLogLine } from '@/lib/types'
 import { LinesFoot } from '../logs/LinesFoot'
 
@@ -42,7 +42,7 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
       setFollow(false)
       const el = scroller.current
       const line = el?.querySelector<HTMLElement>(`[data-seq="${seq}"]`)
-      if (el && line) el.scrollTo({ top: el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - 16, behavior: 'smooth' })
+      if (el && line) el.scrollTo({ top: el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - 16, behavior: scrolling() })
     },
   }))
 

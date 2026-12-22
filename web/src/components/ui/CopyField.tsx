@@ -1,5 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 
@@ -25,44 +24,23 @@ export function CopyInline({ value, label = 'Copy' }: { value: string; label?: s
 export function CopyField({
   value,
   label = 'Copy',
-  secret,
   id,
-  className,
 }: {
   value: string
   label?: string
-  /** Masked until revealed, with an eye toggle in the field. */
-  secret?: boolean
   id?: string
-  className?: string
 }) {
-  const [shown, setShown] = useState(!secret)
   return (
-    <div
-      className={cn(
-        'flex h-10 items-center gap-1 rounded-control bg-[var(--field)] pr-1.5 pl-3.5',
-        className,
-      )}
-    >
+    <div className="flex h-10 items-center gap-1 rounded-control bg-[var(--field)] pr-1.5 pl-3.5">
       <input
         id={id}
         // "Copy the token" names the field too, unless it has a label of its own.
         aria-label={id ? undefined : label.replace(/^Copy ?(the )?/, '') || undefined}
         readOnly
-        value={shown ? value : '•'.repeat(Math.min(value.length, 32))}
-        onFocus={(e) => shown && e.currentTarget.select()}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
         className="min-w-0 flex-1 bg-transparent font-mono text-body text-ellipsis text-fg outline-none"
       />
-      {secret && (
-        <button
-          type="button"
-          aria-label={shown ? 'Hide' : 'Show'}
-          onClick={() => setShown((s) => !s)}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-surface-3 hover:text-fg"
-        >
-          {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-        </button>
-      )}
       <CopyInline value={value} label={label} />
     </div>
   )

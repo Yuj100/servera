@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react'
 import { useRef, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/cn'
+import { toField, useSlash } from '@/lib/useSlash'
 
 /**
  * The one field to search in, on a page and in a dialog. It says "Search": what is searched is what stands
@@ -29,6 +30,7 @@ export function SearchField({
   className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
+  useSlash(() => toField(box.current?.querySelector('input')))
   return (
     <div ref={box} className={cn('relative min-w-0', className)}>
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-subtle" />

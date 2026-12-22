@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { cn } from '@/lib/cn'
 import { clockTime, dayTime, px } from '@/lib/format'
 
 const W = 300
@@ -19,7 +18,6 @@ export function Trend({
   values,
   limit,
   format,
-  className,
 }: {
   label: ReactNode
   /** The figure now, or over the range. */
@@ -29,7 +27,6 @@ export function Trend({
   /** The most there can be, in the values' unit: drawn as a hairline, and the scale reaches it. */
   limit?: number
   format: (v: number) => string
-  className?: string
 }) {
   const [at, setAt] = useState<number | null>(null)
   const measured = values.length > 1
@@ -44,7 +41,7 @@ export function Trend({
   // The day too when the range spans more than one.
   const long = times.length > 1 && new Date(times[times.length - 1]).getTime() - new Date(times[0]).getTime() > 90_000_000
   return (
-    <div className={cn('flex min-w-0 flex-col', className)}>
+    <div className="flex min-w-0 flex-col">
       <p className="truncate text-caption text-fg-muted tabular-nums">{hover ? (long ? dayTime(times[at]) : clockTime(times[at], { seconds: false })) : label}</p>
       <p className="mt-0.5 truncate text-title leading-tight font-semibold tracking-[-0.02em] tabular-nums">{hover ? format(values[at]) : value}</p>
       <svg

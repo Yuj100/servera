@@ -128,6 +128,7 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
   const discard = () => {
     const dropped = draftOf(key)
     setDraft(key, {})
+    editor.current?.focus()
     toast('Changes discarded', { action: { label: 'Put Back', onClick: () => setDraft(key, dropped) } })
   }
   const remove = ({ path, content }: CodeFile) => {

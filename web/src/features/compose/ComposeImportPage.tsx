@@ -1,9 +1,10 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouter, useSearch, type LinkProps } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
 import { changesPill } from '@/features/project/changesPill'
+import { atEdge, BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage, isApiError } from '@/lib/api'
@@ -42,6 +43,8 @@ export function ComposeImportPage() {
   const narrow = useMediaQuery('(max-width: 47.99rem)')
   const editor = useRef<HTMLTextAreaElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
+
+  const from: LinkProps = projectId ? { to: '/projects/$projectId', params: { projectId } } : { to: '/new' }
 
   const { history } = useRouter()
   const [visit] = useState(() => history.location.state.__TSR_key)
@@ -235,7 +238,7 @@ export function ComposeImportPage() {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Not with a file in hand: it is kept nowhere else.
     if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
-    void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
+    void navigate(from)
   })
   // Pasted anywhere, it is the file.
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
@@ -294,6 +297,7 @@ export function ComposeImportPage() {
       }}
     >
       <h1 className="sr-only">Compose File</h1>
+      <BackArrow to={from} className={cn(atEdge, 'transition-opacity', begun && 'pointer-events-none invisible opacity-0')} />
       {/* Under the bar, and like it: what scrolls fades as it comes near. */}
       {begun && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 animate-fade-in *:pointer-events-auto md:hidden">

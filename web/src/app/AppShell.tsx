@@ -41,7 +41,7 @@ export function AppShell() {
   const servers = pathname.startsWith('/servers')
   const { env: environmentId, service, volume, tab } = search as ProjectSearch
   useLiveChanges()
-  useDeletedNews()
+  useDeletedNews(pathname)
   useJoinedNote()
   useVisits()
 

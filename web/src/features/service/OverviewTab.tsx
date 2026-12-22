@@ -93,7 +93,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
           <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         </span>
         <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.label}
+          <span role="status">{word.label}</span>
           {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>

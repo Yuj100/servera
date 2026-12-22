@@ -79,7 +79,7 @@ export function DialogContent({
           {!hideClose && (
             <RD.Close
               aria-label="Close"
-              className="-mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              className="touch -mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <X className="size-5 stroke-[1.75]" />
             </RD.Close>

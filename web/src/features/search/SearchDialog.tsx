@@ -5,18 +5,18 @@ import { Check, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useChoices } from '@/app/useChoices'
 import { overlayClass, sheetClass } from '@/components/ui/Dialog'
+import { mapOnScreen } from '@/features/project/mapOnScreen'
 import type { ServiceAction } from '@/features/service/serviceActions'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import { serviceTab } from '@/lib/places'
-import { keys, openingEnvironment, projectQuery, useCanvas, useIsAdmin, useProjects } from '@/lib/queries'
+import { keys, meQuery, openingEnvironment, projectQuery, useCanvas, useProjects } from '@/lib/queries'
 import { useTheme } from '@/lib/theme'
 import { useWorkspace } from '@/lib/workspace'
 import { beginning, find } from './find'
 import { LineIcon } from './LineIcon'
 import type { Line, World } from './lines'
-import { showEverything } from './map'
 import { ServiceDoings } from './ServiceDoings'
 import { useDeeds } from './useDeeds'
 import { readVisits } from './visits'
@@ -211,7 +211,8 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
   const { service, volume, tab } = search as { service?: string; volume?: string; tab?: unknown }
   const { current, workspaces } = useWorkspace()
   const { preference } = useTheme()
-  const admin = useIsAdmin()
+  const me = useQuery(meQuery)
+  const admin = me.data?.user.admin ?? false
   const projects = useProjects()
   const servers = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: admin })
   const project = useQuery({ ...projectQuery(projectId ?? ''), enabled: !!projectId })
@@ -219,12 +220,13 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
   const opening = openingEnvironment(environments ?? [])?.id
   const canvas = useCanvas(projectId ?? '', environmentId ?? opening)
   const [visits] = useState(readVisits)
-  const [map] = useState(() => !!showEverything())
+  const [map] = useState(() => !!mapOnScreen())
 
   const world = useMemo<World>(
     () => ({
       admin,
       role: current?.role,
+      twoStep: me.data?.user.twoStep,
       projects: projects.data ?? [],
       servers: servers.data ?? [],
       workspaces,
@@ -242,7 +244,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       services: canvas.data?.services ?? [],
       doings,
     }),
-    [admin, current, projects.data, servers.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings],
+    [admin, current, projects.data, servers.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings, me.data],
   )
   const failed = !projects.data && projects.failureCount > 0
   return { world, loading: !projects.data && !failed, failed }

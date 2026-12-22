@@ -93,7 +93,6 @@ export function Variables({
   const [rowIds, setRowIds] = useState<Record<string, string>>({})
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
-  const searchField = useRef<HTMLInputElement>(null)
   const adder = useRef<HTMLSpanElement>(null)
   const pageMenu = useRef<HTMLDivElement>(null)
 
@@ -266,18 +265,9 @@ export function Variables({
     e.preventDefault()
     paste(env)
   })
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !searchField.current) return
-    e.preventDefault()
-    searchField.current.focus()
-  })
   useEffect(() => {
     window.addEventListener('paste', onPaste)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('paste', onPaste)
-      window.removeEventListener('keydown', onKey)
-    }
+    return () => window.removeEventListener('paste', onPaste)
   }, [])
 
   // ---- the page ---------------------------------------------------------------------------------
@@ -308,7 +298,7 @@ export function Variables({
   return (
     <>
       {(ready ? rows.length > MANY || find : lastTime > MANY) && (
-        <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField ref={searchField} label="Search variables" value={find} onChange={setFind} className="flex-1" />}</div>
+        <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField label="Search variables" value={find} onChange={setFind} className="flex-1" />}</div>
       )}
       {!ready ? (
         // The last ones are Add Variable, and what Servera provides to a service.
@@ -436,7 +426,7 @@ function ListMenu({ empty, shown, onText, onCopy, onShow }: { empty: boolean; sh
       </MenuTrigger>
       <MenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
         <MenuItem icon={<FileText />} onSelect={() => then(onText)}>
-          Edit as Text
+          Edit as Text…
         </MenuItem>
         <MenuItem icon={<Copy />} disabled={empty} onSelect={onCopy}>
           Copy All

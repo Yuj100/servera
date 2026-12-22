@@ -16,6 +16,7 @@ import { useFresh } from '@/lib/motion'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import type { CanvasService, DashboardBlock, Project, SeriesResult, UUID } from '@/lib/types'
+import { useLate } from '@/lib/useLate'
 import { useWorkspace } from '@/lib/workspace'
 import { More } from '../logs/Toolbar'
 import { ActivityFeed } from '../project/ActivityFeed'
@@ -102,7 +103,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const trouble = useFailures(view, domains, !!services)
 
   const known = !!services && !!blocks
-  const late = useAfter(PATIENCE, known)
+  const late = useLate(known, PATIENCE)
   const [ready, setReady] = useState(false)
   if (!ready && known && (late || (lines.settled && trouble.settled))) setReady(true)
 
@@ -244,15 +245,4 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const [ids, setIds] = useState(now.ids)
   if (now.settled && ids.join() !== now.ids.join()) setIds(now.ids)
   return { ...now, ids: now.settled ? now.ids : ids, retry: () => queries.forEach((q) => void qc.refetchQueries({ queryKey: q.queryKey })) }
-}
-
-/** Whether something has been so for a while. */
-function useAfter(ms: number, on: boolean): boolean {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!on) return
-    const t = setTimeout(() => setDone(true), ms)
-    return () => clearTimeout(t)
-  }, [on, ms])
-  return done
 }

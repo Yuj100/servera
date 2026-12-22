@@ -62,7 +62,7 @@ interface Shown {
 
 /**
  * Query: a statement, a mongosh expression or a Redis command, and what it answers. The database
- * itself refuses a change until Allow Writes is on; then the editor is outlined in blue.
+ * itself refuses a change until Allow writes is on; then the editor is outlined in blue.
  */
 export function QueryView({
   of,
@@ -181,9 +181,9 @@ export function QueryView({
                   setWrite(on)
                   if (problem?.writes) setProblem(undefined)
                 }}
-                label="Allow Writes"
+                label="Allow writes"
               />
-              Allow Writes
+              Allow writes
             </label>
           )}
           {databases.length > 1 && (
@@ -244,7 +244,7 @@ export function QueryView({
         <p className="px-12 pt-4 text-caption break-words whitespace-pre-line animate-fade-in max-md:px-7">
           <span className="text-danger">{problem.text}</span>
           {(problem.more ?? problem.writes) && (
-            <span className="block text-fg-muted">{problem.more ?? (canEdit ? 'Turn on Allow Writes to run it.' : 'Only an admin of the project can change data.')}</span>
+            <span className="block text-fg-muted">{problem.more ?? (canEdit ? 'Turn on Allow writes to run it.' : 'Only an admin of the project can change data.')}</span>
           )}
         </p>
       )}

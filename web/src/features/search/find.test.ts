@@ -75,7 +75,7 @@ const home: World = {
   role: 'owner',
   projects: [shop, analytics],
   servers: [{ id: 'n1', name: 'fsn1-a' }],
-  workspaces: [{ id: 'w1', name: 'Acme', slug: 'acme' }],
+  workspaces: [{ id: 'w1', name: 'Acme', slug: 'acme', role: 'owner' }],
   workspaceId: 'w1',
   theme: 'dark',
   visits: [],
@@ -134,7 +134,7 @@ describe('things', () => {
   })
 
   test('come before settings that begin the same', () => {
-    expect(top('work', home, 2)).toEqual(['worker · storefront', 'Workspace name and picture · People'])
+    expect(top('work', home, 2)).toEqual(['worker · storefront', 'Workspace · People'])
   })
 
   test('of the open project come before the same name elsewhere, then what was opened last', () => {
@@ -149,7 +149,7 @@ describe('things', () => {
 describe('settings', () => {
   test('lead to the pane they are in', () => {
     const at = (query: string) => [says(first(query, home)), first(query, home).href]
-    expect(at('2fa')).toEqual(['Two-Step Sign-In · You', '/settings/you'])
+    expect(at('2fa')).toEqual(['Two-step sign-in · You', '/settings/you'])
     expect(at('password')).toEqual(['Password · You', '/settings/you'])
     expect(at('smtp')).toEqual(['Email server · Notifications', '/settings/notifications'])
     expect(at('gitlab')).toEqual(['Git servers · Sources', '/settings/sources'])
@@ -185,7 +185,7 @@ describe('settings', () => {
   })
 
   test('are found in the nearest service that has them, when what is open does not', () => {
-    expect(top('retention', api)).toEqual(['Keep backups for · postgres'])
+    expect(top('retention', api)).toEqual(['Keep for · postgres'])
     expect(top('postgis', api)).toEqual(['Extensions · postgres'])
     expect(top('bun', api)).toEqual(['Runtime · ingest · analytics'])
     expect(top('connection string', api)).toEqual(['Connection · postgres'])
@@ -198,7 +198,7 @@ describe('settings', () => {
     expect(top('api logs', more)).toEqual(['Logs · api · shop'])
     expect(top('api gateway logs', more)).toEqual(['Logs · api-gateway · shop'])
     expect(top('docs memory', { ...more, projects: [...more.projects, analytics, shop] }, 2)).toEqual(['Health · docs', 'Memory limit · site · docs'])
-    expect(top('delete docs', more)).toEqual(['Delete project · docs'])
+    expect(top('delete docs', more)).toEqual(['Delete Project… · docs'])
     expect(top('docs name', more)).toEqual(['Project name · docs'])
   })
 
@@ -237,11 +237,11 @@ describe('settings', () => {
 
   test('of a volume are its own, and those of its backups unless a database makes them', () => {
     const of = (service: string): World => ({ ...map, map: false, volumeId: 'v1', services: [node('api'), node(service, { volumes: [{ id: 'v1', name: 'uploads' }] } as never)] })
-    expect(top('mount', of('web'))).toEqual(['Mount path · uploads'])
-    expect(first('retention', of('web'))).toMatchObject({ name: 'Keep backups for', where: 'uploads', href: '/projects/p-storefront?volume=v1&tab=backups' })
+    expect(top('mount', of('web'))).toEqual(['Mounted at · uploads'])
+    expect(first('retention', of('web'))).toMatchObject({ name: 'Keep for', where: 'uploads', href: '/projects/p-storefront?volume=v1&tab=backups' })
     const database = of('postgres')
     database.services[1] = { ...database.services[1], service: { ...database.services[1].service, kind: 'database', template: 'postgres' } }
-    expect(top('retention', database, 9)).not.toContain('Keep backups for · uploads')
+    expect(top('retention', database, 9)).not.toContain('Keep for · uploads')
   })
 
   test('are only offered to those who may open them', () => {
@@ -249,7 +249,7 @@ describe('settings', () => {
     expect(top('smtp', member)).toEqual([])
     expect(top('servers', member)).not.toContain('Servers')
     expect(top('new workspace', member)).not.toContain('New Workspace…')
-    expect(top('2fa', member)).toEqual(['Two-Step Sign-In · You'])
+    expect(top('2fa', member)).toEqual(['Two-step sign-in · You'])
   })
 })
 

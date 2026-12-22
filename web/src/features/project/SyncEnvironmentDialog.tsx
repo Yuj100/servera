@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useEnvironmentComparison, useSyncEnvironments } from '@/lib/queries'
 import type { Environment } from '@/lib/types'
+import { useLate } from '@/lib/useLate'
 import { useCanDeploy } from '@/lib/workspace'
 import { partsOf, requestOf, shortName, sourcesFor, suggestedOf, takenOf, toggleOne, togglePart, type Difference, type Part } from './sync'
 
@@ -35,7 +36,7 @@ export function SyncEnvironmentDialog({ open, onOpenChange, projectId, environme
   const source = sources.find((e) => e.id === picked) ?? sources[0]
   // It opens with its list, so nothing grows; only a slow answer is waited for in the open.
   const first = useEnvironmentComparison(projectId, open ? source?.id : undefined, target.id)
-  const late = useLate(open)
+  const late = useLate(open, 200)
   return (
     <DialogRoot open={open && (late || !source || !first.isPending)} onOpenChange={onOpenChange}>
       <DialogContent
@@ -251,18 +252,4 @@ function useSaid(projectId: string, target: Environment) {
       action: { label: 'Show', onClick: () => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: target.id } }) },
     })
   }
-}
-
-/** True once something has been awaited for longer than goes unnoticed. */
-function useLate(waiting: boolean) {
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (!waiting) return
-    const t = setTimeout(() => setLate(true), 200)
-    return () => {
-      clearTimeout(t)
-      setLate(false)
-    }
-  }, [waiting])
-  return late
 }

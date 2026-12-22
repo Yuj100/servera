@@ -411,19 +411,24 @@
       --toasts: 80px;
     }
   }
+  /* A message comes and goes like everything else that lies over the page. */
+  [data-sonner-toast] {
+    transition-duration: 220ms !important;
+    transition-timing-function: var(--ease-out-soft) !important;
+  }
   /* Beside a Compose file it stands in the middle of the map, not of the window: under the toasts. */
   :root:has(#plan .changes-pill) {
     --toasts: 80px;
   }
   @media (max-width: 47.99rem) {
     :root {
-      --foot: calc(88px + env(safe-area-inset-bottom));
+      --foot: 88px;
       --tail: var(--foot);
-      --toasts: calc(72px + env(safe-area-inset-bottom));
+      --toasts: 72px;
     }
     :root:has(.changes-pill) {
-      --foot: calc(144px + env(safe-area-inset-bottom));
-      --toasts: calc(128px + env(safe-area-inset-bottom));
+      --foot: 144px;
+      --toasts: 128px;
     }
   }
   #root {
@@ -471,6 +476,17 @@
       width: max(100%, 44px);
       height: max(100%, 44px);
       translate: -50% -50%;
+    }
+    /* A row that is only a switch is pressed anywhere. */
+    .pane-row:has([role='switch']):not(:has(a, input, select, button:not([role='switch']))) {
+      position: relative;
+      > span > .touch {
+        position: static;
+        &::after {
+          width: 100%;
+          height: 100%;
+        }
+      }
     }
   }
   /* A phone's keyboard leaves half of the screen: what floats at its foot makes way for the field, and

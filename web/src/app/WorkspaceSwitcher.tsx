@@ -28,9 +28,11 @@ export function WorkspaceSwitcher() {
   const [asked, setAsked] = useState<MyInvitation | null>(null)
 
   const several = workspaces.length > 1 || invitations.length > 0
-  if (!several && (people.data?.members.length ?? 1) < 2) {
-    // Until it is known who else is here, nothing: the name would be replaced by another.
-    return people.isLoading ? null : <span className="animate-fade-in px-1 text-lead font-semibold tracking-[-0.01em]">Servera</span>
+  // Until it is known who else is here, nothing: the name would be replaced by another.
+  if (!several && people.isLoading) return null
+  // Of one person alone the workspace has no name to say. When nobody could tell, it has.
+  if (!several && (!current || people.data?.members.length === 1)) {
+    return <span className="animate-fade-in px-1 text-lead font-semibold tracking-[-0.01em]">Servera</span>
   }
   const logos = workspaces.some((w) => w.logo)
   const icon = (logo?: string) => (logos ? logo ? <img src={logo} alt="" className="size-4 rounded object-cover" /> : <Building2 /> : undefined)

@@ -664,6 +664,57 @@ func TestFirstVisitWhileTheServerGoesDown(t *testing.T) {
 	})
 }
 
+// It may wait for its server for days: neither a moment without the database nor a restart of Servera is the
+// end of that, and none of them lets it go live.
+func TestFirstVisitWaitsThroughTrouble(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	ctx, stop := context.WithCancel(t.Context())
+	a := f.agent(t, "1", withPageCheck, nil, same)
+	_ = a.conn.Close("the server is rebooted")
+	for f.s.hub.Online(f.node.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	go func() {
+		defer stop()
+		for !strings.Contains(f.log(t), "Lost the connection to its server") {
+			time.Sleep(20 * time.Millisecond)
+		}
+		for _, table := range []string{"domains", "deployments"} { // one that the visit needs, and one that everything needs
+			f.exec(t, `ALTER TABLE `+table+` RENAME TO away`)
+			time.Sleep(4 * time.Second)
+			f.exec(t, `ALTER TABLE away RENAME TO `+table)
+		}
+		time.Sleep(time.Second)
+		if ctx.Err() != nil {
+			t.Error("nobody waits any more")
+		}
+	}()
+	f.s.deployer.watch(ctx, f.new)
+	stop()
+	_, is := f.both(t)
+	if is.Status != StatusDeploying || is.StatusDetail != "Waiting for its server" || is.Check != nil {
+		t.Fatalf("%s (%s), check %+v\n%s", is.Status, is.StatusDetail, is.Check, f.log(t))
+	}
+
+	f.new, f.s.hub = is, newHub(f.s) // the next Servera
+	hub := httptest.NewServer(http.HandlerFunc(f.s.hub.handleConnect))
+	t.Cleanup(hub.Close)
+	secret, _, _ := strings.Cut(f.url, " ")
+	f.url = secret + " ws" + strings.TrimPrefix(hub.URL, "http")
+	f.agent(t, "2", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		if _, is := f.both(t); is.StatusDetail != "" {
+			t.Errorf("%q while the pages are opened", is.StatusDetail)
+		}
+		out, _ := same(req)
+		out.Pages[0].After, out.Pages[0].Broken = 500, true
+		return out, nil
+	})
+	if was, is := f.watch(t); was.Status != StatusActive || is.Status != StatusFailed {
+		t.Errorf("before %s, new %s", was.Status, is.Status)
+	}
+}
+
 // When nobody can look, however often it is tried, the version goes live in the end; but not while its
 // server is away, however long that takes: it would come back with a version nobody has looked at.
 func TestFirstVisitHasPatience(t *testing.T) {

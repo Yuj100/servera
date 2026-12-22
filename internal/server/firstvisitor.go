@@ -294,6 +294,9 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	if ctx.Err() != nil {
 		return true // Servera is stopping: the next one starts over
 	}
+	if err != nil && !d.srv.hub.holds(dep.ID) {
+		err = errVisitCutOff // an error of ours is no reason to go live where nobody is
+	}
 	if errors.Is(err, errVisitCutOff) { // the server's agent restarted, or lost its connection
 		pause := time.Second
 		if visiting { // longer each time: together they are the patience

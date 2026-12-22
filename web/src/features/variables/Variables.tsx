@@ -22,6 +22,7 @@ import { TextDialog, type TextDraft } from './TextDialog'
 import { useAfterMenu } from './useAfterMenu'
 import { useEdits, useMarked, useRowsLastTime } from './useEdits'
 import { useReferences, type VariableScope } from './useReferences'
+import { useUnsaved } from './useUnsaved'
 import { DeletedRow, VariableRow, type Cell } from './VariableRow'
 
 /** With more than this a list has a search field. */
@@ -102,6 +103,8 @@ export function Variables({
   const further = useMemo(() => (answer && refs ? problems(answer, refs, selfId).rest : []), [answer, refs, selfId])
   const ready = !!list && known
   const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length + 1 + Number(list.provided.length > 0) : undefined)
+
+  useUnsaved(busy.size > 0)
 
   /** What is being written: a part of a row, true for the new row, false for nothing; undefined once the page is gone. */
   const writing = useRef<Cell | boolean | undefined>(undefined)

@@ -18,6 +18,7 @@ import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
 import { useGone } from './useGone'
 import { usePressed } from './usePressed'
+import { useUnsaved } from './useUnsaved'
 import { Value } from './Value'
 import { ValueField } from './ValueField'
 
@@ -316,6 +317,7 @@ function EditValue({
     else onSave(value, by)
   }
   useGone(() => finish('leave'))
+  useUnsaved(text !== v.value)
   const under = cell.error ? <span className="text-danger">{cell.error}</span> : leadsTo(v, list, problem)
   return (
     <>
@@ -403,6 +405,7 @@ function RenameField({
     onSave(name, stays)
   }
   useGone(() => finish('leave'))
+  useUnsaved(name !== from)
   const pressed = usePressed()
   return (
     <input

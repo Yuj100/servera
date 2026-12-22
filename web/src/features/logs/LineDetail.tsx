@@ -67,7 +67,7 @@ export function LineDetail({
     retry: (n, e) => n < 2 && !(isApiError(e) && e.status === 404),
   })
   const near = useMemo(() => context.data?.entries ?? [], [context.data])
-  // Among the lines of its service alone it is whole; the list may have lines of others in between.
+  // Among all the lines of its service it is whole; the list may show only those that were searched for.
   const alone = useMemo(() => messageOf(near, id), [near, id])
   const message = alone.length > listed.length ? alone : listed
   const r = message[0]

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { cn } from '@/lib/cn'
 import { clockTime, dayLabel } from '@/lib/format'
 import { still } from '@/lib/motion'
-import { type Chunk, chunked, type Column, FAILS, FULL, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_SERVICE, SAME_TIME } from './line'
+import { beginsAt, type Chunk, chunked, type Column, FAILS, FULL, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_SERVICE, SAME_TIME } from './line'
 import { LinesFoot } from './LinesFoot'
 
 /** How near the first or the last line someone comes before more is read, in pixels. */
@@ -79,11 +79,12 @@ export function Lines({
     setDrawn(lines)
     setChunks(chunked(lines, chunks))
   }
-  /** The first and the last line of the open message: a stack trace is one, not twenty. */
-  const [first, last] = useMemo(() => {
+  /** The lines of the open message: a stack trace is one, not twenty. */
+  const open = useMemo(() => {
     const at = selected ? lines.findIndex((l) => l.key === selected) : -1
-    return at < 0 ? [-1, -1] : messageAt(lines, at)
+    return at < 0 ? none : messageAt(lines, at)
   }, [lines, selected])
+  const openKeys = useMemo(() => new Set(open.map((i) => lines[i].key)), [open, lines])
   const [away, setAway] = useState(false)
   const follows = useRef(true)
   /** The line whose place is kept while it does not follow, and how far below the top it stands. */
@@ -216,7 +217,7 @@ export function Lines({
     // Who marks a part of a line to copy it does not want it opened.
     if (!row || !onSelect || window.getSelection()?.toString()) return
     const at = lines.findIndex((l) => l.key === row.dataset.line)
-    if (at >= 0) onSelect(at >= first && at <= last ? null : beginning(at))
+    if (at >= 0) onSelect(open.includes(at) ? null : beginning(at))
   }
 
   const beginning = (at: number) => lines[messageAt(lines, at)[0]].key
@@ -226,16 +227,20 @@ export function Lines({
     if (!onSelect || !step || e.metaKey || e.ctrlKey || e.altKey || !lines.length) return
     e.preventDefault()
     // Without an open line the arrows begin at the last one in sight.
-    const next = first < 0 ? lines.findIndex((l) => l.key === lastInSight(box.current!)) : step < 0 ? first - 1 : last + 1
-    if (lines[next]) onSelect(beginning(next))
+    if (!open.length) {
+      const at = lines.findIndex((l) => l.key === lastInSight(box.current!))
+      return void (at >= 0 && onSelect(beginning(at)))
+    }
+    let next = open[0] + step
+    while (lines[next] && !beginsAt(lines, next)) next += step
+    if (lines[next]) onSelect(lines[next].key)
   }
 
-  const days: Array<{ day: string; chunks: Array<{ chunk: Chunk; from: number; to: number }> }> = []
+  const days: Array<{ day: string; chunks: Array<{ chunk: Chunk; open?: Set<string> }> }> = []
   let before = 0
   for (const chunk of chunks) {
     const n = chunk.lines.length
-    const open = first < before + n && last >= before
-    const part = { chunk, from: open ? Math.max(0, first - before) : -1, to: open ? Math.min(n - 1, last - before) : -1 }
+    const part = { chunk, open: open.some((i) => i >= before && i < before + n) ? openKeys : undefined }
     const d = days.at(-1)
     if (d?.day === chunk.day) d.chunks.push(part)
     else days.push({ day: chunk.day, chunks: [part] })
@@ -253,7 +258,7 @@ export function Lines({
         role={onSelect ? 'listbox' : 'log'}
         aria-label={label}
         aria-live="off"
-        aria-activedescendant={first < 0 ? undefined : `line-${lines[first].key}`}
+        aria-activedescendant={open.length ? `line-${lines[open[0]].key}` : undefined}
         tabIndex={0}
         onScroll={onScroll}
         onWheel={stop}
@@ -320,12 +325,12 @@ function lastInSight(el: HTMLElement): string | undefined {
   }
 }
 
-/** A chunk of lines, `from` … `to` of them open. It is drawn again only when one of these changes. */
-const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { chunk: Chunk; from: number; to: number; pressable: boolean }) {
+/** A chunk of lines, some of them open. It is drawn again only when one of these changes. */
+const Lot = memo(function Lot({ chunk, open, pressable, ...look }: Look & { chunk: Chunk; open?: Set<string>; pressable: boolean }) {
   // The lines of one message are one block, and answer to the pointer together.
   const messages: ReactElement[][] = []
   chunk.lines.forEach((l, i) => {
-    const row = <LineRow key={l.key} line={l} mark={chunk.marks[i]} selected={i >= from && i <= to} pressable={pressable} {...look} />
+    const row = <LineRow key={l.key} line={l} mark={chunk.marks[i]} selected={!!open?.has(l.key)} pressable={pressable} {...look} />
     if (i > 0 && chunk.marks[i] & GOES_ON) messages.at(-1)!.push(row)
     else messages.push([row])
   })

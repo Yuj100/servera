@@ -21,6 +21,9 @@ export function imageName(ref: string): string {
   return digest && !/:[^/]*$/.test(short) ? `${short}@${digest.replace(/^sha256:/, '').slice(0, 12)}` : short
 }
 
+/** Where an image comes from: "ghcr.io", or Docker Hub when it names no registry. */
+const registryOf = (ref: string) => /^([^/]*[.:][^/]*|localhost)\//.exec(ref)?.[1].replace(/^(?:index\.)?docker\.io$/, 'Docker Hub') ?? 'Docker Hub'
+
 /** The image a deployment runs, in full, or '' when it was built. */
 export function imageOf(d: Deployment): string {
   return d.source.commit || d.config.source.type !== 'image' ? '' : d.source.image || d.config.source.image || d.image
@@ -127,9 +130,11 @@ const rules: Rule[] = [
   [/^(.+) is now at (\S+), not the commit (\S+?) this deployment builds/, ([, branch, head]) => ({ title: `${branch} has moved on`, detail: `Its newest commit is ${head}.`, fix: { label: 'Deploy Latest Commit', latest: true } })],
   [/^cannot build \S+: ([\s\S]*)$/, ([, why]) => ({ title: 'The repository cannot be built', detail: sentence(why), fix: ACCESS })],
   [/^pull image: (\S+) is private or does not exist/, ([, ref]) => ({ title: 'The image cannot be pulled', detail: `${ref} is private or does not exist.`, fix: SOURCE })],
-  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Registries', pane: 'sources' } })],
+  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (\S+) has no build for this server's processor/, ([, ref]) => ({ title: "The image does not run on this server's processor", detail: `${ref} has no build for it.`, fix: SOURCE })],
-  [/^pull image: ([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
+  [/^pull image: pull (\S+): [\s\S]*(?:: not found|manifest unknown)/, ([, ref]) => ({ title: 'The image cannot be pulled', detail: `There is no ${imageName(ref)}.`, fix: SOURCE })],
+  [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
+  [/^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? DEPLOY })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],

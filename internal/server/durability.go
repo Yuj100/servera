@@ -990,7 +990,11 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := principal(r.Context()).UserID
 	s.audit(r, &sv.ProjectID, "database.pitr", "service", &sv.ID, map[string]string{"targetTime": in.TargetTime.UTC().Format(time.RFC3339)})
-	nsv, err := s.pointInTimeRestore(r.Context(), sv, env.ID, in.TargetTime, &uid)
+	var nsv Service
+	err = s.restores.run(r.Context(), sv.ID, env.ID, "moment", &in.TargetTime, func(ctx context.Context) (err error) {
+		nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, &uid)
+		return err
+	})
 	if err != nil {
 		var ve validationError
 		if errors.As(err, &ve) {
@@ -1014,6 +1018,7 @@ type recoveryInfo struct {
 	Offsite     bool           `json:"offsite"`
 	Latest      **time.Time    `json:"latest,omitempty" description:"MySQL or MariaDB: the last binary log event copied out."`
 	Binlog      *MySQLRecovery `json:"binlog,omitempty"`
+	Restore     *RestoreState  `json:"restore,omitempty" description:"The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."`
 }
 
 // recoveryInfo tells the UI how far back a Postgres service can be restored.
@@ -1045,6 +1050,7 @@ func (s *Server) recoveryInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	t, _ := s.backupTarget(r.Context())
 	out.Offsite = t != nil
+	out.Restore = s.restores.of(sv.ID, env.ID)
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -190,6 +190,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/{backupID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline. */
+        delete: operations["deleteBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{backupID}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range. */
+        get: operations["downloadBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/{backupID}/restore": {
         parameters: {
             query?: never;
@@ -4829,6 +4863,8 @@ export interface components {
             importFromUrl: boolean;
             /** @description Whether it can be restored to a moment between two backups. Whether that is on, and how far back it reaches, is in recovery. */
             pointInTimeRecovery: boolean;
+            /** @description Whether Servera can put one of its backups back into it. One it cannot is downloaded and restored by hand. */
+            restore: boolean;
         };
         DbActionRequest: {
             action: string;
@@ -6790,6 +6826,8 @@ export interface components {
             pitrDays?: number;
             /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
             pitrSetting?: boolean;
+            /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
+            restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
         };
         RecoveryKey: {
@@ -6961,6 +6999,23 @@ export interface components {
             status: "running" | "succeeded" | "failed";
             tables: number;
             trigger: string;
+        };
+        RestoreState: {
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /**
+             * @description A backup put back in place, a new database as it was at a moment, or data copied from another database.
+             * @enum {string}
+             */
+            kind: "backup" | "moment" | "import";
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description The time of the backup, or the moment chosen.
+             */
+            to?: string;
         };
         ResultSet: {
             columns: string[];
@@ -8187,6 +8242,64 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             default: {

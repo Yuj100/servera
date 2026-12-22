@@ -150,6 +150,7 @@ type DatabaseSupport struct {
 	Engine              string `json:"engine" enum:"postgres,mysql,redis,mongo" description:"What the database speaks: MariaDB is mysql, Valkey is redis."`
 	ImportFromURL       bool   `json:"importFromUrl" description:"Whether import-data can copy another server's data into it."`
 	PointInTimeRecovery bool   `json:"pointInTimeRecovery" description:"Whether it can be restored to a moment between two backups. Whether that is on, and how far back it reaches, is in recovery."`
+	Restore             bool   `json:"restore" description:"Whether Servera can put one of its backups back into it. One it cannot is downloaded and restored by hand."`
 }
 
 // databaseSupport is what a service can do as a database, nil for an app or a bucket. A standby's
@@ -160,7 +161,7 @@ func databaseSupport(template string, standby bool) *DatabaseSupport {
 		return nil
 	}
 	return &DatabaseSupport{Engine: facts.Engine, ImportFromURL: facts.ImportFromURL && !standby,
-		PointInTimeRecovery: facts.PointInTimeRecovery && !standby}
+		PointInTimeRecovery: facts.PointInTimeRecovery && !standby, Restore: facts.Restore && !standby}
 }
 
 func (t Template) config() model.ServiceConfig {

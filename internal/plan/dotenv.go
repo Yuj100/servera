@@ -29,8 +29,9 @@ func parseEnv(content string) []envLine {
 	var out []envLine
 	var above []string
 	fresh, about := true, "" // nothing was set since the comment began; the word its first line begins with
-	for _, raw := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
-		line := strings.TrimSpace(raw)
+	lines := strings.Split(strings.ReplaceAll(strings.TrimPrefix(content, "\xef\xbb\xbf"), "\r\n", "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
 		off := false
 		if m := envOff.FindStringSubmatch(line); m != nil {
 			line, off = strings.TrimSpace(m[1]), true
@@ -52,7 +53,12 @@ func parseEnv(content string) []envLine {
 		if m == nil {
 			continue
 		}
-		value, after := envValue(m[2])
+		text := m[2]
+		if more := goesOn(text, lines[i+1:]); more > 0 && !off {
+			text += "\n" + strings.Join(lines[i+1:i+1+more], "\n")
+			i += more
+		}
+		value, after := envValue(text)
 		word, _, _ := strings.Cut(m[1], "_")
 		if fresh {
 			about = word
@@ -67,6 +73,32 @@ func parseEnv(content string) []envLine {
 		out = append(out, envLine{Key: m[1], Value: value, Comment: comment, Off: off})
 	}
 	return out
+}
+
+// goesOn is how many of the lines below still belong to a value: one that begins with a quote ends
+// with the next one, and a private key is written over many lines.
+func goesOn(text string, below []string) int {
+	if text == "" || !strings.ContainsRune("\"'`", rune(text[0])) || closes(text[1:], text[0]) {
+		return 0
+	}
+	for i, l := range below {
+		if closes(l, text[0]) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func closes(s string, quote byte) bool {
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && quote == '"':
+			i++
+		case s[i] == quote:
+			return true
+		}
+	}
+	return false
 }
 
 // envValue separates a value from the comment behind it.

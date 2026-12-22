@@ -1,0 +1,168 @@
+{
+  "files": {
+    ".DS_Store": "junk",
+    ".ENV": "secret",
+    ".env": "secret",
+    ".env ": "secret",
+    ".env.": "secret",
+    ".env.example": "",
+    ".env.local": "secret",
+    ".env.production.example": "",
+    ".env.schema": "",
+    ".envrc": "secret",
+    ".gitignore": "",
+    ".npmrc": "",
+    ".streamlit/secrets.toml": "secret",
+    "Thumbs.db": "junk",
+    "a/._photo.jpg": "junk",
+    "app.keystore": "secret",
+    "certs/server.pem": "",
+    "config/master.key": "secret",
+    "env.d.ts": "",
+    "environment.ts": "",
+    "example.env": "",
+    "id_rsa": "secret",
+    "id_rsa.pub": "",
+    "keys/id_ed25519": "secret",
+    "main.go": "",
+    "package.json": "",
+    "prod.env": "secret",
+    "terraform.tfstate": "secret",
+    "web/.env.production": "secret"
+  },
+  "folders": {
+    ".git": "history",
+    ".github": "",
+    ".next": "built",
+    ".ssh": "secret",
+    ".venv": "installed",
+    ".yarn": "",
+    ".yarn/cache": "installed",
+    ".yarn/releases": "",
+    "Node_Modules": "",
+    "__MACOSX": "junk",
+    "__pycache__": "built",
+    "build": "",
+    "cache": "",
+    "dist": "",
+    "node_modules": "installed",
+    "venv": "",
+    "web/node_modules": "installed"
+  },
+  "beside": [
+    {
+      "folder": "target",
+      "files": [
+        "Cargo.toml",
+        "src"
+      ],
+      "why": "built"
+    },
+    {
+      "folder": "target",
+      "files": [
+        "package.json"
+      ],
+      "why": ""
+    },
+    {
+      "folder": "api/vendor",
+      "files": [
+        "api/composer.json"
+      ],
+      "why": "installed"
+    },
+    {
+      "folder": "vendor",
+      "files": [
+        "go.mod"
+      ],
+      "why": ""
+    },
+    {
+      "folder": "bin",
+      "files": [
+        "Shop.csproj"
+      ],
+      "why": "built"
+    },
+    {
+      "folder": "bin",
+      "files": [
+        "bin/rails"
+      ],
+      "why": ""
+    }
+  ],
+  "keys": {
+    "-----BEGIN CERTIFICATE-----\nMIID": false,
+    "-----BEGIN PRIVATE KEY-----\nMIIE": true,
+    "//registry.npmjs.org/:_authToken=${NPM_TOKEN}": false,
+    "//registry.npmjs.org/:_authToken=npm_abc": true,
+    "npmAuthToken: \"abc\"": true,
+    "{\"type\":\"service_account\",\"private_key\": \"x\"}": true
+  },
+  "ignore": [
+    {
+      "files": {
+        ".gitignore": "*.log\n!keep.log\n/out\ncoverage/\n# a comment\n\\#odd\nmail/**/draft\n"
+      },
+      "paths": {
+        "#odd": true,
+        "a.log": true,
+        "a.logs": false,
+        "coverage": false,
+        "coverage/a.txt": true,
+        "keep.log": false,
+        "mail/a/b/draft": true,
+        "mail/draft": true,
+        "out": true,
+        "x/a.log": true,
+        "x/coverage/a.txt": true,
+        "x/out": false
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "data/\n",
+        "web/.gitignore": "/tmp\n*.map\n!app.map\n"
+      },
+      "paths": {
+        "a.map": false,
+        "data/a": true,
+        "tmp/a": false,
+        "web/app.map": false,
+        "web/data/a": true,
+        "web/tmp/a": true,
+        "web/x/a.map": true
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "build/\n!build/keep.txt\n[Tt]emp\n*.sw?\nfoo\\ \nspace  \n**/deep\na/**\n"
+      },
+      "paths": {
+        ".x.swp": true,
+        "Temp": true,
+        "a": false,
+        "a/b": true,
+        "build/keep.txt": true,
+        "foo ": true,
+        "remp": false,
+        "space": true,
+        "temp/x": true,
+        "x/y/deep": true
+      }
+    }
+  ],
+  "env": {
+    "# DATABASE_URL=mysql://root:x@localhost/shop\nAPI_TOKEN=1234\nNEXT_PUBLIC_URL=http://localhost:3000\nURL=https://shop.example.com\n": "API_TOKEN=[kept]\nNEXT_PUBLIC_URL=http://localhost:3000\nURL=[kept]\n",
+    "A='one # two' # three\nB=`x`\nC=x # y\r\nD: colon\nnot a line\nLOG_LEVEL=info\nMONGO_URL=mongodb+srv://u:p@cluster0.example.net/shop\n": "A=[kept]\nB=[kept]\nC=[kept]\nD=[kept]\nLOG_LEVEL=info\nMONGO_URL=mongodb+srv://\n",
+    "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PASSWORD=local\nDATABASE_PATH=./data/shop.db\n": "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PASSWORD=[kept]\nDATABASE_PATH=./data/shop.db\n",
+    "KEY=\"-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA==\nabc=\n-----END PRIVATE KEY-----\" # the app's\nAFTER=1\nOPEN=\"never closed\nLAST='a\\'\nNEXT=2\n": "KEY=[kept]\nAFTER=1\nOPEN=[kept]\nLAST=[kept]\nNEXT=2\n",
+    "PRIVATE_KEY=\"-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\"\nHOST=localhost,127.0.0.1\nDB=postgres://u:p@db/shop\n": "PRIVATE_KEY=[kept]\nHOST=[kept]\nDB=postgres://localhost\n",
+    "STRIPE_KEY=sk_live_1\nPORT=4000\nDEBUG=true\nEMPTY=\n": "STRIPE_KEY=[kept]\nPORT=4000\nDEBUG=true\nEMPTY=\n",
+    "export DATABASE_URL=\"postgresql://shop:pa55@db.example.com:5432/shop\"\nREDIS_URL=redis://localhost:6379\n": "DATABASE_URL=postgresql://\nREDIS_URL=redis://localhost\n",
+    "﻿FIRST=1\nA.B=2\n1BAD=3\nSPACED = 4 \nJSON={\"a\": 1}\nCOMMAND=run # now\nHASH=#fff\n": "FIRST=1\nA.B=2\nSPACED=4\nJSON=[kept]\nCOMMAND=[kept]\nHASH=\n"
+  }
+}

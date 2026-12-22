@@ -1,5 +1,12 @@
 {
   "name": "clock",
   "module": "index.ts",
-  "type": "module"
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
 }

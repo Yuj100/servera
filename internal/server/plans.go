@@ -77,12 +77,12 @@ type planResponse struct {
 	// Update is there when the project already has these apps from an earlier folder.
 	Update *planUpdate `json:"update,omitempty" description:"The project already has these apps from an earlier folder: with update set, apply deploys a new version of them."`
 	// Databases are the project's own that the plan's could be instead of new ones.
-	Databases []planDatabase `json:"databases" nullable:"false" description:"Databases the project already has, of the kinds the plan needs."`
+	Databases []planChoice `json:"databases" nullable:"false" description:"Databases the project already has, of the kinds the plan needs."`
 	// Address says whether an app that answers gets an address.
 	Address bool `json:"address" description:"Whether an app is reachable from outside once it answers. False on an installation without a domain."`
 }
 
-type planDatabase struct {
+type planChoice struct {
 	Kind      string    `json:"kind"`
 	ServiceID uuid.UUID `json:"serviceId"`
 	Name      string    `json:"name"`
@@ -250,7 +250,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		s.failPlan(w, r, err)
 		return
 	}
-	out := planResponse{ID: id, ExpiresAt: time.Now().Add(planLife), Plan: *made, Databases: []planDatabase{}, Address: s.baseDomain() != ""}
+	out := planResponse{ID: id, ExpiresAt: time.Now().Add(planLife), Plan: *made, Databases: []planChoice{}, Address: s.baseDomain() != ""}
 	if src.Repo == "" {
 		if out.Update, err = s.updateOf(r, p, env, ws, made); err != nil {
 			_ = os.Remove(s.planFile(id))
@@ -432,8 +432,8 @@ func withoutAddress(p *plan.Plan) {
 }
 
 // databasesFor are the databases a project already has, of the kinds a plan needs.
-func (s *Server) databasesFor(ctx context.Context, projectID uuid.UUID, p *plan.Plan) ([]planDatabase, error) {
-	out := []planDatabase{}
+func (s *Server) databasesFor(ctx context.Context, projectID uuid.UUID, p *plan.Plan) ([]planChoice, error) {
+	out := []planChoice{}
 	services, err := s.store.ListServices(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -441,7 +441,7 @@ func (s *Server) databasesFor(ctx context.Context, projectID uuid.UUID, p *plan.
 	for _, d := range p.Databases {
 		for _, sv := range services {
 			if sv.Kind == "database" && sv.StandbyOf == nil && sameEngine(sv.Template, d.Kind) {
-				out = append(out, planDatabase{Kind: d.Kind, ServiceID: sv.ID, Name: sv.Name})
+				out = append(out, planChoice{Kind: d.Kind, ServiceID: sv.ID, Name: sv.Name})
 			}
 		}
 	}

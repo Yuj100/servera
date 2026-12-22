@@ -14224,88 +14224,6 @@
         ],
         "type": "object"
       },
-      "App": {
-        "properties": {
-          "answers": {
-            "description": "It answers requests: it gets an address. A worker or a bot does not.",
-            "type": "boolean"
-          },
-          "askStart": {
-            "description": "Nothing in it says how it starts: a start command is asked for.",
-            "type": "boolean"
-          },
-          "buildCommand": {
-            "type": "string"
-          },
-          "builder": {
-            "description": "Empty for an image of a Compose file.",
-            "enum": [
-              "railpack",
-              "dockerfile",
-              "static",
-              ""
-            ],
-            "type": "string"
-          },
-          "dir": {
-            "description": "Where it is in the folder; empty is the folder itself.",
-            "type": "string"
-          },
-          "dockerfile": {
-            "type": "string"
-          },
-          "env": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Variables that make it build or start right.",
-            "type": "object"
-          },
-          "image": {
-            "description": "The image, for a service of a Compose file that is not built.",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "page": {
-            "description": "The only page of a website, when it is not called index.html: it is served as the front page.",
-            "type": "string"
-          },
-          "port": {
-            "description": "The port it listens on when it does not read PORT.",
-            "type": "integer"
-          },
-          "preDeployCommand": {
-            "type": "string"
-          },
-          "rootDir": {
-            "description": "The directory it is built in: the folder itself for an app of a workspace.",
-            "type": "string"
-          },
-          "stack": {
-            "description": "What it is written with: Next.js, Django, Dockerfile.",
-            "type": "string"
-          },
-          "startCommand": {
-            "type": "string"
-          },
-          "staticDir": {
-            "type": "string"
-          },
-          "volume": {
-            "description": "Where it keeps files that must stay.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "dir",
-          "stack",
-          "answers"
-        ],
-        "type": "object"
-      },
       "AppliedPlan": {
         "properties": {
           "deployments": {
@@ -17217,43 +17135,6 @@
         },
         "required": [
           "blocks"
-        ],
-        "type": "object"
-      },
-      "Database": {
-        "properties": {
-          "apps": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "elsewhere": {
-            "description": "The folder's .env already names one on another server.",
-            "type": "boolean"
-          },
-          "kind": {
-            "description": "The template it is made from.",
-            "enum": [
-              "postgres",
-              "mysql",
-              "mariadb",
-              "valkey",
-              "mongo"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "name",
-          "apps"
         ],
         "type": "object"
       },
@@ -20653,34 +20534,6 @@
         },
         "type": "object"
       },
-      "Left": {
-        "properties": {
-          "files": {
-            "description": "How many files, for a folder.",
-            "type": "integer"
-          },
-          "path": {
-            "type": "string"
-          },
-          "why": {
-            "enum": [
-              "secret",
-              "installed",
-              "built",
-              "history",
-              "ignored",
-              "link",
-              "name"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "why"
-        ],
-        "type": "object"
-      },
       "ListMonitorsResponse": {
         "properties": {
           "metrics": {
@@ -23183,7 +23036,7 @@
         "properties": {
           "apps": {
             "items": {
-              "$ref": "#/components/schemas/App"
+              "$ref": "#/components/schemas/PlanApp"
             },
             "type": "array"
           },
@@ -23197,7 +23050,7 @@
           },
           "databases": {
             "items": {
-              "$ref": "#/components/schemas/Database"
+              "$ref": "#/components/schemas/PlanDatabase"
             },
             "type": "array"
           },
@@ -23218,7 +23071,7 @@
           "left": {
             "description": "What stayed behind, and why.",
             "items": {
-              "$ref": "#/components/schemas/Left"
+              "$ref": "#/components/schemas/PlanLeft"
             },
             "type": "array"
           },
@@ -23242,7 +23095,7 @@
           },
           "variables": {
             "items": {
-              "$ref": "#/components/schemas/VariableType2"
+              "$ref": "#/components/schemas/PlanVariable"
             },
             "type": "array"
           }
@@ -23261,7 +23114,89 @@
         ],
         "type": "object"
       },
-      "PlanDatabase": {
+      "PlanApp": {
+        "properties": {
+          "answers": {
+            "description": "It answers requests: it gets an address. A worker or a bot does not.",
+            "type": "boolean"
+          },
+          "askStart": {
+            "description": "Nothing in it says how it starts: a start command is asked for.",
+            "type": "boolean"
+          },
+          "buildCommand": {
+            "type": "string"
+          },
+          "builder": {
+            "description": "Empty for an image of a Compose file.",
+            "enum": [
+              "railpack",
+              "dockerfile",
+              "static",
+              ""
+            ],
+            "type": "string"
+          },
+          "dir": {
+            "description": "Where it is in the folder; empty is the folder itself.",
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables that make it build or start right.",
+            "type": "object"
+          },
+          "image": {
+            "description": "The image, for a service of a Compose file that is not built.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "description": "The only page of a website, when it is not called index.html: it is served as the front page.",
+            "type": "string"
+          },
+          "port": {
+            "description": "The port it listens on when it does not read PORT.",
+            "type": "integer"
+          },
+          "preDeployCommand": {
+            "type": "string"
+          },
+          "rootDir": {
+            "description": "The directory it is built in: the folder itself for an app of a workspace.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "What it is written with: Next.js, Django, Dockerfile.",
+            "type": "string"
+          },
+          "startCommand": {
+            "type": "string"
+          },
+          "staticDir": {
+            "type": "string"
+          },
+          "volume": {
+            "description": "Where it keeps files that must stay.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dir",
+          "stack",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "PlanChoice": {
         "properties": {
           "kind": {
             "type": "string"
@@ -23281,6 +23216,71 @@
         ],
         "type": "object"
       },
+      "PlanDatabase": {
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "elsewhere": {
+            "description": "The folder's .env already names one on another server.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "The template it is made from.",
+            "enum": [
+              "postgres",
+              "mysql",
+              "mariadb",
+              "valkey",
+              "mongo"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "apps"
+        ],
+        "type": "object"
+      },
+      "PlanLeft": {
+        "properties": {
+          "files": {
+            "description": "How many files, for a folder.",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "why": {
+            "enum": [
+              "secret",
+              "installed",
+              "built",
+              "history",
+              "ignored",
+              "link",
+              "name"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "why"
+        ],
+        "type": "object"
+      },
       "PlanResponse": {
         "properties": {
           "address": {
@@ -23290,7 +23290,7 @@
           "databases": {
             "description": "Databases the project already has, of the kinds the plan needs.",
             "items": {
-              "$ref": "#/components/schemas/PlanDatabase"
+              "$ref": "#/components/schemas/PlanChoice"
             },
             "type": "array"
           },
@@ -23358,6 +23358,66 @@
           "environment",
           "services",
           "ask"
+        ],
+        "type": "object"
+      },
+      "PlanVariable": {
+        "properties": {
+          "apps": {
+            "description": "The apps that read it, by their names in the plan.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The file that names it.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Where its value comes from: person is the only one that is asked for.",
+            "enum": [
+              "person",
+              "database",
+              "address",
+              "secret",
+              "folder",
+              "production"
+            ],
+            "type": "string"
+          },
+          "hint": {
+            "description": "What the folder says about it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "of": {
+            "description": "For database and address: which database or app.",
+            "type": "string"
+          },
+          "optional": {
+            "description": "The app starts without it: it is not asked for, and may be answered.",
+            "type": "boolean"
+          },
+          "own": {
+            "description": "The folder's .env has a value for it, which stayed on the person's computer: send it with the answers.",
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "Its name says that it is not to be shown.",
+            "type": "boolean"
+          },
+          "value": {
+            "description": "The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "apps",
+          "from"
         ],
         "type": "object"
       },
@@ -27836,66 +27896,6 @@
           "key",
           "change",
           "suggested"
-        ],
-        "type": "object"
-      },
-      "VariableType2": {
-        "properties": {
-          "apps": {
-            "description": "The apps that read it, by their names in the plan.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "file": {
-            "description": "The file that names it.",
-            "type": "string"
-          },
-          "from": {
-            "description": "Where its value comes from: person is the only one that is asked for.",
-            "enum": [
-              "person",
-              "database",
-              "address",
-              "secret",
-              "folder",
-              "production"
-            ],
-            "type": "string"
-          },
-          "hint": {
-            "description": "What the folder says about it.",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "of": {
-            "description": "For database and address: which database or app.",
-            "type": "string"
-          },
-          "optional": {
-            "description": "The app starts without it: it is not asked for, and may be answered.",
-            "type": "boolean"
-          },
-          "own": {
-            "description": "The folder's .env has a value for it, which stayed on the person's computer: send it with the answers.",
-            "type": "boolean"
-          },
-          "secret": {
-            "description": "Its name says that it is not to be shown.",
-            "type": "boolean"
-          },
-          "value": {
-            "description": "The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "apps",
-          "from"
         ],
         "type": "object"
       },

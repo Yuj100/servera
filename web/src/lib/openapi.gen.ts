@@ -4017,41 +4017,6 @@ export interface components {
             code?: string;
             error: string;
         };
-        App: {
-            /** @description It answers requests: it gets an address. A worker or a bot does not. */
-            answers: boolean;
-            /** @description Nothing in it says how it starts: a start command is asked for. */
-            askStart?: boolean;
-            buildCommand?: string;
-            /**
-             * @description Empty for an image of a Compose file.
-             * @enum {string}
-             */
-            builder?: "railpack" | "dockerfile" | "static" | "";
-            /** @description Where it is in the folder; empty is the folder itself. */
-            dir: string;
-            dockerfile?: string;
-            /** @description Variables that make it build or start right. */
-            env?: {
-                [key: string]: string;
-            };
-            /** @description The image, for a service of a Compose file that is not built. */
-            image?: string;
-            name: string;
-            /** @description The only page of a website, when it is not called index.html: it is served as the front page. */
-            page?: string;
-            /** @description The port it listens on when it does not read PORT. */
-            port?: number;
-            preDeployCommand?: string;
-            /** @description The directory it is built in: the folder itself for an app of a workspace. */
-            rootDir?: string;
-            /** @description What it is written with: Next.js, Django, Dockerfile. */
-            stack: string;
-            startCommand?: string;
-            staticDir?: string;
-            /** @description Where it keeps files that must stay. */
-            volume?: string;
-        };
         AppliedPlan: {
             deployments: components["schemas"]["Deployment"][];
             environment: components["schemas"]["Environment"];
@@ -4940,18 +4905,6 @@ export interface components {
         };
         DashboardResponse: {
             blocks: components["schemas"]["Block"][];
-        };
-        Database: {
-            apps: string[];
-            /** @description The folder's .env already names one on another server. */
-            elsewhere?: boolean;
-            /**
-             * @description The template it is made from.
-             * @enum {string}
-             */
-            kind: "postgres" | "mysql" | "mariadb" | "valkey" | "mongo";
-            name: string;
-            version?: string;
         };
         DatabaseConfig: {
             extensions?: string[];
@@ -5892,13 +5845,6 @@ export interface components {
             /** @description Starts with /, may carry a query; / by default. */
             path?: string;
         };
-        Left: {
-            /** @description How many files, for a folder. */
-            files?: number;
-            path: string;
-            /** @enum {string} */
-            why: "secret" | "installed" | "built" | "history" | "ignored" | "link" | "name";
-        };
         ListMonitorsResponse: {
             metrics: {
                 [key: string]: string;
@@ -6605,12 +6551,12 @@ export interface components {
             targetTime: string;
         };
         Plan: {
-            apps: components["schemas"]["App"][];
+            apps: components["schemas"]["PlanApp"][];
             /** Format: int64 */
             bytes: number;
             /** @description The Compose file the plan follows. */
             compose?: string;
-            databases: components["schemas"]["Database"][];
+            databases: components["schemas"]["PlanDatabase"][];
             files: number;
             /**
              * @description unclear: nothing in it says how to run it; problem says what is wrong.
@@ -6618,7 +6564,7 @@ export interface components {
              */
             kind: "app" | "apps" | "static" | "compose" | "unclear";
             /** @description What stayed behind, and why. */
-            left: components["schemas"]["Left"][];
+            left: components["schemas"]["PlanLeft"][];
             name: string;
             /** @description What will not work, or be lost, unless the person does something. */
             notes: string[];
@@ -6626,19 +6572,73 @@ export interface components {
             problem?: string;
             /** @description What it becomes, in a few words: Next.js with Postgres. */
             summary: string;
-            variables: components["schemas"]["VariableType2"][];
+            variables: components["schemas"]["PlanVariable"][];
         };
-        PlanDatabase: {
+        PlanApp: {
+            /** @description It answers requests: it gets an address. A worker or a bot does not. */
+            answers: boolean;
+            /** @description Nothing in it says how it starts: a start command is asked for. */
+            askStart?: boolean;
+            buildCommand?: string;
+            /**
+             * @description Empty for an image of a Compose file.
+             * @enum {string}
+             */
+            builder?: "railpack" | "dockerfile" | "static" | "";
+            /** @description Where it is in the folder; empty is the folder itself. */
+            dir: string;
+            dockerfile?: string;
+            /** @description Variables that make it build or start right. */
+            env?: {
+                [key: string]: string;
+            };
+            /** @description The image, for a service of a Compose file that is not built. */
+            image?: string;
+            name: string;
+            /** @description The only page of a website, when it is not called index.html: it is served as the front page. */
+            page?: string;
+            /** @description The port it listens on when it does not read PORT. */
+            port?: number;
+            preDeployCommand?: string;
+            /** @description The directory it is built in: the folder itself for an app of a workspace. */
+            rootDir?: string;
+            /** @description What it is written with: Next.js, Django, Dockerfile. */
+            stack: string;
+            startCommand?: string;
+            staticDir?: string;
+            /** @description Where it keeps files that must stay. */
+            volume?: string;
+        };
+        PlanChoice: {
             kind: string;
             name: string;
             /** Format: uuid */
             serviceId: string;
         };
+        PlanDatabase: {
+            apps: string[];
+            /** @description The folder's .env already names one on another server. */
+            elsewhere?: boolean;
+            /**
+             * @description The template it is made from.
+             * @enum {string}
+             */
+            kind: "postgres" | "mysql" | "mariadb" | "valkey" | "mongo";
+            name: string;
+            version?: string;
+        };
+        PlanLeft: {
+            /** @description How many files, for a folder. */
+            files?: number;
+            path: string;
+            /** @enum {string} */
+            why: "secret" | "installed" | "built" | "history" | "ignored" | "link" | "name";
+        };
         PlanResponse: {
             /** @description Whether an app is reachable from outside once it answers. False on an installation without a domain. */
             address: boolean;
             /** @description Databases the project already has, of the kinds the plan needs. */
-            databases: components["schemas"]["PlanDatabase"][];
+            databases: components["schemas"]["PlanChoice"][];
             /** Format: date-time */
             expiresAt: string;
             /** Format: uuid */
@@ -6660,6 +6660,30 @@ export interface components {
             services: {
                 [key: string]: string;
             };
+        };
+        PlanVariable: {
+            /** @description The apps that read it, by their names in the plan. */
+            apps: string[];
+            /** @description The file that names it. */
+            file?: string;
+            /**
+             * @description Where its value comes from: person is the only one that is asked for.
+             * @enum {string}
+             */
+            from: "person" | "database" | "address" | "secret" | "folder" | "production";
+            /** @description What the folder says about it. */
+            hint?: string;
+            name: string;
+            /** @description For database and address: which database or app. */
+            of?: string;
+            /** @description The app starts without it: it is not asked for, and may be answered. */
+            optional?: boolean;
+            /** @description The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. */
+            own?: boolean;
+            /** @description Its name says that it is not to be shown. */
+            secret?: boolean;
+            /** @description The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes. */
+            value?: string;
         };
         PlatformAlert: {
             key: string;
@@ -7938,30 +7962,6 @@ export interface components {
             key: string;
             sealed?: boolean;
             suggested: boolean;
-        };
-        VariableType2: {
-            /** @description The apps that read it, by their names in the plan. */
-            apps: string[];
-            /** @description The file that names it. */
-            file?: string;
-            /**
-             * @description Where its value comes from: person is the only one that is asked for.
-             * @enum {string}
-             */
-            from: "person" | "database" | "address" | "secret" | "folder" | "production";
-            /** @description What the folder says about it. */
-            hint?: string;
-            name: string;
-            /** @description For database and address: which database or app. */
-            of?: string;
-            /** @description The app starts without it: it is not asked for, and may be answered. */
-            optional?: boolean;
-            /** @description The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. */
-            own?: boolean;
-            /** @description Its name says that it is not to be shown. */
-            secret?: boolean;
-            /** @description The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes. */
-            value?: string;
         };
         VersionInfo: {
             behind: components["schemas"]["Release"][];

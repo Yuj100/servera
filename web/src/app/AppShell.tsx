@@ -1,6 +1,5 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
@@ -10,6 +9,7 @@ import { isTypingTarget } from '@/lib/platform'
 import { HomeBar } from './HomeBar'
 import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
+import { WindowDrop } from './WindowDrop'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
 // Both are read once they are asked for: a page does not wait for a dialog nobody opened.
@@ -83,7 +83,7 @@ export function AppShell() {
           <Outlet />
         </main>
         {projectId ? <ProjectBar projectId={projectId} /> : <HomeBar />}
-        <WindowDrop projectId={projectId} />
+        <WindowDrop projectId={projectId} environmentId={environmentId} />
       </div>
       <Suspense>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}

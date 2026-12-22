@@ -1,11 +1,7 @@
-import * as RT from '@radix-ui/react-tabs'
 import type { ReactNode } from 'react'
 import { chooseByArrow, tabStop } from '@/lib/arrows'
 import { cn } from '@/lib/cn'
 import { useMarker } from './useMarker'
-
-export const TabsRoot = RT.Root
-export const TabsContent = RT.Content
 
 export const segmentRow = 'relative isolate inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-surface-2 p-0.5 [scrollbar-width:none]'
 export const segment =
@@ -16,28 +12,7 @@ export function Thumb() {
   return <span data-marker aria-hidden className="absolute top-0.5 bottom-0.5 left-0 -z-10 rounded-full bg-[var(--segment)] shadow-raised duration-surface" />
 }
 
-/** A segmented control as tabs: switches between views of the same thing (experience.md, "Sizes"). */
-export function TabsList({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
-  const row = useMarker<HTMLDivElement>()
-  return (
-    <div className={cn('pb-3', className)}>
-      <RT.List ref={row} aria-label={label} className={segmentRow}>
-        <Thumb />
-        {children}
-      </RT.List>
-    </div>
-  )
-}
-
-export function TabsTrigger({ value, children }: { value: string; children: ReactNode }) {
-  return (
-    <RT.Trigger value={value} className={cn(segment, 'data-[state=active]:text-fg')}>
-      {children}
-    </RT.Trigger>
-  )
-}
-
-/** The same control where it chooses a value: a range, a filter, grid or list. */
+/** A segmented control: a range, a filter, one of a few views of the same thing (experience.md, "Sizes"). */
 export function Segmented<T extends string>({
   label,
   value,

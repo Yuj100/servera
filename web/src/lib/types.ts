@@ -10,8 +10,6 @@ export type ISODate = string
 export type User = Schemas['User']
 export type Device = Schemas['Device']
 export type Deleted = Schemas['Deleted']
-export type DevicePairing = Schemas['DevicePairingResponse']
-
 export type Workspace = Schemas['Workspace']
 
 export type Role = Member['role']
@@ -73,7 +71,6 @@ export type UpdateWindow = Schemas['UpdateWindow']
 export type BuildConfig = Schemas['BuildConfig']
 export type Resources = Schemas['Resources']
 export type DeployConfig = Schemas['DeployConfig']
-export type SourceType = Exclude<SourceConfig['type'], ''>
 export type Builder = Exclude<NonNullable<BuildConfig['builder']>, ''>
 export type RestartPolicy = Exclude<NonNullable<DeployConfig['restartPolicy']>, ''>
 export type NetworkingConfig = Schemas['NetworkingConfig']
@@ -177,15 +174,10 @@ export type DomainDNS = Schemas['DomainDNS']
 
 export type DNSRecord = Schemas['DNSRecord']
 
-export type BackupKind = Backup['kind']
-export type OffsiteStatus = Backup['offsiteStatus']
-
 export type Backup = Schemas['Backup']
 
 /** Response of POST /services/{id}/backups and /base-backups without ?wait=true. */
 export type BackupAccepted = Schemas['PendingResponse']
-
-export type WALShipping = Schemas['WALStatus']
 
 export type RecoveryInfo = Schemas['RecoveryInfo']
 
@@ -233,8 +225,6 @@ export type Connection = Schemas['Connection']
 export type Canvas = Schemas['Canvas']
 
 // ---- nodes & templates ----
-
-export type NodeCapacity = Schemas['NodeCapacitySchema']
 
 export type StorageHealth = Schemas['StorageHealth']
 
@@ -298,8 +288,6 @@ export type MigrationEnv = Schemas['MigrationEnv']
 
 export type MigrationCopy = Schemas['MigrationCopy']
 
-export type CutoverState = Cutover['state']
-
 export type Cutover = Schemas['Cutover']
 
 /** GET /projects/{id}/migration/cutover: what the cutover would do. */
@@ -313,8 +301,6 @@ export type ImportResult = Schemas['ImportResult']
 export type ControlPlaneBackup = Schemas['ControlPlaneBackup']
 
 // ---- GitHub App ----------------------------------------------------------------------------
-
-export type GitHubInstallation = Schemas['GithubInstallation']
 
 export type GitHubStatus = Schemas['GithubStatusResponse']
 
@@ -341,16 +327,12 @@ export type SeriesResult = Schemas['SeriesResult']
 
 export type EnvironmentUsage = Schemas['Usage']
 
-export type ObsHTTPLogEntry = Schemas['HTTPLogRow']
-
 export type BlockKind = Schemas['BlockKind']
 
 /** A tile of an environment's dashboard. */
 export type DashboardBlock = Schemas['Block']
 
 // ---- logs (ADR 0020) -------------------------------------------------------------------------
-
-export type LogLevel = LogRecord['level']
 
 /** One stored line of a service's output. */
 export type LogRecord = Schemas['LogRecord']
@@ -387,7 +369,6 @@ export type CloudflarePlan = Schemas['CloudflarePlan']
 export type CloudflareStatus = Schemas['CloudflareStatus']
 
 export type CloudflareZoneDomain = Schemas['CfZoneDomain']
-
 
 /** The signed-in account's security (ADR 0034). */
 export type AccountSecurity = Schemas['AccountSecurity']

@@ -23,26 +23,11 @@ export function serviceWord(s: ServiceState | undefined): Word {
   return serviceWords[s.is] ?? unknown(s.is)
 }
 
-/** What stands beside the word when the newest deployment failed and an older one still serves. */
-export const serviceNote = (s: ServiceState | undefined): Word | null => (s?.lastFailed && !s.doing ? lastFailedWord : null)
-
 /** Visitors, or whoever uses it, get an answer. */
 export const serves = (s: ServiceState | undefined): boolean => !!s && ['online', 'scheduled', 'idle', 'asleep'].includes(s.is)
 
 export function isInProgress(status: string): boolean {
   return status === 'waiting' || status === 'moving' || status === 'queued' || status === 'building' || status === 'deploying'
-}
-
-/**
- * Why a deployment is where it is, when that is worth a line: why it failed, what it waits for,
- * why it was skipped. Danger only for a failure.
- */
-export function deploymentReason(d: Pick<Deployment, 'status' | 'statusDetail'>): { text: string; danger: boolean } | null {
-  if (!d.statusDetail) return null
-  if (d.status === 'failed' || d.status === 'crashed') return { text: d.statusDetail, danger: true }
-  if (d.status === 'skipped') return { text: d.statusDetail, danger: d.statusDetail.startsWith('CI failed') }
-  if (d.status === 'waiting' || d.status === 'moving') return { text: d.statusDetail, danger: false }
-  return null
 }
 
 const unit: Record<string, number> = { bytes: 1, B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 }

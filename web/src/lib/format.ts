@@ -60,13 +60,6 @@ export function dayTime(iso: string): string {
   return new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-/** A day alone, its width steady in a column: "04 Mar". */
-export function dayMonth(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString(LOCALE, { day: '2-digit', month: 'short' })
-}
-
 /** The heading of a month in a calendar: "March 2026". */
 export function monthYear(iso: string): string {
   return new Date(iso).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })

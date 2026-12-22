@@ -6,7 +6,6 @@ import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 
 export const DialogRoot = RD.Root
-export const DialogTrigger = RD.Trigger
 export const DialogClose = RD.Close
 
 /** What lies behind everything that asks for an answer: the page, dimmed. */

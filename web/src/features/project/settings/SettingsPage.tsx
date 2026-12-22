@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { projectSettingsRoute } from '@/app/router'
 import { SettingsFrame } from '@/components/Pane'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { InfoTip } from '@/components/ui/InfoTip'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { PROJECT_PANES, type ProjectPane } from '@/lib/places'
@@ -21,17 +20,6 @@ const TITLES: Record<ProjectPane, string> = {
   environments: 'Environments',
   access: 'Access',
   webhooks: 'Webhooks',
-}
-
-/** Only the Variables pane still has one; it goes with that pane's next version. */
-export function SectionHeader({ title, info, action }: { title: string; info?: ReactNode; action?: ReactNode }) {
-  return (
-    <header className="mb-6 flex min-h-9 items-center gap-2 sm:mb-8">
-      <h1 className="text-heading leading-tight font-semibold tracking-[-0.015em]">{title}</h1>
-      {info && <InfoTip>{info}</InfoTip>}
-      {action && <div className="ml-auto">{action}</div>}
-    </header>
-  )
 }
 
 /** A project's settings (experience.md, "Settings"): the form of Servera's own, with five panes. */

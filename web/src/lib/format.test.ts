@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -11,7 +11,6 @@ test('writes dates with the day before the month and a 24-hour clock', () => {
   expect(clockTime(at)).toBe('17:05:09')
   expect(clockTime(at, { seconds: false })).toBe('17:05')
   expect(dayTime(at)).toBe('4 Mar, 17:05')
-  expect(dayMonth(at)).toBe('04 Mar')
   expect(monthYear(at)).toBe('March 2026')
   expect(absoluteDate('2034-04-30', 'UTC')).toBe('30 Apr 2034')
   expect(relativeTime(at, new Date(2026, 5, 1).getTime())).toBe('4 Mar 2026')

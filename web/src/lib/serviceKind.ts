@@ -16,16 +16,3 @@ const RUNTIMES: Record<string, string> = { bun: 'Bun', node: 'Node', python: 'Py
 export function engineInfo(service: Pick<Service, 'template' | 'icon'>): { label: string; color: string } | undefined {
   return engines[service.template] ?? engines[service.icon]
 }
-
-export function serviceKindLabel(service: Pick<Service, 'template' | 'icon'>, source?: SourceConfig): string {
-  if (service.template === 'bucket') return 'S3 bucket'
-  const engine = engineInfo(service)
-  if (engine) return engine.label
-  if (source?.type === 'repo') {
-    const p = repoProvider(source.repo)
-    return `${p === 'git' ? 'Git' : GIT_PROVIDER_NAMES[p]} repository`
-  }
-  if (source?.type === 'image') return 'Docker image'
-  if (source?.type === 'code') return `${RUNTIMES[source.runtime ?? ''] ?? 'A'} function`
-  return 'Empty service'
-}

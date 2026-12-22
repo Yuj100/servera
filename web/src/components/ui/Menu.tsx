@@ -151,10 +151,6 @@ export function MenuCheckItem({ children, checked, onChange }: { children: React
   )
 }
 
-export function MenuLabel({ children }: { children: ReactNode }) {
-  return <DM.Label className="px-2 pt-1.5 pb-1 text-micro font-semibold text-fg-subtle">{children}</DM.Label>
-}
-
 export function MenuSeparator() {
   return <DM.Separator className="mx-2 my-1 h-px bg-border" />
 }

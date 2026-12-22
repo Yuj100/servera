@@ -6,7 +6,7 @@
 //   node scripts/passkey-test.mjs            needs Docker, Go, Node 22+, Chrome and a built web/dist
 //   CHROME=/path/to/chrome PORT=8260 SHOTS=/some/dir node scripts/passkey-test.mjs
 import { execFileSync, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -96,18 +96,20 @@ const stopServer = () =>
     s.kill('SIGTERM')
   })
 cleanups.push(stopServer)
+const restart = () => stopServer().then(startServer)
 const secret = randomBytes(32).toString('base64')
 const GATEWAY = await freePort(PORT + 1)
 
 // ---- the browser -------------------------------------------------------------------------------------------
 
-/** One page with cookies and an authenticator of its own. */
+/** One page with an authenticator of its own, and with cookies of its own or those of the page it is beside. */
 class Page {
-  static async open(chrome) {
-    const { browserContextId } = await chrome.send('Target.createBrowserContext')
-    const { targetId } = await chrome.send('Target.createTarget', { url: 'about:blank', browserContextId, width: 1280, height: 860 })
+  static async open(chrome, beside) {
+    const { browserContextId } = beside ?? (await chrome.send('Target.createBrowserContext'))
+    const { targetId } = await chrome.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width: 1280, height: 860 })
     const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true })
     const page = new Page()
+    page.browserContextId = browserContextId
     page.send = (method, params) => chrome.send(method, params, sessionId)
     page.posts = []
     chrome.on(sessionId, 'Network.requestWillBeSent', ({ request }) => request.method === 'POST' && page.posts.push({ path: new URL(request.url).pathname, body: request.postData }))
@@ -149,6 +151,12 @@ class Page {
   /** Whether the person answers the browser's questions, from the next one on: one that waits already goes on waiting. */
   answers = (enabled) => this.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: this.auth, enabled })
   verifies = (isUserVerified) => this.send('WebAuthn.setUserVerified', { authenticatorId: this.auth, isUserVerified })
+  /** A passkey of localhost that Servera has never seen: another program of the same computer made it. */
+  async holdAnothers() {
+    const privateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')
+    const credential = { credentialId: randomBytes(16).toString('base64'), isResidentCredential: true, rpId: 'localhost', userHandle: randomBytes(16).toString('base64'), privateKey, signCount: 0 }
+    await this.send('WebAuthn.addCredential', { authenticatorId: this.auth, credential })
+  }
   credentials = async () => (await this.send('WebAuthn.getCredentials', { authenticatorId: this.auth })).credentials
 
   async run(expression) {
@@ -194,6 +202,16 @@ class Page {
     await this.go(`${await this.run('location.origin')}/login`)
     await until('the sign-in page', () => this.has('Sign In'))
   }
+  /** The clock of the page, set forward. */
+  later = (minutes) => this.run(`(() => { const now = Date.now; Date.now = () => now() + ${minutes * 60_000} })()`)
+  /** What the page does when it is looked at again. */
+  lookedAt = async () => {
+    await this.run(`document.dispatchEvent(new Event('visibilitychange'))`)
+    await sleep(400)
+  }
+  /** The person's finger, for the questions of one kind that follow: it comes with window.touch(). */
+  hold = (kind) =>
+    this.run(`(() => { const ask = navigator.credentials.${kind}.bind(navigator.credentials); navigator.credentials.${kind} = async (o) => { await new Promise((r) => (window.touch = r)); o.signal?.throwIfAborted(); return ask(o) } })()`)
   waitSuggesting = () => until('the suggestion', () => this.run(`window.asked.includes('conditional')`))
   async shot(name, { width = 1280, height = 860, dark = false } = {}) {
     if (!SHOTS) return
@@ -331,8 +349,7 @@ async function main() {
 
   // The server starts anew while the page waits with its challenge.
   await page.waitSuggesting()
-  await stopServer()
-  await startServer()
+  await restart()
   await page.answers(true)
   await page.press('Use a Passkey')
   await page.told('The sign-in expired: try again.')
@@ -398,7 +415,63 @@ async function main() {
   const atIP = await page.text()
   check('the list is there all the same, with nothing to add', atIP.includes('Passkeys') && !(await page.has('Add a Passkey')), atIP)
 
+  // A server that starts has counted no sign-in yet: there are ten a minute, and this goes faster.
+  await restart()
+
+  // Another program of this computer has a passkey too: the browser offers it here, since a host has no port.
+  const visitor = await Page.open(chrome)
+  await visitor.holdAnothers()
+  await visitor.go(`${HERE}/login`)
+  await visitor.waitSuggesting()
+  await visitor.answers(true)
+  await visitor.press('Use a Passkey')
+  await visitor.told('not one of this installation')
+  await sleep(1000)
+  check('the passkey of another program is refused, and the browser keeps it', (await visitor.credentials()).length === 1 && (await visitor.run('window.forgotten.length')) === 0, await visitor.run('window.forgotten'))
+  // One thing went wrong at a time.
+  await visitor.answers(false)
+  await visitor.fill('[name=email]', OWNER)
+  await visitor.fill('[name=password]', 'not-the-password')
+  await visitor.press('Sign In')
+  await visitor.says('The email or the password is not right.')
+  check('what the passkey was refused for is gone once the form is sent', !(await visitor.text()).includes('not one of this installation'), await visitor.text())
+  await visitor.shot('sign-in-wrong-password')
+  await visitor.answers(true)
+  await visitor.press('Use a Passkey')
+  await visitor.says('not one of this installation')
+  check('and the other way round', !(await visitor.text()).includes('is not right'), await visitor.text())
+  await visitor.answers(false)
+  await visitor.press('Sign In')
+  await visitor.says('The email or the password is not right.')
+  await visitor.press('Forgot it?')
+  await visitor.says('Reset Your Password')
+  check('the way back in says that it takes the passkeys', (await visitor.text()).includes('removes your passkeys'))
+  await visitor.shot('locked-out')
+
+  // Two pages of a browser that was never here open at once: they have one cookie between them.
+  const tab = await Page.open(chrome)
+  const tab2 = await Page.open(chrome, tab)
+  const tabs = [tab, tab2]
+  const at = Date.now() + 2500
+  for (const t of tabs) {
+    await t.holdAnothers()
+    // Both ask at the same moment, before either has its answer.
+    await t.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `const send = window.fetch.bind(window); window.fetch = async (to, o) => { if (String(to).endsWith('/auth/passkey/options')) while (Date.now() < ${at}) await new Promise((r) => setTimeout(r)); return send(to, o) }`,
+    })
+  }
+  await Promise.all(tabs.map((t) => t.go(`${HERE}/login`)))
+  for (const t of tabs) await t.waitSuggesting()
+  for (const t of tabs) {
+    await t.answers(true)
+    await t.press('Use a Passkey')
+    await until('an answer', () => t.run('window.told.length'))
+  }
+  const answers = await Promise.all(tabs.map((t) => t.run('window.told[0]')))
+  check('two pages that open at once do not spoil each other', answers.every((a) => a.includes('not one of this installation')), answers)
+
   // A second account, with a device of its own.
+  await restart()
   const other = await Page.open(chrome)
   sql(`INSERT INTO users (id,email,name,password_hash) SELECT gen_random_uuid(), '${MEMBER}', 'Member', password_hash FROM users WHERE email='${OWNER}'`)
   await other.go(`${HERE}/login`)
@@ -418,6 +491,7 @@ async function main() {
   await other.press('Use a Passkey')
   await other.signedIn(MEMBER)
   check('each account gets in with its own passkey', (await other.who()) === MEMBER)
+  await restart()
   await page.answers(false)
   await page.go(`${HERE}/login`)
   const [ofOther] = await other.credentials()
@@ -427,6 +501,28 @@ async function main() {
     return publicKey.allowCredentials === undefined
   })()`)
   check('a page is told of nobody’s passkey', names)
+
+  // A page that waited long changes its challenge, but never takes a question away from who answers it.
+  const asked = () => page.run('window.asked.join()')
+  await page.waitSuggesting()
+  await page.later(3)
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 5, button: 'left', clickCount: 1 })
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button: 'left', clickCount: 1 })
+  await page.lookedAt()
+  check('while somebody is there, the suggestion stays', (await asked()) === 'conditional', await asked())
+  await page.later(3)
+  await page.lookedAt()
+  check('left alone it is made anew', (await asked()) === 'conditional,conditional', await asked())
+  await page.hold('get')
+  await page.press('Use a Passkey')
+  await until('the question', () => page.run('!!window.touch'))
+  await page.later(3)
+  await page.lookedAt()
+  await page.answers(true)
+  await page.run('window.touch()')
+  await page.signedIn(OWNER)
+  check('the question of the button waits for its finger', (await asked()) === 'conditional,conditional,button', await asked())
+  await page.signOut()
 
   // Removing the owner's, while another browser is signed in with it.
   await page.answers(true)
@@ -475,7 +571,7 @@ async function main() {
   await page.waitSuggesting()
   await page.answers(true)
   await page.press('Use a Passkey')
-  await page.told('not known here')
+  await page.told('This passkey was removed: sign in with your password.')
   await sleep(1500)
   check('a device that answers by itself is not asked over and over', (await page.run('window.asked.length')) <= 4, await page.run('[window.asked, window.told]'))
   check('a removed passkey does not sign in', (await page.who()) === null)
@@ -495,11 +591,55 @@ async function main() {
   await desk.shot('you-old-address')
   await desk.shot('you-old-address-phone', { width: 390, height: 844, dark: true })
 
+  // Servera starts anew between the password and the finger.
+  sql(`DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await desk.go(`${HERE}/settings/you`)
+  await desk.press('Add a Passkey')
+  await desk.fill('#identity-password', PASSWORD)
+  await desk.answers(true)
+  await desk.hold('create')
+  await desk.press('Continue')
+  await until('the question', () => desk.run('!!window.touch'))
+  await restart()
+  await desk.run('window.touch()')
+  await desk.says('The passkey was not added')
+  await sleep(500)
+  check('what Servera did not keep, the device does not keep either', (await desk.credentials()).length === 0, await desk.credentials())
+  await desk.shot('add-refused')
+  await desk.press('Continue')
+  await until('the question', () => desk.run('!!window.touch'))
+  await sleep(300)
+  await desk.run('window.touch()')
+  await desk.says('Not used yet')
+  check('and going on from there adds it', (await desk.credentials()).length === 1)
+
+  // A new password ends the other browsers, and says that the passkeys are not among them.
+  await desk.press('Password')
+  await desk.says('Passkeys keep working')
+  check('changing the password says that the passkeys stay', true)
+  await desk.shot('password-dialog')
+
+  // An account of an identity provider has no passkeys, and Search does not lead to them.
+  const search = async () => {
+    await desk.go(`${HERE}/settings/you`)
+    await desk.says('Agents and Tokens')
+    await desk.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 4 })
+    await until('Search', () => desk.run(`document.activeElement?.tagName === 'INPUT'`))
+    await desk.send('Input.insertText', { text: 'passkey' })
+    await sleep(700)
+    return desk.run(`[...document.querySelectorAll('[role=option]')].some((o) => o.innerText.startsWith('Passkeys'))`)
+  }
+  const found = await search()
+  sql(`CREATE TABLE kept AS SELECT id, password_hash FROM users; UPDATE users SET password_hash='' WHERE email='${OWNER}'; DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  const foundWithout = await search()
+  check('Search finds the passkeys where the account can have some, and only there', found && !foundWithout, [found, foundWithout])
+  sql(`UPDATE users u SET password_hash=k.password_hash FROM kept k WHERE k.id=u.id`)
+
   // How it reads in the Activity Log.
   await desk.go(`${HERE}/settings/activity`)
   await desk.says('signed in with a passkey')
   const log = await desk.text()
-  check('the Activity Log has all of it', log.includes('added the passkey') && log.includes('removed the passkey Work laptop'), log)
+  check('the Activity Log has all of it', log.includes('added the passkey') && log.includes(`renamed the passkey ${row.replace('More for ', '')} to Work laptop`) && log.includes('removed the passkey Work laptop'), log)
   await desk.shot('activity')
 
   // The server's own command opens the account again without any passkey.

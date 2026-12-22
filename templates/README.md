@@ -182,6 +182,7 @@ belong to their owners and only name the app a template deploys.
 | Langfuse | its logo from [langfuse/langfuse](https://github.com/langfuse/langfuse/blob/main/web/public/icon.svg) (MIT), drawn as it is |
 | Penpot | Simple Icons 16.40.0 |
 | Immich | Simple Icons 16.40.0 |
+| AFFiNE | Simple Icons 16.40.0 |
 
 ## Adding a template
 

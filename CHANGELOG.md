@@ -26,6 +26,10 @@ How to write an entry:
   faces, places and smart search, in one step: Immich with its machine learning service on
   Postgres with pgvector and Redis. Its admin is created with a generated password before Immich
   serves, so its sign-up page is never open to strangers.
+- **AFFiNE template.** Docs, whiteboards and databases in one workspace, a Notion and Miro
+  alternative, in one step: AFFiNE on Postgres with pgvector, Redis and a bucket for its uploads,
+  with its admin created with a generated password before it serves, so its setup page is never
+  open to strangers.
 
 ### Changed
 

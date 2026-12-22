@@ -1,0 +1,200 @@
+# AFFiNE with its Postgres (with pgvector), Redis and an S3 bucket. A Servera template
+# (templates/README.md); `docker compose up` runs it too. While AFFiNE has no user, its setup page
+# and its create-admin-user call make whoever comes first the admin, so the container sets AFFiNE up
+# itself before it serves: the setup page is never open, and the first sign-in is
+# AFFINE_ADMIN_EMAIL with the generated AFFINE_ADMIN_PASSWORD, at / for the workspace and at /admin
+# for the server's settings. Sign-up is off: invite people from a workspace once email is set up
+# (MAILER_* below), or turn sign-up on in /admin → Settings → Authentication.
+#
+# Left out of AFFiNE's own Compose file: the migration container, whose script the command below
+# runs before the server starts.
+x-servera:
+  name: AFFiNE
+  description: Docs, whiteboards and databases in one workspace, a Notion and Miro alternative, on Postgres with pgvector and Redis; needs about 1 GB of memory, and uploads live in a bucket on the control plane's disk.
+  category: Productivity
+  website: https://affine.pro
+  license: MIT
+  icon: { color: "var(--fg)" }
+
+services:
+  affine:
+    image: ghcr.io/toeverything/affine:0.27.4
+    x-servera: { name: AFFiNE }
+    ports: ["3010:3010"]
+    environment:
+      AFFINE_SERVER_EXTERNAL_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      AFFINE_SERVER_HTTPS: "true"
+      DATABASE_URL: postgresql://affine:${POSTGRES_PASSWORD}@postgres:5432/affine
+      REDIS_SERVER_HOST: redis
+      # The server's search indexer, off as in AFFiNE's own Compose file: it needs a Manticore or
+      # Elasticsearch server, which this template does not run.
+      AFFINE_INDEXER_ENABLED: "false"
+      # Emails (invitations, sign-in links, password resets), off while MAILER_HOST is empty.
+      # MAILER_PORT 587 is for STARTTLS; MAILER_SENDER is the From address.
+      MAILER_HOST: ""
+      MAILER_PORT: "465"
+      MAILER_USER: ""
+      MAILER_PASSWORD: ""
+      MAILER_SENDER: AFFiNE <noreply@example.com>
+      # Uploaded files (images, attachments) go to S3: on Servera the bucket's endpoint, key, name
+      # and region. Uploads pass through AFFiNE; a download is a redirect to a short-lived signed
+      # URL on the bucket's endpoint. AFFiNE addresses the bucket by path. Read by the
+      # configuration below, not by AFFiNE.
+      AFFINE_S3_ENDPOINT: http://minio:9000
+      AFFINE_S3_BUCKET: affine-blobs
+      AFFINE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-affine-files}
+      AFFINE_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AFFINE_S3_REGION: us-east-1
+      # Read by the admin setup below, not by AFFiNE.
+      AFFINE_ADMIN_EMAIL: ${AFFINE_ADMIN_EMAIL:-admin@example.com}
+      AFFINE_ADMIN_PASSWORD: ${AFFINE_ADMIN_PASSWORD}
+      AFFINE_ADMIN_NAME: ${AFFINE_ADMIN_NAME:-Admin}
+    # Sets AFFiNE up before it serves, then starts it as its image does. Each start writes AFFiNE's
+    # configuration file from the variables above (sign-up off, uploads in the bucket; settings
+    # changed in /admin are kept in the database and win over it) and migrates the database. On the
+    # first start only (while AFFiNE has no user) it runs AFFiNE on port 3011 of the container's own
+    # loopback, which no domain reaches, makes AFFINE_ADMIN_EMAIL the admin with
+    # AFFINE_ADMIN_PASSWORD through AFFiNE's own setup call, and stops it; then that call refuses
+    # everyone. Afterwards it changes nothing, so change the password in AFFiNE, not in the variables.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        mkdir -p /root/.affine/config
+        node - <<'CONFIG'
+        const env = process.env;
+        const s3 = {
+          provider: "aws-s3",
+          bucket: env.AFFINE_S3_BUCKET,
+          config: {
+            endpoint: env.AFFINE_S3_ENDPOINT,
+            region: env.AFFINE_S3_REGION,
+            forcePathStyle: true,
+            credentials: {
+              accessKeyId: env.AFFINE_S3_ACCESS_KEY_ID,
+              secretAccessKey: env.AFFINE_S3_SECRET_ACCESS_KEY,
+            },
+            usePresignedURL: { enabled: false },
+          },
+        };
+        const config = {
+          auth: { allowSignup: false },
+          storages: { "blob.storage": s3 },
+        };
+        require("node:fs").writeFileSync(
+          "/root/.affine/config/config.json",
+          JSON.stringify(config, null, 2) + "\n",
+          { mode: 0o600 }
+        );
+        CONFIG
+        node - <<'WAIT'
+        const { PrismaClient } = require("/app/node_modules/@prisma/client");
+        (async () => {
+          const db = new PrismaClient();
+          for (let i = 0; ; i++) {
+            try {
+              await db.$$queryRaw`SELECT 1`;
+              break;
+            } catch (e) {
+              if (i >= 60) throw new Error("Postgres did not answer in 5 minutes: " + e.message);
+              await new Promise((r) => setTimeout(r, 5000));
+            }
+          }
+          await db.$$disconnect();
+        })().catch((e) => {
+          console.error(e.message);
+          process.exit(1);
+        });
+        WAIT
+        node ./scripts/self-host-predeploy.js
+        node - <<'SETUP'
+        const { spawn } = require("node:child_process");
+        const { PrismaClient } = require("/app/node_modules/@prisma/client");
+        const env = process.env;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        async function users() {
+          const db = new PrismaClient();
+          try {
+            return await db.user.count();
+          } finally {
+            await db.$$disconnect();
+          }
+        }
+        (async () => {
+          if ((await users()) > 0) return;
+          const app = spawn(process.execPath, ["./dist/main.js"], {
+            env: { ...env, AFFINE_SERVER_PORT: "3011", LISTEN_ADDR: "127.0.0.1" },
+            stdio: "inherit",
+          });
+          const exited = new Promise((r) => app.on("exit", r));
+          const base = "http://127.0.0.1:3011";
+          for (let i = 0; ; i++) {
+            try {
+              if ((await fetch(base + "/info")).ok) break;
+            } catch {}
+            if (i >= 120) throw new Error("AFFiNE did not answer within 10 minutes");
+            await sleep(5000);
+          }
+          const res = await fetch(base + "/api/setup/create-admin-user", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: env.AFFINE_ADMIN_NAME,
+              email: env.AFFINE_ADMIN_EMAIL.trim(),
+              password: env.AFFINE_ADMIN_PASSWORD,
+            }),
+          });
+          const body = await res.text();
+          app.kill("SIGTERM");
+          const killer = setTimeout(() => app.kill("SIGKILL"), 60000);
+          await exited;
+          clearTimeout(killer);
+          if (!res.ok || (await users()) === 0) {
+            throw new Error("AFFiNE answered " + res.status + ": " + body.slice(0, 500));
+          }
+          console.log("Admin setup: " + env.AFFINE_ADMIN_EMAIL.trim() + " is the admin");
+        })().catch((e) => {
+          console.error("Admin setup failed: " + e.message);
+          process.exit(1);
+        });
+        SETUP
+        exec node ./dist/main.js
+    volumes:
+      # The key AFFiNE signs and encrypts with, its configuration file, and avatars.
+      - affine:/root/.affine
+    depends_on: [postgres, redis, minio]
+
+  # The S3 server AFFiNE keeps its uploads in, for `docker compose up`. On Servera it becomes a
+  # bucket, and AFFiNE gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-affine-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  # Postgres 18 with pgvector, which AFFiNE's schema needs for its AI features. On Servera it is a
+  # managed Postgres 18, whose image has pgvector too.
+  postgres:
+    image: pgvector/pgvector:pg18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: affine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: affine
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  affine:
+  minio:
+  postgres:

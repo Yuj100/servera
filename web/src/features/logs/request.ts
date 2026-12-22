@@ -7,7 +7,21 @@ import { tokens } from './query'
 export const KEPT = 5000
 
 export interface Request extends HTTPLogEntry {
+  /** Short, and the same whenever it is read again: an address names it. */
   key: string
+}
+
+/** A text as a few letters (cyrb53): of the thousands that are kept no two are the same. */
+function short(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57]
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 2654435761)
+    b = Math.imul(b ^ c, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
 }
 
 /**
@@ -22,7 +36,7 @@ export function merged(have: Request[], fresh: HTTPLogEntry[]): Request[] {
     const id = [e.ts, e.node, e.method, e.host, e.path, e.status, e.durationMs, e.clientIp].join(' ')
     const n = times.get(id) ?? 0
     times.set(id, n + 1)
-    const key = n ? `${id} ${n}` : id
+    const key = short(n ? `${id} ${n}` : id)
     if (!known.has(key)) added.push({ ...e, key })
   }
   if (!added.length) return have

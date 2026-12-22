@@ -599,6 +599,18 @@ func (s *Server) pruneStandbyArchive(ctx context.Context, d Deployment, sv Servi
 
 // ---- point-in-time recovery ----------------------------------------------------------------
 
+// pastMoment is the moment asked for, which is never still to come. A little ahead of this clock is
+// now: a browser chose it, and its clock runs ahead.
+func pastMoment(target, now time.Time) (time.Time, error) {
+	if target.After(now.Add(time.Minute)) {
+		return target, validationError{errors.New("the target time is in the future")}
+	}
+	if target.After(now) {
+		return now.Truncate(time.Second), nil
+	}
+	return target, nil
+}
+
 // pointInTimeRestore creates a new Postgres service in the same environment whose data is
 // the source database as it was at target. The source is never modified.
 func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
@@ -611,8 +623,9 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if src.Database.Engine == dbengine.MySQL {
 		return s.mysqlPointInTimeRestore(ctx, src, envID, target, name, by)
 	}
-	if target.After(time.Now()) {
-		return Service{}, validationError{errors.New("the target time is in the future")}
+	target, err := pastMoment(target, time.Now())
+	if err != nil {
+		return Service{}, err
 	}
 	if inst, err := s.store.GetInstance(ctx, src.ID, envID); err == nil {
 		if !pitrOn(src, inst.Config) {

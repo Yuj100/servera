@@ -67,3 +67,21 @@ func TestRestoredName(t *testing.T) {
 		}
 	}
 }
+
+func TestPastMoment(t *testing.T) {
+	now := time.Date(2026, 12, 22, 5, 20, 11, 400_000_000, time.UTC)
+	for _, c := range []struct {
+		target, want time.Time
+		refused      bool
+	}{
+		{target: now.Add(-time.Hour), want: now.Add(-time.Hour)},
+		// A browser whose clock is ahead means now.
+		{target: now.Add(5 * time.Second), want: now.Truncate(time.Second)},
+		{target: now.Add(2 * time.Minute), refused: true},
+	} {
+		got, err := pastMoment(c.target, now)
+		if (err != nil) != c.refused || (err == nil && !got.Equal(c.want)) {
+			t.Errorf("pastMoment(%s) = %s, %v; want %s", c.target, got, err, c.want)
+		}
+	}
+}

@@ -55,7 +55,7 @@ and, if you administer the installation, a server going offline, a disk filling 
 **Send** under *Send a test* checks the whole way.
 
 A question that [waits for your yes](ask-first.md) always comes, whatever you chose: one notification at a
-time, however many an agent asks.
+time, however many an agent asks. An app that cannot answer yet says to answer in the dashboard.
 
 Each phone sets its own notifications, for each installation it is paired with. A phone receives a
 project's events only while you are a member of its workspace; removing you, or signing the phone

@@ -60,8 +60,8 @@ ask before running them. Deleting a project, environment or service also needs `
 
 What would lose data or open it to strangers waits for a person's yes on their phone or in the dashboard,
 whatever the client does ([Ask first](ask-first.md)). The tool waits up to ten minutes, says where the
-question is as its progress, and then answers with the result, or with `Refused by the owner. Do not try
-another way.` A client that gives up earlier can call the tool again after the yes.
+question is as its progress, and then answers with the result, or with `Refused. Do not try another
+way.` A client that gives up earlier can call the tool again after the yes.
 
 | Area | Tools |
 |---|---|

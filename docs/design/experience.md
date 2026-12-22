@@ -434,7 +434,7 @@ formatters write, differs.
 | **Sign In**, **Sign Out** | Log in, Unpair |
 | **Switch** (moving a domain to here), **Move Back** | Cutover |
 | **Access** (what a token or person may do) | Permissions, Scopes |
-| **Allow**, **Don't Allow** (what an agent or a terminal asks), **Ask First** and **Does Not Ask** (a token) | Approve, Deny, Confirm |
+| **Allow**, **Don't Allow**, **Take Back** (what an agent or a terminal asks), **Ask First** and **Does Not Ask** (a token) | Approve, Deny, Confirm |
 | **Page**, **dialog**, **menu** | Panel, inspector, drawer, modal |
 
 ### Writing

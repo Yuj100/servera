@@ -18,9 +18,14 @@ the agent's name is its own word.
 - At the address the terminal prints: `Waiting for your yes: https://servera.example.com/approve/… (10 minutes)`.
 
 The agent waits, and goes on by itself after your yes. **Allow Once** is for this one call: the same call
-again, or with one character changed, is a new question. After **Don't Allow**, the agent is told not to
-try another way, and the same call is refused for ten minutes without asking you, from any of your tokens. Without an answer it is
-refused after ten minutes.
+again, or with one character changed, is a new question. So is a call whose question is no longer true:
+somebody changed the same settings in the meantime, or the backup to delete is now the last one.
+
+**Take Back** on the same page undoes a yes, until the call has come or the hour is over. What the agent has
+open in the database is closed within seconds.
+
+After **Don't Allow** or **Take Back**, the agent is told not to try another way, and the same call is refused
+for ten minutes without asking you, from any of your tokens. Without an answer it is refused after ten minutes.
 
 An answer needs the role the action needs, and a person: the dashboard or a paired app, never a token.
 
@@ -30,9 +35,9 @@ An answer needs the role the action needs, and a person: the dashboard or a pair
 |---|---|
 | **Deleting** | a database, a backup, a volume, a bucket, an environment, a project, a workspace |
 | **Writing over data** | restoring a backup, importing, rebuilding a database, copying from Railway again. Not into an empty database |
-| **Inside a database** | a shell in its container (`servera ssh`, `servera connect`, `exec-command`) and SQL that writes. This yes is **Allow for an Hour**: it covers that database and that token |
-| **Around a database** | its image, its start command, and variables that make it run other code; also when these are copied from another environment |
-| **Opening** | a database to the internet; an address only your team could open |
+| **Inside a database** | a shell in its container (`servera ssh`, `servera connect`, `exec-command`) and SQL that writes. This yes is **Allow for an Hour**: it covers that database and that token, and what a session started ends with it |
+| **Around a database** | its image, its start command, and [variables that make it run other code](variables.md#shared-variables-and-databases); also when these are copied from another environment |
+| **Opening** | a database to the internet; what only your team could open |
 | **Backups** | keeping fewer of them, or making them less often |
 | **Letting others in** | an invitation, a higher role, moving a project to another workspace, running a pull request from a fork |
 
@@ -58,9 +63,13 @@ chosen already when an agent ran the command. **Me, everywhere** can do everythi
 ## In scripts
 
 A held call answers `409` with the code `needs_approval` and the question. Send the same call again after
-the yes; `GET /approvals/{id}?wait=30` waits for it. The command line and the
+the yes; `GET /approvals/{id}?wait=30` waits for it. When you save a service's settings, send back the
+`X-Servera-Settings` header they were read with: `412` says that somebody changed them since. The command line and the
 [MCP server](mcp.md) do both by themselves. An older command line shows the question as an error: allow it,
 then run the command again.
+
+A token can ask 60 times in an hour, and 20 questions of yours can wait at once; more get `429`, which says
+when to try again.
 
 Some MCP clients give up on a tool after a minute. The question stays; when the agent calls the tool again
 after your yes, it goes through.
@@ -77,8 +86,9 @@ This keeps an agent from losing data by Servera's own doors. It is not a wall ar
 - **Databases Servera does not know as one**: a database you run from an image of your own, as a plain
   container. Its volume still waits.
 - **Your browser.** An agent that drives a browser where you are signed in acts as you.
-- **What a shell left behind.** A session in a database ends with its hour; a program it started in the
-  background goes on.
+- **What a session prepared.** An hour ends with everything that was started in it, but a trigger or a
+  function that was written into the database stays, and MySQL, MariaDB and MongoDB may finish a statement that
+  was running.
 - **Tokens that do not ask**, and a yes given without reading.
 
 [Backups](backups.md) in another place, and a token for one project, are for the rest.

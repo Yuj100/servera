@@ -33,15 +33,16 @@ Everything else is done at once.**
    - Writing over data that is there: a restore, an import, a copy from Railway, a rebuild and its
      rollback, filling a bucket's gaps from its backup as it is. Into an empty database they do not wait.
    - A shell in a database's container, and SQL that writes; also what would run a command there by itself:
-     its image, its start, health and pre-deploy commands, and variables a program loads code from, the
-     project's shared ones too.
+     its image, its start, health and pre-deploy commands, and variables a program loads code from. A
+     *shared* variable of such a name asks nothing, because it no longer reaches a database: shared
+     variables are for apps, and `NODE_OPTIONS` or `PATH` for all of them is an ordinary day.
    - Opening a database to the internet, or an address that only the team could open, also by giving the
-     service a second address.
+     service a second address or deleting the first. One more address of a port that everyone can reach
+     already does not wait.
    - Keeping less of a database's backups, or a longer time between them; also by discarding the change that
      turned point-in-time recovery on.
    - Copying settings from another environment that would do one of these to a database here. The question
-     names every database it changes, and the yes is good only for what was looked at: a source that changed
-     in between is a new question.
+     names every database it changes.
    - Letting others in, who could then say yes for it: an invitation, a higher role, moving a project to a
      workspace where others can do more with it, running a stranger's pull request.
 
@@ -53,23 +54,33 @@ Everything else is done at once.**
    every asking route with a token and expects to be held.
 4. **The held call answers `409`** with the code `needs_approval` and the question. The same call,
    repeated, passes **once** after the yes. The yes is bound to the token, the method, the address with its
-   query and a hash of the body: one changed character is a new question. In a database one yes covers that
+   query and a hash of the body: one changed character is a new question. It is also bound to **what the
+   question was made from** where the call does not say it: the settings it would replace, the ones it would
+   copy, the other backups that are kept, the services in an environment. When one of these changed in the
+   meantime, the question was about something else, and it is asked anew. In a database one yes covers that
    database and that token for an hour, because a session of forty statements must not be forty questions.
 5. **The server writes the question** from what it measures at that moment: the size, the tables, which
    services use it, the last tested backup. Nothing in it comes from the caller except its name, which is
-   shown and never trusted. What cannot be measured is said to be unknown.
+   shown and never trusted. What cannot be measured is said to be unknown; a server that hangs costs the
+   question its sizes, not what Servera knows itself.
 6. **A person answers**, with a session or a paired app and the role the action needs: never a token. The
    question is a row in the one list of what needs someone, a push to the person's phones (one at a time,
-   however many wait), and a page of its own at `/approve/:id` with two buttons.
-7. **The one who asks waits.** The command line and the MCP server hold on and go on by themselves. A
-   question without an answer ends after ten minutes; what was refused stays refused for ten minutes
-   without asking again, for every token of that person. A person has at most 20 questions waiting, and 60
-   in an hour. Questions outlive their token, so revoking it and making another starts none of this again.
-8. **It fails closed.** A question that cannot be made (the database behind Servera does not answer) is
+   however many wait, tried again until a phone took it), and a page of its own at `/approve/:id` with two
+   buttons. **A yes can be taken back** while it stands: until the call has come, or until the hour is over.
+7. **An hour ends.** When it is over, when it is taken back and when its token is revoked, open sessions
+   close within seconds, and the server's agent ends what they started in the container: every process that
+   carries the session's mark, and PostgreSQL's statements. Without that, a loop left in the background
+   would make an hour last for ever.
+8. **The one who asks waits.** The command line and the MCP server hold on and go on by themselves. A
+   question without an answer ends after ten minutes, or when what it is about is deleted; what was refused
+   stays refused for ten minutes without asking again, for every token of that person. A person has at most
+   20 questions waiting, and a token asks at most 60 times in an hour: one that runs wild does not silence
+   the others. Questions outlive their token, so revoking it and making another starts none of this again.
+9. **It fails closed.** A question that cannot be made (the database behind Servera does not answer) is
    an error, not a pass. Questions live in the database, so a restart of Servera loses none.
-9. **The activity log names the token and the agent** for everything they do, and each question with
-   its answer.
-10. **Signing the command line in** can be for an agent on one project: that token sees only this project
+10. **The activity log names the token and the agent** for everything they do, and each question with
+    its answer.
+11. **Signing the command line in** can be for an agent on one project: that token sees only this project
     and ends after 30 days. The page asks only in a folder that is linked to a project, and chooses the
     agent when one ran the command.
 
@@ -84,6 +95,8 @@ Everything else is done at once.**
 - *Let the caller explain itself in the question.* A steered agent writes a good explanation. What was
   measured cannot be talked round.
 - *Ask for each statement in a database.* See 4.
+- *Lock a service's settings while a question about them waits.* A person at the dashboard would be stopped
+  by an agent's question. The yes is bound to the settings instead.
 
 ## Consequences
 
@@ -92,6 +105,14 @@ Everything else is done at once.**
 - An older command line shows the question as an error and works when the command is run again.
 - Every new route needs a decision; the test names the ones without.
 - A yes is used up by its call, also when the call then fails: the next try asks again.
+- Settings are saved whole. `GET /services/{id}/config` now names their state in the header
+  `X-Servera-Settings`; who sends it back when saving gets `412` when somebody changed them since. The command
+  line and the MCP server do, and make their change again on the current ones. Without the header a save
+  replaces what is there, as before.
+- Ending what a session started needs `sh` and `tr` in the container, which every database image Servera
+  offers has. MySQL, MariaDB and MongoDB may finish a statement that was running when the hour ended. A
+  program that clears its environment on purpose is not found; neither is what a session wrote into the
+  database to run later, as a trigger.
 - `servera connect` and the MCP server's writing database tools ask once an hour for each database. Its
   reading ones now use the read-only query (ADR 0042) instead of a terminal, and never ask.
 - It is not a wall around the data. An agent that ships code, or that has a database's `DATABASE_URL`,

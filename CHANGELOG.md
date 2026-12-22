@@ -21,7 +21,8 @@ How to write an entry:
   asks for it: deleting a database, a backup, a volume or a project, restoring over data, SQL that writes, opening a
   database to the internet, keeping fewer backups. The question comes to your phone and the dashboard, with
   what Servera measured (its size, who uses it, the last tested backup), and the command goes on by itself
-  after you allow it. Deploys, variables, domains and logs never ask.
+  after you allow it. A yes can be taken back. Deploys, new apps, logs and an app's variables and addresses do
+  not ask.
   ([guide](docs/guides/ask-first.md), which also says what it does not stop)
 - The Activity Log says which agent was behind a token's change, and who answered its questions.
 - Signing in with `servera login` in a project's folder can be for an agent on that project only, for 30 days.

@@ -9,7 +9,8 @@
 #   3. a yes is for one call: another body, another path and a second call are asked about again, of two
 #      calls at once one passes; nobody can answer twice, too late, with a token, or without the right
 #   4. the one who asks goes on by itself after the yes, also when Servera restarts in between and also
-#      when a paired app answers; a yes for a database covers that one, and ends with its hour
+#      when a paired app answers; settings changed in the meantime are asked about anew and kept; a yes for
+#      a database covers that one, ends with its hour, can be taken back, and leaves nothing running
 #   5. an open dashboard hears of a question at once
 #   6. the activity log names the token, the agent and the answer for every step
 #
@@ -129,10 +130,19 @@ refused() {
   intact "asking to $words"
   api POST "/approvals/$Q/refuse" >"$WORK/said"
   wait "$CMD" || true
-  [ "$(cat "$WORK/cmd.code")" != 0 ] && grep -qF 'Refused by the owner. Do not try another way.' "$WORK/cmd.out" "$WORK/cmd.err" || fail "after a refusal: $(cat "$WORK/cmd.out" "$WORK/cmd.err")"
+  [ "$(cat "$WORK/cmd.code")" != 0 ] && grep -qF 'Refused. Do not try another way.' "$WORK/cmd.out" "$WORK/cmd.err" || fail "after a refusal: $(cat "$WORK/cmd.out" "$WORK/cmd.err")"
   intact "refusing to $words"
   ok "$(json 'd["asker"]+" wants to "+d["what"]' <"$WORK/said"): refused"
 }
+# told_no WHAT COMMAND…: a call that got a no a moment ago is told so, and nobody is asked again.
+told_no() {
+  local what=$1 n; shift; n=$(asked)
+  "$@" >"$WORK/told" 2>&1 || true
+  grep -qE 'Refused .*\. Do not try another way\. The same can be asked again in ([0-9]+ minutes|a minute)\.' "$WORK/told" || fail "$what: $(cat "$WORK/told")"
+  expect "$what: refused, and nobody is asked" "$(asked)" "$n"
+}
+# later: ten minutes after a no.
+later() { psql_cp "update approvals set expires_at=now() where state='refused'" >/dev/null; }
 # went_on WORDS: the command goes on by itself, to its end.
 went_on() {
   wait "$CMD" || true
@@ -160,8 +170,6 @@ held() {
 
 [ -x "$CLI" ] || fail "build the command line first: make build-cli"
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
-# A person is asked at most sixty times an hour: what runs before this one asked does not count here.
-psql_cp "update approvals set created_at=created_at-interval '1 hour' where created_at > now()-interval '1 hour'" >/dev/null
 
 step "Signing in"
 mkdir -p "$WORK/app" && cd "$WORK/app"
@@ -197,6 +205,7 @@ wait_active "$WEB"
 "$CLI" environment new staging >/dev/null
 "$CLI" environment link production >/dev/null 2>&1 || true
 mcp list-services '{}' >/dev/null
+mcp set-shared-variables '{"variables":{"NODE_OPTIONS":"--max-old-space-size=4096","PYTHONUNBUFFERED":"1"}}' >/dev/null
 mcp set-variables '{"service":"web","variables":{"FROM_MCP":"yes"},"skipDeploy":true}' >/dev/null
 [[ "$(mcp exec-command '{"service":"web","command":["ls","/www"]}')" == *index.html* ]] || fail "a command in the app's own container"
 [[ "$(mcp get-database-stats "{\"service\":\"$S\"}")" == *database_size* ]] || fail "reading a database's state"
@@ -208,17 +217,23 @@ expect "reading rows" "$(agent POST "/services/$DB/database/query?environment=$E
 expect "a project, an app, two databases, variables, a domain, logs, deploys and deleting an app: questions" "$(asked)" 0
 
 for _ in $(seq 1 30); do sql "select 1" >/dev/null 2>&1 && break; sleep 1; done
-sql "create table orders(id int primary key, note text); insert into orders select g, md5(g::text) from generate_series(1,20000) g" >/dev/null
+sql "create table trello_imports(id int); create table orders(id int primary key, note text); insert into orders select g, md5(g::text) from generate_series(1,20000) g" >/dev/null
 SUM="select count(*)||' '||md5(string_agg(note, '' order by id)) from orders"
 ROWS=$(sql "$SUM"); RUNS=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(container "$DB")")
-api POST "/services/$DB/backups?environment=$ENV" >/dev/null
-BACKUP=""
-for _ in $(seq 1 60); do
-  BACKUP=$(api GET "/services/$DB/backups?environment=$ENV" | json "next((b['id'] for b in d if b['status']=='succeeded'), '')")
-  [ -n "$BACKUP" ] && break
-  sleep 1
-done
-[ -n "$BACKUP" ] || fail "no backup of the database"
+expect "reading a table with a dangerous name" "$(agent POST "/services/$DB/database/query?environment=$ENV" '{"query":"select * from trello_imports"}')" 200
+expect "one more address of a public app" "$(agent POST "/services/$WEB/domains?environment=$ENV" "{\"hostname\":\"www-$NAME.localhost\"}")" 201
+expect "no question either" "$(asked)" 0
+backup() { # makes one; its id in $BACKUP
+  local n; n=$(psql_cp "select count(*) from backups where service_id='$DB' and status='succeeded'")
+  api POST "/services/$DB/backups?environment=$ENV" >/dev/null
+  for _ in $(seq 1 60); do
+    [ "$(psql_cp "select count(*) from backups where service_id='$DB' and status='succeeded'")" -gt "$n" ] && break
+    sleep 1
+  done
+  BACKUP=$(psql_cp "select id from backups where service_id='$DB' and status='succeeded' order by created_at desc limit 1")
+  [ -n "$BACKUP" ] || fail "no backup of the database"
+}
+backup; FIRST=$BACKUP; backup
 "$CLI" bucket create files >/dev/null
 
 step "2. Losing the database, by every door"
@@ -228,7 +243,7 @@ refused "delete the volume of cache" "$CLI" volume delete -s cache -v "$(psql_cp
 "$CLI" redeploy -s cache -y >/dev/null
 refused "delete the environment production" "$CLI" environment delete production -y
 refused "delete the project $NAME" "$CLI" project delete -y
-refused "change the data of $S" bash -c "echo 'drop table orders' | '$CLI' connect $S"
+refused "open a shell in $S" bash -c "echo 'drop table orders' | '$CLI' connect $S"
 refused "restore a backup over $S" "$CLI" backup restore "$BACKUP" -y
 refused "open $S" "$CLI" tcp-proxy create -s "$S"
 refused "delete files" "$CLI" bucket delete files -y
@@ -237,27 +252,24 @@ refused "delete the environment staging" mcp delete-environment '{"environment":
 refused "keep less of the backups of $S" mcp update-service-backup-schedule "{\"service\":\"$S\",\"schedule\":\"\"}"
 refused "change what runs on the data of $S" mcp update-service "{\"service\":\"$S\",\"config\":{\"deploy\":{\"startCommand\":\"rm -rf /var/lib/postgresql\"}}}"
 
-# After a no, the same call is told so at once, and nobody is asked again.
-N=$(asked)
-expect "the same call again, after the no" "$("$CLI" service delete -s "$S" -y 2>&1 || true)" "error: Refused by the owner. Do not try another way."
-expect "asks nobody" "$(asked)" "$N"
-expect "nor does a tool" "$(mcp delete-environment '{"environment":"staging","confirmName":"staging"}' 2>&1 || true)" "Refused by the owner. Do not try another way."
-
+# After a no, the same call is told so at once.
+told_no "the same call again" "$CLI" service delete -s "$S" -y
+told_no "a tool" mcp delete-environment '{"environment":"staging","confirmName":"staging"}'
 # The no to `servera connect` was for this database, so it holds for the other ways into it too.
 expect "a write by the API" "$(agent POST "/services/$DB/database/query?environment=$ENV" '{"query":"truncate orders","write":true}')" 403
-expect "a shell in it" "$("$CLI" ssh -s "$S" -- sh -c 'rm -rf /var/lib/postgresql' 2>&1 || true)" "error: Refused by the owner. Do not try another way."
-expect "a tool that writes" "$(mcp exec-command "{\"service\":\"$S\",\"command\":[\"dropdb\",\"railway\"]}" 2>&1 || true)" "Refused by the owner. Do not try another way."
-expect "asks nobody" "$(asked)" "$N"
+told_no "a shell in it" "$CLI" ssh -s "$S" -- sh -c 'rm -rf /var/lib/postgresql'
+told_no "a tool that writes" mcp exec-command "{\"service\":\"$S\",\"command\":[\"dropdb\",\"railway\"]}"
 SECOND=$(api POST /tokens '{"name":"another"}'); TOKENS="$TOKENS $(echo "$SECOND" | json 'd["id"]')"
 expect "nor does another token of the same person get around it" "$(token_call "$(echo "$SECOND" | json 'd["token"]')" POST "/services/$DB/database/query?environment=$ENV" '{"query":"truncate orders","write":true}')" 403
 intact "the no"
 
 # Ten minutes later, by any program with the token.
-psql_cp "update approvals set decided_at=now()-interval '1 hour' where state='refused'" >/dev/null
+later
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}'
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"select dblink_exec($$x$$,$$drop table orders$$)"}'
 held "delete $S" DELETE "/services/$DB" "{\"confirmName\":\"$S\",\"skipFinalBackup\":true}"
 held "delete a backup of $S" DELETE "/backups/$BACKUP"
+expect "with what is left" "$(json '"Another is kept" in str(d["approval"]["facts"])' <"$WORK/out")" True
 held "copy another database over $S" POST "/services/$DB/import-data?environment=$ENV" '{"sourceUrl":"postgres://a:b@old.example.com/db"}'
 held "change what runs on the data of $S" PATCH "/services/$DB/variables?environment=$ENV" '{"set":{"LD_PRELOAD":"/tmp/x.so"}}'
 CFG=$(api GET "/services/$DB/config?environment=$ENV")
@@ -293,7 +305,7 @@ join "$WORK/other" "$W2" admin
 expect "someone of another workspace does not see it" "$(code "$WORK/other" GET "/approvals/$Q1")" 404
 expect "a page of another site cannot send the yes" "$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$URL/api/v1/approvals/$Q1/allow" -H 'Origin: https://evil.example')" 403
 expect "the owner says yes" "$(code "$JAR" POST "/approvals/$Q1/allow")" 200
-expect "once: a second answer is refused" "$(code "$JAR" POST "/approvals/$Q1/refuse")" 409
+expect "once: a second yes is refused" "$(code "$JAR" POST "/approvals/$Q1/allow")" 409
 expect "one changed field is another question" "$(agent DELETE "/services/$CACHE" '{"confirmName":"cache","skipFinalBackup":true}')" 409
 [ "$(json 'd["approval"]["id"]' <"$WORK/out")" != "$Q1" ] && ok "with its own id" || fail "the changed call used the yes"
 expect "and one more character too" "$(agent DELETE "/services/$CACHE" '{"confirmName":"cache" }')" 409
@@ -305,8 +317,15 @@ for i in 1 2 3 4; do (OUT="$WORK/race.$i.out" agent DELETE "/services/$CACHE" "$
 wait
 expect "of four calls at once, one passes" "$(cat "$WORK"/race.[1-4] | grep -o '20[04]' | wc -l | tr -d ' ')" 1
 expect "and deletes once" "$(psql_cp "select count(*) from audit_log where action='service.delete' and target_id='$CACHE'")" 1
+expect "a used yes cannot be taken back" "$(code "$JAR" POST "/approvals/$Q1/refuse")" 409
 expect "it can be put back" "$(agent POST "/deleted/$CACHE/restore")" 200
 wait_active "$CACHE"
+psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
+agent DELETE "/backups/$FIRST" >/dev/null; Q2=$(json 'd["approval"]["id"]' <"$WORK/out")
+agent DELETE "/backups/$BACKUP" >/dev/null; Q3=$(json 'd["approval"]["id"]' <"$WORK/out")
+api POST "/approvals/$Q2/allow" >/dev/null; api POST "/approvals/$Q3/allow" >/dev/null
+expect "one of two backups goes" "$(agent DELETE "/backups/$FIRST" | cut -c1)" 2
+expect "the yes for the other was given while there were two" "$(agent DELETE "/backups/$BACKUP") $(json '"It is the only one" in d["approval"]["facts"]' <"$WORK/out")" "409 True"
 psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
 expect "the same call again asks again" "$(agent DELETE "/services/$CACHE" "$DEL")" 409; Q2=$(json 'd["approval"]["id"]' <"$WORK/out")
 psql_cp "update approvals set expires_at=now()-interval '1 second' where id='$Q2'" >/dev/null
@@ -319,7 +338,7 @@ question "delete cache"
 psql_cp "update approvals set expires_at=now()+interval '2 seconds' where id='$Q'" >/dev/null
 wait "$CMD" || true
 expect "without an answer it is refused, and says so" "$(tail -1 "$WORK/cmd.err")" "error: Nobody answered in time, so it was refused. Nothing was changed."
-psql_cp "update approvals set decided_at=now()-interval '1 hour' where state='refused'" >/dev/null
+later
 start "$CLI" environment delete staging -y
 question "delete the environment staging"
 docker restart servera-server >/dev/null
@@ -338,7 +357,20 @@ expect "a paired app answers" "$(token_call "$PHONE" POST "/approvals/$Q/allow")
 went_on "and the tool goes on"
 expect "the question says where it was answered" "$(api GET "/approvals/$Q" | json 'd["decidedOn"]')" "Test iPhone"
 
-allowed "change the data of $S" bash -c "echo \"insert into orders values (20001, 'allowed')\" | '$CLI' connect $S"
+CFG=$(api GET "/services/$DB/config?environment=$ENV")
+start mcp update-service "{\"service\":\"$S\",\"config\":{\"deploy\":{\"startCommand\":\"postgres -c work_mem=8MB\"}}}"
+question "change what runs on the data of $S"
+Q1=$Q
+api PUT "/services/$DB/config?environment=$ENV" "$(echo "$CFG" | python3 -c "import sys,json; d=json.load(sys.stdin); d.setdefault('backup',{})['retentionDays']=90; print(json.dumps(d))")" >/dev/null
+api POST "/approvals/$Q1/allow" >/dev/null
+question "change what runs on the data of $S"
+[ "$Q" != "$Q1" ] && ok "settings a person changed while the question waited are asked about anew" || fail "the same question again"
+api POST "/approvals/$Q/allow" >/dev/null
+went_on "and the tool goes on after that yes"
+expect "both changes stand" "$(api GET "/services/$DB/config?environment=$ENV" | json 'str(d["backup"]["retentionDays"])+" "+d["deploy"]["startCommand"]')" "90 postgres -c work_mem=8MB"
+api PUT "/services/$DB/config?environment=$ENV" "$CFG" >/dev/null
+
+allowed "open a shell in $S" bash -c "echo \"insert into orders values (20001, 'allowed')\" | '$CLI' connect $S"
 expect "the row is there" "$(sql "select note from orders where id=20001")" allowed
 N=$(asked)
 "$CLI" ssh -s "$S" -- true
@@ -347,11 +379,41 @@ expect "and SQL that writes" "$(agent POST "/services/$DB/database/query?environ
 expect "without another question" "$(asked)" "$N"
 expect "deleting it is still asked about" "$(agent DELETE "/services/$DB" "{\"confirmName\":\"$S\"}")" 409
 intact "an hour of access"
-psql_cp "update approvals set expires_at=now()+interval '20 seconds' where kind='database' and state='allowed'" >/dev/null
-T0=$(date +%s)
-expect "a shell ends with its hour" "$("$CLI" ssh -s "$S" -- sleep 300 2>&1 || true)" "error: the hour this was allowed for is over: run it again to ask again"
-[ $(($(date +%s) - T0)) -lt 120 ] || fail "the shell went on for $(($(date +%s) - T0)) s"
+# A session that also leaves a program in the background, and a statement that runs on in the server.
+cat >"$WORK/long" <<'SH'
+nohup sleep 4711 >/dev/null 2>&1 &
+PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U "$POSTGRES_USER" -c "select pg_sleep(4712)"
+SH
+long() { start "$CLI" ssh -s "$S" -- sh -c "$(cat "$WORK/long")"; }
+running() { docker exec "$(container "$DB")" sh -c 'for p in /proc/[0-9]*/cmdline; do tr "\0" " " <$p 2>/dev/null; echo; done | grep -cx "sleep 4711 "' || true; sql "select count(*) from pg_stat_activity where query like '%pg_sleep(471' || '2)%' and state='active'"; }
+both() { [ "$(running | tr '\n' ' ')" = "$1 $1 " ]; }
+ends() { # WHAT MESSAGE: the open session says why it ends, and nothing of it runs on
+  local t0; t0=$(date +%s)
+  wait "$CMD" || true
+  expect "$1" "$(tail -1 "$WORK/cmd.err")" "error: $2"
+  [ $(($(date +%s) - t0)) -lt 45 ] || fail "it went on for $(($(date +%s) - t0)) s"
+  for _ in $(seq 1 50); do both 0 && break; sleep 0.2; done
+  both 0 && ok "nor does what it started run on" || fail "still running: $(running)"
+}
+runs() { for _ in $(seq 1 50); do both 1 && return 0; sleep 0.2; done; fail "the session did not start: $(running) $(cat "$WORK/cmd.err")"; }
+long; runs
+psql_cp "update approvals set expires_at=now()+interval '5 seconds' where kind='database' and state='allowed'" >/dev/null
+ends "a shell ends with its hour" "the hour this was allowed for is over: run it again to ask again"
 expect "and then it asks again" "$(agent POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}')" 409
+Q=$(json 'd["approval"]["id"]' <"$WORK/out")
+api POST "/approvals/$Q/allow" >/dev/null
+long; runs
+api POST "/approvals/$Q/refuse" >/dev/null
+ends "a yes that is taken back ends the shell" "the yes for this was taken back. Do not try another way."
+expect "and what comes next" "$(agent POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}')" 403
+later
+GONE=$(api POST /tokens '{"name":"to be revoked"}')
+start env SERVERA_TOKEN="$(echo "$GONE" | json 'd["token"]')" SERVERA_URL="$URL" "$CLI" ssh -s web -- sleep 300
+sleep 3
+[ ! -f "$WORK/cmd.code" ] || fail "a shell in the app: $(cat "$WORK/cmd.err")"
+api DELETE "/tokens/$(echo "$GONE" | json 'd["id"]')" >/dev/null
+wait "$CMD" || true
+expect "a revoked token ends its shell" "$(tail -1 "$WORK/cmd.err")" "error: this token was revoked"
 intact "the hour"
 psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
 
@@ -359,9 +421,9 @@ if [ -n "${SERVERA_OLD_CLI:-}" ]; then
   "$SERVERA_OLD_CLI" service delete -s "$S" -y >"$WORK/old" 2>&1 && fail "an old command line deleted the database"
   grep -q "needs a person's yes: delete $S .*$URL/approve/" "$WORK/old" && ok "an old command line says: $(cat "$WORK/old")" || fail "an old command line says: $(cat "$WORK/old")"
   echo 'drop table orders' | "$SERVERA_OLD_CLI" connect "$S" >"$WORK/old" 2>&1 && fail "an old command line wrote into the database"
-  grep -q "needs a person's yes: change the data of $S .*$URL/approve/" "$WORK/old" && ok "also for a terminal" || fail "an old command line's terminal says: $(cat "$WORK/old")"
+  grep -q "needs a person's yes: open a shell in $S .*$URL/approve/" "$WORK/old" && ok "also for a terminal" || fail "an old command line's terminal says: $(cat "$WORK/old")"
   intact "an old command line"
-  question "change the data of $S"
+  question "open a shell in $S"
   api POST "/approvals/$Q/allow" >/dev/null
   echo "insert into orders values (20001, 'x'); delete from orders where id=20001" | "$SERVERA_OLD_CLI" connect "$S" >/dev/null
   ok "run again after the yes, it works"

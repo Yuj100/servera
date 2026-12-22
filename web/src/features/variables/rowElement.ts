@@ -3,8 +3,8 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
 /** The row of a variable on the page. */
 export const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-name="${key}"]`)
 
-/** What has the focus in a row: its value, or Put Back where it has none. */
-const inRow = (row: Element) => row.querySelector<HTMLElement>('[data-value]') ?? row.querySelector<HTMLElement>('button')
+/** What has the focus in a row: its value, or Put Back where it has none. The words of a button have it in their button. */
+const inRow = (row: Element) => row.querySelector<HTMLElement>('[data-value]') ?? row.querySelector<HTMLElement>('button') ?? row.closest('button')
 
 /** Whether the last thing pressed was a key. Only then does the focus show where it went. */
 let byKey = false

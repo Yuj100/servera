@@ -24,15 +24,18 @@ export function SharedVariablesSection({ projectId, initial: environment }: { pr
   const settled = useCallback(() => Promise.all([refetch({ cancelRefetch: false }), refetchChanges({ cancelRefetch: false })]), [refetch, refetchChanges])
 
   return (
-    <Variables
-      key={environment.id}
-      scope={{ projectId, environmentId: environment.id }}
-      list={list}
-      error={q.error}
-      onRetry={() => void q.refetch()}
-      deployed={false}
-      send={send}
-      settled={settled}
-    />
+    <>
+      <h1 className="sr-only">Variables</h1>
+      <Variables
+        key={environment.id}
+        scope={{ projectId, environmentId: environment.id }}
+        list={list}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        deployed={false}
+        send={send}
+        settled={settled}
+      />
+    </>
   )
 }

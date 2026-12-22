@@ -83,7 +83,7 @@ export function Variables({
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
   const searchField = useRef<HTMLInputElement>(null)
-  const adder = useRef<HTMLDivElement>(null)
+  const adder = useRef<HTMLSpanElement>(null)
   const pageMenu = useRef<HTMLDivElement>(null)
 
   const names = useMemo(() => new Set(list?.variables.map((v) => v.key)), [list])
@@ -342,26 +342,22 @@ export function Variables({
                 if (by === 'escape') follow(() => adder.current)
               }}
             />
+          ) : rows.length === 0 ? (
+            <EmptyRow
+              action={
+                <Button variant="primary" size="sm" onClick={startAdding}>
+                  <span ref={adder}>Add Variable</span>
+                </Button>
+              }
+            >
+              No variables yet
+              {/* A phone has no .env file to copy from. */}
+              <span className="max-sm:hidden">. A .env file can be pasted here.</span>
+            </EmptyRow>
           ) : (
-            <div ref={adder}>
-              {rows.length === 0 ? (
-                <EmptyRow
-                  action={
-                    <Button variant="primary" size="sm" onClick={startAdding}>
-                      Add Variable
-                    </Button>
-                  }
-                >
-                  No variables yet
-                  {/* A phone has no .env file to copy from. */}
-                  <span className="max-sm:hidden">. A .env file can be pasted here.</span>
-                </EmptyRow>
-              ) : (
-                <ActionRow icon={<Plus />} onPress={startAdding}>
-                  Add Variable
-                </ActionRow>
-              )}
-            </div>
+            <ActionRow icon={<Plus />} onPress={startAdding}>
+              <span ref={adder}>Add Variable</span>
+            </ActionRow>
           )}
           {provided.length > 0 && <Provided names={provided} values={list.resolved} find={find.trim()} shown={shown} />}
         </Group>

@@ -41,6 +41,7 @@ func TestCleanAgent(t *testing.T) {
 		"Claude Code":                       "Claude Code",
 		"cursor-vscode":                     "Cursor Vscode",
 		"codex-mcp-client":                  "Codex",
+		"Servera Backup Check":              "Backup Check",
 		"mcp":                               "",
 		"":                                  "",
 		"gpt 5.1":                           "Gpt 5.1",

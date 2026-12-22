@@ -215,6 +215,14 @@ func TestAskingRoutesHold(t *testing.T) {
 	if err := f.store.UpdateInstanceConfig(ctx, f.service.ID, f.staging.ID, inst.Config); err != nil {
 		t.Fatal(err)
 	}
+	// Its backups are kept for longer than when it was deployed.
+	if inst, err = f.store.GetInstance(ctx, f.service.ID, f.env.ID); err != nil {
+		t.Fatal(err)
+	}
+	inst.Config.Backup.RetentionDays = 60
+	if err := f.store.UpdateInstanceConfig(ctx, f.service.ID, f.env.ID, inst.Config); err != nil {
+		t.Fatal(err)
+	}
 	var domain uuid.UUID
 	if err := f.store.db.QueryRow(ctx, `SELECT id FROM domains WHERE hostname=$1`, keptHost).Scan(&domain); err != nil {
 		t.Fatal(err)
@@ -249,9 +257,14 @@ func TestAskingRoutesHold(t *testing.T) {
 		"DELETE /workspaces/{workspaceID}": {{workspace, "", "delete the workspace"}},
 		"DELETE /nodes/{nodeID}":           {{"/nodes/" + f.deployment.NodeID.String(), "", "remove the server test-node"}},
 		"POST /backups/{backupID}/restore": {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
+		"DELETE /backups/{backupID}":       {{"/backups/" + backup.ID.String(), "", "delete a backup of postgres in shop / production"}},
 		"POST /services/{serviceID}/import-data": {
 			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:secret@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
-		"POST /services/{serviceID}/bucket/restore":     {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the off-site copy over assets in shop / production"}},
+		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the off-site copy over assets in shop / production"}},
+		"POST /services/{serviceID}/bucket/mirror": {
+			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
+		"POST /services/{serviceID}/changes/discard": {
+			{db + "/changes/discard" + env, `{"paths":["backup.retentionDays"]}`, "keep less of the backups of postgres in shop / production"}},
 		"POST /projects/{projectID}/migration/copy":     {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},
 		"POST /projects/{projectID}/migration/cutover":  {{project + "/migration/cutover" + env, `{}`, "move shop / production from Railway to Servera"}},
 		"POST /services/{serviceID}/database/rebuild":   {{db + "/database/rebuild" + env, `{"image":"example.com/mine"}`, "run another image on the data of postgres in shop / production"}},
@@ -612,6 +625,22 @@ func TestNothingToAsk(t *testing.T) {
 			t.Errorf("%s: %d %s", c.name, a.code, a.body)
 		}
 	}
+	// A backup that failed holds nothing, and a bucket's copy that is only brought up to date keeps all.
+	failed, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE backups SET status='failed' WHERE id=$1`, failed.ID)
+	for name, a := range map[string]answer{
+		"a failed backup":        f.call(t, f.asking, http.MethodDelete, "/backups/"+failed.ID.String(), ""),
+		"a bucket's copy":        f.call(t, f.asking, http.MethodPost, "/services/"+f.bucket.ID.String()+"/bucket/mirror"+env, ""),
+		"changes taken back":     f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/changes/discard"+env, ""),
+		"one setting taken back": f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/changes/discard"+env, `{"paths":["deploy.startCommand"]}`),
+	} {
+		if a.waits() || a.code >= 500 {
+			t.Errorf("%s: %d %s", name, a.code, a.body)
+		}
+	}
 	// A preview is a copy made to be thrown away.
 	preview, err := f.store.CreateEnvironment(ctx, f.project.ID, "pr-7", nil)
 	if err != nil {
@@ -672,13 +701,89 @@ func TestLogNamesTheToken(t *testing.T) {
 		return &out.Entries[i]
 	}
 	for _, action := range []string{"approval.ask", "project.create"} {
-		e := find(action)
-		if e.Token == nil || e.Token.Name != "laptop" || e.Token.Agent != "Claude Code" || e.Token.ID != f.tokenID {
-			t.Errorf("%s: %+v", action, e.Token)
+		by := find(action).Actor
+		if by.Kind != "token" || by.Token != "laptop" || by.Agent != "Claude Code" || by.TokenID == nil || *by.TokenID != f.tokenID {
+			t.Errorf("%s: %+v", action, by)
 		}
 	}
-	if e := find("approval.allow"); e.Token != nil {
-		t.Errorf("a person's answer names a token: %+v", e.Token)
+	if by := find("approval.allow").Actor; by.Kind != "session" || by.Token != "" || by.TokenID != nil || by.Agent != "" {
+		t.Errorf("a person's answer names a token: %+v", by)
+	}
+}
+
+// A no is for every token of its person, and outlives the token that got it: neither a second token nor
+// a revoked one puts the same question again, or starts the count of questions anew.
+func TestARefusalStandsForEveryToken(t *testing.T) {
+	f := newAskFixture(t)
+	path, body := f.deleteDatabase()
+	id := f.call(t, f.asking, http.MethodDelete, path, body).question
+	if a := f.call(t, f.session, http.MethodPost, "/approvals/"+id+"/refuse", ""); a.code != http.StatusOK {
+		t.Fatalf("refuse: %d %s", a.code, a.body)
+	}
+	second, secondID := f.token(t, f.owner.ID, "another", nil, true)
+	if a := f.call(t, second, http.MethodDelete, path, body); a.code != http.StatusForbidden || a.held.Code != codeApprovalRefused {
+		t.Errorf("another token asks again: %d %s", a.code, a.body)
+	}
+	if a := f.call(t, second, http.MethodDelete, "/tokens/"+f.tokenID.String(), ""); a.code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", a.code, a.body)
+	}
+	if a := f.call(t, second, http.MethodDelete, path, body); a.code != http.StatusForbidden || a.held.Code != codeApprovalRefused {
+		t.Errorf("with the token gone the no is gone: %d %s", a.code, a.body)
+	}
+	// The question of a revoked token is over, and nobody can say yes to it any more.
+	other := f.call(t, second, http.MethodDelete, "/projects/"+f.project.ID.String(), `{"confirmName":"shop"}`).question
+	if a := f.call(t, f.session, http.MethodDelete, "/tokens/"+secondID.String(), ""); a.code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", a.code, a.body)
+	}
+	f.s.sweepApprovals(t.Context())
+	if a := f.call(t, f.session, http.MethodGet, "/approvals/"+other, ""); !strings.Contains(a.body, `"state":"expired"`) || !strings.Contains(a.body, `"token":"another"`) {
+		t.Errorf("the question of a revoked token: %d %s", a.code, a.body)
+	}
+	if _, hour, err := f.store.questionCounts(t.Context(), f.owner.ID); err != nil || hour != 2 {
+		t.Errorf("%d questions counted (%v)", hour, err)
+	}
+}
+
+// A yes to copying settings is for what they were when it was asked, and the question tells about every
+// database it changes.
+func TestSyncAsksAboutWhatItCopies(t *testing.T) {
+	f := newAskFixture(t)
+	ctx := t.Context()
+	start := func(sv Service, cmd string) {
+		t.Helper()
+		inst, err := f.store.GetInstance(ctx, sv.ID, f.staging.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inst.Config.Deploy.StartCommand = cmd
+		if err := f.store.UpdateInstanceConfig(ctx, sv.ID, f.staging.ID, inst.Config); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start(f.service, "postgres -c shared_buffers=1GB")
+	path := "/projects/" + f.project.ID.String() + "/environments/sync"
+	one := fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]}]}`, f.staging.ID, f.env.ID, f.service.ID)
+	a := f.call(t, f.asking, http.MethodPost, path, one)
+	if !a.waits() || !slices.Contains(a.held.Approval.Facts, "Start command: none → postgres -c shared_buffers=1GB") {
+		t.Fatalf("not held: %d %s", a.code, a.body)
+	}
+	f.allow(t, a.question)
+	start(f.service, "rm -rf /data")
+	if b := f.call(t, f.asking, http.MethodPost, path, one); !b.waits() || b.question == a.question {
+		t.Fatalf("the yes let something else through: %d %s", b.code, b.body)
+	}
+	start(f.service, "postgres -c shared_buffers=1GB")
+	if b := f.call(t, f.asking, http.MethodPost, path, one); b.code != http.StatusOK {
+		t.Errorf("what was allowed does not pass: %d %s", b.code, b.body)
+	}
+	start(f.service, "postgres -c fsync=off")
+	start(f.old, "sh")
+	two := fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]},{"serviceId":%q,"paths":["deploy.startCommand"]}]}`,
+		f.staging.ID, f.env.ID, f.service.ID, f.old.ID)
+	a = f.call(t, f.asking, http.MethodPost, path, two)
+	if !a.waits() || a.held.Approval.What != "copy settings from staging to shop / production" || !slices.Contains(a.held.Approval.Facts, "Start command: none → sh") ||
+		!slices.Contains(a.held.Approval.Facts, "Start command: postgres -c shared_buffers=1GB → postgres -c fsync=off") {
+		t.Errorf("two databases: %d %s", a.code, a.body)
 	}
 }
 

@@ -150,7 +150,7 @@ var serviceRoutes = []route{
 		Request: patchVariablesRequest{}, Status: http.StatusNoContent, Handler: (*Server).patchVariables},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/changes", Access: accessMember,
 		Request: serviceEnvParams{}, Response: ServiceChanges{}, Handler: (*Server).getServiceChanges},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, NoAsk: changesBack,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, Ask: askDiscard,
 		Description: "Restores the service's own variables and settings to their deployed values. An empty or omitted body discards both.",
 		Request:     discardServiceChangesRequest{}, OptionalBody: true, Response: ServiceChanges{}, Handler: (*Server).discardServiceChanges},
 
@@ -241,8 +241,8 @@ var serviceRoutes = []route{
 		Request:     serviceEnvParams{}, Response: bucketInfo{}, Handler: (*Server).getBucket},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/credentials", Access: accessAdmin, NoAsk: changesBack,
 		Request: serviceEnvParams{}, Response: resetBucketCredentialsResponse{}, Handler: (*Server).resetBucketCredentials},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/mirror", Access: accessAdmin, NoAsk: runsSchedule,
-		Request: serviceEnvParams{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
+	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/mirror", Access: accessAdmin, Ask: askBucketMirror,
+		Request: mirrorBucketRequest{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/restore", Access: accessAdmin, Ask: askBucketRestore,
 		Request: serviceEnvParams{}, Status: http.StatusAccepted, Handler: (*Server).restoreBucketNow},
 

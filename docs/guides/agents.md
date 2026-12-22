@@ -6,27 +6,31 @@ Gemini CLI, Windsurf or any agent that runs commands and starts MCP servers. The
 everything it does is what that person could do, and the activity log says which agent did it. What
 would lose data or open it to strangers waits for that person's yes ([Ask first](ask-first.md)).
 
-The dashboard's **Agents** page has everything below, filled in with your installation's address.
+**Settings → You → Agents and Tokens** has everything below, filled in with your installation's address.
 
 ## The fastest way: one prompt
 
-Paste this into your agent, with your installation's address (the Agents page fills it in):
+**Copy Prompt** copies this, and you paste it into your agent:
 
 ```text
 Set up Servera for this project and deploy it:
-1. Install the Servera CLI: curl -fsSL https://servera.example.com/cli/install.sh | sh
-2. Sign in with `servera login https://servera.example.com`. It shows a code; tell me, and I approve it in the browser.
+1. Install the CLI: `curl -fsSL https://servera.example.com/cli/install.sh | sh`
+2. Sign in: `servera login https://servera.example.com`. Tell me the code it shows; I approve it in the browser.
 3. Add its MCP server for yourself: `servera mcp install` (or `--agent <yours>`), then reload your tools.
-4. With the servera tools, create a project, add the databases this code uses (Postgres, MySQL, Redis…), set its variables from theirs, deploy this directory, give it a domain, and tell me the URL.
+4. With the servera tools: create a project, add the databases this code uses, set its variables, deploy this directory, give it a domain, and tell me the URL.
 Ask me before deleting anything.
 ```
 
 The agent installs the CLI, starts the sign-in and waits for you to approve it in the dashboard
-(the sign-in code is typed there, never carried by a link), registers the MCP server, and does the rest.
-The page that approves it asks what it is for: **My agent, on this project** gives it a token for this
-project only, for 30 days; **Me, everywhere** gives it all your rights.
+(the sign-in code is typed there, never carried by a link), registers the MCP server, and does the
+rest. In a folder that is linked to a project, the page that approves it also asks what it is for: this
+project only, for 30 days, or everything you can. The page says when it has signed in, and the agent is
+in the list below under its own name: "Claude Code on <hostname>".
 
 ## By hand
+
+**Set Up by Hand** has these commands for each agent, the same with a token, and the note for
+`AGENTS.md`.
 
 ```bash
 curl -fsSL https://servera.example.com/cli/install.sh | sh   # the CLI matching this installation
@@ -83,9 +87,11 @@ An agent that finds these files knows how the project is deployed, and so does t
 
 - An agent has at most the rights of the person or token it signs in with. A restricted token
   cannot create projects, import from Railway, manage tokens or change installation settings.
-- Deleting a database, a volume or a project, restoring over data, SQL that writes and opening a
-  database wait for a person's yes, also when the agent does not ask by itself. [Ask first](ask-first.md)
-  has the whole list, and what it does not stop.
-- Tools that delete are marked destructive too, so most agents ask you before they call one.
-- Revoking the token (Settings → API tokens, or the Agents page's **Manage and revoke**) stops
-  the agent at once.
+- Deleting a database, a backup, a volume or a project, restoring over data, SQL that writes and
+  opening a database to the internet wait for your yes, whether the agent asks by itself or not.
+  [Ask first](ask-first.md) has the whole list, and what it does not stop.
+- Tools that delete are marked destructive so agents ask first, and deleting a project,
+  environment or service also needs its name typed again.
+- **Sign Out…** in the agent's ⋯ menu under **Agents and Tokens** stops it at once; for a token you
+  gave it, **Revoke…**.
+- The [Activity Log](workspaces.md#activity-log) says which changes were an agent's.

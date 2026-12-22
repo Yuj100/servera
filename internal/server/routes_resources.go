@@ -48,6 +48,12 @@ var resourceRoutes = []route{
 	{Method: http.MethodPost, Path: "/backups/{backupID}/restore", Access: accessAdmin, Ask: askRestore,
 		Description: "Restores the backup in place. A logical database restore takes a safety backup first.",
 		Request:     backupParams{}, Status: http.StatusNoContent, Handler: (*Server).restore},
+	{Method: http.MethodGet, Path: "/backups/{backupID}/download", Access: accessAdmin,
+		Description: "The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range.",
+		Request:     backupParams{}, ResponseContentType: "application/octet-stream", Handler: (*Server).downloadBackup},
+	{Method: http.MethodDelete, Path: "/backups/{backupID}", Access: accessAdmin, Ask: askDeleteBackup,
+		Description: "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+		Request:     backupParams{}, Status: http.StatusNoContent, Handler: (*Server).deleteBackup},
 }
 
 type domainParams struct {

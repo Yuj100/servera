@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ---- Settings → Cloudflare ----------------------------------------------------------------------
+// ---- Settings → Domains -------------------------------------------------------------------------
 
 type cloudflareStatus struct {
 	Connected bool     `json:"connected"`
@@ -106,7 +106,7 @@ func (s *Server) getCloudflare(w http.ResponseWriter, r *http.Request) {
 	if c != nil {
 		st.Connected = true
 		if zs, err := s.cloudflareZones(r.Context(), c); err != nil {
-			st.Error = err.Error()
+			st.Error = cfTrouble(err)
 		} else {
 			st.Zones = zoneNames(zs)
 			if st.Domains, err = s.zoneDomains(r.Context(), st.Zones); err != nil {
@@ -181,7 +181,7 @@ type cfDomainCtx struct {
 	targets []cfRecord
 }
 
-var errNoCloudflare = errors.New("Cloudflare is not connected: add an API token in Settings → Cloudflare")
+var errNoCloudflare = errors.New("Cloudflare is not connected: add an API token in Settings → Domains")
 
 func badRequest(msg string) error { return validationError{errors.New(msg)} }
 

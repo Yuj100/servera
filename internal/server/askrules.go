@@ -161,6 +161,33 @@ func askDeleteVolume(s *Server, r *http.Request) (*question, error) {
 	}), nil
 }
 
+// askDeleteBackup: a backup is gone at once, here and elsewhere, and nothing puts it back.
+func askDeleteBackup(s *Server, r *http.Request) (*question, error) {
+	ctx := r.Context()
+	b, sv, err := s.backupFromURL(r, routeAccess(r))
+	if err != nil {
+		return nil, err
+	}
+	if b.Status != "succeeded" {
+		return nil, nil // there is nothing in it
+	}
+	env, err := s.store.GetEnvironment(ctx, b.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
+		return nil, err
+	}
+	where, err := s.place(ctx, sv.ProjectID, &env)
+	if err != nil {
+		return nil, err
+	}
+	return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "delete a backup of "+sv.Name+" in "+where, func(ctx context.Context) []string {
+		return []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name),
+			"It is from " + words.Ago(b.CreatedAt, time.Now()) + ", " + words.Bytes(float64(b.SizeBytes)), s.otherBackups(ctx, b), "It cannot be put back"}
+	}), nil
+}
+
 func askDeleteEnvironment(s *Server, r *http.Request) (*question, error) {
 	ctx := r.Context()
 	p, err := s.projectFromURL(r, routeAccess(r))
@@ -195,7 +222,11 @@ func askDeleteEnvironment(s *Server, r *http.Request) (*question, error) {
 	return inProject(p.ID, &env.ID, nil, routeAccess(r), "delete the environment "+env.Name+" of "+p.Name, func(ctx context.Context) []string {
 		facts := []string{s.calledBefore(ctx, env.ID, env.Name)}
 		facts = append(facts, atMost(s.dataIn(ctx, services, env, byName), 5, "with data")...)
-		return append(facts, words.Plural(len(services), "service", "services")+" in it", s.kept())
+		facts = append(facts, words.Plural(len(services), "service", "services")+" in it")
+		if in.SkipFinalBackup {
+			facts = append(facts, "It goes even when a last backup fails")
+		}
+		return append(facts, s.kept())
 	}), nil
 }
 
@@ -376,6 +407,33 @@ func askBucketRestore(s *Server, r *http.Request) (*question, error) {
 		return nil, err
 	}
 	return s.overwrites(r.Context(), sv, *env, routeAccess(r), "restore the off-site copy over %s", "Files changed since the copy go back to how they were")
+}
+
+// askBucketMirror: a bucket copied "as it is" although it is empty, or half restored, takes what is
+// missing from it out of its backup too.
+func askBucketMirror(s *Server, r *http.Request) (*question, error) {
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil || r.URL.Query().Get("asIs") != "true" {
+		return nil, err
+	}
+	ctx := r.Context()
+	if _, err := s.store.GetBucketInstance(ctx, sv.ID, env.ID); err != nil {
+		return nil, err
+	}
+	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
+		return nil, err
+	}
+	where, err := s.place(ctx, sv.ProjectID, env)
+	if err != nil {
+		return nil, err
+	}
+	return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "take what is missing from "+sv.Name+" in "+where+" out of its backup", func(ctx context.Context) []string {
+		facts := []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name), "There now: " + lower(s.holdsNow(ctx, sv, *env))}
+		if b := s.store.bucketBackupStatus(ctx, sv.ID, env.ID); b != nil {
+			facts = append(facts, "In its backup: "+words.Plural(int(b.MirroredObjects), "file", "files"))
+		}
+		return append(facts, "What is missing leaves the backup after "+words.Plural(int(bucketMirrorKeepDeleted/(24*time.Hour)), "day", "days"))
+	}), nil
 }
 
 func askMigrationCopy(s *Server, r *http.Request) (*question, error) {
@@ -734,7 +792,46 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	return q, s.authorizeProject(r, sv.ProjectID, "admin")
 }
 
-// askSync: settings copied from another environment are settings changed.
+// askDiscard: what waits for a deploy goes back to what runs, and loses nothing. The backup settings
+// wait for none, so theirs were in effect: put back, they can keep less.
+func askDiscard(s *Server, r *http.Request) (*question, error) {
+	ctx := r.Context()
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil {
+		return nil, err
+	}
+	var in discardServiceChangesRequest
+	if r.ContentLength != 0 {
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+	}
+	paths := slices.DeleteFunc(in.Paths, func(p string) bool { return !strings.HasPrefix(p, "backup") })
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	dep, err := s.pendingDeployment(ctx, sv.ID, env.ID)
+	if err != nil || dep == nil {
+		return nil, err // nothing to go back to: the handler says so
+	}
+	base, err := s.store.DeploymentSettings(ctx, dep.ID)
+	if err != nil {
+		return nil, err
+	}
+	inst, err := s.store.GetInstance(ctx, sv.ID, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	next := inst.Config
+	for _, p := range paths {
+		if next, err = restoreSetting(next, base, p); err != nil {
+			return nil, err
+		}
+	}
+	return s.changesDatabase(ctx, sv, *env, inst.Config, next)
+}
+
+// askSync: settings and variables copied from another environment are settings and variables changed.
 func askSync(s *Server, r *http.Request) (*question, error) {
 	ctx := r.Context()
 	p, err := s.projectFromURL(r, routeAccess(r))
@@ -749,6 +846,18 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
+	cmp, err := s.compare(ctx, p.ID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	fv, err := s.envVariables(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	writes, _, err := s.syncWrites(ctx, cmp, fv, in)
+	if err != nil {
+		return nil, err
+	}
 	env, err := s.store.GetEnvironment(ctx, to)
 	if err != nil {
 		return nil, err
@@ -757,42 +866,63 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	if q, err := s.loaderVariables(ctx, env, services, in.Shared); q != nil || err != nil {
-		return q, err
+	var asks []*question
+	var copies []any
+	for _, x := range writes {
+		copies = append(copies, []any{x.serviceID, x.config, x.set, x.remove})
+		reached := services // by a shared variable
+		if x.serviceID != nil {
+			reached = slices.DeleteFunc(slices.Clone(services), func(sv Service) bool { return sv.ID != *x.serviceID })
+		}
+		q, err := s.loaderVariables(ctx, env, reached, setKeys(x.set))
+		if err != nil {
+			return nil, err
+		}
+		if q != nil {
+			asks = append(asks, q)
+		}
+		if x.config == nil || len(reached) == 0 {
+			continue
+		}
+		cur, err := s.store.GetInstance(ctx, *x.serviceID, to)
+		if err != nil {
+			return nil, err
+		}
+		if q, err = s.changesDatabase(ctx, reached[0], env, cur.Config, *x.config); err != nil {
+			return nil, err
+		}
+		if q != nil {
+			asks = append(asks, q)
+		}
 	}
-	for _, item := range in.Services {
-		if len(item.Paths)+len(item.Keys) == 0 {
-			continue
-		}
-		sv, err := s.store.GetService(ctx, item.ServiceID)
-		if err != nil || sv.ProjectID != p.ID {
-			return nil, ErrNotFound
-		}
-		if sv.Kind != "database" {
-			continue
-		}
-		if q, err := s.loaderVariables(ctx, env, []Service{sv}, item.Keys); q != nil || err != nil {
-			return q, err
-		}
-		fi, err := s.store.GetInstance(ctx, sv.ID, from)
+	if len(asks) == 0 {
+		return nil, nil
+	}
+	q := asks[0]
+	if len(asks) > 1 {
+		source, err := s.store.GetEnvironment(ctx, from)
 		if err != nil {
 			return nil, err
 		}
-		ti, err := s.store.GetInstance(ctx, sv.ID, to)
+		where, err := s.place(ctx, p.ID, &env)
 		if err != nil {
 			return nil, err
 		}
-		cfg := ti.Config
-		for _, path := range item.Paths {
-			if cfg, err = restoreSetting(cfg, fi.Config, path); err != nil {
-				return nil, err
+		q = inProject(p.ID, &env.ID, nil, "admin", "copy settings from "+source.Name+" to "+where, func(ctx context.Context) []string {
+			var facts []string
+			for _, a := range asks {
+				facts = append(append(facts, capital(a.what)), a.facts(ctx)...)
 			}
-		}
-		if q, err := s.changesDatabase(ctx, sv, env, ti.Config, cfg); q != nil || err != nil {
-			return q, err
-		}
+			return facts
+		})
 	}
-	return nil, nil
+	// The call names what to copy, not what that is: the yes is for what it was when it was asked.
+	raw, err := json.Marshal(copies)
+	if err != nil {
+		return nil, err
+	}
+	q.copies = raw
+	return q, nil
 }
 
 // runsFromVariables are the names a shell, a program loader or a database's start script takes code or

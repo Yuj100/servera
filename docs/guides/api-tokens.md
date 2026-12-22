@@ -1,8 +1,8 @@
 # API tokens
 
 API tokens let CI jobs, scripts, the CLI and AI agents (`servera mcp`) use the API as you. Create
-them in the dashboard (Settings → API tokens), from a project (project → Settings → **Tokens**,
-which makes a token for that project only with Read only = `viewer`, Deploy = `member` or
+them in the dashboard (Settings → You → **Agents and Tokens**), from a project (project → Settings →
+**Access**, which makes a token for that project only with Read only = `viewer`, Deploy = `member` or
 Full = `admin` access), or with the CLI:
 
 ```bash
@@ -14,11 +14,14 @@ servera token revoke 01a2b3c4 -y
 Use a token with `SERVERA_URL` and `SERVERA_TOKEN`, or `servera login <url> --token <token>`.
 The value is shown once; Servera stores only its SHA-256 hash.
 
-In the dashboard, **Create Token** asks for a name, an expiry (90 days unless you choose otherwise),
-the access and the projects. The list shows each token's reach and access, when it was last used,
-and marks one that expires within a week or has expired; expired ones sit at the bottom. Each
-`servera login` makes a token of its own: they are listed apart, one line per machine, where
-**Revoke All** signs the CLI out on that machine.
+In the dashboard, **Create Token** asks for a name, the access, an expiry (90 days unless you choose
+otherwise) and the projects. **Agents and Tokens** lists your tokens by when each was last used. One
+that ends within a week says so; those that have ended are behind **Show … Expired**. The ⋯ menu of
+each says what it may do and where, since when and until when, and has **Revoke…**.
+
+An [agent](agents.md) and a computer where someone ran `servera login` are in the same list. Each
+sign-in makes a token of its own; the ones from one computer are one row, and its **Sign Out…** ends
+them all.
 
 ## API reference
 
@@ -37,7 +40,7 @@ A service that is a database has a `database` object: its `engine` (MariaDB is `
 `redis`), and whether it can do `importFromUrl` and `pointInTimeRecovery`. Read these rather than
 the service's `template`: they can depend on more than the engine, and a standby has neither.
 
-## Scopes
+## What a token may do
 
 | Option | Effect |
 |---|---|
@@ -55,17 +58,16 @@ restores a backup every night, a person can turn it off for its token in the das
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their
 members, import from Railway, create or list other tokens, approve CLI logins, or see or change
-installation settings (nodes and their metrics, backups, GitHub and its repository list). It can
+installation settings (servers and their metrics, backups, GitHub and its repository list). It can
 revoke itself.
 
 A token limited to projects can still deploy any GitHub repository the installation can read (its
 GitHub App or `SERVERA_GITHUB_TOKEN`), which an agent needs to add services. Give the installation
 access only to the repositories you deploy.
 
-A member can open a shell in a database's container, so the database browser's read-only mode and
-its admin-only writes guard against mistakes, not against a member. With a token that asks, that shell
-waits for a yes. A member's token can read a database's password all the same: give an agent `viewer` when it
-must not touch data.
+A member can open a shell in an app's container, and an app knows the password of its database: that
+only admins write in the database browser guards against mistakes, not against a member. Give an agent
+`viewer` when it must not touch data.
 
 No API token, restricted or not, can read the backup recovery key or change where backups go:
 those need a signed-in session in the dashboard.
@@ -77,11 +79,11 @@ Recommendations:
   must delete things. Leave asking on.
 - **Monitoring scripts:** `--role viewer`.
 
-Tokens created by `servera login` ask first and are named "CLI on <hostname>". Approved for *Me, everywhere*
-they have all your rights and no end; approved for *My agent, on this project* they see that project only and
-end after 30 days, and carry the agent's name. `servera logout` revokes them (use `--keep-token` to only
-forget it locally). Every token creation and
-revocation is in the audit log, and the list shows when each token was last used.
+Tokens created by `servera login` [ask first](ask-first.md), are named "CLI on <hostname>", or after the
+agent that ran it ("Claude Code on <hostname>"), and are revoked by `servera logout` (use `--keep-token`
+to only forget it locally). They have all your rights, unless the page that approved them limited them to
+one project, for 30 days. Every token that is made or revoked is in the
+[Activity Log](workspaces.md#activity-log), and so is which token made a change.
 
 ## Errors
 
@@ -99,4 +101,4 @@ a client tells apart by more than the status, and it does not change; branch on 
 |---|---|---|
 | `needs_approval` | 409 | A person has to allow it first. `approval` says what is asked: `{"id", "what", "facts", "expiresAt", "url"}`. Nothing was done; the same call passes once after the yes. |
 | `approval_refused` | 403 | A person refused it a moment ago. |
-| `final_backup_failed` | 409 | Deleting a project or a database service stopped because a database's final backup failed. Nothing was deleted. Either can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |
+| `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |

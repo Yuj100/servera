@@ -327,7 +327,7 @@ func planService(name string, s types.ServiceConfig, opts Options) Service {
 		}
 	}
 	if len(s.EnvFiles) > 0 {
-		note("env_file", "the files are not part of the import: add their variables in the preview or on the service afterwards")
+		note("env_file", "the files are not part of the import: put their variables under environment, or on the service afterwards")
 	}
 
 	// Ports: the first published HTTP port gets a domain; Servera gives a service one port.

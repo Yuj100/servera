@@ -112,7 +112,8 @@ The server can do whatever its API token can. Give agents a scoped token
 `SERVERA_TOKEN` instead of your own login, keep destructive tool confirmations on in your client,
 and remember that `list-variables` and `describe-database` return secrets: an agent that has a
 database's password needs no tool to change it ([what Ask first does not stop](ask-first.md#what-it-does-not-stop)).
-Every action is recorded in the audit log under the token's user, with the token and the agent's name.
+Every change is in the [Activity Log](workspaces.md#activity-log) under the token's name, with whose token
+it is.
 
 ## Testing
 

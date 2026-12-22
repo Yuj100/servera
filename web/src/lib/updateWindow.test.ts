@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextWindow } from './updateWindow'
+import { describeWindow, nextWindow } from './updateWindow'
 
 describe('nextWindow', () => {
   // 2026-12-16 is a Wednesday.
@@ -15,5 +15,13 @@ describe('nextWindow', () => {
     // Saturday nights: open on Sunday 01:30, as Saturday's window runs until 04:00.
     expect(nextWindow({ startHour: 22, endHour: 4, days: [6] }, new Date(Date.UTC(2026, 11, 20, 1, 30)))).toBe('now')
     expect(nextWindow({ startHour: 22, endHour: 4, days: [6] }, wed(12))).toBe('Saturday 22:00 UTC')
+  })
+})
+
+describe('describeWindow', () => {
+  it('names the days in the order of a week, and the hours', () => {
+    expect(describeWindow({ startHour: 2, endHour: 5 })).toBe('Every day, 02:00–05:00 UTC')
+    expect(describeWindow({ startHour: 22, endHour: 4, days: [0, 6, 1] })).toBe('Mon, Sat, Sun, 22:00–04:00 UTC')
+    expect(describeWindow({ startHour: 3, endHour: 3, days: [] })).toBe('Every day')
   })
 })

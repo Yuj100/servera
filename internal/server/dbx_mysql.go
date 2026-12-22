@@ -425,29 +425,16 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 		return nil, err
 	}
 	table := myIdent(q.Schema) + "." + myIdent(q.Name)
-	order := ""
-	if q.Sort != "" {
-		found := false
-		for _, c := range cols {
-			found = found || c.Name == q.Sort
+	var names, pk []string
+	for _, c := range cols {
+		names = append(names, c.Name)
+		if c.PK {
+			pk = append(pk, c.Name)
 		}
-		if !found {
-			return nil, validationError{fmt.Errorf("no column %q", q.Sort)}
-		}
-		order = " ORDER BY " + myIdent(q.Sort)
-		if q.Desc {
-			order += " DESC"
-		}
-	} else {
-		var pk []string
-		for _, c := range cols {
-			if c.PK {
-				pk = append(pk, myIdent(c.Name))
-			}
-		}
-		if len(pk) > 0 {
-			order = " ORDER BY " + strings.Join(pk, ", ")
-		}
+	}
+	order, err := q.order(names, pk, myIdent, " DESC")
+	if err != nil {
+		return nil, err
 	}
 	if q.Limit <= 0 || q.Limit > 200 {
 		q.Limit = 50
@@ -465,7 +452,7 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	if err != nil {
 		return nil, err
 	}
-	page := &RowsPage{resultRows: resultRows{Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}}
+	page := &RowsPage{resultRows: resultRows{Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}, Total: -1}
 	if len(sets) > 0 {
 		page.Rows = sets[len(sets)-1].Rows
 	}
@@ -474,6 +461,9 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	}
 	for _, c := range cols {
 		page.Columns = append(page.Columns, c.pgColumn)
+	}
+	if q.NoCount {
+		return page, nil
 	}
 	// Counting a large InnoDB table walks it: three seconds, then the table's estimate.
 	count := "SELECT COUNT(*) AS n FROM " + table + where + ";\n"
@@ -488,7 +478,6 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 		}
 	}
 	if !page.Exact {
-		page.Total = -1
 		if ts, err := s.myTables(ctx, t); err == nil {
 			for _, x := range ts {
 				if x.Schema == q.Schema && x.Name == q.Name {

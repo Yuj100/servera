@@ -659,6 +659,11 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			err = a.runtime.DeleteBackup(ctx, a.cfg.DataDir+"/backups", p)
 		}
+	case protocol.RequestReadBackup:
+		var p protocol.ReadBackupRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = readBackup(a.cfg.DataDir+"/backups", p)
+		}
 	case protocol.RequestOffsiteUpload:
 		var p protocol.OffsiteUploadRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {

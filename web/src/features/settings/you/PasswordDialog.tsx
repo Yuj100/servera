@@ -1,0 +1,103 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Eye, EyeOff } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { FormError } from '@/components/ui/FormError'
+import { Field, Input } from '@/components/ui/Input'
+import { api, errorMessage } from '@/lib/api'
+import { meQuery } from '@/lib/queries'
+
+const SHORTEST = 12
+
+/** A new password for the one that is known now; every other browser is signed out. */
+export function PasswordDialog({ open, onOpenChange, onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; onChanged: () => void }) {
+  return (
+    <DialogRoot open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Change Password" description="Your other browsers are signed out.">
+        <PasswordForm
+          onClose={() => onOpenChange(false)}
+          onChanged={() => {
+            onOpenChange(false)
+            onChanged()
+          }}
+        />
+      </DialogContent>
+    </DialogRoot>
+  )
+}
+
+function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const me = useQuery(meQuery)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [shown, setShown] = useState(false)
+  const change = useMutation({
+    mutationFn: () => api.changePassword({ current, new: next }),
+    // The form shows a failure itself.
+    meta: { silent: true },
+    onSuccess: onChanged,
+  })
+  const why = change.error ? errorMessage(change.error) : ''
+  const about = !why ? undefined : /current password/.test(why) && !/new password/.test(why) ? 'current' : /new password/.test(why) ? 'next' : 'all'
+  return (
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (current && next.length >= SHORTEST) change.mutate()
+      }}
+    >
+      {/* For password managers: the account this password belongs to. */}
+      <input type="text" name="username" autoComplete="username" value={me.data?.user.email ?? ''} readOnly hidden />
+      <Field label="Current password" htmlFor="password-now" error={about === 'current' && why}>
+        <Input
+          id="password-now"
+          type="password"
+          autoComplete="current-password"
+          aria-invalid={about === 'current' || undefined}
+          value={current}
+          onChange={(e) => {
+            setCurrent(e.target.value)
+            if (about === 'current') change.reset()
+          }}
+        />
+      </Field>
+      <Field label="New password" htmlFor="password-next" hint={`At least ${SHORTEST} characters`} error={about === 'next' && why}>
+        <span className="relative">
+          <Input
+            id="password-next"
+            type={shown ? 'text' : 'password'}
+            autoComplete="new-password"
+            spellCheck={false}
+            className="pr-12"
+            aria-invalid={about === 'next' || undefined}
+            value={next}
+            onChange={(e) => {
+              setNext(e.target.value)
+              if (about === 'next') change.reset()
+            }}
+          />
+          <button
+            type="button"
+            aria-label={shown ? 'Hide' : 'Show'}
+            aria-pressed={shown}
+            onClick={() => setShown((s) => !s)}
+            className="absolute top-1 right-1.5 inline-flex size-8 items-center justify-center rounded-full text-fg-muted hover:bg-surface-3 hover:text-fg"
+          >
+            {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </span>
+      </Field>
+      <FormError error={about === 'all' && change.error} />
+      <DialogFooter>
+        <Button onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || next.length < SHORTEST}>
+          Change
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}

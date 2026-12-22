@@ -34,7 +34,7 @@ type APIToken struct {
 // TokenScope is the narrowing of a token; the zero value means none.
 type TokenScope struct {
 	TokenID     uuid.UUID
-	Name        string
+	Name        string      // what the log says did it: an agent, a script, a paired app
 	Asks        bool        // asks a person first (ADR 0108)
 	Role        string      // "" = no ceiling
 	Projects    []uuid.UUID // nil = all
@@ -90,12 +90,12 @@ func (s *Store) ListAPITokens(ctx context.Context, userID uuid.UUID) ([]APIToken
 	})
 }
 
-func (s *Store) DeleteAPIToken(ctx context.Context, userID, id uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE id=$1 AND user_id=$2`, id, userID)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+// DeleteAPIToken removes one of the account's tokens, which stops working at once, and returns its
+// name: the log says what was revoked.
+func (s *Store) DeleteAPIToken(ctx context.Context, userID, id uuid.UUID) (string, error) {
+	var name string
+	err := s.db.QueryRow(ctx, `DELETE FROM api_tokens WHERE id=$1 AND user_id=$2 RETURNING name`, id, userID).Scan(&name)
+	return name, mapErr(err)
 }
 
 type createTokenRequest struct {
@@ -183,7 +183,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays, "asks": asks})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays, "asks": asks})
 	writeJSON(w, http.StatusCreated, createTokenResponse{Asks: asks, ID: id, Token: tok, Role: role, Projects: projects, ExpiresAt: expires})
 }
 
@@ -217,11 +217,12 @@ func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "a restricted token can only revoke itself")
 		return
 	}
-	if err := s.store.DeleteAPIToken(r.Context(), p.UserID, id); err != nil {
+	name, err := s.store.DeleteAPIToken(r.Context(), p.UserID, id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.revoke", "api_token", &id, nil)
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.revoke", "api_token", &id, map[string]string{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -269,7 +270,7 @@ func (s *Server) updateToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.update", "api_token", &id, map[string]any{"asks": *in.Asks})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.update", "api_token", &id, map[string]any{"asks": *in.Asks})
 	ts, err := s.store.ListAPITokens(r.Context(), p.UserID)
 	if err != nil {
 		s.fail(w, err)
@@ -353,6 +354,15 @@ const confirmWindow = 10 * time.Minute
 // device reports whether the request comes with a paired app's token.
 func (p *Principal) device() bool {
 	return p != nil && p.Kind == "token" && p.Scope != nil && p.Scope.Device
+}
+
+// actorKind is who the log says acted: a person in the dashboard (session) or in a paired app
+// (device), or a token, which an agent or a script holds.
+func (p *Principal) actorKind() string {
+	if p.device() {
+		return "device"
+	}
+	return p.Kind
 }
 
 // confirmed reports whether the request may use the most sensitive settings: from the dashboard,

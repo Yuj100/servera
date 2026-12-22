@@ -85,6 +85,22 @@ func TestFunctionCode(t *testing.T) {
 	if _, body2 := api(http.MethodPut, "/services/"+sv.ID.String()+"/code"+q, put); !strings.Contains(body2, fc.Bundle) {
 		t.Fatalf("the same files gave another hash: %s", body2)
 	}
+	// A deployment is named by what its files change; the same files again keep their name.
+	deploy := func(want string) {
+		t.Helper()
+		var d Deployment
+		if code, body = api(http.MethodPost, "/services/"+sv.ID.String()+"/deployments"+q, ""); code != http.StatusCreated {
+			t.Fatalf("deploy: %d %s", code, body)
+		}
+		if err := json.Unmarshal([]byte(body), &d); err != nil || d.Source.Message != want {
+			t.Errorf("named %q, want %q", d.Source.Message, want)
+		}
+	}
+	deploy("main.py and requirements.txt +3")
+	deploy("main.py and requirements.txt +3")
+	api(http.MethodPut, "/services/"+sv.ID.String()+"/code"+q, strings.Replace(put, "'hi'", "'hello'", 1))
+	deploy("main.py +1 −1")
+	api(http.MethodPut, "/services/"+sv.ID.String()+"/code"+q, put)
 	// What is not a function's file is refused.
 	for _, bad := range []string{
 		`{"files":[]}`,

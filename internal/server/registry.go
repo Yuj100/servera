@@ -285,7 +285,7 @@ func (c *registryClient) token(ctx context.Context, challenge string, repo regis
 	cred := registryCredentialOf(ctx)
 	scheme, params, _ := strings.Cut(challenge, " ")
 	if !strings.EqualFold(scheme, "Bearer") {
-		return "", fmt.Errorf("%s needs credentials: add them under Settings → Registries", repo.host)
+		return "", fmt.Errorf("%s needs credentials: add them under Settings → Sources", repo.host)
 	}
 	p := map[string]string{}
 	for _, m := range challengeRe.FindAllStringSubmatch(params, -1) {

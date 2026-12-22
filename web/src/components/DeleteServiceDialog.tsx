@@ -1,20 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
-import { sayDeleted, useWayBack } from '@/lib/deleted'
+import { expectDeleted, sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys } from '@/lib/queries'
 import type { Service } from '@/lib/types'
 
 type Deleted = Pick<Service, 'id' | 'name' | 'kind'>
 
 /**
- * Deletes a service, which can be put back for a week (ADR 0100). A database is backed up first;
- * when that backup fails, nothing is deleted, and the dialog says why and offers to go on without it.
+ * One plain question before a service is deleted, which can be put back for a week (ADR 0100). A
+ * database is backed up first; when that fails nothing is deleted, and the dialog says why and asks
+ * whether to go on without it.
  */
 export function DeleteServiceDialog({
-  service,
+  service: asked,
   projectId,
   open,
   onOpenChange,
@@ -27,67 +29,56 @@ export function DeleteServiceDialog({
   onDeleted?: () => void
 }) {
   const qc = useQueryClient()
-  const [backupFailed, setBackupFailed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ says: string; backup: string | null } | null>(null)
+  const [service, setService] = useState(asked)
+  const [wasOpen, setWasOpen] = useState(open)
+  // It keeps its words while it leaves, and asked again it starts from the first question.
+  if (asked && asked !== service) setService(asked)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setFailed(null)
+  }
   const del = useMutation({
     mutationFn: ({ s, skipFinalBackup }: { s: Deleted; skipFinalBackup: boolean }) => api.deleteService(s.id, s.name, skipFinalBackup),
     meta: { silent: true }, // the dialog shows a failure itself
-    onError: (err) => setBackupFailed(finalBackupFailure(err)),
+    onMutate: ({ s }) => expectDeleted(s.id),
+    onError: (err, { s }) => {
+      expectDeleted(s.id, false)
+      setFailed({ says: errorMessage(err), backup: finalBackupFailure(err) })
+    },
     onSuccess: (_d, { s }) => {
-      change(false)
+      onOpenChange(false)
       sayDeleted(qc, s)
       onDeleted?.()
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(projectId) })
       void qc.invalidateQueries({ queryKey: keys.projects })
     },
   })
-  function change(o: boolean) {
-    onOpenChange(o)
-    if (!o) {
-      setBackupFailed(null)
-      del.reset()
-    }
-  }
-  const isDatabase = service?.kind === 'database'
   const back = useWayBack(service?.name)
+  if (!service) return null
 
-  // After a failed final backup the dialog becomes another question: delete anyway, knowing that
-  // its volume is then the only copy of what is new.
-  return backupFailed ? (
+  const question = { open, onOpenChange, danger: true, loading: del.isPending }
+  return failed?.backup ? (
     <ConfirmDialog
-      open={open}
-      onOpenChange={change}
+      {...question}
       warning
-      title={`${service?.name} couldn't be backed up`}
-      description={
-        <>
-          Nothing was deleted, and earlier backups are kept.
-          <span className="mt-2 block font-medium text-fg">{back.confirmText ? 'Deleting it now loses every change since its last backup.' : back.says}</span>
-        </>
-      }
+      title={`Delete ${service.name} without a backup?`}
+      description={`Backing it up failed, so nothing was deleted. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
       confirmLabel="Delete Without Backup"
-      danger
-      loading={del.isPending}
-      onConfirm={() => service && del.mutate({ s: service, skipFinalBackup: true })}
+      onConfirm={() => del.mutate({ s: service, skipFinalBackup: true })}
     >
-      <ErrorDetails text={backupFailed} />
+      <ErrorDetails text={failed.backup} />
     </ConfirmDialog>
   ) : (
     <ConfirmDialog
-      open={open}
-      onOpenChange={change}
-      title={`Delete ${service?.name}?`}
-      description={`${isDatabase ? 'It is backed up once more, then stops' : 'It stops'} in every environment. ${back.says}`}
+      {...question}
+      title={`Delete ${service.name}?`}
+      description={`${service.kind === 'database' ? 'It is backed up once more, then stops' : 'It stops'} in every environment. ${back.says}`}
       confirmLabel="Delete"
       confirmText={back.confirmText}
-      danger
-      loading={del.isPending}
-      onConfirm={() => service && del.mutate({ s: service, skipFinalBackup: false })}
+      onConfirm={() => del.mutate({ s: service, skipFinalBackup: false })}
     >
-      {del.error && (
-        <p className="text-caption text-danger" role="alert">
-          {errorMessage(del.error)}
-        </p>
-      )}
+      {failed && <ErrorState message={failed.says} />}
     </ConfirmDialog>
   )
 }

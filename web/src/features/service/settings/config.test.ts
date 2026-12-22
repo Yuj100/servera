@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import type { CanvasService, ServiceConfig } from '@/lib/types'
+import { anyWaiting, deployedConfig, isSet, isWaiting, putBack, valueAt, withValue } from './config'
+
+const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
+  source: { type: 'repo', repo: 'acme/api', autoDeploy: true },
+  build: {},
+  deploy: { resources: {} },
+  networking: {},
+  backup: {},
+  ...over,
+})
+
+describe('a setting by its path', () => {
+  it('is read and changed without touching the rest', () => {
+    const before = config()
+    const after = withValue(before, 'deploy.resources.memoryMB', 512)
+    expect(valueAt(after, 'deploy.resources.memoryMB')).toBe(512)
+    expect(valueAt(before, 'deploy.resources.memoryMB')).toBeUndefined()
+    expect(after.source).toBe(before.source)
+  })
+
+  it('has a value of its own only when it says something else than the default', () => {
+    expect(isSet(config(), 'deploy.replicas')).toBe(false)
+    expect(isSet(withValue(config(), 'deploy.replicas', 1), 'deploy.replicas')).toBe(false)
+    expect(isSet(withValue(config(), 'deploy.replicas', 3), 'deploy.replicas')).toBe(true)
+    expect(isSet(withValue(config(), 'deploy.restartPolicy', 'on-failure'), 'deploy.restartPolicy')).toBe(false)
+    expect(isSet(withValue(config(), 'source.watchPaths', []), 'source.watchPaths')).toBe(false)
+    // Stopping the old version at once is a choice, not an empty field.
+    expect(isSet(withValue(config(), 'deploy.overlapSeconds', 0), 'deploy.overlapSeconds')).toBe(true)
+    // So is a function that may stop: its scale is there, with nothing in it.
+    expect(isSet(withValue(config(), 'deploy.scale', { minInstances: 0 }), 'deploy.scale')).toBe(true)
+  })
+})
+
+describe('what waits for a deploy', () => {
+  it('is measured against the deployment on its way, else the running one', () => {
+    const node = (d?: object, next?: object) => ({ deployment: d, next }) as unknown as CanvasService
+    const running = { status: 'active', config: config() }
+    const coming = { status: 'building', config: withValue(config(), 'deploy.replicas', 2) }
+    expect(deployedConfig(node())).toBeUndefined()
+    expect(deployedConfig(node(running))).toBe(running.config)
+    expect(deployedConfig(node(running, coming))).toBe(coming.config)
+    expect(deployedConfig(node({ ...running, status: 'removed' }))).toBeUndefined()
+  })
+
+  it('is what differs, and nothing before the first deployment', () => {
+    const changed = withValue(config(), 'deploy.startCommand', 'node server.js')
+    expect(isWaiting(changed, config(), 'deploy.startCommand')).toBe(true)
+    expect(isWaiting(changed, config(), 'deploy.replicas')).toBe(false)
+    expect(isWaiting(changed, undefined, 'deploy.startCommand')).toBe(false)
+  })
+
+  it('is not a default that was edited and put back, however the deployment wrote it', () => {
+    const written = withValue(config(), 'deploy.maxRestarts', 10)
+    expect(isWaiting(config(), written, 'deploy.maxRestarts')).toBe(false)
+    expect(valueAt(putBack(config(), written), 'deploy.maxRestarts')).toBe(10)
+    expect(valueAt(putBack(written, config()), 'deploy.maxRestarts')).toBeUndefined()
+    expect(valueAt(putBack(withValue(config(), 'deploy.maxRestarts', 3), written), 'deploy.maxRestarts')).toBe(3)
+  })
+
+  it('leaves out the update window, which applies when it is saved', () => {
+    const window = withValue(config(), 'source.autoUpdate', { startHour: 2, endHour: 5 })
+    expect(anyWaiting(window, config())).toBe(false)
+    expect(anyWaiting(withValue(window, 'networking.port', 3000), config())).toBe(true)
+  })
+})

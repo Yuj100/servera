@@ -9,10 +9,14 @@ ALTER TABLE api_tokens ADD COLUMN asks boolean NOT NULL DEFAULT false;
 ALTER TABLE audit_log ADD COLUMN token_id   uuid;
 ALTER TABLE audit_log ADD COLUMN token_name text;  -- as it was then: a revoked token is gone
 ALTER TABLE audit_log ADD COLUMN agent_name text;  -- what the caller says it is
+-- Builds since the last release wrote the token's name into an entry's own data.
+UPDATE audit_log SET token_name = data->>'byToken', data = data - 'byToken' WHERE data ? 'byToken';
 
 CREATE TABLE approvals (
     id             uuid PRIMARY KEY,
-    token_id       uuid        NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
+    -- No reference: a question outlives its token, or revoking one would forget a no and how much was asked.
+    token_id       uuid        NOT NULL,
+    token_name     text        NOT NULL,
     user_id        uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,  -- whose token
     workspace_id   uuid        REFERENCES workspaces (id) ON DELETE CASCADE,      -- null: about the installation
     project_id     uuid        REFERENCES projects (id) ON DELETE CASCADE,        -- null: about the workspace
@@ -25,7 +29,7 @@ CREATE TABLE approvals (
     path           text        NOT NULL,
     role           text        NOT NULL,                       -- the least role of who may answer
     asker          text        NOT NULL,                       -- as the question names it
-    what           text        NOT NULL,
+    what           text        NOT NULL,                       -- after "wants to"
     facts          text[]      NOT NULL DEFAULT '{}',
     state          text        NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'allowed', 'used', 'refused', 'expired')),
     created_at     timestamptz NOT NULL DEFAULT now(),
@@ -38,7 +42,8 @@ CREATE TABLE approvals (
 );
 -- The same call asked twice at once is one question.
 CREATE UNIQUE INDEX approvals_waiting ON approvals (token_id, binding) WHERE state = 'waiting';
-CREATE INDEX approvals_binding ON approvals (token_id, binding, created_at DESC);
+CREATE INDEX approvals_binding ON approvals (binding, created_at DESC);
+CREATE INDEX approvals_user ON approvals (user_id, created_at DESC);
 CREATE INDEX approvals_open ON approvals (expires_at) WHERE state IN ('waiting', 'allowed');
 
 -- +goose Down

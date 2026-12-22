@@ -168,6 +168,7 @@ func TestSignInWithProvider(t *testing.T) {
 	if loc != "/projects" || session != nil {
 		t.Fatalf("connecting: %s %v", loc, session)
 	}
+	owned := signedIn
 	signedIn = nil
 	if uid, err := store.IdentityUser(ctx, prov.ID, "u1"); err != nil || uid != owner.ID {
 		t.Fatalf("identity: %v %v", uid, err)
@@ -209,9 +210,34 @@ func TestSignInWithProvider(t *testing.T) {
 	if role, _ := store.WorkspaceRole(ctx, u.ID, workspace.ID); role != "viewer" {
 		t.Fatalf("role %q", role)
 	}
-	// It has no password to sign in with.
+	// It has no password to sign in with, and its account says so.
 	if checkPassword(u.hash, "") {
 		t.Fatal("an empty password works")
+	}
+	hasPassword := func(c *http.Cookie) bool {
+		t.Helper()
+		req, rec := httptest.NewRequest("GET", "/api/v1/me/security", nil), httptest.NewRecorder()
+		req.AddCookie(c)
+		mux.ServeHTTP(rec, req)
+		var out accountSecurity
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("security: %d %s", rec.Code, rec.Body)
+		}
+		return out.Password
+	}
+	if hasPassword(session) || !hasPassword(owned) {
+		t.Fatal("an account made by a provider has a password, or the owner's has none")
+	}
+	// A second step it could not turn off again is not turned on.
+	setup := func(c *http.Cookie) int {
+		t.Helper()
+		req, rec := httptest.NewRequest("POST", "/api/v1/me/two-step/setup", nil), httptest.NewRecorder()
+		req.AddCookie(c)
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if with, without := setup(owned), setup(session); with != http.StatusOK || without != http.StatusConflict {
+		t.Fatalf("two-step sign-in: %d with a password, %d without", with, without)
 	}
 
 	// An invitation for an existing account's address joins its workspace at the next sign-in: the

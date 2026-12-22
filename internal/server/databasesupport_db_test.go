@@ -61,7 +61,7 @@ func TestServiceDatabaseSupport(t *testing.T) {
 		t.Fatalf("canvas: %d %s", code, body)
 	}
 	want := map[string]*DatabaseSupport{
-		"db":      {Engine: "postgres", ImportFromURL: true, PointInTimeRecovery: true},
+		"db":      {Engine: "postgres", ImportFromURL: true, PointInTimeRecovery: true, Restore: true},
 		"standby": {Engine: "postgres"},
 		"cache":   {Engine: "redis", ImportFromURL: true},
 		"web":     nil,

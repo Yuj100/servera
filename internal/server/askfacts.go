@@ -233,6 +233,23 @@ func (s *Server) lastBackup(ctx context.Context, sv Service, env Environment) st
 	return "It has no backup"
 }
 
+// otherBackups says what is left when one backup is deleted.
+func (s *Server) otherBackups(ctx context.Context, b Backup) string {
+	backups, err := s.store.ListBackups(ctx, b.ServiceID, b.EnvironmentID)
+	if err != nil {
+		return "The other backups could not be read"
+	}
+	backups = slices.DeleteFunc(backups, func(o Backup) bool { return o.ID == b.ID || o.Status != "succeeded" })
+	if len(backups) == 0 {
+		return "It is the only one"
+	}
+	newest := words.Ago(backups[0].CreatedAt, time.Now())
+	if len(backups) == 1 {
+		return "Another is kept, from " + newest
+	}
+	return words.Count(len(backups)) + " others are kept, the newest from " + newest
+}
+
 // kept says what becomes of something deleted.
 func (s *Server) kept() string {
 	d := s.cfg.KeepDeleted
@@ -347,7 +364,7 @@ func (s *Store) heldBack(ctx context.Context, where string, args ...any) ([]held
 	})
 }
 
-// openedLately reports whether a service had an address that only its team could open and lost it in
+// lostProtection reports whether a service had an address that only its team could open and lost it in
 // the last day: a public one after that is the same as opening it.
 func (s *Store) lostProtection(ctx context.Context, service, env uuid.UUID) (string, error) {
 	rows, err := s.db.Query(ctx, `SELECT data FROM audit_log WHERE action='domain.delete' AND created_at > now() - interval '1 day' AND data->>'service'=$1 AND data->>'environment'=$2 ORDER BY created_at DESC`,

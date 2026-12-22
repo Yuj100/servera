@@ -63,12 +63,9 @@ func callerOf(ctx context.Context) caller {
 // name an MCP client gives, or what an agent sets for the commands it runs. It is shown in a question
 // and in the activity log, and nothing depends on it.
 func agentName(ctx context.Context) string {
-	name := firstNonEmpty(os.Getenv("SERVERA_AGENT"), callerOf(ctx).agent)
+	name := firstNonEmpty(os.Getenv("SERVERA_AGENT"), callerOf(ctx).agent, runningAgent(os.Getenv))
 	if name == "" {
 		name, _, _ = strings.Cut(os.Getenv("AI_AGENT"), "_") // claude-code_2-1-341_agent
-	}
-	if name == "" && os.Getenv("CLAUDECODE") != "" {
-		name = "Claude Code"
 	}
 	name = strings.TrimSpace(strings.Map(func(c rune) rune {
 		if c < ' ' || c == 0x7f {

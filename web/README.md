@@ -8,7 +8,7 @@ serves `web/dist` with an SPA fallback), so there is no separate web server to r
 
 React 19 + TypeScript (strict), Vite, Tailwind CSS v4, TanStack Router (code-based routes)
 and TanStack Query, `@xyflow/react` for the project canvas, Radix primitives (dialog,
-dropdown menu, tabs, tooltip), `cmdk` for the command palette, `sonner` for toasts,
+dropdown menu, tabs, tooltip), `cmdk` for the repository picker, `sonner` for toasts,
 `lucide-react` icons and Inter (self-hosted through `@fontsource-variable/inter`).
 
 ## Development
@@ -52,34 +52,45 @@ outside it). Rebuild the Go binary afterwards so it embeds the new files. Hashed
 
 ```
 src/
-  app/          router, query client, app shell (top bar), shortcuts dialog
-  components/   shared UI: ui/ primitives (Button, Dialog, Tabs, ...), ServiceIcon
+  app/          router, query client, the frame: bar, account, state control, shortcuts
+  components/   what more than one feature draws: Pane (groups and rows of settings and lists),
+                Page, Closer (a page one step closer), and in ui/ the primitives (Button, Dialog,
+                Menu, Input, ...)
   features/
-    agents/     connecting an AI agent or a CLI (MCP)
-    auth/       setup (first run), login, CLI login, invitations
-    compose/    import from a Docker Compose file
-    database/   a database service's Database tab: data, query, health
-    logs/       the environment's logs page
-    new/        starting a project
-    nodes/      nodes page
-    observability/  the environment's dashboard of charts and logs
-    project/    project page: canvas, environment switcher, command palette, settings
-    projects/   projects grid, import from Railway
-    service/    service side panel and its tabs (deployments, logs, variables,
-                metrics, settings, backups)
-    settings/   the installation's and the user's settings
-    variables/  variables editor (shared by service and shared variables)
-    volume/     a volume's panel and backups
-    welcome/    the steps after the first run
+    add/        starting anything: one field and its list, as a page, in a dialog and on
+                an empty map
+    agents/     agents and tokens: setting an agent up, and the list of both
+    auth/       the door: first run, sign-in, CLI login, invitations
+    backups/    the pages of a database's and a volume's backups
+    compose/    import from a Docker Compose file: the file and its map
+    database/   a database's Data (browse, query, health) and its settings
+    deleted/    Recently Deleted
+    functions/  a function's code and its requests
+    logs/       lines, wherever they are read: a project's and a service's logs, a build's
+    new/        the page that starts a project: Add
+    nodes/      Servers, and a server's page
+    observability/  an environment's Health, and the chart every page draws with
+    project/    a project: its map, what waits for a deploy, environments, settings
+    projects/   Projects
+    railway/    the import from Railway (what follows it is on the project's map)
+    search/     Search: what there is to find and to do, and in which order
+    service/    a service: Overview, Deployments, Settings, Terminal
+    settings/   the installation's and the person's settings
+    variables/  the list of variables, a service's own or the ones a project shares
+    volume/     a volume
   lib/
     api.ts      the only module that calls the API (typed functions + SSE URLs)
     types.ts    JSON shapes of the API: generated ones re-exported, the rest by hand
     openapi.gen.ts  generated from docs/api/openapi.json by `make openapi`; not edited
     queries.ts  every query key, and the queries and mutations that more than one
                 feature area uses
+    places.ts   the places of each distance and the panes of the settings
     format.ts   dates, times, durations and sizes
-    logStreams.ts  EventSource hooks for build/deploy and runtime logs
+    words.json  a copy of internal/words/words.json, by `scripts/sync-words.sh`
+    logStreams.ts  the EventSource hook of a deployment's log
 ```
+
+How the pages look and behave, and why, is in [docs/design/experience.md](../docs/design/experience.md).
 
 ## Data and feedback
 
@@ -106,8 +117,11 @@ All colors, radii and shadows are CSS variables defined in `src/index.css` (`:ro
 restyle the dashboard, change the variables; components never hard-code colors (except
 brand colors of database engines and Docker in `ServiceIcon`).
 
-The theme defaults to dark. The theme menu in the top bar switches between dark, light and
-system (follows `prefers-color-scheme`); the choice is stored in `localStorage`.
+The theme follows the system. **Appearance** in the account menu keeps one of the two instead; the
+choice is stored in `localStorage`.
+
+What stands on a pane or over the page takes its own greys: `.pane` and `.over` change the tokens
+inside them, so a field or a button is written once and reads on every ground.
 
 ### Type and corners
 
@@ -116,34 +130,35 @@ their own (#85). Pick the step by what the text or the shape is:
 
 | Text | Size | For |
 |---|---|---|
-| `text-micro` | 11 px | badges, keyboard hints, the smallest labels |
-| `text-caption` | 12 px | secondary lines, descriptions, errors under a field |
-| `text-body` | 13 px | most text: rows, fields, buttons |
-| `text-lead` | 14 px | a panel's main text, a section's first line |
-| `text-subtitle` | 15 px | headings inside a panel |
-| `text-title` | 18 px | a dialog's or a section's title |
-| `text-heading` | 22 px | a page's title |
-| `text-display` | 28 px | large numbers, a sign-in page's title |
-| `text-hero` | 40 px | an introduction page's headline |
+| `text-micro` | 12 px | keyboard hints, the labels of a chart |
+| `text-caption` | 13 px | the quiet line under a title, an error under a field |
+| `text-body` | 14 px | most text: rows, buttons, places in the bar |
+| `text-lead` | 15 px | the names in the bar |
+| `text-subtitle` | 16 px | the title of a page one step closer, a heading in a page |
+| `text-title` | 20 px | a dialog's title |
+| `text-heading` | 28 px | the state of a service, a figure that is the point |
+| `text-display` | 40 px | the pages of the door |
+| `text-hero` | 56 px | a first screen |
 
 | Corners | Radius | For |
 |---|---|---|
-| `rounded` | 4 px | a highlight inside text |
-| `rounded-xs` | 6 px | tags, chips, small icons' tiles |
-| `rounded-control` | 10 px | buttons, fields, menu items |
-| `rounded-card` | 14 px | cards, canvas nodes, grouped rows |
-| `rounded-panel` | 18 px | panels and sheets |
-| `rounded-dialog` | 24 px | dialogs |
+| `rounded-xs` | 8 px | a small mark |
+| `rounded-control` | 12 px | fields, the highlight of a row |
+| `rounded-menu` | 16 px | menus |
+| `rounded-card` | 20 px | panes, the cards of the map |
+| `rounded-panel` | 24 px | what floats over the page |
+| `rounded-dialog` | 28 px | dialogs |
 
-A text step has no line height of its own: a block keeps its parent's, as `leading-*` sets it.
-The lint rule `servera/no-arbitrary-size` (`eslint/noArbitrarySize.js`) reports `text-[13px]` and
-`rounded-[10px]`; widths, heights and icon sizes (`size-[18px]`, `max-w-[640px]`) are one-off
-dimensions and stay as they are. Tailwind's own `text-xs` (12 px with a 16 px line height) and
-`rounded-md`/`rounded-lg` are still in a few places and move onto the scale as those screens change.
+Buttons, switches and pills are round. A text step has no line height of its own: a block keeps its
+parent's, as `leading-*` sets it. The lint rule `servera/no-arbitrary-size`
+(`eslint/noArbitrarySize.js`) reports `text-[13px]` and `rounded-[10px]`; widths, heights and icon
+sizes (`size-[18px]`, `max-w-[640px]`) are one-off dimensions and stay as they are.
 
 ## Keyboard shortcuts
 
-- `⌘K` / `Ctrl+K`: command palette (create a service, jump to a service)
-- `Esc`: close the service panel
-- `1`–`6`: switch tabs in the service panel
+- `⌘K` / `Ctrl+K`: Search
+- `⇧⌘K` / `Ctrl+Shift+K`: Add, to the open project or as a new one
+- `1`–`9`: go to a place in the bar
+- `Esc`: step back
+- `⇧↩` / `Shift+Enter`: deploy the changes that wait
 - `?`: show all shortcuts

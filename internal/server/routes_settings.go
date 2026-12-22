@@ -18,6 +18,9 @@ var settingsRoutes = []route{
 	{Method: http.MethodGet, Path: "/settings/backups/overview", Access: accessInstanceAdmin,
 		Description: "Summarizes off-site backup copies and what there is to back up across every project.",
 		Response:    backupOverview{}, Handler: (*Server).getBackupOverview},
+	{Method: http.MethodGet, Path: "/settings/backups/coverage", Access: accessInstanceAdmin,
+		Description: "Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed.",
+		Response:    []backedUp{}, Handler: (*Server).getBackupCoverage},
 	{Method: http.MethodGet, Path: "/settings/recovery-key", Access: accessInstanceAdmin,
 		Description: "Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). Reveals the age identity needed to recover off-site backups independently of this installation.",
 		Response:    recoveryKey{}, Handler: (*Server).getRecoveryKey},
@@ -89,4 +92,7 @@ var settingsRoutes = []route{
 	{Method: http.MethodPut, Path: "/settings/smtp", Access: accessInstanceAdmin, NoAsk: enteredAgain,
 		Description: "An empty password keeps the stored password when the host and username match.",
 		Request:     putSMTPRequest{}, Status: http.StatusNoContent, Handler: (*Server).putSMTP},
+	{Method: http.MethodPost, Path: "/settings/smtp/check", Access: accessInstanceAdmin, NoAsk: changesNone,
+		Description: "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
+		Request:     putSMTPRequest{}, Response: checkChannelResponse{}, Handler: (*Server).checkSMTP},
 }

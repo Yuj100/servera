@@ -1,26 +1,47 @@
 # Starting a project
 
-**New** (on the Projects page, or `/new`) opens one palette over the Servera mark. Pick what the
-project starts with; Servera creates the project, deploys it and opens it on that service.
+**+** at the top of any page (⇧⌘K, or the page `/new`) opens one field, with the ways to start under
+it. Type or paste what you have, or pick one. Servera creates the project, deploys what you chose and
+opens it on its deployment. In an open project the same list adds to that project, and a new
+installation and an empty project begin with it.
 
-| Choice | What it does |
+| Choice | What it asks |
 | --- | --- |
-| **GitHub Repository** | Your repositories (through the GitHub App, newest push first), searchable; or paste any public repository's URL. Deploys the default branch and redeploys on every push. |
-| **Database** | PostgreSQL, MySQL, MariaDB, Redis (Valkey) or MongoDB, the newest supported version; search for an earlier one (`8.4`, `16`). |
-| **Template** | A self-hosted app with the database it needs, wired together and given a domain (below). |
-| **Docker Image** | Any public image (`nginx:alpine`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
-| **Bucket** | S3-compatible object storage. |
-| **Docker Compose** | A `docker-compose.yml`, pasted, uploaded or fetched: its services, with managed databases, previewed on a canvas before anything is created ([guide](compose.md)). |
-| **Import from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
-| **Empty Project** | Nothing yet; add services from its canvas. |
+| **Git Repository** | Which one: the repositories of your connected accounts, newest push first, or a link to any public one. If a repository holds several apps, which of them, or all of them at once. It deploys the default branch and again on every push. With no account connected, the ways to connect [GitHub](github.md), [GitLab, Gitea and Forgejo](git-servers.md) are offered here. |
+| **Database** | Which one: PostgreSQL, Redis (Valkey), Redis, MySQL, MariaDB or MongoDB, in the newest supported version. |
+| **Template** | Which app: it comes with the database it needs, wired together and given a domain (below). |
+| **Container Image** | Its name (`nginx:1.27`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
+| **Function** | The language, and what it starts as or which repository its files are in ([guide](functions.md)). |
+| **Cron Job** | What runs (a new function, a repository or an image), and when ([guide](cron-jobs.md)). |
+| **Bucket** | Nothing. S3-compatible object storage ([guide](buckets.md)). |
+| **Compose File** | The file: pasted, chosen, or a link to it ([guide](compose.md)). |
+| **Move from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
+| **Empty Project** | Nothing. In a project it is **Empty Service**. |
+| **Copy a Prompt for Your Agent** | What to build. Your AI agent builds it and deploys it here ([Agents](agents.md)). |
+
+Names, branches and ports are not asked for: Servera works them out, and the service's Settings
+change them.
+
+## What you can type
+
+The first line under the field says what Enter does.
+
+| Typed or pasted | Enter |
+| --- | --- |
+| `github.com/acme/shop`, `acme/shop`, `git clone …` | deploys the repository; a link to a branch or a folder deploys that branch and folder |
+| `shop` | deploys your repository of that name |
+| `nginx:1.27`, `docker pull …`, a page of Docker Hub | runs the image |
+| `docker run …` | runs the image with the ports, volumes and variables of the command |
+| `postgres 16` | creates PostgreSQL 16 |
+| `wordpress`, `analytics`, `notion` | deploys the template of that name, or one that does that work |
+| a whole Compose file, or a link to one | imports its services |
+| `a booking page for a barber shop` | copies a prompt for your agent |
+
+The arrow keys move through the list, and Escape goes one step back; on `/new` so does the browser's
+Back.
 
 On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a project from it
 ([guide](drop-a-folder.md)).
-
-Typing in the palette narrows the choices. Paste a GitHub URL or `owner/name` and it is offered to
-deploy right away; paste an image reference and the same. Describe what you want to build in words,
-and the palette offers a prompt for your AI agent that builds and deploys it here
-([Agents](agents.md)).
 
 ## Templates
 
@@ -106,20 +127,20 @@ and the palette offers a prompt for your AI agent that builds and deploys it her
 
 Each app gets a generated domain, its database's connection through references
 (`${{postgres.POSTGRES_PASSWORD}}`…) and new secrets of its own. Directus's first admin is
-`admin@example.com` with the generated `ADMIN_PASSWORD` (its Variables tab), and NocoDB's is
+`admin@example.com` with the generated `ADMIN_PASSWORD` (in its Variables), and NocoDB's is
 `admin@example.com` with the generated `NC_ADMIN_PASSWORD`. NocoDB still lets anyone else sign up,
 as a viewer who sees only what they are invited to, until its super admin turns invite-only
 sign-up on under Account → App Settings: do that right after signing in. GlitchTip's first
 account is the one you sign up with; sign-up closes after it (`ENABLE_USER_REGISTRATION`), and
 its emails go to its log until you set `EMAIL_URL` to an SMTP server. Its Postgres starts with
 `-c max_locks_per_transaction=512`, which GlitchTip's migrations need; the option stays in the
-database's start command (Settings → Deploy), where it can be changed. WordPress's installer
-belongs to whoever opens the domain first, so finish it right after deploying. Its files live on
-the volume, which the image fills only while it is empty: from then on WordPress, its themes and
-its plugins update from its own dashboard, not through image updates.
+database's start command (Settings → Database → Advanced), where it can be changed. WordPress's
+installer belongs to whoever opens the domain first, so finish it right after deploying. Its files
+live on the volume, which the image fills only while it is empty: from then on WordPress, its
+themes and its plugins update from its own dashboard, not through image updates.
 
 Vaultwarden starts with sign-up closed, so nobody can make an account on it uninvited. Open
-`/admin` on its domain with the generated `ADMIN_TOKEN` (its Variables tab), invite your address
+`/admin` on its domain with the generated `ADMIN_TOKEN` (in its Variables), invite your address
 under Users, then create the account at `/#/signup` with that address; without an SMTP server no
 invitation email is sent, and the invitation is what lets the address sign up. Vaultwarden logs a
 warning at every start that the token is in plain text, which is expected. To keep only a hash,
@@ -155,7 +176,7 @@ becomes the admin instead, sign up right after deploying.
 | Gotify | `admin` with `GOTIFY_DEFAULTUSER_PASS`. |
 | FreshRSS | `admin` with `ADMIN_PASSWORD` (also set as the initial API password). |
 | ntfy | Starts with `NTFY_AUTH_DEFAULT_ACCESS=deny-all`. Open a shell with `servera ssh -s ntfy` and run `ntfy user add --role=admin admin` to create the first admin account. |
-| Shlink | No accounts: it is an API. Open app.getshlink.org (Shlink's web client, which runs in your browser), add a server with this service's URL and the API key, `INITIAL_API_KEY` in its Variables tab. Shlink saves the key on its first start only, so changing the variable later does not rotate it; make new keys with `servera ssh -s Shlink -- shlink api-key:generate`. Set `GEOLITE_LICENSE_KEY` (a free MaxMind key) to see where visits come from. |
+| Shlink | No accounts: it is an API. Open app.getshlink.org (Shlink's web client, which runs in your browser), add a server with this service's URL and the API key, `INITIAL_API_KEY` in its Variables. Shlink saves the key on its first start only, so changing the variable later does not rotate it; make new keys with `servera ssh -s Shlink -- shlink api-key:generate`. Set `GEOLITE_LICENSE_KEY` (a free MaxMind key) to see where visits come from. |
 | Firefly III | The first account to register is the owner, and registration closes after it: register right after deploying. Its Cron service calls Firefly III's daily jobs (recurring transactions, auto-budgets, bill reminders) at 03:00. |
 | HedgeDoc | Starts closed: no anonymous notes and no sign-up page. Make your account in a shell: `servera ssh -s HedgeDoc`, then `./bin/manage_users --add you@example.com` (it asks for the password); add other people the same way, or set `CMD_ALLOW_EMAIL_REGISTER` to `true` to let them sign up. |
 | Actual Budget | Whoever opens it first sets the server password, and it cannot be set from a variable: open its domain and set yours right after deploying. If someone got there first, reset it with `servera ssh -s "Actual Budget" -- node /app/scripts/reset-password.js` and check its budgets. |
@@ -217,11 +238,10 @@ becomes the admin instead, sign up right after deploying.
 Flowise is no longer offered: the project stopped in August 2026. Services made from its template
 keep running; the Langflow template does the same work.
 
-The **Template** palette groups them by category (Analytics, Security…); the menu beside its search
-shows one category, and the search covers names, categories and descriptions. The same templates are
-in a project's **Add** palette (a few until you type, then all of them), `servera add -t <key>`
-(`servera add -t list` lists them) and the `deploy-template` MCP tool. They are ordinary services
-afterwards: change anything.
+**Template** lists them by category (Publishing, Automation…); typing finds one by its name, its
+category or what it is for. The same templates are behind `servera add -t <key>` (`servera add -t
+list` lists them) and the `deploy-template` MCP tool. They are ordinary services afterwards: change
+anything.
 
 Each template is a Compose file in [`templates/`](../../templates/README.md), created exactly as
 importing that file would be ([ADR 0040](../adr/0040-templates-as-compose-files.md)); the README

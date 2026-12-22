@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/servera-build/servera/internal/catalog"
 )
 
 // MongoDB for the database browser (ADR 0026): every request is a mongosh script run in the
@@ -112,7 +114,7 @@ var (
 		"dataSize storageSize totalSize totalIndexSize sort limit skip project projection toArray pretty size hint maxTimeMS " +
 		"batchSize collation explain next hasNext itcount length getName")
 	mongoValues = wordSet("db true false null undefined new ObjectId ISODate Date NumberLong NumberInt NumberDecimal " +
-		"Decimal128 Timestamp UUID BinData MinKey MaxKey Infinity NaN")
+		"Long Int32 Double Decimal128 Timestamp UUID BinData MinKey MaxKey Infinity NaN")
 	mongoShow = regexp.MustCompile(`(?i)^\s*show\s+(collections|tables|dbs|databases)\s*;?\s*$`)
 )
 
@@ -282,7 +284,25 @@ func (s *Server) mongoTables(ctx context.Context, t *dbTarget) ([]pgTable, error
 
 // ---- documents -----------------------------------------------------------------------------------
 
-// mongoDocumentResponse holds a document as relaxed Extended JSON.
+// mongoExact keeps 64-bit numbers whole: relaxed Extended JSON writes them as JavaScript numbers,
+// which lose digits above 2^53, and a document that is saved again would lose them for good. Each
+// is written as {"$numberLong": "…"}, which comes back as the same type.
+const mongoExact = `const __exact = (v) => {
+  if (Array.isArray(v)) return v.map(__exact);
+  if (typeof v === "bigint" || v?._bsontype === "Long") return { $numberLong: v.toString() };
+  if (!v || typeof v !== "object") return v;
+  const p = Object.getPrototypeOf(v);
+  if (p !== null && Object.getPrototypeOf(p) !== null) return v; // a date, an id, a cursor
+  return Object.fromEntries(Object.keys(v).map((k) => [k, __exact(v[k])]));
+};
+`
+
+// mongoValue is a script's value from Extended JSON text, its 64-bit numbers whole.
+func mongoValue(extendedJSON string) string {
+	return "EJSON.parse(" + jsLit(extendedJSON) + ", { useBigInt64: true })"
+}
+
+// mongoDocumentResponse holds a document as relaxed Extended JSON, 64-bit numbers as $numberLong.
 type mongoDocumentResponse struct {
 	json.RawMessage
 }
@@ -324,9 +344,9 @@ func (s *Server) mongoDocuments(ctx context.Context, t *dbTarget, q mongoQuery) 
 	code := fmt.Sprintf(`const c = db.getCollection(%s);
 const filter = (%s);
 const sort = (%s);
-const documents = c.find(filter).sort(sort).skip(%d).limit(%d).maxTimeMS(20000).toArray().map((d) => {
+`+mongoExact+`const documents = c.find(filter).sort(sort).skip(%d).limit(%d).maxTimeMS(20000).toArray().map((d) => {
   const size = EJSON.stringify(d, { relaxed: true }).length;
-  return size > %d ? { _id: d._id, $serveraTooLarge: size } : d;
+  return size > %d ? { _id: __exact(d._id), $serveraTooLarge: size } : __exact(d);
 });
 let total = -1, exact = false;
 try { total = Number(c.countDocuments(filter, { maxTimeMS: 3000 })); exact = true; } catch (e) {
@@ -345,7 +365,7 @@ try { total = Number(c.countDocuments(filter, { maxTimeMS: 3000 })); exact = tru
 
 // mongoDocument reads one document by its _id (Extended JSON) in full.
 func (s *Server) mongoDocument(ctx context.Context, t *dbTarget, database, collection, id string) (mongoDocumentResponse, error) {
-	code := fmt.Sprintf(`db.getCollection(%s).findOne({ _id: EJSON.parse(%s) })`, jsLit(collection), jsLit(id))
+	code := mongoExact + fmt.Sprintf(`__exact(db.getCollection(%s).findOne({ _id: %s }))`, jsLit(collection), mongoValue(id))
 	var doc mongoDocumentResponse
 	if _, err := s.mongoRun(ctx, t, database, code, 15*time.Second, &doc); err != nil {
 		return mongoDocumentResponse{}, err
@@ -373,17 +393,17 @@ func (s *Server) mongoWrite(ctx context.Context, t *dbTarget, w MongoWrite) (jso
 	var code string
 	switch w.Op {
 	case "insert":
-		code = fmt.Sprintf(`const r = db.getCollection(%s).insertOne(EJSON.parse(%s)); ({ id: r.insertedId })`, jsLit(collection), jsLit(w.Document))
+		code = fmt.Sprintf(`const r = db.getCollection(%s).insertOne(%s); ({ id: __exact(r.insertedId) })`, jsLit(collection), mongoValue(w.Document))
 	case "replace":
-		code = fmt.Sprintf(`const doc = EJSON.parse(%s); const id = EJSON.parse(%s);
-if ("_id" in doc && EJSON.stringify(doc._id) !== EJSON.stringify(id)) throw new Error("_id cannot be changed: insert a new document instead");
+		code = fmt.Sprintf(`const doc = %s; const id = %s; const same = (a, b) => EJSON.stringify(a, { relaxed: false }) === EJSON.stringify(b, { relaxed: false });
+if ("_id" in doc && !same(doc._id, id)) throw new Error("_id cannot be changed: insert a new document instead");
 const r = db.getCollection(%s).replaceOne({ _id: id }, doc);
 if (r.matchedCount !== 1) throw new Error("servera:nomatch");
-({ id })`, jsLit(w.Document), jsLit(w.ID), jsLit(collection))
+({ id: __exact(id) })`, mongoValue(w.Document), mongoValue(w.ID), jsLit(collection))
 	case "delete":
-		code = fmt.Sprintf(`const id = EJSON.parse(%s); const r = db.getCollection(%s).deleteOne({ _id: id });
+		code = fmt.Sprintf(`const id = %s; const r = db.getCollection(%s).deleteOne({ _id: id });
 if (r.deletedCount !== 1) throw new Error("servera:nomatch");
-({ id })`, jsLit(w.ID), jsLit(collection))
+({ id: __exact(id) })`, mongoValue(w.ID), jsLit(collection))
 	default:
 		return nil, validationError{fmt.Errorf("unknown change %q", w.Op)}
 	}
@@ -396,7 +416,7 @@ if (r.deletedCount !== 1) throw new Error("servera:nomatch");
 	var out struct {
 		ID json.RawMessage `json:"id"`
 	}
-	if _, err := s.mongoRun(ctx, t, database, code, 15*time.Second, &out); err != nil {
+	if _, err := s.mongoRun(ctx, t, database, mongoExact+code, 15*time.Second, &out); err != nil {
 		if strings.Contains(err.Error(), "servera:nomatch") {
 			return nil, conflictError{errors.New("the document is gone (it was removed since): nothing was saved")}
 		}
@@ -435,7 +455,7 @@ if (__r && typeof __r.hasNext === "function") {
   __more = __r.hasNext();
   __r = a;
 }
-({ result: __r === undefined ? null : __r, more: __more })`
+` + mongoExact + `({ result: __r === undefined ? null : __exact(__r), more: __more })`
 	out := &MongoResult{}
 	if _, err := s.mongoRun(ctx, t, database, wrapped, 30*time.Second, out); err != nil {
 		return nil, err
@@ -454,4 +474,21 @@ func (s *Server) mongoDatabases(ctx context.Context, t *dbTarget) ([]string, err
 		}
 	}
 	return out, err
+}
+
+// MongoVersionInfo is what a running MongoDB is.
+type MongoVersionInfo struct {
+	Version string `json:"version"` // e.g. 8.2.1
+	Image   string `json:"image"`
+	// Support is how long the running release is supported (ADR 0029).
+	Support *catalog.Support `json:"support,omitempty"`
+}
+
+func (s *Server) mongoVersionInfo(ctx context.Context, t *dbTarget) (*MongoVersionInfo, error) {
+	info := &MongoVersionInfo{Image: imageName(t.dep.Image)}
+	if _, err := s.mongoRun(ctx, t, "admin", "({ version: db.version() })", 30*time.Second, info); err != nil {
+		return nil, err
+	}
+	info.Support = supportOf("mongo", info.Version)
+	return info, nil
 }

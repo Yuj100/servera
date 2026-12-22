@@ -100,3 +100,22 @@ func TestRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestPlace(t *testing.T) {
+	box := Target{Type: "sftp", Prefix: "servera", SFTP: &SFTPConfig{Host: "U1.your-storagebox.de", Port: 23, User: "u1", Password: "a"}}
+	again := Target{Type: "sftp", Prefix: "/servera/", SFTP: &SFTPConfig{Host: "u1.your-storagebox.de", Port: 22, User: "u1", PrivateKey: "b"}}
+	if box.Place() != again.Place() {
+		t.Errorf("another way in is another place: %s and %s", box.Place(), again.Place())
+	}
+	s3 := Target{Type: "s3", S3: &S3Config{Endpoint: "s3.eu-central-1.amazonaws.com", Bucket: "one", AccessKey: "k"}}
+	folder, bucket := s3, s3
+	folder.Prefix = "servera"
+	bucket.S3 = &S3Config{Endpoint: "s3.eu-central-1.amazonaws.com", Bucket: "two", AccessKey: "k"}
+	seen := map[string]bool{}
+	for _, x := range []Target{box, s3, folder, bucket} {
+		if seen[x.Place()] {
+			t.Errorf("%s names two places", x.Place())
+		}
+		seen[x.Place()] = true
+	}
+}

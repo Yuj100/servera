@@ -68,6 +68,7 @@ type question struct {
 	env       *uuid.UUID
 	service   *uuid.UUID
 	database  bool                           // one yes covers this database, for this token, for an hour
+	copies    []byte                         // what the call copies, where the call itself only names it
 	facts     func(context.Context) []string // measured once, when the question is new
 }
 
@@ -110,6 +111,8 @@ func cleanAgent(raw string) string {
 		switch strings.ToLower(w) {
 		case "mcp", "client": // how MCP clients name themselves, not who they are
 			continue
+		case "servera": // whoever asks is not the one who writes the question
+			continue
 		}
 		if w == strings.ToLower(w) {
 			first := []rune(w)
@@ -142,6 +145,7 @@ type approval struct {
 	Path          string
 	Role          string
 	Asker         string
+	TokenName     string // the token may be gone when this is read
 	What          string
 	Facts         []string
 	State         string
@@ -151,19 +155,17 @@ type approval struct {
 	DecidedBy     *uuid.UUID
 	DecidedOn     string
 
-	TokenName string // from api_tokens
-	Decider   string // the name of who answered
+	Decider string // the name of who answered
 }
 
 const approvalCols = `a.id,a.token_id,a.user_id,a.workspace_id,a.project_id,a.environment_id,a.service_id,a.kind,a.binding,a.method,a.path,
-	a.role,a.asker,a.what,a.facts,a.state,a.created_at,a.expires_at,a.decided_at,a.decided_by,a.decided_on,
-	(SELECT name FROM api_tokens t WHERE t.id=a.token_id),
+	a.role,a.asker,a.token_name,a.what,a.facts,a.state,a.created_at,a.expires_at,a.decided_at,a.decided_by,a.decided_on,
 	coalesce((SELECT coalesce(nullif(u.name,''),u.email) FROM users u WHERE u.id=a.decided_by),'')`
 
 func scanApproval(r pgx.Row) (approval, error) {
 	var a approval
 	err := r.Scan(&a.ID, &a.TokenID, &a.UserID, &a.WorkspaceID, &a.ProjectID, &a.EnvironmentID, &a.ServiceID, &a.Kind, &a.Binding, &a.Method, &a.Path,
-		&a.Role, &a.Asker, &a.What, &a.Facts, &a.State, &a.CreatedAt, &a.ExpiresAt, &a.DecidedAt, &a.DecidedBy, &a.DecidedOn, &a.TokenName, &a.Decider)
+		&a.Role, &a.Asker, &a.TokenName, &a.What, &a.Facts, &a.State, &a.CreatedAt, &a.ExpiresAt, &a.DecidedAt, &a.DecidedBy, &a.DecidedOn, &a.Decider)
 	return a, mapErr(err)
 }
 
@@ -180,12 +182,13 @@ func (s *Store) approval(ctx context.Context, id uuid.UUID) (approval, error) {
 }
 
 // standingApproval is what is already known about a call: a yes it may use, the question that waits,
-// or the no it got a moment ago.
-func (s *Store) standingApproval(ctx context.Context, tokenID uuid.UUID, binding string) (approval, error) {
+// or the no it got a moment ago. A yes is for the token that asked; a no is for every token of its
+// person, or a token could make another one and put the same question again.
+func (s *Store) standingApproval(ctx context.Context, tokenID, user uuid.UUID, binding string) (approval, error) {
 	return scanApproval(s.db.QueryRow(ctx, `SELECT `+approvalCols+` FROM approvals a
-		WHERE a.token_id=$1 AND a.binding=$2 AND (a.state IN ('waiting','allowed') AND a.expires_at > now()
-			OR a.state='refused' AND a.decided_at > now() - make_interval(secs => $3))
-		ORDER BY a.state='allowed' DESC, a.created_at DESC LIMIT 1`, tokenID, binding, refusalStands.Seconds()))
+		WHERE a.binding=$2 AND (a.token_id=$1 AND a.state IN ('waiting','allowed') AND a.expires_at > now()
+			OR a.user_id=$4 AND a.state='refused' AND a.decided_at > now() - make_interval(secs => $3))
+		ORDER BY a.state='allowed' DESC, a.created_at DESC LIMIT 1`, tokenID, binding, refusalStands.Seconds(), user))
 }
 
 // useApproval spends a yes. Of two calls at once one gets true.
@@ -199,10 +202,10 @@ func (s *Store) useApproval(ctx context.Context, id uuid.UUID) (bool, error) {
 func (s *Store) ask(ctx context.Context, a approval) (out approval, fresh bool, err error) {
 	for range 3 {
 		tag, err := s.db.Exec(ctx, `INSERT INTO approvals
-			(id,token_id,user_id,workspace_id,project_id,environment_id,service_id,kind,binding,method,path,role,asker,what,facts,expires_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now() + make_interval(secs => $16))
+			(id,token_id,user_id,workspace_id,project_id,environment_id,service_id,kind,binding,method,path,role,asker,token_name,what,facts,expires_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now() + make_interval(secs => $17))
 			ON CONFLICT (token_id,binding) WHERE state='waiting' DO NOTHING`,
-			a.ID, a.TokenID, a.UserID, a.WorkspaceID, a.ProjectID, a.EnvironmentID, a.ServiceID, a.Kind, a.Binding, a.Method, a.Path, a.Role, a.Asker, a.What, a.Facts, questionOpen.Seconds())
+			a.ID, a.TokenID, a.UserID, a.WorkspaceID, a.ProjectID, a.EnvironmentID, a.ServiceID, a.Kind, a.Binding, a.Method, a.Path, a.Role, a.Asker, a.TokenName, a.What, a.Facts, questionOpen.Seconds())
 		if err != nil {
 			return a, false, err
 		}
@@ -210,7 +213,7 @@ func (s *Store) ask(ctx context.Context, a approval) (out approval, fresh bool, 
 			out, err = s.approval(ctx, a.ID)
 			return out, true, err
 		}
-		if out, err = s.standingApproval(ctx, a.TokenID, a.Binding); err == nil && out.State == approvalWaiting {
+		if out, err = s.standingApproval(ctx, a.TokenID, a.UserID, a.Binding); err == nil && out.State == approvalWaiting {
 			return out, false, nil
 		} else if err != nil && !errors.Is(err, ErrNotFound) {
 			return a, false, err
@@ -246,8 +249,8 @@ func (s *Store) decide(ctx context.Context, id uuid.UUID, state string, by uuid.
 	return a, err
 }
 
-// endApprovals closes what nobody answered in time and what a yes was not used for, forgets what is
-// long over, and returns the questions that ended without an answer.
+// endApprovals closes what nobody answered in time, or whose token was revoked, and what a yes was not
+// used for, forgets what is long over, and returns the questions that ended without an answer.
 func (s *Store) endApprovals(ctx context.Context) ([]approval, error) {
 	if _, err := s.db.Exec(ctx, `UPDATE approvals SET state = CASE WHEN used_at IS NOT NULL THEN 'used' ELSE 'expired' END WHERE state='allowed' AND expires_at <= now()`); err != nil {
 		return nil, err
@@ -255,7 +258,8 @@ func (s *Store) endApprovals(ctx context.Context) ([]approval, error) {
 	if _, err := s.db.Exec(ctx, `DELETE FROM approvals WHERE created_at < now() - make_interval(secs => $1)`, questionKept.Seconds()); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `UPDATE approvals SET state='expired' WHERE state='waiting' AND expires_at <= now() RETURNING id`)
+	rows, err := s.db.Query(ctx, `UPDATE approvals a SET state='expired' WHERE state='waiting'
+		AND (expires_at <= now() OR NOT EXISTS (SELECT 1 FROM api_tokens t WHERE t.id=a.token_id)) RETURNING id`)
 	if err != nil {
 		return nil, err
 	}
@@ -324,9 +328,14 @@ func (s *Server) askFirst(w http.ResponseWriter, r *http.Request, ask askFunc) (
 		return r, true
 	}
 	a := approval{ID: ids.New(), TokenID: p.Scope.TokenID, UserID: p.UserID, WorkspaceID: q.workspace, ProjectID: q.project, EnvironmentID: q.env, ServiceID: q.service,
-		Kind: approvalOnce, Binding: call, Method: r.Method, Path: r.URL.Path, Role: q.role, Asker: p.asker(), What: q.what}
-	if q.database {
+		Kind: approvalOnce, Binding: call, Method: r.Method, Path: r.URL.Path, Role: q.role, Asker: p.asker(), TokenName: p.Scope.Name, What: q.what}
+	switch {
+	case q.database:
 		a.Kind, a.Binding = approvalDatabase, databaseBinding(*q.service, *q.env)
+	case q.copies != nil:
+		a.Binding = callBinding(r, slices.Concat(body, q.copies))
+	}
+	if a.Binding != call { // known only now that the rule has looked
 		if done, pass := s.standing(w, r, p, a.Binding); done {
 			return r, pass
 		}
@@ -338,7 +347,7 @@ func (s *Server) askFirst(w http.ResponseWriter, r *http.Request, ask askFunc) (
 // standing answers a call from what is known about it. done is false when nothing is.
 func (s *Server) standing(w http.ResponseWriter, r *http.Request, p *Principal, binding string) (done, pass bool) {
 	for {
-		a, err := s.store.standingApproval(r.Context(), p.Scope.TokenID, binding)
+		a, err := s.store.standingApproval(r.Context(), p.Scope.TokenID, p.UserID, binding)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			return false, false
@@ -399,7 +408,7 @@ func (s *Server) hold(w http.ResponseWriter, r *http.Request, a approval, q *que
 	}
 	if fresh {
 		p := principal(ctx)
-		s.recordApproval(ctx, a, &p.UserID, p.Kind, "approval.ask", nil)
+		s.recordApproval(ctx, a, &p.UserID, p.actorKind(), "approval.ask", nil)
 		go s.pushQuestion(context.WithoutCancel(ctx), a)
 	}
 	s.writeHeld(w, r, a)
@@ -482,7 +491,18 @@ func (s *Server) sweepApprovals(ctx context.Context) {
 	}
 	for _, a := range ended {
 		s.recordApproval(ctx, a, nil, "system", "approval.expire", nil)
-		go s.pushWaiting(context.WithoutCancel(ctx), a.UserID)
+	}
+	next, err := s.store.approvals(ctx, `a.state='waiting' AND a.expires_at > now() AND a.notified_at IS NULL`)
+	if err != nil {
+		s.log.Warn("approvals", "err", err)
+		return
+	}
+	told := map[uuid.UUID]bool{}
+	for _, a := range next {
+		if !told[a.UserID] {
+			told[a.UserID] = true
+			go s.pushWaiting(context.WithoutCancel(ctx), a.UserID)
+		}
 	}
 }
 
@@ -744,7 +764,7 @@ func (s *Server) answerApproval(w http.ResponseWriter, r *http.Request, state, a
 		s.fail(w, err)
 		return
 	}
-	s.recordApproval(r.Context(), a, &p.UserID, p.Kind, action, map[string]any{"on": on})
+	s.recordApproval(r.Context(), a, &p.UserID, p.actorKind(), action, map[string]any{"on": on})
 	go s.pushWaiting(context.WithoutCancel(r.Context()), a.UserID)
 	writeJSON(w, http.StatusOK, s.approvalView(r, a, true))
 }
@@ -812,12 +832,13 @@ func (a approval) said() []string {
 
 // pushQuestion tells the person whose token asks, on their phones. They get one notification at a
 // time: while one of their questions waits that a phone was told about, more of them add rows to the
-// list and make no sound. A storm of calls is one notification.
+// list and make no sound. One whose token was revoked counts until its ten minutes are over: tokens
+// made and revoked in a loop are the same storm. A storm of calls is one notification.
 func (s *Server) pushQuestion(ctx context.Context, a approval) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	tag, err := s.store.db.Exec(ctx, `UPDATE approvals SET notified_at=now() WHERE id=$1 AND state='waiting' AND notified_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM approvals o WHERE o.user_id=$2 AND o.id<>$1 AND o.state='waiting' AND o.expires_at > now() AND o.notified_at IS NOT NULL)`, a.ID, a.UserID)
+		AND NOT EXISTS (SELECT 1 FROM approvals o WHERE o.user_id=$2 AND o.id<>$1 AND o.state IN ('waiting','expired') AND o.expires_at > now() AND o.notified_at IS NOT NULL)`, a.ID, a.UserID)
 	if err != nil {
 		s.log.Warn("approvals: notify", "err", err)
 		return
@@ -853,7 +874,7 @@ func (s *Server) pushQuestion(ctx context.Context, a approval) {
 	}
 }
 
-// pushWaiting sends the next question that waits, after one was answered or ended.
+// pushWaiting sends a person's next question that waits, after one was answered or ended.
 func (s *Server) pushWaiting(ctx context.Context, user uuid.UUID) {
 	as, err := s.store.approvals(ctx, `a.user_id=$1 AND a.state='waiting' AND a.expires_at > now() AND a.notified_at IS NULL ORDER BY a.created_at LIMIT 1`, user)
 	if err == nil && len(as) == 1 {

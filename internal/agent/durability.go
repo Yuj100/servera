@@ -63,7 +63,7 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 		err = cerr
 	}
 	if err == nil && wantSHA != "" && hex.EncodeToString(h.Sum(nil)) != wantSHA {
-		err = errors.New("off-site backup checksum mismatch: the copy is corrupted")
+		err = errors.New("its checksum does not match")
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
@@ -73,22 +73,32 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 }
 
 // localOrOffsite returns a readable path for a backup: the local file when it exists and
-// matches its checksum, else a verified download of the off-site copy.
+// matches its checksum, else a verified download of the off-site copy. Without a location it is that copy.
 func localOrOffsite(ctx context.Context, backupDir, location, sha string, ref *protocol.OffsiteRef) (string, func(), error) {
+	if location == "" && ref != nil {
+		tmp, err := fetchOffsite(ctx, backupDir, *ref, sha)
+		if err != nil {
+			return "", nil, fmt.Errorf("the backup's copy elsewhere could not be read: %w", err)
+		}
+		return tmp, func() { os.Remove(tmp) }, nil
+	}
 	local := filepath.Join(backupDir, filepath.Clean("/"+location))
+	why := "the backup's file is not on this server"
 	if location != "" {
-		if err := verifyChecksum(local, sha); err == nil {
+		err := verifyChecksum(local, sha)
+		if err == nil {
 			return local, func() {}, nil
-		} else if ref == nil {
-			return "", nil, err
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			why = err.Error()
 		}
 	}
 	if ref == nil {
-		return "", nil, errors.New("backup file is not on this node and no off-site copy is configured")
+		return "", nil, errors.New(why + ", and no copy of it is kept elsewhere")
 	}
 	tmp, err := fetchOffsite(ctx, backupDir, *ref, sha)
 	if err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("%s, and its copy elsewhere could not be read: %w", why, err)
 	}
 	return tmp, func() { os.Remove(tmp) }, nil
 }
@@ -107,8 +117,10 @@ func walBase(name string) string { return strings.TrimSuffix(name, ".gz") }
 // directory) with gzip -1 (ADR 0047). A segment is complete once its file is a minute old:
 // archive_command copies it in milliseconds. The .gz is written beside it and renamed into place,
 // so a reader never sees half of one; the segment's time is kept, as pruning by age reads it.
-// At most $2 segments a round, so a large archive is caught up over a few rounds.
+// At most $2 segments a round, so a large archive is caught up over a few rounds. The WAL that a
+// recovery of an earlier version left beside the archive, uncompressed, goes once it is over.
 const compressWALScript = `cd "$1" 2>/dev/null || exit 0
+[ ! -d ../restore-wal ] || [ ! -f "$PGDATA/PG_VERSION" ] || [ -e "$PGDATA/recovery.signal" ] || rm -rf ../restore-wal
 n=0
 for d in . .shipped; do
   [ -d "$d" ] || continue
@@ -139,6 +151,17 @@ for d in $3; do
 done
 echo "$keep"; echo "$n"`
 
+// shipToScript notes beside the shipped files where they went ($2). When they went somewhere else than
+// now, they are taken back into the archive, to be shipped there too: a new storage has none of them,
+// and a base backup copied to it needs the WAL that came after it.
+const shipToScript = `mkdir -p "$1/.shipped" && cd "$1" || exit 1
+was=$(cat .shipped/.to 2>/dev/null)
+[ "$was" = "$2" ] && exit 0
+if [ -n "$was" ]; then
+  for f in .shipped/*; do [ ! -f "$f" ] || [ -e "${f#.shipped/}" ] || mv "$f" "${f#.shipped/}" || exit 1; done
+fi
+printf %s "$2" > .shipped/.to`
+
 // ShipWAL compresses the archive's complete segments, uploads archived WAL to off-site storage
 // (oldest first), moves shipped files to <archive>/.shipped and prunes what is no longer needed:
 // by the recovery window (WindowDays), by age (RetainDays, from older servers) or through a name
@@ -166,6 +189,12 @@ func (r *Runtime) ShipWAL(ctx context.Context, req protocol.ShipWALRequest) (*pr
 	}
 	if out, err := sh(compressWALScript, dir, "3000"); err == nil {
 		res.Compressed, _ = strconv.Atoi(strings.TrimSpace(out))
+	}
+	if req.Offsite != nil {
+		to := sha256.Sum256([]byte(req.Offsite.Place()))
+		if _, err := sh(shipToScript, dir, hex.EncodeToString(to[:8])); err != nil {
+			return nil, err
+		}
 	}
 	out, err := sh(`mkdir -p "$1/.shipped" && ls -1 "$1"`, dir)
 	if err != nil {
@@ -327,7 +356,7 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	logf("system", "Restoring base backup")
 	basePath, cleanup, err := localOrOffsite(ctx, backupDir, req.BaseLocation, req.BaseSHA256, req.BaseOffsite)
 	if err != nil {
-		return nil, fmt.Errorf("base backup: %w", err)
+		return nil, err
 	}
 	defer cleanup()
 	bf, err := os.Open(basePath)
@@ -343,176 +372,158 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	// 2. If the source is running, make sure the WAL covering the target is archived:
 	// commit a transaction (recovery stops at the first commit after the target time, so
 	// one must exist) and switch to a new segment, then wait for the archiver.
+	closed := ""
 	if req.SourceContainer != "" {
-		var stderr strings.Builder
-		code, err := r.execIn(ctx, req.SourceContainer, []string{"sh", "-c",
-			`PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -c "select txid_current()" -c "select pg_switch_wal()"`},
-			nil, io.Discard, &stderr)
-		if err == nil && code != 0 {
-			err = fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
+		psql := func(sql ...string) (string, error) {
+			var out bytes.Buffer
+			var stderr strings.Builder
+			cmd := []string{"sh", "-c", `for q in "$@"; do PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -c "$q" || exit 1; done`, "sh"}
+			code, err := r.execIn(ctx, req.SourceContainer, append(cmd, sql...), nil, &out, &stderr)
+			if err == nil && code != 0 {
+				err = fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
+			}
+			return strings.TrimSpace(out.String()), err
 		}
+		said, err := psql("select txid_current()", "select pg_walfile_name(pg_switch_wal() - 1)")
 		if err != nil {
 			return nil, fmt.Errorf("close the current WAL segment on the source: %w", err)
 		}
-		for i := 0; i < 15; i++ { // archive_command runs asynchronously
-			var st bytes.Buffer
-			_, _ = r.execIn(ctx, req.SourceContainer, []string{"sh", "-c",
-				`PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -c "select last_archived_wal >= pg_walfile_name(pg_current_wal_lsn() - 1) from pg_stat_archiver"`},
-				nil, &st, io.Discard)
-			if strings.TrimSpace(st.String()) == "t" {
+		closed = said[strings.LastIndex(said, "\n")+1:]
+		for range 15 { // archive_command runs asynchronously
+			if st, _ := psql("select last_archived_wal >= '" + closed + "' from pg_stat_archiver"); st == "t" {
 				break
 			}
 			time.Sleep(time.Second)
 		}
 	}
 
-	// 3. WAL: off-site segments first, then the source's local archive (newest data wins).
-	segments := 0
-	if req.WALOffsite != nil && req.WALPrefix != "" {
-		n, err := r.copyOffsiteWAL(ctx, created.ID, restoreWAL, req)
-		if err != nil {
-			return nil, fmt.Errorf("off-site WAL: %w", err)
-		}
-		segments += n
-		logf("system", fmt.Sprintf("Fetched %d WAL segments from off-site storage", n))
-	}
-	if req.SourceContainer != "" {
-		pr, pw := io.Pipe()
-		go func() {
-			var stderr strings.Builder
-			code, err := r.execIn(ctx, req.SourceContainer, []string{"sh", "-c",
-				`cd "$1" && find . -maxdepth 2 -type f | grep -E '/[0-9A-F]{24}(\.gz)?$|\.history$' | tar cf - -T -`, "sh", req.SourceArchiveDir}, nil, pw, &stderr)
-			if err == nil && code != 0 {
-				err = fmt.Errorf("read source WAL archive: %s", strings.TrimSpace(stderr.String()))
-			}
-			pw.CloseWithError(err)
-		}()
-		if err := sh(`tar xf - -C "$1" && find "$1/.shipped" -type f -exec mv -f {} "$1"/ \; 2>/dev/null; rmdir "$1/.shipped" 2>/dev/null; ls -1 "$1" | wc -l`, pr, restoreWAL); err != nil {
-			return nil, fmt.Errorf("copy WAL from the running database: %w", err)
-		}
-		logf("system", "Copied WAL segments from the running database")
-	}
-	// Compressed segments (ADR 0047) are decompressed here, so that recovery's restore_command
-	// and pg_waldump read plain segments. Where both forms came, the plain one is kept.
-	if err := sh(gunzipWALScript, nil, restoreWAL); err != nil {
-		return nil, fmt.Errorf("decompress WAL: %w", err)
-	}
-
-	// The WAL must run unbroken from the base backup's start segment: replay stops at the
-	// first segment it cannot fetch. A segment can be missed while the archive is copied (the
-	// shipper moves archived files into .shipped meanwhile) or be absent off-site, so a gap is
-	// fetched again from the source by name; what is still missing decides how far recovery
-	// can really go.
-	listWAL := func() []string {
+	// 3. The WAL from the base backup on, compressed as the archive keeps it (ADR 0047): replay
+	// stops at the first segment it cannot fetch, so what is missing is looked for until nothing is.
+	// The archive of the running database holds the whole window; the copies elsewhere are read
+	// only for what it does not have, and a storage that does not answer stops no other restore.
+	read := func(script string, args ...string) string {
 		var b bytes.Buffer
-		_, _ = r.execIn(ctx, created.ID, []string{"sh", "-c", `ls -1 "$1"`, "sh", restoreWAL}, nil, &b, io.Discard)
-		return strings.Fields(b.String())
+		_, _ = r.execIn(ctx, created.ID, append([]string{"sh", "-c", script, "sh"}, args...), nil, &b, io.Discard)
+		return strings.TrimSpace(b.String())
 	}
-	var startBuf bytes.Buffer
-	_, _ = r.execIn(ctx, created.ID, []string{"sh", "-c",
-		`sed -n 's/^START WAL LOCATION: .*(file \([0-9A-F]*\)).*/\1/p' "$1/backup_label" 2>/dev/null`, "sh", req.PGData}, nil, &startBuf, io.Discard)
-	start := strings.TrimSpace(startBuf.String())
-	if start == "" { // no backup_label: start at the oldest segment there is
-		for _, n := range listWAL() {
-			if walSegmentName.MatchString(n) && (start == "" || n < start) {
-				start = n
-			}
+	start := read(`sed -n 's/^START WAL LOCATION: .*(file \([0-9A-F]*\)).*/\1/p' "$1/backup_label" 2>/dev/null`, req.PGData)
+	var run, missing []string
+	files := 0
+	look := func() {
+		for _, bad := range strings.Fields(read(dropDamagedWALScript, restoreWAL)) {
+			logf("system", fmt.Sprintf("WAL file %s cannot be read", path.Base(bad)))
 		}
-	}
-	// Where each newer timeline begins (a promotion, ADR 0032), from its history file.
-	timelineStarts := func(names []string) map[string]uint64 {
-		starts := map[string]uint64{}
-		for _, n := range names {
-			m := walHistoryName.FindStringSubmatch(n)
-			if m == nil {
-				continue
-			}
-			var h bytes.Buffer
-			if _, err := r.execIn(ctx, created.ID, []string{"cat", path.Join(restoreWAL, n)}, nil, &h, io.Discard); err == nil {
-				if o, ok := historyStart(h.String()); ok {
+		names := strings.Fields(read(`ls -1 "$1"`, restoreWAL))
+		files = len(names)
+		from := start
+		starts := map[string]uint64{} // where each newer timeline begins (a promotion, ADR 0032)
+		for i, n := range names {
+			names[i] = walBase(n)
+			if m := walHistoryName.FindStringSubmatch(n); m != nil {
+				if o, ok := historyStart(read(`cat "$1/$2"`, restoreWAL, n)); ok {
 					starts[m[1]] = o
 				}
 			}
+			if start == "" && walSegmentName.MatchString(names[i]) && (from == "" || names[i] < from) {
+				from = names[i] // no backup_label: from the oldest segment there is
+			}
 		}
-		return starts
+		run, missing = walRun(names, from, starts)
 	}
-	names := listWAL()
-	run, missing := walRun(names, start, timelineStarts(names))
-	if len(missing) > 0 && req.SourceContainer != "" {
-		for _, m := range missing {
-			var seg bytes.Buffer
-			code, err := r.execIn(ctx, req.SourceContainer, []string{"sh", "-c",
-				`for f in "$1/$2" "$1/.shipped/$2"; do [ -f "$f" ] && exec cat "$f"; done
-for f in "$1/$2.gz" "$1/.shipped/$2.gz"; do [ -f "$f" ] && exec gzip -dc "$f"; done
-exit 1`, "sh", req.SourceArchiveDir, m}, nil, &seg, io.Discard)
-			if err != nil || code != 0 || seg.Len() == 0 {
-				continue
+	fromSource := func(missing []string) error {
+		var list, stderr bytes.Buffer
+		if code, err := r.execIn(ctx, req.SourceContainer, []string{"sh", "-c", `cd "$1" && find . -maxdepth 2 -type f`, "sh", req.SourceArchiveDir}, nil, &list, &stderr); err != nil {
+			return err
+		} else if code != 0 {
+			return fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
+		}
+		wanted := walWanted(strings.Fields(list.String()), start, closed, missing)
+		if len(wanted) == 0 {
+			return nil
+		}
+		pr, pw := io.Pipe()
+		go func() {
+			// A file the shipper moves into .shipped meanwhile is not there for tar: it is missing then,
+			// and asked for again.
+			_, err := r.execIn(ctx, req.SourceContainer, []string{"sh", "-c", `cd "$1" && { tar cf - -T - 2>/dev/null || true; }`, "sh", req.SourceArchiveDir},
+				strings.NewReader(strings.Join(wanted, "\n")+"\n"), pw, io.Discard)
+			pw.CloseWithError(err)
+		}()
+		return sh(takeWALScript, pr, restoreWAL)
+	}
+	if req.SourceContainer != "" {
+		for range 2 {
+			if err := fromSource(missing); err != nil {
+				return nil, fmt.Errorf("copy WAL from the running database: %w", err)
 			}
-			if err := sh(`cat > "$1/$2"`, &seg, restoreWAL, m); err != nil {
-				return nil, fmt.Errorf("copy WAL segment %s: %w", m, err)
+			if look(); len(missing) == 0 {
+				break
 			}
 		}
-		names = listWAL()
-		run, missing = walRun(names, start, timelineStarts(names))
+		logf("system", fmt.Sprintf("Copied %d WAL files from the running database", files))
+	}
+	var away error
+	if req.WALOffsite != nil && req.WALPrefix != "" && (req.SourceContainer == "" || len(missing) > 0) {
+		n, err := r.copyOffsiteWAL(ctx, created.ID, restoreWAL, req, func(keys []string) []string { return walWanted(keys, start, closed, missing) })
+		if err != nil {
+			away = fmt.Errorf("the log kept elsewhere could not be read: %w", err)
+			if req.SourceContainer == "" {
+				return nil, away
+			}
+			logf("system", away.Error())
+		} else {
+			logf("system", fmt.Sprintf("Fetched %d WAL files from off-site storage", n))
+			look()
+		}
 	}
 	if len(run) == 0 {
-		return nil, fmt.Errorf("WAL segment %s, where the base backup starts, is not in the archive; restore from a newer base backup", start)
+		if away != nil {
+			return nil, away
+		}
+		logf("system", fmt.Sprintf("WAL segment %s, where the base backup starts, is missing", start))
+		return nil, errors.New("the log does not reach back to the backup it starts from: choose a later moment")
 	}
 	lastSeg := run[len(run)-1]
-	if len(missing) > 0 {
-		logf("system", fmt.Sprintf("WAL segment %s is missing from the archive: recovery can replay up to the end of %s, and no further", missing[0], lastSeg))
+	_, end, _ := walOrdinal(lastSeg)
+	_, to, _ := walOrdinal(closed)
+	broken := len(missing) > 0 || end < to
+	if broken {
+		logf("system", fmt.Sprintf("The WAL is not complete: recovery can replay up to the end of %s, and no further", lastSeg))
 	}
 
 	// Recovery to a time stops at the first commit after it; if the replayable WAL has no
 	// commit after the target, Postgres refuses to start. Read the newest commit in the
 	// unbroken run (across a takeover's new timeline) and replay to its end instead when the
 	// target is at or after it.
+	res := &protocol.PITRResult{WALSegments: files}
 	if !req.ToEnd {
-		tail := []string{"sh", "-c",
-			`cd "$1" && shift && for f in "$@"; do [ -f "$f" ] && pg_waldump "$f" 2>/dev/null; done | sed -n 's/.*desc: COMMIT \([0-9-]* [0-9:.]*\) UTC.*/\1/p' | tail -1`,
-			"sh", restoreWAL}
-		tail = append(tail, run[max(0, len(run)-3):]...)
-		var last bytes.Buffer
-		_, _ = r.execIn(ctx, created.ID, tail, nil, &last, io.Discard)
-		lastCommit, perr := time.Parse("2006-01-02 15:04:05.999999", strings.TrimSpace(last.String()))
-		if perr != nil || !target.Before(lastCommit) {
+		lastCommit, err := time.Parse("2006-01-02 15:04:05.999999", read(lastCommitScript, append([]string{restoreWAL}, run[max(0, len(run)-3):]...)...))
+		if err != nil || !target.Before(lastCommit) {
 			req.ToEnd = true
-			if perr == nil && len(missing) > 0 {
-				logf("system", fmt.Sprintf("The newest replayable commit is %s UTC, before the target: restoring to it", lastCommit.Format("2006-01-02 15:04:05")))
-			} else {
-				logf("system", "The target is at or after the newest archived commit; replaying all archived WAL")
+			if res.Short = broken; broken && err == nil {
+				res.Reached = &lastCommit
 			}
+			logf("system", "The target is at or after the newest replayable commit; replaying all the WAL there is")
 		}
 	}
 
 	// 4. Recovery configuration.
-	conf := fmt.Sprintf("\n# Added by Servera for point-in-time recovery\nrestore_command = 'cp %s/%%f \"%%p\"'\n", restoreWAL)
+	until := pgTarget
 	if req.ToEnd {
-		pgTarget = "end of the archived WAL"
-	} else {
-		conf += fmt.Sprintf("recovery_target_time = '%s'\nrecovery_target_action = 'promote'\n", pgTarget)
+		until, pgTarget = "", "end of the archived WAL"
 	}
-	if err := sh(`cat >> "$1/postgresql.auto.conf" && touch "$1/recovery.signal" && chown -R postgres:postgres "$2" && chmod 700 "$1"`,
-		strings.NewReader(conf), req.PGData, req.MountPath); err != nil {
+	if err := sh(recoverScript, strings.NewReader(recoveryConf(restoreWAL, until)), req.PGData); err != nil {
 		return nil, fmt.Errorf("write recovery configuration: %w", err)
 	}
-	var cnt bytes.Buffer
-	_, _ = r.execIn(ctx, created.ID, []string{"sh", "-c", `ls -1 "$1" | wc -l`, "sh", restoreWAL}, nil, &cnt, io.Discard)
-	segments, _ = strconv.Atoi(strings.TrimSpace(cnt.String()))
-	logf("system", fmt.Sprintf("Recovery prepared with %d WAL files, target %s", segments, pgTarget))
-	return &protocol.PITRResult{WALSegments: segments}, nil
+	if err := sh(`chown -R postgres:postgres "$2" && chmod 700 "$1"`, nil, req.PGData, req.MountPath); err != nil {
+		return nil, fmt.Errorf("write recovery configuration: %w", err)
+	}
+	logf("system", fmt.Sprintf("Recovery prepared with %d WAL files, target %s", files, pgTarget))
+	return res, nil
 }
 
-// gunzipWALScript decompresses every <segment>.gz in a directory into <segment>, keeping a plain
-// segment that is already there.
-const gunzipWALScript = `cd "$1" || exit 1
-for f in $(ls | grep -E '^[0-9A-F]{24}\.gz$'); do
-  b=${f%.gz}
-  if [ -f "$b" ]; then rm -f "$f"; else gzip -dc "$f" > "$b.tmp" && mv -f "$b.tmp" "$b" && rm -f "$f" || exit 1; fi
-done`
-
-// copyOffsiteWAL streams all off-site WAL segments, decrypted, as a tar into the helper.
-func (r *Runtime) copyOffsiteWAL(ctx context.Context, helper, dir string, req protocol.PITRRequest) (int, error) {
+// copyOffsiteWAL streams the off-site WAL files that wanted picks, decrypted, into the helper.
+func (r *Runtime) copyOffsiteWAL(ctx context.Context, helper, dir string, req protocol.PITRRequest, wanted func(keys []string) []string) (int, error) {
 	st, err := offsite.Open(ctx, *req.WALOffsite)
 	if err != nil {
 		return 0, err
@@ -522,7 +533,9 @@ func (r *Runtime) copyOffsiteWAL(ctx context.Context, helper, dir string, req pr
 	if err != nil {
 		return 0, err
 	}
-	keys = directChildren(keys, req.WALPrefix)
+	if keys = wanted(directChildren(keys, req.WALPrefix)); len(keys) == 0 {
+		return 0, nil
+	}
 	pr, pw := io.Pipe()
 	n := 0
 	go func() {
@@ -547,7 +560,7 @@ func (r *Runtime) copyOffsiteWAL(ctx context.Context, helper, dir string, req pr
 		pw.CloseWithError(err)
 	}()
 	var stderr strings.Builder
-	code, err := r.execIn(ctx, helper, []string{"tar", "xf", "-", "-C", dir}, pr, io.Discard, &stderr)
+	code, err := r.execIn(ctx, helper, []string{"sh", "-c", takeWALScript, "sh", dir}, pr, io.Discard, &stderr)
 	if err == nil && code != 0 {
 		err = fmt.Errorf("%s", strings.TrimSpace(stderr.String()))
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,7 +30,7 @@ type cliLogin struct {
 	deviceCode string
 	userCode   string
 	client     string
-	agent      string    // the coding agent the command line runs under, as it says itself
+	agent      string    // the coding agent that ran `servera login`, as it says itself; empty for a person
 	project    uuid.UUID // the project linked to its folder, offered on the approval page
 	ip         string    // where the request came from, shown on the approval page
 	userAgent  string
@@ -80,8 +81,8 @@ func userCode() string {
 }
 
 type cliLoginStartRequest struct {
-	Client    string `json:"client,omitempty"`
-	Agent     string `json:"agent,omitempty" description:"The coding agent the command line runs under, when it knows."`
+	Client    string `json:"client,omitempty" description:"The computer it runs on."`
+	Agent     string `json:"agent,omitempty" description:"The coding agent that runs it, such as Claude Code; its token is named after it."`
 	ProjectID string `json:"projectId,omitempty" description:"The project linked to the folder: offered on the approval page, never granted by itself."`
 }
 
@@ -100,8 +101,10 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(), client: truncate(in.Client, 80),
-		agent: cleanAgent(in.Agent), ip: s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(),
+		client: truncate(strings.TrimSuffix(in.Client, ".local"), 80), // a Mac's name on its network, less its ending
+		agent:  cleanAgent(in.Agent),
+		ip:     s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
 	l.project, _ = uuid.Parse(in.ProjectID)
 	s.cli.mu.Lock()
 	s.cli.gc()
@@ -249,11 +252,9 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	l.approving = true
 	s.cli.mu.Unlock()
 	tok, hash := newToken(tokenPrefix)
-	name := "CLI"
+	name := cmp.Or(l.agent, "CLI")
 	if projects != nil {
-		if name = l.agent; name == "" {
-			name = "Agent"
-		}
+		name = cmp.Or(l.agent, "Agent")
 	}
 	if l.client != "" {
 		name += " on " + l.client
@@ -267,7 +268,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]any{"name": name, "via": via, "projects": projects})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, map[string]any{"name": name, "via": via, "projects": projects})
 	s.cli.mu.Lock()
 	l.token, l.approvedBy = tok, &p.UserID
 	s.cli.mu.Unlock()

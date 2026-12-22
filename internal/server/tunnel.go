@@ -99,7 +99,7 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 		return err
 	}
 	if c == nil && s.cfg.CloudflareToken != "" {
-		// The installer's token becomes the installation's (Settings → Cloudflare).
+		// The installer's token becomes the installation's (Settings → Domains).
 		if err := s.saveSealed(ctx, settingCloudflare, cloudflareSettings{Token: s.cfg.CloudflareToken}); err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 		}
 	}
 	if c == nil {
-		return errors.New("no Cloudflare token: add one under Settings → Cloudflare")
+		return errors.New("no Cloudflare token: add one under Settings → Domains")
 	}
 	zones, err := s.cloudflareZones(ctx, c)
 	if err != nil {
@@ -370,7 +370,7 @@ func (c *cfClient) tunnelToken(ctx context.Context, account, id string) (string,
 	var token string
 	err := c.do(ctx, http.MethodGet, "/accounts/"+account+"/cfd_tunnel/"+id+"/token", nil, &token)
 	if err == nil && token == "" {
-		err = cfAPIError{"no connector token for the tunnel"}
+		err = cfAPIError{msg: "no connector token for the tunnel"}
 	}
 	return token, err
 }

@@ -138,12 +138,9 @@ func (s *Store) SaveSignInProvider(ctx context.Context, p SignInProvider, secret
 	return mapErr(err)
 }
 
-func (s *Store) DeleteSignInProvider(ctx context.Context, id uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM sign_in_providers WHERE id=$1`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+func (s *Store) DeleteSignInProvider(ctx context.Context, id uuid.UUID) (name string, err error) {
+	err = s.db.QueryRow(ctx, `DELETE FROM sign_in_providers WHERE id=$1 RETURNING name`, id).Scan(&name)
+	return name, mapErr(err)
 }
 
 // IdentityUser is the account an identity is linked to.
@@ -610,7 +607,7 @@ func (s *Server) githubIdentity(ctx context.Context, token string) (ssoIdentity,
 		Verified bool   `json:"verified"`
 	}
 	if err := s.github.do(ctx, http.MethodGet, "/user/emails", "Bearer "+token, nil, &emails); err != nil {
-		return ssoIdentity{}, fmt.Errorf("the app may not read e-mail addresses: %w", err)
+		return ssoIdentity{}, fmt.Errorf("the app may not read email addresses: %w", err)
 	}
 	id := ssoIdentity{subject: strconv.FormatInt(u.ID, 10), name: u.Name}
 	if id.name == "" {
@@ -635,7 +632,7 @@ func (s *Server) ssoAccount(ctx context.Context, p SignInProvider, id ssoIdentit
 		}
 	}
 	if id.email == "" || !id.verified {
-		return nil, p.Name + " did not confirm your e-mail address, which Servera needs to know who you are."
+		return nil, p.Name + " did not confirm your email address, which Servera needs to know who you are."
 	}
 	domain := strings.ToLower(id.email[strings.LastIndexByte(id.email, '@')+1:])
 	if len(p.AllowedDomains) > 0 && !slices.Contains(p.AllowedDomains, domain) {
@@ -646,7 +643,7 @@ func (s *Server) ssoAccount(ctx context.Context, p SignInProvider, id ssoIdentit
 		// provider would skip, or an administrator's. Its owner connects the provider from their
 		// account, signed in; a provider that only claims the address gets nothing.
 		if u.ID != signedIn && (u.TwoStep || u.Admin) {
-			return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → Account."
+			return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → You."
 		}
 		if err := s.store.LinkIdentity(ctx, p.ID, id.subject, u.ID, id.email); err != nil {
 			return nil, "Signing in failed. Try again."
@@ -821,7 +818,7 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 		s.fail(w, validationError{errors.New("joinRole is viewer, member or admin")})
 		return
 	case p.JoinWorkspaceID != nil && len(p.AllowedDomains) == 0:
-		s.fail(w, validationError{errors.New("joining a workspace without an invitation needs the e-mail domains that may")})
+		s.fail(w, validationError{errors.New("joining a workspace without an invitation needs the email domains that may")})
 		return
 	}
 	if p.Kind == "oidc" {
@@ -838,7 +835,7 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		if _, err := oidc.NewProvider(ctx, p.Issuer); err != nil {
-			s.fail(w, validationError{fmt.Errorf("%s does not answer as an OpenID provider: %v", p.Issuer, err)})
+			s.fail(w, validationError{issuerProblem(p.Issuer, err)})
 			return
 		}
 	} else if p.Kind == "saml" {
@@ -870,6 +867,28 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 	writeJSON(w, status, saved)
 }
 
+// issuerProblem says why an address is no OpenID provider's. What it answered can be a whole web page,
+// so only its first words are kept.
+func issuerProblem(issuer string, err error) error {
+	why := err.Error()
+	var other *oidc.IssuerMismatchError
+	var unreachable *url.Error
+	switch {
+	case errors.As(err, &other):
+		return fmt.Errorf("this provider's issuer is %s", truncate(other.Discovered, 200))
+	case errors.As(err, &unreachable) && unreachable.Timeout():
+		return fmt.Errorf("%s did not answer in time", issuer)
+	case errors.As(err, &unreachable):
+		why = unreachable.Err.Error() // "dial tcp [::1]:443: connect: connection refused"
+		why = why[strings.LastIndex(why, ": ")+1:]
+	case strings.HasPrefix(why, "oidc: failed to decode"):
+		why = "it sent something else than its configuration"
+	default:
+		why, _, _ = strings.Cut(why, ": ") // "404 Not Found: <html>…"
+	}
+	return fmt.Errorf("%s does not answer as an OpenID provider: %s", issuer, strings.TrimSpace(why))
+}
+
 func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSession(w, r) {
 		return
@@ -879,7 +898,8 @@ func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.DeleteSignInProvider(r.Context(), id); err != nil {
+	name, err := s.store.DeleteSignInProvider(r.Context(), id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -887,7 +907,7 @@ func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {
 	if ps, _ := s.store.SignInProviders(r.Context()); len(ps) == 0 {
 		_ = s.store.SetSetting(r.Context(), signInPolicySetting, signInPolicy{})
 	}
-	s.audit(r, nil, "signin.provider.delete", "settings", nil, map[string]string{"id": id.String()})
+	s.audit(r, nil, "signin.provider.delete", "settings", nil, map[string]string{"id": id.String(), "name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

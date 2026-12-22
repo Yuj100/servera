@@ -1725,7 +1725,7 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 	if cfg.Source.Type == model.SourceRepo && isChangeRef(cfg.Source.Branch) {
 		sha, err := s.store.ApprovedCommit(ctx, envID)
 		if err != nil || sha == "" {
-			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
+			return DeploymentSource{}, validationError{errors.New("this preview is of a pull request from a fork: run its commit in the project's settings, under Environments")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
 	}
@@ -2031,11 +2031,11 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		kind = "generated"
 		p, _ := s.store.GetProject(r.Context(), sv.ProjectID)
 		host = s.generatedHost(r.Context(), sv, p, *env, env.Slug == "production")
-		// The service may have it already: its first deployment that answers gets one on its own.
-		// Asking again gives that one, not an error.
+		// The service may have one already: its first deployment that answers gets one on its own.
+		// Asking again gives that one, not an error, nor a second one after the project's name changed.
 		if ds, err := s.store.ListDomains(r.Context(), sv.ID, env.ID); err == nil {
 			for _, d := range ds {
-				if d.Kind == "generated" && strings.EqualFold(d.Hostname, host) {
+				if d.Kind == "generated" && strings.HasSuffix(strings.ToLower(d.Hostname), "."+s.baseDomain()) {
 					writeJSON(w, http.StatusOK, s.withLocalHost(d))
 					return
 				}

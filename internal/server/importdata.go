@@ -85,7 +85,7 @@ func (s *Server) copyService(ctx context.Context, c *railwayClient, projectID uu
 			cp.Counts = []protocol.ImportCount{}
 		}
 		if err != nil {
-			cp.State, cp.Error = "failed", err.Error()
+			cp.State, cp.Error = "failed", upperFirst(err.Error())
 		}
 	})
 	return err
@@ -187,11 +187,16 @@ func countsSummary(engine string, counts []protocol.ImportCount) string {
 	return fmt.Sprintf("✔ Verified %s: the same as on Railway", head)
 }
 
+// plural is a count with its word: "1 object", "14,298 objects".
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
 	}
-	return strconv.Itoa(n) + " " + word + "s"
+	count := strconv.Itoa(n)
+	for i := len(count) - 3; i > 0; i -= 3 {
+		count = count[:i] + "," + count[i:]
+	}
+	return count + " " + word + "s"
 }
 
 // sourceURL is the connection URL of the Railway database through its proxy. The importer
@@ -262,7 +267,7 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return nil, errors.New("the database is not running")
 	}
-	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-restore"); err != nil {
+	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-import"); err != nil {
 		return nil, fmt.Errorf("safety backup failed, nothing was copied: %w", err)
 	}
 	denv, err := s.store.DeploymentEnv(ctx, dep.ID)

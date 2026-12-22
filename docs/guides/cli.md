@@ -57,10 +57,14 @@ servera login https://servera.example.com
 
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
-CLI), check the client name, address and time shown, and click **Authorize**; the CLI receives an API token named "CLI on <hostname>" and stores
-it in `~/.config/servera/config.json` (mode 0600). `--browserless` prints the URL instead of
-opening a browser (SSH sessions, containers). A paired phone approves it too: in the Servera app,
+CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
+an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+**Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
+sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
+
+An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
+<hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
 
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,
 see [API tokens](api-tokens.md)) and either run
@@ -229,14 +233,14 @@ servera volume files download 18/docker/PG_VERSION -s Postgres
 ```
 
 The remote exit code becomes the CLI's exit code. Sessions go through the control plane, which
-checks your project role and writes an audit log entry; nothing is opened on the nodes.
+checks your project role and writes an Activity Log entry; nothing is opened on the servers.
 
-The dashboard has the same sessions in a service's **Terminal** tab: a shell in the running
-container, and for a database a **Database client** tab that opens what `servera connect` opens.
-The same rules apply: any member can open a shell in an app, while a database's shell and client
-both need a project admin (the tab is not shown to others on a database), and each session is
-written to the audit log. When a service runs more than one replica, the tab picks
-which one. **Restart** opens a fresh session; the old one ends when you leave the tab.
+The dashboard has the same sessions: **Terminal**, in a service's menu and in Search, opens a shell in
+the running container. A database opens with its own client, as `servera connect` does, with **Shell**
+beside it. The same rules apply: any member can open a shell in an app, while a database's shell and
+client both need a project admin, and each session is written to the audit log. When a service runs
+more than one replica, you choose which one. A session that ended says why; **Reconnect** opens a new
+one under what is on the screen. Going back ends the session.
 
 ## Backups and point-in-time recovery
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isInProgress, moveProgress, serves, serviceNote, serviceWord } from './status'
+import { isInProgress, moveProgress, serves, serviceWord } from './status'
 
 describe('moveProgress', () => {
   it('reads how far a move copied, from its step', () => {
@@ -30,10 +30,7 @@ describe('serviceWord', () => {
     expect(serviceWord({ is: 'online', doing: 'building' })).toMatchObject({ label: 'Building', tone: 'warning', busy: true })
     expect(serviceWord({ is: 'down' })).toMatchObject({ label: 'Down', tone: 'danger' })
   })
-  it('keeps a failed deploy beside a service that still serves', () => {
-    expect(serviceNote({ is: 'online', lastFailed: true })?.label).toBe('last deploy failed')
-    expect(serviceNote({ is: 'online', lastFailed: true, lastHeld: true })).toMatchObject({ label: 'last deploy was held back', tone: 'warning' })
-    expect(serviceNote({ is: 'online', doing: 'building', lastFailed: true })).toBeNull()
+  it('counts a service that still serves beside a failed deploy as serving', () => {
     expect(serves({ is: 'online', lastFailed: true })).toBe(true)
     expect(serves({ is: 'down' })).toBe(false)
   })

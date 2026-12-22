@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest'
+import type { APIToken } from '@/lib/types'
+import { factsOf, tokensOf, waysToUse } from './tokens'
+
+const NOW = Date.parse('2026-03-10T12:00:00Z')
+const token = (id: string, o: Partial<APIToken> = {}): APIToken => ({
+  id,
+  name: id,
+  prefix: 'srv_1a2b',
+  role: 'member',
+  projects: ['shop'],
+  createdAt: '2026-01-01T00:00:00Z',
+  lastUsedAt: null,
+  expiresAt: null,
+  ...o,
+})
+
+it('lists what was made for this project alone, the last used first and the ended last', () => {
+  const rows = tokensOf(
+    [
+      token('all', { projects: null }),
+      token('both', { projects: ['shop', 'blog'] }),
+      token('ended', { lastUsedAt: '2026-03-01T00:00:00Z', expiresAt: '2026-03-02T00:00:00Z' }),
+      token('old', { lastUsedAt: '2026-02-01T00:00:00Z' }),
+      token('soon', { lastUsedAt: '2026-03-09T00:00:00Z', expiresAt: '2026-03-12T00:00:00Z' }),
+      token('new', { createdAt: '2026-03-10T11:59:00Z' }),
+    ],
+    'shop',
+    NOW,
+  )
+  expect(rows.map((t) => [t.id, t.state])).toEqual([
+    ['new', 'live'],
+    ['soon', 'soon'],
+    ['old', 'live'],
+    ['ended', 'expired'],
+  ])
+})
+
+it('says what a token may do and until when', () => {
+  const [t] = tokensOf([token('ci', { role: null, expiresAt: '2026-03-20T00:00:00Z' })], 'shop', NOW)
+  expect(factsOf(t)[0]).toBe('srv_1a2b…')
+  expect(factsOf(t)[1]).toBe('Full')
+  expect(factsOf(t)[3]).toMatch(/^Expires .*Mar/)
+})
+
+it('writes the settings of an agent as JSON', () => {
+  const ways = waysToUse('srv_secret', 'https://panel.example.com')
+  expect(ways.shell).toContain('SERVERA_TOKEN=srv_secret')
+  expect(JSON.parse(ways.agent).mcpServers.servera.env).toEqual({ SERVERA_URL: 'https://panel.example.com', SERVERA_TOKEN: 'srv_secret' })
+})

@@ -1,520 +1,390 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { ReactFlowProvider } from '@xyflow/react'
-import { ArrowLeft, CircleAlert, FileUp, Info, Link2, Sparkles, Wand2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { MarkLoader } from '@/app/Logo'
+import { changesPill } from '@/features/project/changesPill'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
-import { TabsList, TabsRoot, TabsTrigger } from '@/components/ui/Tabs'
-import { api, errorMessage } from '@/lib/api'
-import { useWorkspace } from '@/lib/workspace'
+import { Segmented } from '@/components/ui/Tabs'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { pluralize } from '@/lib/format'
+import { useMediaQuery } from '@/lib/mediaQuery'
+import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys, useProject } from '@/lib/queries'
-import type { ComposeChoice, ComposePlan, ComposePreview, ComposePublic } from '@/lib/types'
-import { ComposeInspector } from './ComposeInspector'
-import { ComposePreviewCanvas } from './ComposePreviewCanvas'
-import { COMPOSE_HANDOFF } from './composeText'
-import { highlightYAML } from './yamlHighlight'
+import type { ComposeChoice, ComposePreview, ComposeRequest } from '@/lib/types'
+import { useWorkspace } from '@/lib/workspace'
+import { COMPOSE_HANDOFF, missingImage } from './composeText'
+import { EXAMPLE } from './example'
+import { showLine } from './editing'
+import { FileEditor } from './FileEditor'
+import { FileValues } from './FileValues'
+import { ImportPill, ProjectName } from './ImportPill'
+import { PlanMap } from './PlanMap'
+import { PlannedServiceDialog } from './PlannedServiceDialog'
+import { isAway, isGone, leftOut, readProblem, whyNot, type Problem } from './problem'
+import { projectName } from './projectName'
+import { answers, linkIn, typedOnly, unanswered } from './values'
 
-const EXAMPLE = `services:
-  wordpress:
-    image: wordpress:6
-    ports: ["80:80"]
-    environment:
-      WORDPRESS_DB_HOST: db
-      WORDPRESS_DB_USER: wordpress
-      WORDPRESS_DB_PASSWORD: \${DB_PASSWORD}
-      WORDPRESS_DB_NAME: wordpress
-    volumes:
-      - wordpress:/var/www/html
-    depends_on: [db]
+const MAX = 256 * 1024
 
-  db:
-    image: mariadb:11.4
-    environment:
-      MARIADB_DATABASE: wordpress
-      MARIADB_USER: wordpress
-      MARIADB_PASSWORD: \${DB_PASSWORD}
-      MARIADB_RANDOM_ROOT_PASSWORD: "1"
-    volumes:
-      - db:/var/lib/mysql
-
-volumes:
-  wordpress:
-  db:
-`
-
-type Source = 'paste' | 'file' | 'url'
-
-function secret(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return v
-}
-
+/**
+ * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
+ * dropped anywhere, or fetched when it is only a link; nothing is created until Import.
+ */
 export function ComposeImportPage() {
-  const { current: workspace } = useWorkspace()
   const { project: projectId } = useSearch({ strict: false }) as { project?: string }
   const project = useProject(projectId ?? '')
+  const { current: workspace } = useWorkspace()
   const navigate = useNavigate()
-  const [source, setSource] = useState<Source>('paste')
-  const [content, setContent] = useState(() => {
-    const handed = sessionStorage.getItem(COMPOSE_HANDOFF)
-    if (handed) sessionStorage.removeItem(COMPOSE_HANDOFF)
-    return handed ?? ''
-  })
-  const [url, setUrl] = useState('')
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [choices, setChoices] = useState<Record<string, ComposeChoice>>({})
-  const [selected, setSelected] = useState<string>()
-  const [name, setName] = useState('')
+  const qc = useQueryClient()
+  const narrow = useMediaQuery('(max-width: 47.99rem)')
+  const [view, setView] = useState<'file' | 'map'>('file')
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const chooser = useRef<HTMLInputElement>(null)
 
-  const request = useDebounced({ content, values, choices }, 450)
-  const preview = useQuery({
-    queryKey: keys.composePreview(projectId, request),
-    queryFn: () => api.composePreview({ ...request, projectId }),
-    enabled: request.content.trim().length > 0,
-    placeholderData: keepPreviousData,
+  const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? '')
+  // Taken only once the page stands: React may begin to draw it more than once.
+  useEffect(() => sessionStorage.removeItem(COMPOSE_HANDOFF), [])
+  /** Where the file came from, for the project's name. */
+  const [origin, setOrigin] = useState<string>()
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [choices, setChoices] = useState<Record<string, ComposeChoice>>({})
+  const [name, setName] = useState<string>()
+  const [open, setOpen] = useState<string>()
+  const [asked, setAsked] = useState(false)
+
+  // ---- reading the file -------------------------------------------------------------------------
+
+  const now = useMemo<ComposeRequest>(() => ({ content, values: typedOnly(typed), choices }), [content, typed, choices])
+  const read = (r: ComposeRequest) => ({
+    queryKey: keys.composePreview(projectId, r),
+    queryFn: () => api.composePreview({ ...r, projectId }),
     retry: false,
     staleTime: Infinity,
   })
-  const fetchURL = useMutation({
-    mutationFn: () => api.composePreview({ url: url.trim(), values, choices, projectId }),
-    onSuccess: (p) => {
-      setContent(p.content)
-      setSource('paste')
-      toast.success('Fetched the file')
+  // A link is replaced by the file it leads to.
+  const latest = useRef(content)
+  const fetchFile = useMutation({
+    mutationFn: (url: string) => api.composePreview({ url, projectId }),
+    meta: { silent: true },
+    onSuccess: (p, url) => {
+      if (linkIn(latest.current) !== url) return
+      qc.setQueryData(keys.composePreview(projectId, { content: p.content, values: {}, choices: {} }), p)
+      replace(p.content, url)
     },
   })
+  const link = linkIn(content)
 
-  const plan: ComposePlan | undefined = content.trim() ? preview.data?.plan : undefined
-  // A service that left the file (edited away) is no longer selected.
-  const selectedService = plan?.services.find((s) => s.name === selected)
-
-  const missing = (plan?.variables ?? []).filter((v) => v.required && !values[v.name]?.trim())
-  const defaultName = useMemo(() => {
-    const app = plan?.services.find((s) => !s.managed && !s.database) ?? plan?.services[0]
-    return app?.name ?? 'compose'
-  }, [plan])
-
-  const doImport = useMutation({
-    mutationFn: async () => {
-      let pid = projectId
-      if (!pid) {
-        const created = await api.createProject({ name: name.trim() || defaultName, workspaceId: workspace?.id })
-        pid = created.project.id
-      }
-      await api.importCompose(pid, { content, values, choices })
-      return pid
-    },
-    onSuccess: (pid) => {
-      toast.success(`Imported ${pluralize(plan?.services.length ?? 0, 'service')}`)
-      void navigate({ to: '/projects/$projectId', params: { projectId: pid } })
-    },
+  // Typing is waited for; a file that came in whole, and a choice, are read at once.
+  const hurry = useRef(true)
+  const [request, setRequest] = useState(now)
+  const settle = useEffectEvent(() => {
+    setRequest(now)
+    if (link && link !== fetchFile.variables) fetchFile.mutate(link)
+  })
+  useEffect(() => {
+    latest.current = now.content ?? ''
+    const t = setTimeout(settle, hurry.current ? 0 : 450)
+    hurry.current = false
+    return () => clearTimeout(t)
+  }, [now])
+  const preview = useQuery({
+    ...read(request),
+    enabled: !!request.content?.trim() && !linkIn(request.content),
+    // Back from giving a private image its registry, in another tab.
+    refetchOnWindowFocus: (q) => (q.state.data?.plan.services.some(missingImage) ? 'always' : false),
   })
 
-  const choose = (service: string, c: ComposeChoice) => setChoices((prev) => ({ ...prev, [service]: { ...prev[service], ...c } }))
-  const busy = preview.isFetching || request.content !== content
-  const problem = content.trim() && preview.isError ? errorMessage(preview.error) : ''
-  const error = problem && problem[0].toUpperCase() + problem.slice(1)
-  // The YAML parser names the line it stopped at; the editor marks it.
-  const errorLine = Number(/\bline (\d+)\b/.exec(error)?.[1] ?? 0) || undefined
-  const editor = useRef<HTMLTextAreaElement>(null)
-  const goToLine = (line: number) => {
-    const t = editor.current
-    if (!t) return
-    const start = content.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0)
-    t.focus()
-    t.setSelectionRange(start, start)
-    t.scrollTop = Math.max(0, (line - 1) * LINE_HEIGHT - t.clientHeight / 3)
+  // The last plan that could be read stays on the map while the file is being changed.
+  const [plan, setPlan] = useState<ComposePreview>()
+  if (preview.data && preview.data !== plan && content.trim()) setPlan(preview.data)
+  if (!content.trim() && plan) setPlan(undefined)
+
+  const replace = (text: string, from?: string) => {
+    hurry.current = true
+    setPlan(undefined)
+    setOrigin(from)
+    setChoices({})
+    setAsked(false)
+    setContent(text)
+    if (narrow && text.trim()) setView('map')
   }
-  const canImport = !!plan && plan.services.length > 0 && !error && missing.length === 0 && !busy
+  const take = (f: File | undefined) => {
+    if (!f) return
+    if (f.size > MAX) return void toast.error(`${f.name} is larger than 256 KiB`)
+    if (!/\.ya?ml$/i.test(f.name)) return void toast.error(`${f.name} is not a Compose file: choose a .yml or .yaml file`)
+    void f.text().then((text) => replace(text))
+  }
 
-  return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<ArrowLeft className="size-4" />}
-          onClick={() => (projectId ? void navigate({ to: '/projects/$projectId', params: { projectId } }) : void navigate({ to: '/new' }))}
-        >
-          Back
-        </Button>
-        <h1 className="text-subtitle font-semibold">Import a Docker Compose file</h1>
-        {projectId && project.data && <span className="text-body text-fg-muted">into {project.data.project.name}</span>}
-      </header>
+  const failure = request !== now ? undefined : link ? (fetchFile.variables === link ? fetchFile.error : undefined) : preview.error
+  const problem = useMemo<Problem | undefined>(() => {
+    if (!failure) return undefined
+    return isAway(failure) || isGone(failure) ? { text: whyNot(failure) } : readProblem(errorMessage(failure), content)
+  }, [failure, content])
+  // Nothing in the file is wrong: a link that did not answer, or Servera itself.
+  const elsewhere = failure && !isGone(failure) && (link || !isApiError(failure) || failure.status < 400 || failure.status >= 500)
+  const again = elsewhere ? () => (link ? fetchFile.mutate(link) : void preview.refetch()) : undefined
+  const reading = link ? fetchFile.isPending : preview.isFetching
+  // On a phone the map comes first, unless the file has to be mended.
+  const trouble = !!problem
+  const [wasTrouble, setWasTrouble] = useState(trouble)
+  if (trouble !== wasTrouble) {
+    setWasTrouble(trouble)
+    if (trouble) setView('file')
+  }
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <aside className="flex max-h-[55%] w-full shrink-0 flex-col overflow-y-auto border-b border-border md:max-h-none md:w-[440px] md:overflow-visible md:border-r md:border-b-0">
-          <div className="px-5 pt-4">
-            <TabsRoot value={source} onValueChange={(v) => setSource(v as Source)}>
-              <TabsList label="Where the file comes from">
-                <TabsTrigger value="paste">Paste</TabsTrigger>
-                <TabsTrigger value="file">File</TabsTrigger>
-                <TabsTrigger value="url">URL</TabsTrigger>
-              </TabsList>
-            </TabsRoot>
-          </div>
+  const toLine = (line: number) => {
+    setView('file')
+    requestAnimationFrame(() => showLine(editor.current, line))
+  }
+  const remarks = useMemo(() => (problem || !plan || plan !== preview.data ? [] : leftOut(content, plan.plan)), [problem, plan, preview.data, content])
 
-          {source === 'url' && (
-            <form
-              className="flex gap-2 px-5 pb-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (url.trim()) fetchURL.mutate()
-              }}
-            >
-              <Input
-                aria-label="URL of the Compose file"
-                placeholder="https://github.com/owner/repo/blob/main/compose.yaml"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                className="font-mono text-caption"
-                autoFocus
-              />
-              <Button type="submit" icon={<Link2 className="size-3.5" />} loading={fetchURL.isPending} disabled={!url.trim()}>
-                Fetch
-              </Button>
-            </form>
-          )}
-          {source === 'file' && (
-            <FileDrop
-              onFile={(text) => {
-                setContent(text)
-                setSource('paste')
-              }}
-            />
-          )}
+  const services = plan?.plan.services ?? []
+  const variables = useMemo(() => {
+    const known = plan?.plan.variables ?? []
+    const more = (problem?.needs ?? []).filter((n) => !known.some((v) => v.name === n))
+    return [...known, ...more.map((n) => ({ name: n, required: true, usedBy: [] }))]
+  }, [plan, problem])
+  // The person's choice shows at once; the plan that follows it arrives a moment later.
+  const opened = services.find((s) => s.name === open)
+  const shown = opened && {
+    ...opened,
+    managed: choices[opened.name]?.managed ?? opened.managed,
+    public: choices[opened.name]?.public ?? opened.public,
+  }
 
-          <div className="min-h-0 flex-1 px-5 pb-3">
-            <CodeArea ref={editor} value={content} onChange={setContent} invalid={!!error} errorLine={errorLine} />
-          </div>
-          {error && (
-            <p role="alert" className="mx-5 mb-3 flex gap-2 rounded-control bg-danger-soft px-3 py-2 text-caption leading-snug text-danger">
-              <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 break-words">{error}</span>
-              {errorLine && (
-                <button
-                  type="button"
-                  onClick={() => goToLine(errorLine)}
-                  className="shrink-0 font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current"
-                >
-                  Go to Line {errorLine}
-                </button>
-              )}
-            </p>
-          )}
+  // ---- importing --------------------------------------------------------------------------------
 
-          {plan && plan.variables.length > 0 && (
-            <Variables
-              plan={plan}
-              values={values}
-              onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))}
-              onGenerate={(names) => setValues((prev) => ({ ...prev, ...Object.fromEntries(names.map((n) => [n, secret()])) }))}
-            />
-          )}
+  const called = plan ? projectName(content, origin, plan.plan) : ''
+  /** The project made for this import: a second try goes into the same one. */
+  const made = useRef<{ id: string; name: string }>(undefined)
+  const run = useMutation({
+    mutationFn: async () => {
+      // The file as it is now, planned again: what is wrong with it is said before anything exists.
+      const fresh = await qc.fetchQuery(read(now)).catch(() => undefined)
+      if (!fresh || unanswered(fresh.plan.variables, typed).length > 0) return undefined
+      const wanted = name?.trim() || called
+      if (!projectId && !made.current) {
+        const { project: p } = await api.createProject({ name: wanted, workspaceId: workspace?.id })
+        made.current = { id: p.id, name: wanted }
+      } else if (made.current && made.current.name !== wanted) {
+        await api.updateProject(made.current.id, { name: wanted })
+        made.current.name = wanted
+      }
+      const id = projectId ?? made.current!.id
+      await api.importCompose(id, { content, values: answers(fresh.plan.variables, typed), choices })
+      return id
+    },
+    // The pill says a failure itself.
+    meta: { silent: true },
+    onError: (err) => {
+      if (!isGone(err)) return
+      // One made here is made anew by the next try.
+      made.current = undefined
+      // Of a given one, reading the file again says so.
+      if (projectId) void preview.refetch()
+    },
+    onSuccess: (id) => {
+      if (!id) return
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
+      void navigate({ to: '/projects/$projectId', params: { projectId: id } })
+    },
+  })
+  // That a given project is gone is said with the file already.
+  const failed = run.error && !(projectId && isGone(run.error)) ? whyNot(run.error) : undefined
+  const allowed = workspace?.role !== 'viewer'
+  const press = () => {
+    if (!allowed || services.length === 0 || run.isPending) return
+    if (problem) return
+    const first = unanswered(variables, typed)[0]
+    if (!first) return run.mutate()
+    setAsked(true)
+    setView('file')
+    requestAnimationFrame(() => document.getElementById(`value-${first.name}`)?.focus())
+  }
 
-          <footer className="space-y-2.5 border-t border-border px-5 py-4">
-            {!projectId && plan && plan.services.length > 0 && (
-              <Input aria-label="Project name" placeholder={defaultName} value={name} onChange={(e) => setName(e.target.value)} />
-            )}
-            {missing.length > 0 && (
-              <p className="text-caption text-warning">
-                {missing.length === 1 ? `${missing[0].name} needs a value.` : `${missing.length} variables need a value.`}
-              </p>
-            )}
-            <Button variant="primary" className="w-full" loading={doImport.isPending} disabled={!canImport} onClick={() => doImport.mutate()}>
-              {plan && plan.services.length > 0 ? `Import ${pluralize(plan.services.length, 'Service')}` : 'Import'}
-            </Button>
-          </footer>
-        </aside>
+  // ---- the page's own keys ----------------------------------------------------------------------
 
-        <main className="relative min-w-0 flex-1 bg-bg">
-          {plan && plan.services.length > 0 && preview.data ? (
-            <ReactFlowProvider>
-              {/* The open inspector takes the right side: the canvas fits in what is left, so the
-                  selected card is never under it. */}
-              <div
-                className={cn(
-                  'absolute inset-y-0 left-0 transition-[opacity,right] duration-surface',
-                  selectedService ? 'right-[432px]' : 'right-0',
-                  busy && 'opacity-80',
-                  error && 'opacity-40',
-                )}
-              >
-                <ComposePreviewCanvas preview={preview.data as ComposePreview} selected={selectedService?.name} onSelect={setSelected} />
-              </div>
-            </ReactFlowProvider>
+  useEffect(() => {
+    // A finger's keyboard would cover the page before anything was read.
+    if (!window.matchMedia('(pointer: coarse)').matches) editor.current?.focus()
+  }, [])
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    // Not with a file in hand: it is kept nowhere else.
+    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || isTypingTarget(e.target) || overlayOpen()) return
+    void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
+  })
+  // Pasted anywhere, it is the file.
+  const onPaste = useEffectEvent((e: ClipboardEvent) => {
+    const text = e.clipboardData?.getData('text/plain')
+    if (!text?.trim() || isTypingTarget(e.target) || overlayOpen()) return
+    e.preventDefault()
+    replace(text)
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [])
+
+  const pill =
+    services.length > 0 &&
+    (allowed ? (
+      <ImportPill
+        project={
+          projectId ? (
+            <ProjectName>{project.data?.project.name}</ProjectName>
           ) : (
-            <EmptyPreview
-              loading={!!content.trim() && preview.isPending}
-              onExample={() => {
-                setContent(EXAMPLE)
-                setSource('paste')
-              }}
-            />
-          )}
-          {plan && plan.services.length > 0 && <Summary plan={plan} />}
-          {selectedService && (
-            <div className="absolute top-4 right-4 bottom-4 flex">
-              <ComposeInspector
-                // The person's choice shows at once; the plan that follows it arrives a moment later.
-                service={{
-                  ...selectedService,
-                  managed: choices[selectedService.name]?.managed ?? selectedService.managed,
-                  public: choices[selectedService.name]?.public ?? selectedService.public,
-                }}
-                onClose={() => setSelected(undefined)}
-                onManaged={(managed) => choose(selectedService.name, { managed, public: managed && selectedService.public === 'domain' ? '' : undefined })}
-                onPublic={(pub: ComposePublic) => choose(selectedService.name, { public: pub })}
+            <label className="-mr-1.5 flex min-w-0 items-center gap-1 text-fg-muted">
+              Project
+              <input
+                value={name ?? called}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && press()}
+                placeholder={called}
+                autoComplete="off"
+                spellCheck={false}
+                className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 font-medium text-fg outline-none transition-colors placeholder:text-fg-subtle hover:bg-surface-2 focus:bg-surface-2"
               />
-            </div>
-          )}
-        </main>
-      </div>
-    </div>
-  )
-}
+            </label>
+          )
+        }
+        count={services.length}
+        run={{ isPending: run.isPending, error: failed, reset: run.reset }}
+        onImport={trouble ? undefined : press}
+      />
+    ) : (
+      <p className={cn(changesPill, 'min-h-11 w-max pr-5 text-fg-muted')}>Viewers cannot import</p>
+    ))
 
-/**
- * A code editor in its simplest form: a textarea whose text is transparent over a coloured copy of
- * it (yamlHighlight); the two scroll together, and the caret and selection are the textarea's own.
- */
-// The editor's line height and top padding, in pixels: the error line's mark is placed by them.
-const LINE_HEIGHT = 20
-const PAD_TOP = 14
-
-function CodeArea({
-  ref,
-  value,
-  onChange,
-  invalid,
-  errorLine,
-}: {
-  ref: Ref<HTMLTextAreaElement>
-  value: string
-  onChange: (v: string) => void
-  invalid: boolean
-  errorLine?: number
-}) {
-  const layer = useRef<HTMLPreElement>(null)
-  const [scrollTop, setScrollTop] = useState(0)
-  const coloured = useMemo(() => highlightYAML(value), [value])
   return (
     <div
-      className={cn(
-        'flex h-full overflow-hidden rounded-card bg-surface-2/60 font-mono text-caption leading-[20px] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[inset_0_0_0_1.5px_var(--accent)]',
-        invalid && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--danger)_50%,transparent)]',
-      )}
+      className="relative flex h-full"
+      onDrop={(e) => {
+        const f = e.dataTransfer.files[0]
+        if (!f) return
+        e.preventDefault()
+        take(f)
+      }}
     >
-      <div className="relative min-w-0 flex-1 overflow-hidden">
-        {errorLine && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] shadow-[inset_2px_0_0_var(--danger)]"
-            style={{ top: PAD_TOP + (errorLine - 1) * LINE_HEIGHT - scrollTop, height: LINE_HEIGHT }}
-          />
-        )}
-        <pre
-          ref={layer}
-          aria-hidden
-          className="pointer-events-none absolute inset-0 m-0 overflow-hidden px-4 py-3.5 font-[inherit] whitespace-pre text-fg"
-        >
-          {coloured}
-          {/* a last empty line keeps the layer as tall as the textarea's content */}
-          {' '}
-        </pre>
-        <textarea
-          ref={ref}
-          aria-label="Compose file"
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          wrap="off"
-          placeholder={'services:\n  web:\n    image: nginx\n    ports: ["80:80"]'}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onScroll={(e) => {
-            const t = e.currentTarget
-            setScrollTop(t.scrollTop)
-            if (layer.current) {
-              layer.current.scrollTop = t.scrollTop
-              layer.current.scrollLeft = t.scrollLeft
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Tab') return
-            e.preventDefault()
-            const t = e.currentTarget
-            const { selectionStart: a, selectionEnd: b } = t
-            onChange(value.slice(0, a) + '  ' + value.slice(b))
-            requestAnimationFrame(() => t.setSelectionRange(a + 2, a + 2))
-          }}
-          className="absolute inset-0 h-full w-full resize-none bg-transparent px-4 py-3.5 text-transparent caret-[var(--fg)] outline-none selection:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)] placeholder:text-fg-subtle"
+      {/* Under the bar, and like it: what scrolls fades as it comes near. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 *:pointer-events-auto md:hidden">
+        <Segmented
+          label="Show"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'file', label: 'File' },
+            { value: 'map', label: 'Map' },
+          ]}
         />
       </div>
-    </div>
-  )
-}
 
-function FileDrop({ onFile }: { onFile: (text: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
-  const read = (f: File | undefined) => {
-    if (!f) return
-    if (f.size > 256 * 1024) {
-      toast.error('The file is larger than 256 KiB')
-      return
-    }
-    void f.text().then(onFile)
-  }
-  return (
-    <div className="px-5 pb-3">
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setOver(false)
-          read(e.dataTransfer.files[0])
-        }}
+      <div
         className={cn(
-          'flex w-full flex-col items-center gap-1.5 rounded-card px-4 py-6 text-center text-body text-fg-muted transition-colors',
-          'shadow-[inset_0_0_0_1px_var(--border-strong)] [border-style:dashed] hover:bg-surface-2/60',
-          over && 'bg-[color-mix(in_srgb,var(--accent)_8%,transparent)] text-fg shadow-[inset_0_0_0_1.5px_var(--accent)]',
+          'flex flex-col gap-3 md:w-[clamp(340px,38vw,560px)] md:shrink-0 md:pt-6 md:pb-4 md:pl-4',
+          'max-md:min-w-0 max-md:flex-1 max-md:overflow-y-auto max-md:px-4 max-md:pt-16 max-md:pb-[calc(var(--foot)+44px)]',
+          view === 'map' && 'max-md:hidden',
         )}
       >
-        <FileUp className="size-5" aria-hidden />
-        <span>
-          Drop <span className="font-mono text-caption">docker-compose.yml</span> here, or choose it
-        </span>
-      </button>
-      <input ref={input} type="file" accept=".yml,.yaml,application/yaml,text/yaml" className="hidden" onChange={(e) => read(e.target.files?.[0])} />
-    </div>
-  )
-}
-
-function Variables({
-  plan,
-  values,
-  onChange,
-  onGenerate,
-}: {
-  plan: ComposePlan
-  values: Record<string, string>
-  onChange: (name: string, value: string) => void
-  onGenerate: (names: string[]) => void
-}) {
-  const empty = plan.variables.filter((v) => v.secret && !values[v.name])
-  return (
-    <section className="max-h-[38%] shrink-0 overflow-y-auto border-t border-border px-5 py-3.5" aria-label="Variables">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-micro font-semibold tracking-wide text-fg-subtle uppercase">Variables · {plan.variables.length}</h2>
-        {empty.length > 0 && (
-          <Button variant="ghost" size="xs" icon={<Wand2 className="size-3" />} onClick={() => onGenerate(empty.map((v) => v.name))}>
-            Generate {empty.length === 1 ? 'Secret' : 'Secrets'}
-          </Button>
-        )}
-      </div>
-      <ul className="space-y-2">
-        {plan.variables.map((v) => (
-          <li key={v.name}>
-            <label className="mb-1 flex items-baseline gap-2 text-caption">
-              <span className="font-mono font-medium">{v.name}</span>
-              {v.required && !values[v.name] && <span className="size-1.5 rounded-full bg-warning" aria-label="needs a value" />}
-              <span className="ml-auto truncate text-fg-subtle">{v.usedBy.join(', ')}</span>
-            </label>
-            <div className="flex gap-1.5">
-              <Input
-                aria-label={v.name}
-                value={values[v.name] ?? ''}
-                placeholder={v.default ? `${v.default} (default)` : v.required ? 'needs a value' : ''}
-                onChange={(e) => onChange(v.name, e.target.value)}
-                className="h-8 font-mono text-caption"
-              />
-              {v.secret && (
-                <Button size="sm" className="h-8" aria-label={`Generate ${v.name}`} title="Generate a random secret" onClick={() => onGenerate([v.name])}>
-                  <Wand2 className="size-3.5" />
-                </Button>
+        <section className="pane flex flex-1 flex-col divide-y divide-border overflow-clip max-md:min-h-[50dvh] max-md:flex-[1_0_auto] md:min-h-0">
+          <div className="flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
+            <FileEditor
+              ref={editor}
+              value={content}
+              onChange={(v, whole) => {
+                hurry.current = whole
+                if (!v.trim() || !content.trim()) setOrigin(undefined)
+                if (whole && narrow && !content.trim()) setView('map')
+                setContent(v)
+              }}
+              onLeave={() => document.getElementById(variables.length > 0 ? 'values' : 'plan')?.focus()}
+              onSubmit={press}
+              problemLine={problem?.line}
+            >
+              {content === '' && (
+                <div className="absolute top-12 left-5 flex flex-wrap gap-2 font-sans">
+                  <Button onClick={() => chooser.current?.click()}>Choose File…</Button>
+                  <Button variant="ghost" onClick={() => replace(EXAMPLE)}>
+                    Try an Example
+                  </Button>
+                </div>
               )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-/** What the import makes, in one line, and what it leaves out. */
-function Summary({ plan }: { plan: ComposePlan }) {
-  const dbs = plan.services.filter((s) => s.managed && s.database !== 'bucket').length
-  const buckets = plan.services.filter((s) => s.managed && s.database === 'bucket').length
-  const domains = plan.services.filter((s) => s.public === 'domain').length
-  const builds = plan.services.filter((s) => s.build).length
-  const notes = plan.services.reduce((n, s) => n + (s.notCarried?.length ?? 0), 0)
-  const parts = [
-    pluralize(plan.services.length, 'service'),
-    dbs ? pluralize(dbs, 'managed database') : '',
-    buckets ? pluralize(buckets, 'bucket') : '',
-    domains ? pluralize(domains, 'domain') : '',
-    builds ? `${builds} to connect to a repository` : '',
-  ].filter(Boolean)
-  const extra: ReactNode[] = [
-    ...(plan.skipped ?? []).map((s) => `${s.name} is left out: ${s.reason}.`),
-    ...(plan.notes ?? []),
-  ]
-  return (
-    <div className="pointer-events-none absolute top-4 left-4 flex max-w-[calc(100%-2rem)] lg:max-w-[min(560px,calc(100%-440px))] flex-col gap-2">
-      <div className="pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-material px-3.5 py-1.5 text-caption shadow-[0_0_0_1px_var(--border-strong),0_8px_24px_-12px_rgb(0_0_0/0.4)] backdrop-blur-xl">
-        <Sparkles className="size-3.5 text-fg-muted" aria-hidden />
-        {parts.join(' · ')}
-        {notes > 0 && <span className="text-warning">· {pluralize(notes, 'setting')} not carried over</span>}
+            </FileEditor>
+          </div>
+          {[...(problem && !narrow ? [problem] : []), ...remarks].map((p) => (
+            <Remark key={p.text} on={p} onShow={toLine} onAgain={p === problem ? again : undefined} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />
+          ))}
+        </section>
+        <FileValues
+          variables={variables}
+          typed={typed}
+          onType={(k, v) => setTyped((prev) => ({ ...prev, [k]: v }))}
+          asked={asked}
+          className="shrink-0 max-md:order-first md:max-h-[45%] md:overflow-y-auto"
+        />
+        <input
+          ref={chooser}
+          type="file"
+          accept=".yml,.yaml,application/yaml,text/yaml"
+          className="hidden"
+          onChange={(e) => {
+            take(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
       </div>
-      {extra.map((e, i) => (
-        <p
-          key={i}
-          className="pointer-events-auto flex w-fit gap-2 rounded-control bg-material px-3 py-1.5 text-caption text-fg-muted shadow-[0_0_0_1px_var(--border)] backdrop-blur-xl"
-        >
-          <Info className="mt-px size-3.5 shrink-0" aria-hidden />
-          {e}
-        </p>
-      ))}
+
+      {(!narrow || view === 'map') && (
+        <section id="plan" aria-label="What the file becomes" tabIndex={-1} className="min-h-0 min-w-0 flex-1 outline-none md:relative">
+          <div className={cn('h-full transition-opacity duration-surface', trouble && 'pointer-events-none opacity-40')} inert={trouble}>
+            <PlanMap preview={plan} onOpen={setOpen} />
+          </div>
+          {reading && !plan && <MarkLoader label="Reading the file" className="pointer-events-none absolute inset-0 animate-appear" />}
+          {!narrow && pill}
+        </section>
+      )}
+      {narrow && (problem ? <Remark on={problem} onShow={toLine} onAgain={again} className={cn(changesPill, 'min-h-11 w-max rounded-panel text-danger', !again && 'pr-5')} /> : pill)}
+
+      <PlannedServiceDialog
+        service={shown}
+        variables={variables}
+        typed={typed}
+        onChoose={(c) => {
+          hurry.current = true
+          setChoices((prev) => ({ ...prev, [open!]: { ...prev[open!], ...c } }))
+        }}
+        onClose={() => setOpen(undefined)}
+      />
     </div>
   )
 }
 
-function EmptyPreview({ loading, onExample }: { loading: boolean; onExample: () => void }) {
-  return (
-    <div className="flex h-full items-center justify-center p-8">
-      <div className="max-w-sm text-center animate-rise">
-        <h2 className="text-title font-semibold">{loading ? 'Reading the file…' : 'Your services appear here'}</h2>
-        <p className="mt-2 text-lead leading-relaxed text-fg-muted">
-          Paste a Compose file, drop one, or give its URL. Each service becomes a Servera service, and its databases become managed ones,
-          with backups. Nothing is created until you import.
-        </p>
-        {!loading && (
-          <Button className="mt-5" onClick={onExample}>
-            Try an Example
-          </Button>
-        )}
+/** What is to be said about the file, in one sentence; pressing it leads to the line. */
+function Remark({ on, onShow, onAgain, className }: { on: Problem; onShow: (line: number) => void; onAgain?: () => void; className: string }) {
+  const look = cn('flex items-center text-left text-body break-words', className)
+  const said = (
+    <span role="status" className="min-w-0 flex-1">
+      {on.text}
+    </span>
+  )
+  if (onAgain) {
+    return (
+      <div className={cn(look, 'gap-3')}>
+        {said}
+        <Button size="sm" onClick={onAgain}>
+          Try Again
+        </Button>
       </div>
-    </div>
+    )
+  }
+  return (
+    <button type="button" disabled={!on.line} onClick={() => onShow(on.line!)} className={look}>
+      {said}
+    </button>
   )
 }

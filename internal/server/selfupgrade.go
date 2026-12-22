@@ -109,6 +109,8 @@ type UpgradeInfo struct {
 	NodesRunning bool                 `json:"nodesRunning"`
 	NodesCurrent string               `json:"nodesCurrent,omitempty"`
 	NodesDone    []nodeUpgradeOutcome `json:"nodesDone" nullable:"false"`
+	// Auto is when Servera updates by itself; unset while that is off (ADR 0104).
+	Auto *AutoUpgradeInfo `json:"auto,omitempty"`
 }
 
 // UpgradeNode is a server and the agent version it runs.
@@ -140,10 +142,7 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 		var st protocol.UpgradeStatus
 		if err := s.hub.RequestOK(ctx, cp, protocol.RequestUpgradeStatus, struct{}{}, nil, &st); err == nil && st.State != "" {
 			info.Status = &st
-			if st.State == "running" {
-				updated, err := time.Parse(time.RFC3339, st.UpdatedAt)
-				info.Stale = !st.Running || (err == nil && time.Since(updated) > upgradeStale)
-			}
+			info.Stale = wentQuiet(st)
 		}
 		cancel()
 	}
@@ -160,11 +159,15 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	var plan UpgradePlan
 	if s.store.GetSetting(r.Context(), upgradePlanKey, &plan) == nil && plan.Version != "" {
+		if info.Status != nil {
+			plan = s.failPlan(r.Context(), plan, *info.Status)
+		}
 		if nerr == nil {
 			plan = s.settlePlan(r.Context(), plan, nodes)
 		}
 		info.Plan = &plan
 	}
+	info.Auto = s.autoUpgradeInfo(r.Context())
 	s.nodeUp.mu.Lock()
 	info.NodesRunning, info.NodesCurrent = s.nodeUp.running, s.nodeUp.current
 	info.NodesDone = append(info.NodesDone, s.nodeUp.done...)
@@ -176,11 +179,11 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 func (s *Server) upgradeAvailable(ctx context.Context, cp uuid.UUID, cpOnline bool) (bool, string) {
 	switch {
 	case !releaseCheckable(s.cfg.Version):
-		return false, "A build from source: there is no release to upgrade from."
+		return false, "This is a build from source, so there is no release to upgrade it to."
 	case !cpOnline:
-		return false, "The control plane's agent is not connected."
+		return false, "The agent on Servera's own server is not connected, so Servera cannot upgrade itself now."
 	case !s.hub.hasFeature(cp, protocol.FeatureUpgrader):
-		return false, "This server's agent cannot run the upgrader yet: upgrade with the command once."
+		return false, "The agent on Servera's own server is too old to upgrade it. Run the command once; from then on the button does it."
 	}
 	s.updates.mu.Lock()
 	latest := s.updates.latest
@@ -189,7 +192,7 @@ func (s *Server) upgradeAvailable(ctx context.Context, cp uuid.UUID, cpOnline bo
 		return false, "Servera is up to date."
 	}
 	if latest.ImagesURL == "" {
-		return false, "This release publishes no image list: upgrade with the command."
+		return false, "This release can only be installed with the command."
 	}
 	return true, ""
 }
@@ -220,29 +223,50 @@ func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, fmt.Sprintf("the newest release is %s", latest.Version))
 		return
 	}
+	if s.upgradeUnderWay(r.Context()) {
+		writeError(w, http.StatusConflict, "an upgrade is already running")
+		return
+	}
 	server, agent, err := s.releaseImages(r.Context(), latest)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute) // the upgrader's image may need a pull
-	defer cancel()
-	req := protocol.StartUpgradeRequest{Version: latest.Version, ServerImage: server, AgentImage: agent}
-	if err := s.hub.RequestOK(ctx, cp, protocol.RequestStartUpgrade, req, nil, nil); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
-		return
-	}
 	s.audit(r, nil, "system.upgrade", "system", nil, map[string]string{"from": s.cfg.Version, "to": latest.Version})
-	// The new version carries on with the other servers once it runs (ADR 0070).
-	plan := UpgradePlan{Version: latest.Version, From: s.cfg.Version, StartedAt: time.Now().UTC(), Phase: planServera}
-	if err := s.store.SetSetting(r.Context(), upgradePlanKey, plan); err != nil {
-		s.log.Warn("upgrade: keep the plan", "err", err)
-	}
+	plan, ctx := s.beginPlan(r.Context(), latest, false), context.WithoutCancel(r.Context())
+	go func() {
+		if err := s.runUpgrader(ctx, cp, plan, server, agent); err != nil {
+			s.log.Warn("upgrade: not started", "version", plan.Version, "err", err)
+		}
+	}()
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// UpgradePlan is an upgrade started from the dashboard: Servera first, then every other server's
-// agent, which the new version does once it runs (ADR 0070).
+// beginPlan keeps the upgrade before anything of it runs: the page shows it from the click on, while
+// the agent may still pull the upgrader's image, and the new version carries on with it once it
+// runs: the other servers (ADR 0070).
+func (s *Server) beginPlan(ctx context.Context, rel *Release, auto bool) UpgradePlan {
+	p := UpgradePlan{Version: rel.Version, From: s.cfg.Version, StartedAt: time.Now().UTC(), Phase: planServera, Auto: auto}
+	s.savePlan(ctx, p)
+	return p
+}
+
+// runUpgrader starts the upgrader on the control plane's node.
+func (s *Server) runUpgrader(ctx context.Context, cp uuid.UUID, p UpgradePlan, server, agent string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	req := protocol.StartUpgradeRequest{Version: p.Version, ServerImage: server, AgentImage: agent}
+	if err := s.hub.RequestOK(ctx, cp, protocol.RequestStartUpgrade, req, nil, nil); err != nil {
+		now := time.Now().UTC()
+		p.Phase, p.FinishedAt, p.Detail = planFailed, &now, err.Error()
+		s.savePlan(ctx, p)
+		return err
+	}
+	return nil
+}
+
+// UpgradePlan is an upgrade Servera started, from the dashboard or by itself: Servera first, then
+// every other server's agent, which the new version does once it runs (ADR 0070).
 type UpgradePlan struct {
 	Version   string    `json:"version"`
 	From      string    `json:"from"`
@@ -252,6 +276,8 @@ type UpgradePlan struct {
 	Phase      string     `json:"phase" enum:"servera,servers,done,failed"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Detail     string     `json:"detail,omitempty"`
+	// Auto: Servera started it by itself, in its window (ADR 0104).
+	Auto bool `json:"auto,omitempty"`
 }
 
 const (
@@ -279,17 +305,78 @@ func (s *Server) settlePlan(ctx context.Context, p UpgradePlan, nodes []Node) Up
 	return p
 }
 
+// wentQuiet says whether an upgrade that is said to run no longer does, or has said nothing for long.
+func wentQuiet(st protocol.UpgradeStatus) bool {
+	if st.State != "running" {
+		return false
+	}
+	updated, err := time.Parse(time.RFC3339, st.UpdatedAt)
+	return !st.Running || (err == nil && time.Since(updated) > upgradeStale)
+}
+
+// failPlan closes a plan whose upgrade ended before it moved Servera (an image that could not be
+// pulled, a backup that failed): nothing restarted then, so only the upgrader's own report says so.
+func (s *Server) failPlan(ctx context.Context, p UpgradePlan, st protocol.UpgradeStatus) UpgradePlan {
+	if p.Phase != planServera || canonicalVersion(p.Version) == canonicalVersion(s.cfg.Version) {
+		return p
+	}
+	// The report can still be about the try before this one. Its times are whole seconds.
+	at, err := time.Parse(time.RFC3339, st.UpdatedAt)
+	mine := err == nil && canonicalVersion(st.Version) == canonicalVersion(p.Version) && !at.Before(p.StartedAt.Add(-2*time.Second))
+	detail := "it stopped without saying why"
+	switch {
+	case !mine && time.Since(p.StartedAt) < upgradeStale:
+		return p
+	case mine && (st.State == "failed" || st.State == "rolled-back"):
+		detail = st.Detail
+	case mine && !wentQuiet(st):
+		return p
+	}
+	now := time.Now().UTC()
+	p.Phase, p.FinishedAt, p.Detail = planFailed, &now, detail
+	s.savePlan(ctx, p)
+	return p
+}
+
+// closeFailedPlan is failPlan for an upgrade nobody watches.
+func (s *Server) closeFailedPlan(ctx context.Context) {
+	var plan UpgradePlan
+	if s.store.GetSetting(ctx, upgradePlanKey, &plan) != nil || plan.Phase != planServera {
+		return
+	}
+	cp, ok := s.controlPlaneNode(ctx)
+	if !ok || !s.hub.hasFeature(cp, protocol.FeatureUpgrader) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var st protocol.UpgradeStatus
+	if err := s.hub.RequestOK(ctx, cp, protocol.RequestUpgradeStatus, struct{}{}, nil, &st); err == nil {
+		s.failPlan(ctx, plan, st)
+	}
+}
+
+// upgradeUnderWay says whether Servera or its servers are being upgraded now.
+func (s *Server) upgradeUnderWay(ctx context.Context) bool {
+	s.nodeUp.mu.Lock()
+	running := s.nodeUp.running
+	s.nodeUp.mu.Unlock()
+	var plan UpgradePlan
+	return running || (s.store.GetSetting(ctx, upgradePlanKey, &plan) == nil && (plan.Phase == planServera || plan.Phase == planServers))
+}
+
 func (s *Server) savePlan(ctx context.Context, p UpgradePlan) {
 	if err := s.store.SetSetting(context.WithoutCancel(ctx), upgradePlanKey, p); err != nil {
 		s.log.Warn("upgrade: keep the plan", "err", err)
 	}
 }
 
-// followUpgradePlan runs at start: when the dashboard upgraded Servera to this version, it waits for
-// the upgrade to be declared healthy, then upgrades every other server's agent, one at a time.
+// followUpgradePlan runs at start: when Servera was upgraded to this version, it waits for the
+// upgrade to be declared healthy, then upgrades every other server's agent, one at a time. A restart
+// in the middle of the servers goes on with the ones that are left.
 func (s *Server) followUpgradePlan(ctx context.Context) {
 	var plan UpgradePlan
-	if s.store.GetSetting(ctx, upgradePlanKey, &plan) != nil || plan.Phase != planServera {
+	if s.store.GetSetting(ctx, upgradePlanKey, &plan) != nil || (plan.Phase != planServera && plan.Phase != planServers) {
 		return
 	}
 	finish := func(phase, detail string) {
@@ -397,7 +484,7 @@ func (s *Server) followUpgradePlan(ctx context.Context) {
 }
 
 // POST /system/upgrade/nodes {"password", "code"}: upgrade the other servers' agents to this version, one
-// at a time, stopping at the first that fails.
+// at a time, stopping at the first that fails; one that is offline is passed over.
 func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
 		return
@@ -452,7 +539,10 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// upgradeNodes upgrades each node's agent and waits for it to come back on the new version.
+var errOffline = errors.New("the server is offline")
+
+// upgradeNodes upgrades each node's agent and waits for it to come back on the new version. It stops
+// at the first that does not.
 func (s *Server) upgradeNodes(ctx context.Context, nodes []Node, agent string) {
 	defer func() {
 		s.nodeUp.mu.Lock()
@@ -469,6 +559,11 @@ func (s *Server) upgradeNodes(ctx context.Context, nodes []Node, agent string) {
 		s.nodeUp.mu.Unlock()
 	}
 	for _, n := range nodes {
+		// One that is away says nothing about the release: it is left behind, and the others go on.
+		if !s.hub.Online(n.ID) {
+			record(n.Name, errOffline)
+			continue
+		}
 		s.nodeUp.mu.Lock()
 		s.nodeUp.current = n.Name
 		s.nodeUp.mu.Unlock()
@@ -483,7 +578,7 @@ func (s *Server) upgradeNodes(ctx context.Context, nodes []Node, agent string) {
 
 func (s *Server) upgradeNode(ctx context.Context, n Node, agent string) error {
 	if !s.hub.Online(n.ID) {
-		return errors.New("the server is offline")
+		return errOffline
 	}
 	if !s.hub.hasFeature(n.ID, protocol.FeatureUpgrader) {
 		return errors.New("its agent cannot run the upgrader yet: upgrade it with upgrade.sh --agent-only")

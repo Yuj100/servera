@@ -63,7 +63,7 @@ func (s *Store) SetGitHubAccess(ctx context.Context, workspaceID uuid.UUID, acco
 	})
 }
 
-// AllGitHubAccess lists every workspace's accounts, for Settings → Git.
+// AllGitHubAccess lists every workspace's accounts, for Settings → Sources.
 func (s *Store) AllGitHubAccess(ctx context.Context) (map[uuid.UUID][]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT a.workspace_id, a.account FROM github_access a JOIN workspaces w ON w.id=a.workspace_id
 		WHERE w.deleted_at IS NULL ORDER BY a.account`)
@@ -172,7 +172,7 @@ type workspaceGitHub struct {
 	Accounts []string  `json:"accounts" nullable:"false"`
 }
 
-// githubAccessList is every workspace with the GitHub accounts it may use, for Settings → Git.
+// githubAccessList is every workspace with the GitHub accounts it may use, for Settings → Sources.
 func (s *Server) githubAccessList(ctx context.Context) ([]workspaceGitHub, error) {
 	access, err := s.store.AllGitHubAccess(ctx)
 	if err != nil {

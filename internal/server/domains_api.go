@@ -465,9 +465,8 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 		url := panelURLOf(st.Panel, s.tlsMode)
 		if s.signInProviders(ctx) > 0 {
 			out = append(out, domainTodo{ID: "sign-in", State: "info", Title: "Sign-in providers",
-				Detail: "Since the move, sign-in through them uses the new address: it must be registered at each identity provider (for SAML, its entity ID and audience too).",
-				Values: []domainTodoValue{{Label: "OpenID Connect redirect URI", Value: url + "/api/v1/auth/sso/callback"},
-					{Label: "SAML and SCIM", Value: "under " + url + "/api/v1/auth/saml/ and " + url + "/api/v1/scim/v2/ (Settings → Sign-in shows each provider's)"}}})
+				Detail: "Since the move, sign-in through them uses the new address: it must be registered at each identity provider. Settings → People → Sign-In shows the addresses each one needs.",
+				Values: []domainTodoValue{{Label: "Redirect URI", Value: url + "/api/v1/auth/sso/callback"}}})
 		}
 		var app bool
 		if s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM settings WHERE key=$1)`, settingGitHubApp).Scan(&app) == nil && app {

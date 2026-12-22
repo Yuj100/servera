@@ -10,7 +10,7 @@ export function attentionPlace(a: Attention): string {
   return 'Settings'
 }
 
-/** Opens the inspector of a service where an item is fixed: its tab, and the Settings section. */
+/** Opens a service where an item is fixed: the place, the pane of its settings, and what in it lights up. */
 export function useOpenAttention(projectId: string) {
   const navigate = useNavigate()
   return (serviceId: string, a: Attention) => {
@@ -18,7 +18,7 @@ export function useOpenAttention(projectId: string) {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: (prev) => ({ ...prev, service: serviceId, tab, section: a.section, deployment: undefined }),
+      search: (prev) => ({ ...prev, service: serviceId, tab, section: a.section, target: a.target, deployment: undefined }),
     })
   }
 }

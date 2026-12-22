@@ -175,7 +175,7 @@ func TestRegistryDigestWithCredentials(t *testing.T) {
 
 func TestExplainRegistryErrorUnreachable(t *testing.T) {
 	p := explainRegistryError("registry.lan:5000/team", `Get "https://registry.lan:5000/v2/": dial tcp 10.0.0.5:5000: connect: connection refused`)
-	if p == nil || p.Summary != "Servera could not reach registry.lan:5000 to sign in" || !strings.Contains(p.Fix, "saved anyway") {
+	if p == nil || p.Summary != "Servera could not reach registry.lan:5000 to sign in" || !strings.Contains(p.Fix, "save it anyway") {
 		t.Fatalf("got %+v", p)
 	}
 }

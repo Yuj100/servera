@@ -6,35 +6,36 @@ import { isObject, wrapperParts } from './shell'
 
 const BARE_KEY = /^[A-Za-z_$][\w$]*$/
 
-/**
- * A MongoDB value as a tree: objects and arrays open and close, values are coloured by kind
- * (strings, numbers, true/false/null, typed values such as ObjectId("…")), in the shell's notation.
- * The first levels open; deeper or long ones start closed and say what they hold.
- */
 // How a tree opens: by depth and size, or every level open or closed (Expand All, Collapse All).
 type Expand = 'auto' | 'all' | 'none'
 const ExpandContext = createContext<Expand>('auto')
 
-/** Change `expand` together with the tree's key: nodes read it when they first render. */
-export function JsonTree({ value, className, expand = 'auto' }: { value: unknown; className?: string; expand?: Expand }) {
+/**
+ * A value as a tree: objects and arrays open and close, values are coloured by kind, and typed ones
+ * stand in MongoDB's notation (ObjectId("…")). The first levels open; deeper or long ones start
+ * closed and say what they hold. Change `expand` together with the tree's key: nodes read it when
+ * they first render.
+ */
+export function JsonTree({ value, expand = 'auto' }: { value: unknown; expand?: Expand }) {
+  const opens = holds(value) > 0
   return (
     <ExpandContext.Provider value={expand}>
-      <div className={cn('font-mono text-caption leading-[1.65]', className)}>
-        {isObject(value) && !wrapperParts(value) ? (
-          <Entries value={value} depth={0} />
-        ) : Array.isArray(value) ? (
-          <Entries value={value} depth={0} />
-        ) : (
-          <Leaf value={value} />
-        )}
+      {/* The names stand in line with the text around them, the arrows beside it. */}
+      <div className={cn('font-mono text-caption leading-[1.65]', opens && '-ml-[18px]')}>
+        {opens ? <Entries value={value as Record<string, unknown> | unknown[]} depth={0} /> : <Leaf value={value} />}
       </div>
     </ExpandContext.Provider>
   )
 }
 
+/** How many values an object or a list holds; none where it is a value itself. */
+function holds(value: unknown): number {
+  if (Array.isArray(value)) return value.length
+  return isObject(value) && !wrapperParts(value) ? Object.keys(value).length : 0
+}
+
 function Entries({ value, depth }: { value: Record<string, unknown> | unknown[]; depth: number }) {
   const entries: Array<[string, unknown]> = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value)
-  if (entries.length === 0) return <span className="text-fg-subtle">{Array.isArray(value) ? '[]' : '{}'}</span>
   return (
     <ul>
       {entries.map(([k, v]) => (
@@ -53,15 +54,14 @@ function KeyLabel({ name, index }: { name: string; index: boolean }) {
 function shortList(value: unknown): value is unknown[] {
   return (
     Array.isArray(value) &&
-    value.length > 0 &&
     value.every((x) => x === null || typeof x !== 'object' || (isObject(x) && !!wrapperParts(x))) &&
-    JSON.stringify(value).length <= 64
+    value.reduce((n: number, x) => n + (isObject(x) ? JSON.stringify(x).length : String(x).length + 2), 0) <= 64
   )
 }
 
 function Node({ name, index, value, depth }: { name: string; index: boolean; value: unknown; depth: number }) {
-  const nested = ((isObject(value) && !wrapperParts(value)) || Array.isArray(value)) && !shortList(value)
-  const size = nested ? (Array.isArray(value) ? value.length : Object.keys(value as object).length) : 0
+  const size = holds(value)
+  const nested = size > 0 && !shortList(value)
   // Open the first two levels unless they are long; deeper ones open on demand.
   const expand = useContext(ExpandContext)
   const [open, setOpen] = useState(expand === 'all' || (expand === 'auto' && depth < 2 && size <= 25))
@@ -115,10 +115,12 @@ function Node({ name, index, value, depth }: { name: string; index: boolean; val
 function Leaf({ value }: { value: unknown }): ReactNode {
   if (value === null || value === undefined) return <span className="text-[var(--syntax-literal)]">null</span>
   if (typeof value === 'boolean') return <span className="text-[var(--syntax-literal)]">{String(value)}</span>
-  if (typeof value === 'number') return <span className="text-[var(--syntax-number)]">{String(value)}</span>
+  if (typeof value === 'number' || typeof value === 'bigint') return <span className="text-[var(--syntax-number)]">{String(value)}</span>
   if (typeof value === 'string') return value.length > LONG_TEXT ? <LongText value={value} /> : <span className="text-[var(--syntax-string)]">{JSON.stringify(value)}</span>
   if (isObject(value)) {
     const w = wrapperParts(value)
+    // How many bits a number has shows where it is written, not where it is read.
+    if (w && typeof value.$numberLong === 'string') return <span className="text-[var(--syntax-number)]">{value.$numberLong}</span>
     if (w) {
       return (
         <span>

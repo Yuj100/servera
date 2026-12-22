@@ -15,14 +15,16 @@ import { cn } from '@/lib/cn'
 import { describeSchedule } from '@/lib/cron'
 import { domainCopy, domainHref, domainState, openHost, orderDomains, primaryDomain } from '@/lib/domainState'
 import { bytes, count, megabytes, percent, relativeTime } from '@/lib/format'
-import { activitySummary, useFunctionActivity } from '@/lib/functionActivity'
-import { keys, useDeployments, useNodes, useTCPProxies } from '@/lib/queries'
+import { useFunctionActivity } from '@/lib/functionActivity'
+import { keys, useNodes, useTCPProxies } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { serves, serviceWord, toneBg } from '@/lib/status'
-import type { Deployment } from '@/lib/types'
 import { FunctionRequests } from '../functions/FunctionActivity'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
+import { problemOf, type Problem } from './deployment'
+import { useDeploymentActions } from './deploymentActions'
+import { FixButton } from './FixButton'
 import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
 
@@ -47,9 +49,10 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
           </Group>
         )}
         <Reach ctx={ctx} />
-        {serves(state) && <Usage ctx={ctx} />}
+        {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
+        {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
         {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
-        {serverless && serves(state) && <FunctionRequests serviceId={service.id} environmentId={ctx.environment.id} />}
+        {serverless && serves(state) && <FunctionRequests ctx={ctx} />}
         <Replicas ctx={ctx} />
       </Groups>
     </Page>
@@ -64,8 +67,8 @@ const held = (since: string | null | undefined) => (since ? relativeTime(since).
 function Head({ ctx }: { ctx: ServiceContext }) {
   const { service, config, deployment: d, domains, state, next } = ctx.node
   const { actions, dialogs } = useServiceActions(ctx.projectId, ctx.environment.id, ctx.node)
-  // A serverless function says whether it runs now, from its gateway (ADR 0067).
-  const fn = useFunctionActivity(service.id, ctx.environment.id, config.source.type === 'code' && !!config.deploy.scale).data
+  const serverless = config.source.type === 'code' && !!config.deploy.scale
+  const running = useFunctionActivity(service.id, ctx.environment.id, serverless).data?.running ?? 0
   const word = serviceWord(state)
   const domain = primaryDomain(domains)
   const schedule = config.deploy.cronSchedule
@@ -78,13 +81,16 @@ function Head({ ctx }: { ctx: ServiceContext }) {
       ? `${describeSchedule(schedule)} (UTC)`
       : state?.is === 'none' && !config.source.type
         ? 'Connect a repository or an image in Settings'
-        : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
+        : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+          serverless && serves(state)
+          ? running > 1 && `${running} instances`
+          : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.busy ? word.label : fn?.serverless ? activitySummary(fn) : word.label}
+          {word.label}
           {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
@@ -139,37 +145,24 @@ const openButton = 'inline-flex h-9 items-center gap-1.5 rounded-full bg-surface
 
 /** Why it is down, or why its newest deployment did not take over, with the button to what mends it. */
 function Failure({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
-  const { service, state, replicas, config, deployment } = ctx.node
-  const down = state?.is === 'down'
-  const failed = !down && !!state?.lastFailed && !state.doing
-  const list = useDeployments(service.id, ctx.environment.id)
+  const { service, state, replicas, deployment, failed } = ctx.node
   const navigate = useNavigate()
-  if (!down && !failed) return null
-  const newest = list.data?.find((d) => d.status === 'failed' || d.status === 'crashed')
-  const d: Deployment | null | undefined = down && (deployment?.status === 'failed' || deployment?.status === 'crashed') ? deployment : (newest ?? deployment)
+  const open = (id: string) => void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, service: service.id, deployment: id }) })
+  const actions = useDeploymentActions(ctx, (started) => open(started.id))
+  const down = state?.is === 'down'
+  const d = down ? deployment : failed
+  if (!down && !d) return null
   const oom = down && replicas?.some((r) => r.oomKilled)
-  const reason = oom ? 'It ran out of memory.' : d?.statusDetail || 'It stopped without a message.'
-  // Where it is mended, when the reason says it: the build's settings, or the memory limit.
-  const fix = oom
-    ? { section: 'scale', label: 'Raise Its Memory' }
-    : /dockerfile|build\/start commands|build command|start command/i.test(d?.statusDetail ?? '') && config.source.type === 'repo'
-      ? { section: 'build', label: 'Build Settings' }
-      : null
-  const go = (search: Record<string, unknown>) =>
-    void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, service: service.id, ...search }) })
+  const problem: Problem = (d && problemOf(oom ? { ...d, status: 'crashed', statusDetail: 'out of memory' } : d)) ?? { title: 'It stopped by itself' }
   return (
     <section role="alert" className="pane px-5 py-5">
-      {failed && <h2 className="mb-1 text-body font-semibold">The last deployment failed</h2>}
-      <p className="text-lead leading-relaxed break-words">{reason}</p>
+      {!down && <h2 className="mb-1 text-body font-semibold">The last deployment failed</h2>}
+      <p className="text-lead leading-relaxed break-words">{problem.detail ? `${problem.title}. ${problem.detail}` : problem.title}</p>
+      {problem.line && <p className="mt-1.5 font-mono text-caption leading-relaxed break-words">{problem.line}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
-        {fix && (
-          <Button variant="primary" onClick={() => go({ tab: 'settings', section: fix.section })}>
-            {fix.label}
-          </Button>
-        )}
-        <Button variant={fix ? 'secondary' : 'primary'} onClick={() => (d ? go({ deployment: d.id }) : onShowLogs())}>
-          View Logs
-        </Button>
+        {d && <FixButton ctx={ctx} d={d} fix={problem.fix} actions={actions} />}
+        {/* What a running one printed is in the service's log, not in its deployment's. */}
+        {d?.status === 'failed' ? <Button onClick={() => open(d.id)}>View Log</Button> : <Button onClick={onShowLogs}>View Logs</Button>}
       </div>
     </section>
   )

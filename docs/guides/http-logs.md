@@ -7,8 +7,10 @@ Railway's HTTP logs and HTTP metrics.
 
 ## Where to see them
 
-- **Dashboard:** service → Metrics → *HTTP traffic*: requests, error rate and p95 for the last
-  1/6/24 hours, and the most recent requests.
+- **Dashboard:** service → Logs → **Requests**: every request that is still kept, the newest last,
+  with a search over method, path, status (`404`, `5xx`), domain and address; `-` before a word
+  leaves it out. Pressing one shows all of it and what the service wrote meanwhile. The requests and
+  response times of all services are on the project's [Health](observability.md).
 - **CLI:** `servera logs --http`, with Railway's filters:
 
   ```bash

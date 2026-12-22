@@ -1,159 +1,166 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { LogoPicker } from '@/components/LogoPicker'
-import { DoneButton } from '@/components/ui/DoneButton'
-import { CopyField } from '@/components/ui/CopyField'
-import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Input'
-import { toast } from 'sonner'
-import { api } from '@/lib/api'
+import { ActionRow, Group, Groups, Row } from '@/components/Pane'
+import { ProjectLogo } from '@/components/ProjectLogo'
+import { DrawnCheck } from '@/components/ui/DoneButton'
+import { Input } from '@/components/ui/Input'
+import { Spinner } from '@/components/ui/Spinner'
+import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
+import { api, errorMessage } from '@/lib/api'
+import { useDeleted } from '@/lib/deleted'
+import { useDialog } from '@/lib/dialog'
 import { useFlash } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Project } from '@/lib/types'
-import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
-import { SectionHeader } from './SettingsPage'
+import { useWorkspace } from '@/lib/workspace'
+import { DeleteProjectDialog } from './DeleteProjectDialog'
+import { MoveProjectDialog } from './MoveProjectDialog'
 
+/** What a project is called and looks like, where it is, and its end. */
 export function GeneralSection({ project }: { project: Project }) {
-  const [name, setName] = useState(project.name)
-  const [description, setDescription] = useState(project.description)
   const qc = useQueryClient()
-  const [saved, flashSaved] = useFlash()
-  const refresh = () =>
-    Promise.all([qc.invalidateQueries({ queryKey: keys.project(project.id) }), qc.invalidateQueries({ queryKey: keys.projects })])
+  const { workspaces } = useWorkspace()
+  const here = workspaces.find((w) => w.id === project.workspaceId)
+  const admin = here?.role === 'owner' || here?.role === 'admin'
+  // Only the workspaces its admin may put it into.
+  const elsewhere = admin ? workspaces.filter((w) => w !== here && (w.role === 'owner' || w.role === 'admin')) : []
+  const deleted = useDeleted()
+  const gone = deleted.data?.items.filter((d) => d.projectId === project.id).length ?? 0
+  const moving = useDialog()
+  const deleting = useDialog()
+  const recent = useDialog()
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.project(project.id) }), qc.invalidateQueries({ queryKey: keys.projects })])
+  return (
+    <Groups>
+      <Group>
+        {admin ? <NameRow project={project} refresh={refresh} /> : <Row title="Name" value={project.name} />}
+        {admin ? (
+          <LogoPicker
+            logo={project.logo}
+            label={project.name}
+            upload={(png) => api.setProjectLogo(project.id, png).then(refresh)}
+            remove={() => api.deleteProjectLogo(project.id).then(refresh)}
+          />
+        ) : (
+          project.logo && (
+            <Row title="Picture">
+              <ProjectLogo logo={project.logo} size="lg" />
+            </Row>
+          )
+        )}
+        {elsewhere.length > 0 && <Row title="Workspace" value={here?.name} onPress={moving.show} />}
+      </Group>
+      {/* Whole or not at all: nothing in it moves when the count arrives. */}
+      {!deleted.isPending && (here?.role === 'owner' || gone > 0 || recent.open) && (
+        <Group>
+          {(gone > 0 || recent.open) && <Row title="Recently Deleted" value={gone} onPress={recent.show} />}
+          {here?.role === 'owner' && (
+            <ActionRow danger onPress={deleting.show}>
+              Delete Project…
+            </ActionRow>
+          )}
+        </Group>
+      )}
+      <MoveProjectDialog key={`move-${moving.key}`} project={project} from={here?.name} to={elsewhere} open={moving.open} onClose={moving.close} />
+      <DeleteProjectDialog key={`delete-${deleting.key}`} project={project} open={deleting.open} onClose={deleting.close} />
+      <RecentlyDeletedDialog project={project.id} open={recent.open} onOpenChange={(o) => !o && recent.close()} />
+    </Groups>
+  )
+}
+
+/**
+ * The name saves when the field is left or Enter is pressed, and says so with a check; Escape puts
+ * back what it was. What cannot be saved stays in the field with the reason.
+ */
+function NameRow({ project, refresh }: { project: Project; refresh: () => Promise<unknown> }) {
+  const id = useId()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [empty, setEmpty] = useState(false)
+  const [saved, flashSaved] = useFlash(1800)
   const save = useMutation({
-    mutationFn: () => api.updateProject(project.id, { name: name.trim(), description }),
-    onSuccess: () => {
-      void refresh()
+    mutationFn: async (name: string) => {
+      await api.updateProject(project.id, { name })
+      await refresh()
+    },
+    // The row shows a failure itself.
+    meta: { silent: true },
+    onSuccess: (_r, name) => {
+      // Unless something else was typed in the meantime.
+      setDraft((d) => (d?.trim() === name ? null : d))
       flashSaved()
     },
   })
-  const dirty = name.trim() !== project.name || description !== project.description
-  return (
-    <>
-      <SectionHeader
-        title="General"
-        info="The logo is shown next to the project's name everywhere: the bar, the project switcher, Projects and search. Any image is cropped to a square from its centre."
-      />
-      <div className="flex items-start gap-6">
-        <LogoPicker
-          logo={project.logo}
-          label={project.name}
-          upload={(png) => api.setProjectLogo(project.id, png).then(refresh)}
-          remove={() => api.deleteProjectLogo(project.id).then(refresh)}
-        />
-        <form
-          className="flex min-w-0 flex-1 flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
-        >
-          <Field label="Name" htmlFor="ps-name">
-            <Input id="ps-name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label="Description" htmlFor="ps-desc">
-            <Textarea id="ps-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-          <Field label="Project ID" htmlFor="ps-id">
-            <CopyField id="ps-id" value={project.id} label="Copy project ID" />
-          </Field>
-          <div className="flex justify-end">
-            <DoneButton type="submit" variant="primary" disabled={!saved && (!dirty || !name.trim())} loading={save.isPending} done={saved} doneLabel="Saved">
-              Save Changes
-            </DoneButton>
-          </div>
-        </form>
-      </div>
-      <GitHubBuildLogs project={project} />
-      <MoveProject project={project} />
-    </>
-  )
-}
-
-/**
- * A failed build's last lines in its GitHub check run (ADR 0064): off unless chosen, and only for
- * private repositories, since everyone who reads the repository reads the check.
- */
-function GitHubBuildLogs({ project }: { project: Project }) {
-  const qc = useQueryClient()
-  const set = useMutation({
-    mutationFn: (on: boolean) => api.updateProject(project.id, { githubBuildLogs: on }),
-    onSuccess: (p) => {
-      void qc.invalidateQueries({ queryKey: keys.project(project.id) })
-      toast.success(p.githubBuildLogs ? 'Failed builds show their log on GitHub' : 'Build logs stay in Servera')
-    },
+  const commit = () => {
+    const name = draft?.trim()
+    if (name === undefined || (save.isPending && save.variables === name)) return
+    if (name === project.name) return setDraft(null)
+    setEmpty(!name)
+    if (name) save.mutate(name)
+  }
+  // Leaving the page is a way of leaving the field too.
+  const leave = useRef(() => {})
+  useEffect(() => {
+    leave.current = commit
   })
+  useEffect(() => () => leave.current(), [])
+  const problem = empty ? 'It needs a name.' : save.error ? errorMessage(save.error) : undefined
   return (
-    <div className="mt-12 flex flex-col gap-3">
-      <h3 className="text-subtitle font-semibold">GitHub</h3>
-      <div className="flex items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-medium">Build logs on GitHub</p>
-          <p className="mt-0.5 text-body text-fg-muted">
-            A failed build's last 50 lines in its check, for everyone who can read the repository. Private repositories only.
-          </p>
-        </div>
-        <Switch label="Build logs on GitHub" checked={project.githubBuildLogs} disabled={set.isPending} onChange={(on) => set.mutate(on)} />
-      </div>
-    </div>
-  )
-}
-
-/**
- * Move to another workspace (ADR 0042): offered once the user has another workspace they
- * administer. Nothing the project runs changes; only who sees it.
- */
-function MoveProject({ project }: { project: Project }) {
-  const { workspaces } = useWorkspace()
-  const targets = workspaces.filter((w) => w.id !== project.workspaceId && (w.role === 'owner' || w.role === 'admin'))
-  const [to, setTo] = useState('')
-  const [confirm, setConfirm] = useState(false)
-  const qc = useQueryClient()
-  const target = targets.find((w) => w.id === to)
-  const move = useMutation({
-    mutationFn: () => api.moveProject(project.id, to),
-    onSuccess: async () => {
-      setCurrentWorkspace(to)
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.project(project.id) }), qc.invalidateQueries({ queryKey: keys.projects })])
-      setConfirm(false)
-      setTo('')
-      toast.success(`${project.name} moved to ${target?.name}`)
-    },
-  })
-  if (targets.length === 0) return null
-  const here = workspaces.find((w) => w.id === project.workspaceId)
-  return (
-    <div className="mt-12 flex flex-col gap-3">
-      <h3 className="text-subtitle font-semibold">Workspace</h3>
-      <div className="flex flex-col gap-3">
-        <p className="text-body text-fg-muted">
-          In <span className="font-medium text-fg">{here?.name ?? 'another workspace'}</span>. Moving it changes who can see it; its
-          services, domains and data stay as they are.
+    <div>
+      <Row
+        title={<label htmlFor={id}>Name</label>}
+        className="py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full"
+      >
+        <span className="relative block w-full sm:w-80">
+          <Input
+            id={id}
+            value={draft ?? project.name}
+            maxLength={80}
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={!!problem || undefined}
+            aria-description={problem}
+            className="pr-10!"
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setEmpty(false)
+              save.reset()
+            }}
+            onBlur={(e) => {
+              // Another window came to the front: the field was not left.
+              if (document.activeElement !== e.target) commit()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit()
+              if (e.key === 'Escape' && draft !== null) {
+                e.stopPropagation()
+                setDraft(null)
+                setEmpty(false)
+                save.reset()
+              }
+            }}
+          />
+          <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center" role="status">
+            {save.isPending ? (
+              <Spinner className="size-3.5 animate-appear" label="Saving" />
+            ) : (
+              // Until something else is typed.
+              saved &&
+              draft === null && (
+                <>
+                  <DrawnCheck className="text-success" />
+                  <span className="sr-only">Saved</span>
+                </>
+              )
+            )}
+          </span>
+        </span>
+      </Row>
+      {problem && (
+        <p role="alert" className="px-5 pb-3 text-caption break-words text-danger sm:ml-auto sm:w-85 sm:pl-0">
+          {problem}
         </p>
-        <div className="flex items-center gap-3">
-          <Select aria-label="Move to workspace" value={to} onChange={(e) => setTo(e.target.value)} className="max-w-xs">
-            <option value="">Choose a workspace…</option>
-            {targets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-          <Button disabled={!to} onClick={() => setConfirm(true)}>
-            Move
-          </Button>
-        </div>
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={`Move ${project.name} to ${target?.name}?`}
-        description="Its services, domains, volumes and deployments stay as they are; people in that workspace will see it."
-        confirmLabel="Move"
-        loading={move.isPending}
-        onConfirm={() => move.mutate()}
-      />
+      )}
     </div>
   )
 }

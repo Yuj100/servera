@@ -1,144 +1,151 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, Group, Groups, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { IconButton } from '@/components/ui/IconButton'
-import { Input } from '@/components/ui/Input'
-import { api } from '@/lib/api'
-import { sayDeleted, useWayBack } from '@/lib/deleted'
+import { ErrorState } from '@/components/ui/EmptyState'
+import { Switch } from '@/components/ui/Input'
+import { MenuItem } from '@/components/ui/Menu'
+import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { relativeTime } from '@/lib/format'
-import { useFresh, withViewTransition } from '@/lib/motion'
-import { keys } from '@/lib/queries'
-import type { Environment } from '@/lib/types'
+import { useDialog } from '@/lib/dialog'
+import { useFresh } from '@/lib/motion'
+import { githubQuery, keys, openingEnvironment } from '@/lib/queries'
+import type { Environment, Project } from '@/lib/types'
+import { useIsProjectAdmin } from '@/lib/workspace'
 import { NewEnvironmentDialog } from '../EnvironmentSwitcher'
-import { SectionHeader } from './SettingsPage'
+import { DeleteEnvironmentDialog, RenameEnvironmentDialog } from './EnvironmentDialogs'
+import { tellsGitHub } from './previews'
+import { PreviewsGroup } from './PreviewsGroup'
+import { usePreviews } from './usePreviews'
 
-/** The project's environments: add one, rename one, delete one (never the last). */
-export function EnvironmentsSection({
-  projectId,
-  environments,
-  current,
-}: {
-  projectId: string
-  environments: Environment[]
-  current: Environment
-}) {
-  const [creating, setCreating] = useState(false)
-  const [editing, setEditing] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [deleting, setDeleting] = useState<Environment | null>(null)
-  const qc = useQueryClient()
-  const [fresh, markFresh] = useFresh()
-  const refresh = () => void qc.invalidateQueries({ queryKey: keys.project(projectId) })
-  const rename = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameEnvironment(projectId, id, name),
-    onSuccess: (_d, v) => {
-      refresh()
-      setEditing(null)
-      markFresh(v.id)
-    },
-  })
-  const del = useMutation({
-    mutationFn: (e: Environment) => api.deleteEnvironment(projectId, e.id, e.name),
-    onSuccess: (_d, e) => {
-      setDeleting(null)
-      withViewTransition(() => qc.setQueryData<{ project: unknown; environments: Environment[] }>(keys.project(projectId), (d) => (d ? { ...d, environments: d.environments.filter((x) => x.id !== e.id) } : d)))
-      if (!e.preview) sayDeleted(qc, e)
-      refresh()
-    },
-  })
-  const back = useWayBack(deleting?.name)
+const FIRST = 8
 
+/** The project's environments, the previews of its pull requests, and what GitHub is shown of a build. */
+export function EnvironmentsSection({ project, environments, viewed }: { project: Project; environments: Environment[]; viewed?: string }) {
+  const admin = useIsProjectAdmin(project.id)
+  const previews = usePreviews(project.id)
+  const github = useQuery({ ...githubQuery, staleTime: 30_000 })
+  const [all, setAll] = useState(false)
+  const [fresh, markFresh] = useFresh(2400)
+  const creating = useDialog()
+  const renaming = useDialog<Environment>()
+  const deleting = useDialog<Environment>()
+
+  const own = environments.filter((e) => !e.preview)
+  // A preview is listed with its pull request. One without stands with the others, so that it can be deleted.
+  const listed = previews.data?.previews.map((p) => p.environmentId)
+  const lost = listed || previews.isError ? environments.filter((e) => e.preview && !listed?.includes(e.id)) : []
+  const rows = [...own, ...lost]
+  const shown = all || rows.length <= FIRST + 1 ? rows : rows.slice(0, FIRST)
+  const builds = previews.data && github.data && tellsGitHub(previews.data, github.data)
   return (
-    <>
-      <SectionHeader
-        title="Environments"
-        info="Separate copies of the project, each with its own services, variables, databases, buckets and domains."
-        action={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            New Environment
-          </Button>
-        }
-      />
-      <ul className="divide-y divide-border overflow-hidden rounded-panel bg-surface-2/60">
-        {environments.map((e) => (
-          <li key={e.id} style={{ viewTransitionName: `env-${e.id}` }} className={cn('flex min-h-[60px] items-center gap-3 px-5', fresh === e.id && 'animate-row-fresh')}>
-            {editing === e.id ? (
-              <form
-                className="flex flex-1 items-center gap-2"
-                onSubmit={(ev) => {
-                  ev.preventDefault()
-                  if (name.trim()) rename.mutate({ id: e.id, name: name.trim() })
-                }}
-              >
-                <Input autoFocus value={name} onChange={(ev) => setName(ev.target.value)} maxLength={60} className="max-w-xs" />
-                <IconButton label="Save" type="submit" disabled={!name.trim() || rename.isPending}>
-                  <Check className="size-4" />
-                </IconButton>
-                <IconButton label="Cancel" onClick={() => setEditing(null)}>
-                  <X className="size-4" />
-                </IconButton>
-              </form>
-            ) : (
-              <>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-lead font-medium">
-                    {e.name}
-                    {e.id === current.id && (
-                      <span className="rounded-xs bg-surface-3 px-1.5 py-0.5 text-micro font-semibold text-fg-muted">In view</span>
+    <Groups>
+      <Group>
+        {shown.map((e) => (
+          <div key={e.id} style={{ viewTransitionName: `env-${e.id}` }} className={cn(fresh === e.id && 'animate-row-fresh')}>
+            <Row
+              title={e.name}
+              value={e.preview && <span className="block max-w-40 truncate sm:max-w-80">{e.preview.title}</span>}
+              to={{ to: '/projects/$projectId', params: { projectId: project.id }, search: { env: e.id } }}
+              menuLabel={`More for ${e.name}`}
+              menu={
+                admin && (
+                  <>
+                    <MenuItem icon={<Pencil />} onSelect={() => renaming.show(e)}>
+                      Rename…
+                    </MenuItem>
+                    {/* A project keeps one, and previews are copies of one. */}
+                    {(e.preview || own.length > 1) && (
+                      <MenuItem danger icon={<Trash2 />} onSelect={() => deleting.show(e)}>
+                        Delete…
+                      </MenuItem>
                     )}
-                  </p>
-                  <p className="mt-0.5 truncate text-caption text-fg-subtle">
-                    {e.preview ? `Preview of pull request #${e.preview.number}, ${e.preview.title} · ` : ''}Created {relativeTime(e.createdAt)}
-                  </p>
-                </div>
-                <IconButton
-                  label={`Rename ${e.name}`}
-                  onClick={() => {
-                    setEditing(e.id)
-                    setName(e.name)
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </IconButton>
-                <IconButton
-                  label={environments.length <= 1 ? 'A project keeps at least one environment' : `Delete ${e.name}`}
-                  disabled={environments.length <= 1}
-                  onClick={() => setDeleting(e)}
-                >
-                  <Trash2 className="size-4" />
-                </IconButton>
-              </>
-            )}
-          </li>
+                  </>
+                )
+              }
+            />
+          </div>
         ))}
-      </ul>
+        {shown.length < rows.length && <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>}
+        {admin && (
+          <ActionRow icon={<Plus />} onPress={creating.show}>
+            New Environment
+          </ActionRow>
+        )}
+      </Group>
+
+      <PreviewsGroup projectId={project.id} bases={own} previews={previews} github={github} onDelete={(id) => deleting.show(environments.find((e) => e.id === id)!)} />
+
+      {(builds || project.githubBuildLogs) && <BuildLogs project={project} admin={admin} />}
 
       <NewEnvironmentDialog
-        open={creating}
-        onOpenChange={setCreating}
-        projectId={projectId}
-        environments={environments}
-        defaultFrom={current.id}
-        onCreated={(envId) => markFresh(envId)}
+        open={creating.open}
+        onOpenChange={(o) => !o && creating.close()}
+        projectId={project.id}
+        environments={own}
+        defaultFrom={own.find((e) => e.id === viewed)?.id ?? openingEnvironment(own)?.id ?? ''}
+        onCreated={(id) => {
+          setAll(true)
+          markFresh(id)
+        }}
       />
+      {renaming.item && <RenameEnvironmentDialog key={`rename-${renaming.key}`} environment={renaming.item} open={renaming.open} onClose={renaming.close} onRenamed={markFresh} />}
+      {deleting.item && <DeleteEnvironmentDialog key={`delete-${deleting.key}`} environment={deleting.item} open={deleting.open} onClose={deleting.close} />}
+    </Groups>
+  )
+}
+
+/**
+ * A failed build's last lines in its GitHub check (ADR 0064): off unless chosen, since everyone who
+ * reads the repository reads the check. Public repositories never get them.
+ */
+function BuildLogs({ project, admin }: { project: Project; admin: boolean }) {
+  const qc = useQueryClient()
+  const asking = useDialog()
+  const set = useMutation({
+    mutationFn: async (on: boolean) => {
+      await api.updateProject(project.id, { githubBuildLogs: on })
+      await qc.invalidateQueries({ queryKey: keys.project(project.id) })
+    },
+    // Said in the dialog that asked, or under the row.
+    meta: { silent: true },
+    onSuccess: asking.close,
+  })
+  const on = set.isPending && !set.variables ? false : project.githubBuildLogs
+  const title = 'Build logs on GitHub'
+  return (
+    <Group>
+      {admin ? (
+        <Row title={title} note={!asking.open && set.error && errorMessage(set.error)} tone="danger">
+          <Switch
+            label={title}
+            checked={on}
+            onChange={(next) => {
+              set.reset()
+              if (next) asking.show()
+              else set.mutate(false)
+            }}
+          />
+        </Row>
+      ) : (
+        <Row title={title} value={on ? 'On' : 'Off'} />
+      )}
       <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete ${deleting?.name}?`}
-        description={
-          deleting?.preview
-            ? `Its deployments stop and its data is removed, without a backup. Pull request #${deleting.preview.number} gets no new preview until it is reopened.`
-            : `Running databases are backed up once more, then everything in it stops. ${back.says}`
-        }
-        confirmLabel="Delete Environment"
-        confirmText={deleting?.preview ? undefined : back.confirmText}
-        danger
-        loading={del.isPending}
-        onConfirm={() => deleting && del.mutate(deleting)}
-      />
-    </>
+        open={asking.open}
+        onOpenChange={(o) => {
+          if (o) return
+          asking.close()
+          set.reset()
+        }}
+        title="Show Build Logs on GitHub?"
+        description="The last 50 lines of a failed build are shown with its commit, to everyone who can read the repository. Those of a public repository stay here."
+        confirmLabel="Show"
+        loading={set.isPending}
+        onConfirm={() => set.mutate(true)}
+      >
+        {set.error && <ErrorState message={errorMessage(set.error)} />}
+      </ConfirmDialog>
+    </Group>
   )
 }

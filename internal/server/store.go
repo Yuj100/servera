@@ -428,6 +428,7 @@ type LogLine struct {
 	Seq    int64     `json:"seq"`
 	TS     time.Time `json:"ts"`
 	Stream string    `json:"stream"`
+	Level  string    `json:"level"` // read from the line (loglevel.go), not stored
 	Line   string    `json:"line"`
 }
 
@@ -807,7 +808,15 @@ type ServicePreview struct {
 	CanvasX float64 `json:"canvasX"`
 	CanvasY float64 `json:"canvasY"`
 	// Volume says that it keeps data on a volume, which hangs under its card.
-	Volume bool `json:"volume"`
+	Volume  bool            `json:"volume"`
+	Volumes []VolumePreview `json:"volumes,omitempty" description:"Its volumes in every environment, so that Search finds them by name."`
+}
+
+// VolumePreview is a volume of a service in the projects list.
+type VolumePreview struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
 // ProjectPreviews returns, per project, its services as its card draws them; withStates says how each is.
@@ -816,7 +825,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
 		coalesce(src.type, ''), coalesce(src.repo, ''),
 		sv.canvas_x, sv.canvas_y,
-		EXISTS (SELECT 1 FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL)
+		coalesce((SELECT json_agg(json_build_object('id', v.id, 'name', v.name, 'environmentId', v.environment_id) ORDER BY v.created_at)
+			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]')
 		FROM services sv
 		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
 			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
@@ -828,7 +838,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volume) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
+			p.Volume = len(p.Volumes) > 0
 			out[id] = append(out[id], p)
 		}
 	}
@@ -1371,8 +1382,8 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 	return sv, mapErr(err)
 }
 
-func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name, icon string, x, y *float64) error {
-	_, err := s.db.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce(nullif($3,''),icon),
+func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name string, icon *string, x, y *float64) error {
+	_, err := s.db.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce($3,icon),
 		canvas_x=coalesce($4,canvas_x), canvas_y=coalesce($5,canvas_y), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id, name, icon, x, y)
 	return err
 }
@@ -1530,8 +1541,10 @@ func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
 }
 
+// ServiceVolumes lists a service's volumes, always in the same order: the first is the one that is
+// backed up and restored.
 func (s *Store) ServiceVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL`, serviceID, envID)
+	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL ORDER BY created_at, name, id`, serviceID, envID)
 	if err != nil {
 		return nil, err
 	}
@@ -1543,7 +1556,7 @@ func (s *Store) EnvironmentsVolumes(ctx context.Context, envIDs []uuid.UUID) (ma
 	if len(envIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE environment_id = ANY($1) AND service_id IS NOT NULL AND deleted_at IS NULL`, envIDs)
+	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE environment_id = ANY($1) AND service_id IS NOT NULL AND deleted_at IS NULL ORDER BY created_at, name, id`, envIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -1800,10 +1813,10 @@ func (s *Store) ListDeployments(ctx context.Context, serviceID, envID uuid.UUID,
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Deployment, error) { return scanDeployment(r) })
 }
 
-// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting
-// or on its way: the one that already carries the changes made before it.
+// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting,
+// moving or on its way: the one that already carries the changes made before it.
 func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[uuid.UUID]Deployment, error) {
-	statuses := append(inProgressStatuses(), StatusWaiting)
+	statuses := append(inProgressStatuses(), StatusWaiting, StatusMoving)
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
 		WHERE environment_id=$1 AND status = ANY($2) ORDER BY service_id, created_at DESC`, envID, statuses)
 	if err != nil {
@@ -2117,9 +2130,13 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 				SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
 					AND n.kind = b.kind AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
 					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))
+		-- Point-in-time recovery starts from the newest base backup before its window, which can be
+		-- longer than the retention (ADR 0047).
 		AND (b.status <> 'succeeded' OR EXISTS (
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at))`)
+				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at
+				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
+					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
 	if err != nil {
 		return nil, err
 	}
@@ -2223,7 +2240,9 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (LogLine, error) {
 		var l LogLine
-		return l, r.Scan(&l.Seq, &l.TS, &l.Stream, &l.Line)
+		err := r.Scan(&l.Seq, &l.TS, &l.Stream, &l.Line)
+		l.Level, _, _ = parseLogLine(l.Line)
+		return l, err
 	})
 }
 
@@ -2428,14 +2447,6 @@ func (s *Store) PendingOffsite(ctx context.Context) ([]Backup, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Backup, error) { return scanBackup(r) })
-}
-
-// LatestBaseBackup returns the newest successful base backup that started before t, of the
-// cluster the database ran on at t (a rebuilt or rolled-back database has had several).
-func (s *Store) LatestBaseBackup(ctx context.Context, serviceID, envID uuid.UUID, t time.Time) (Backup, error) {
-	prefix := s.walPrefixAt(ctx, serviceID, envID, t)
-	return scanBackup(s.db.QueryRow(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND kind='base' AND status='succeeded' AND created_at < $3 AND ($4 = '' OR wal_prefix = $4) ORDER BY created_at DESC LIMIT 1`, serviceID, envID, t, prefix))
 }
 
 // SetBackupCluster records which Postgres cluster a base backup belongs to.

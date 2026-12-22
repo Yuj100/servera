@@ -70,18 +70,52 @@ func loginCmd() *cobra.Command {
 	return c
 }
 
+// runningAgent is the coding agent whose shell this is, by the variable each sets in the commands it
+// runs; empty when a person typed it.
+func runningAgent(env func(string) string) string {
+	for _, a := range [][2]string{
+		{"CLAUDECODE", "Claude Code"},
+		{"CURSOR_AGENT", "Cursor"},
+		{"GEMINI_CLI", "Gemini CLI"},
+		{"CODEX_THREAD_ID", "Codex"},
+		{"CODEX_SANDBOX", "Codex"},
+	} {
+		if env(a[0]) != "" {
+			return a[1]
+		}
+	}
+	return ""
+}
+
+type loginStart struct {
+	DeviceCode string `json:"deviceCode"`
+	UserCode   string `json:"userCode"`
+	VerifyURL  string `json:"verifyUrl"`
+	Interval   int    `json:"interval"`
+	ExpiresIn  int    `json:"expiresIn"`
+}
+
+// startLogin asks for a login to approve, for this computer and the agent on it, if one runs this.
+func startLogin(ctx context.Context, anon *Client, host, agent string) (start loginStart, err error) {
+	who := map[string]string{"client": host}
+	if agent != "" {
+		who["agent"] = agent
+	}
+	err = anon.Do(ctx, http.MethodPost, "/cli/login", who, &start)
+	var ae *APIError
+	if agent != "" && errors.As(err, &ae) && strings.Contains(ae.Message, "unknown field") {
+		// An older server names the login after the computer alone.
+		return startLogin(ctx, anon, host, "")
+	}
+	return start, err
+}
+
 // deviceLogin runs the browser approval flow and returns the new API token.
 func deviceLogin(ctx context.Context, base string, browserless bool) (string, error) {
 	host, _ := os.Hostname()
 	anon := &Client{URL: base, HTTP: &http.Client{Timeout: 30 * time.Second}}
-	var start struct {
-		DeviceCode string `json:"deviceCode"`
-		UserCode   string `json:"userCode"`
-		VerifyURL  string `json:"verifyUrl"`
-		Interval   int    `json:"interval"`
-		ExpiresIn  int    `json:"expiresIn"`
-	}
-	if err := anon.Do(ctx, http.MethodPost, "/cli/login", map[string]string{"client": host}, &start); err != nil {
+	start, err := startLogin(ctx, anon, host, runningAgent(os.Getenv))
+	if err != nil {
 		return "", fmt.Errorf("cannot reach %s: %w", base, err)
 	}
 	var wait *tui.Live

@@ -125,8 +125,17 @@ func TestEnvironmentSync(t *testing.T) {
 	if code, _ := sync(map[string]any{"services": []map[string]any{{"serviceId": api.ID, "keys": []string{"TOKEN"}}}}); code != http.StatusUnprocessableEntity {
 		t.Errorf("a sealed variable copied: %d", code)
 	}
-	if code, _ := sync(map[string]any{"services": []map[string]any{{"serviceId": api.ID, "paths": []string{"build.builder"}}}}); code != http.StatusUnprocessableEntity {
+	if code, _ := sync(map[string]any{"services": []map[string]any{{"serviceId": api.ID, "paths": []string{"build.builder"}}}}); code != http.StatusConflict {
 		t.Errorf("a setting that does not differ copied: %d", code)
+	}
+	if code, _ := sync(map[string]any{
+		"services": []map[string]any{{"serviceId": api.ID, "paths": []string{"deploy.startCommand"}, "keys": []string{"NEW"}}},
+		"shared":   []string{"GONE"},
+	}); code != http.StatusConflict {
+		t.Errorf("a shared variable that does not differ copied: %d", code)
+	}
+	if inst, err := store.GetInstance(ctx, api.ID, prod.ID); err != nil || inst.Config.Deploy.StartCommand != "" {
+		t.Errorf("a refused sync changed production: %+v %v", inst.Config.Deploy, err)
 	}
 	if code, _ := call(http.MethodPost, base+"sync", map[string]any{"from": prod.ID, "to": prod.ID, "shared": []string{"REGION"}}, nil); code != http.StatusUnprocessableEntity {
 		t.Errorf("an environment synced with itself: %d", code)

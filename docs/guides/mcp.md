@@ -109,8 +109,8 @@ Notes on a few of them:
 The server can do whatever its API token can. Give agents a scoped token
 (`servera token create agent --project shop --role member`, see [API tokens](api-tokens.md)) through
 `SERVERA_TOKEN` instead of your own login, keep destructive tool confirmations on in your client,
-and remember that `list-variables` and `describe-database` return secrets. Every action is
-recorded in the audit log under the token's user, as from the dashboard.
+and remember that `list-variables` and `describe-database` return secrets. Every change is in the
+[Activity Log](workspaces.md#activity-log) under the token's name, with whose token it is.
 
 ## Testing
 

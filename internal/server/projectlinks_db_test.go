@@ -66,4 +66,13 @@ func TestProjectLinks(t *testing.T) {
 	if len(got) != 2 || got[1].CanvasX != 40 || got[1].CanvasY != 420 || got[1].Volume {
 		t.Fatalf("previews %+v", got)
 	}
+	volume, err := store.CreateVolume(ctx, p.ID, env.ID, db.ID, "pgdata", "/var/lib/postgresql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = store.ProjectPreviews(ctx)[p.ID]
+	want := VolumePreview{ID: volume.ID, Name: "pgdata", EnvironmentID: env.ID}
+	if got[0].Volume || !got[1].Volume || len(got[1].Volumes) != 1 || got[1].Volumes[0] != want {
+		t.Fatalf("previews with a volume %+v", got)
+	}
 }

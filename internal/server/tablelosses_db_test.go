@@ -623,9 +623,9 @@ func TestLossAPI(t *testing.T) {
 		}
 		signIn(role, id)
 	}
-	call := func(as, method, path string) (int, DataLoss, string) {
+	call := func(as, method, path string, body ...string) (int, DataLoss, string) {
 		t.Helper()
-		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, nil)
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, strings.NewReader(strings.Join(body, "")))
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sessions[as]})
 		req.Header.Set("Origin", "http://"+req.Host)
 		rec := httptest.NewRecorder()
@@ -685,8 +685,11 @@ func TestLossAPI(t *testing.T) {
 		t.Errorf("nothing is in the way, until a time: %+v", got)
 	}
 
-	// Two press at once: one copy.
-	if got := reopen(202, ""); got.Copy == nil || got.Copy.State != "preparing" {
+	// Two press at once: one copy, called what the first of them calls it.
+	if code, _, body := call("admin", "POST", path+"/reopen", `{"nam":"x"}`); code != 422 {
+		t.Errorf("a field that is none: %d %s", code, body)
+	}
+	if _, got, _ := call("admin", "POST", path+"/reopen", `{"name":" 15:02 postgres "}`); got.Copy == nil || got.Copy.State != "preparing" {
 		t.Fatalf("%+v", got.Copy)
 	}
 	reopen(202, "")
@@ -699,7 +702,7 @@ func TestLossAPI(t *testing.T) {
 		cp = *all[0].Copy.ServiceID
 		return f.s.wasDeployed(ctx, cp, f.env.ID)
 	})
-	if n := f.count(t, `SELECT count(*) FROM services WHERE restored_from IS NOT NULL`); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM services WHERE restored_from IS NOT NULL AND name='15:02 postgres'`); n != 1 {
 		t.Errorf("%d copies", n)
 	}
 	if rows := f.rows(t); len(rows) != 1 || rows[0].Action.Label != "See Progress" {
@@ -736,6 +739,24 @@ func TestLossAPI(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action IN ('database.reopen', 'database.loss_dismissed')`); n != 2 {
 		t.Errorf("%d lines in the activity, want 2", n)
+	}
+	// Long after, the copy that is still there says what it was made for; without it nobody asks any more.
+	listed := func() int {
+		t.Helper()
+		_, _, body := call("viewer", "GET", "/projects/"+f.project.ID.String()+"/losses")
+		var all []DataLoss
+		if err := json.Unmarshal([]byte(body), &all); err != nil {
+			t.Fatalf("%v: %s", err, body)
+		}
+		return len(all)
+	}
+	f.exec(t, `UPDATE data_losses SET noticed_at = now() - interval '40 days' WHERE id=$1`, l.ID)
+	if n := listed(); n != 1 {
+		t.Errorf("with its copy: %d losses", n)
+	}
+	f.exec(t, `UPDATE services SET deleted_at=now() WHERE id=$1`, cp)
+	if n := listed(); n != 0 {
+		t.Errorf("without its copy: %d losses", n)
 	}
 	// The database is deleted: with it its losses.
 	f.exec(t, `UPDATE services SET deleted_at=now() WHERE id=$1`, f.service.ID)

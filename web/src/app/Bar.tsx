@@ -12,6 +12,7 @@ import { AccountMenu } from './AccountMenu'
 import { backLink } from './barStyles'
 import { Logo } from './Logo'
 import { StateControl } from './StateControl'
+import { useRoom } from './useRoom'
 import { useWindowActions } from './windowActions'
 
 /**
@@ -39,6 +40,7 @@ export function Bar({
   label: string
   projectId?: string
 }) {
+  const row = useRoom<HTMLDivElement>()
   const { search, add } = useWindowActions()
   const mayAdd = useMayAdd(projectId)
   const away = useAway()
@@ -47,11 +49,11 @@ export function Bar({
   const small = roomy === 'lg' ? 'lg:hidden' : 'md:hidden'
   return (
     <>
-      {/* Below 1024 px the places give up the middle, so that the names before them are whole. */}
+      {/* The places stand in the middle as long as the names before them are whole; below 1024 px there is never the room. */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-20 bg-linear-to-b from-bg from-65% to-transparent" />
-        <div className="flex h-14 items-center gap-1 px-3 *:pointer-events-auto sm:px-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-3">
-          <div className="flex min-w-0 flex-1 items-center">
+        <div ref={row} className="flex h-14 items-center gap-1 px-3 *:pointer-events-auto sm:px-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-3">
+          <div className="flex min-w-0 flex-1 items-center lg:max-w-(--room) lg:min-w-auto">
             {nearest ? (
               <button type="button" aria-label="Back" data-way={roomy} onClick={nearest} className={cn(backLink, small)}>
                 <ChevronLeft />
@@ -71,7 +73,7 @@ export function Bar({
           <Places label={label} className="hidden md:flex">
             {places}
           </Places>
-          <div className="flex shrink-0 items-center justify-end gap-0.5">
+          <div className="flex shrink-0 items-center justify-end gap-0.5 lg:justify-self-end">
             {/* While nobody answers nothing can be added and little be found, and on a phone the words that say so need the room. */}
             <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={cn(barButton, away && 'max-[359px]:hidden')}>
               <Search />

@@ -37,6 +37,7 @@ import { FixButton } from './FixButton'
 import { requestRate } from './requestRate'
 import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
+import { Host } from './settings/Host'
 import { useUsePort } from './usePort'
 
 /**
@@ -262,10 +263,10 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
             key={dm.id}
             title={
               dm.hostname.startsWith('*.') ? (
-                dm.hostname
+                <Host>{dm.hostname}</Host>
               ) : (
                 <a href={domainHref(dm)} target="_blank" rel="noreferrer noopener" className="hover:underline">
-                  {openHost(dm)}
+                  <Host>{openHost(dm)}</Host>
                   <ArrowUpRight aria-hidden className="ml-1 inline size-4 align-[-3px] text-fg-subtle" />
                 </a>
               )
@@ -287,7 +288,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}
-          title={`${p.domain}:${p.publicPort}`}
+          title={<Host>{`${p.domain}:${p.publicPort}`}</Host>}
           value={
             <span className="inline-flex items-center gap-1.5">
               <ArrowRight className="size-3.5 text-fg-subtle" aria-label="to port" />
@@ -299,7 +300,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
         </Row>
       ))}
       {!open && (
-        <Row title={privateHost} value="Private">
+        <Row whole title={<Host>{privateHost}</Host>} value="Private">
           {service.kind === 'app' && mayDeploy && (
             <Button size="sm" loading={generate.isPending} onClick={() => generate.mutate()}>
               Generate Domain

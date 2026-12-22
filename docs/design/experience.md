@@ -126,9 +126,11 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
   control, the account.
 - **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
   home an arrow back stands in the logo's place. There is room for one name: an environment that is not
-  the usual one then stands small under it, and the project's menu holds the environments too. On a
-  tablet the places give up the middle, so that the names before them are whole. Below 1280 px a service's
-  path leaves the environment out in the same way, and a pull request is its number.
+  the usual one then stands small under it, and the project's menu holds the environments too. The
+  places stand in the middle as long as the names before them are whole, and give it up where these need
+  the room; on a tablet that is always. Where there is still too little, the project's name is cut first,
+  then the environment's, and what is open last. Below 1280 px a service's path leaves the environment out
+  in the same way, and a pull request is its number.
 - **A page has no title of its own**: the bar names it.
 - **An address that leads to something deleted** says what is not here and has one button to what is: the
   map, the environment the project opens on, all projects. It never shows another thing in its place.
@@ -163,7 +165,8 @@ seen. Under them stands **one** suggestion, the most useful one, with **Not Now*
 
 An agent's question ([ADR 0108](../adr/0108-ask-first.md)) is a row of this list and has a page of its own,
 outside the bar like the entrance: what it wants in one sentence, what Servera measured, **Don't Allow** and
-**Allow Once**.
+**Allow Once**. Opened from the list it has a quiet **Not Now** under them, which is Escape too: back to the
+page it was opened on, with the question still in the list.
 
 A dot is green, red (something is broken now, or an agent waits for an answer), amber (something waits) or grey (nobody can say).
 
@@ -251,8 +254,8 @@ whom. A deploy is the one thing that comes alive on it.
 
 Its server, replicas, image and past deployments are in Settings and Deployments.
 
-**Deployments** is one list, newest first: what was deployed (the commit's subject, the image, or what
-was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
+**Deployments** is one list, newest first: what was deployed (the commit's subject, the image, which
+file of a folder that was sent, or what was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
 flight is amber with its running time; a failed one says its reason, in red until a newer one is live,
 and one that was held back in amber, because nothing broke for anybody ([ADR 0105](../adr/0105-the-first-visitor.md)).
 A row's menu has the one thing to do with it, Redeploy, Put This One Back or Cancel, Deploy Anyway where

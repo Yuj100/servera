@@ -50,7 +50,8 @@ person whose app does not start.
    (`source.folder`). Dropped where a new project would be made, a folder is offered as a new version only
    of what the same person's folder of that name became; one whose name says nothing (`dist`, a lone page)
    never is. Whoever names the project or the service decides it. Settings and values stay; only what the
-   folder needs and they lack is added.
+   folder needs and they lack is added. A version is named by comparing the folder with the one the service
+   was sent before it, file by file; where that one is gone it is named after the folder.
 8. **Of a stack, only what is built gets a new version**, with the variables its Compose file has and it
    lacks. What else changed in the file is said and not done: the file and the project are both edited by
    people, and nothing says which of them is right.

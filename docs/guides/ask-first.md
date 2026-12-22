@@ -14,7 +14,8 @@ the agent's name is its own word.
 ## Where you answer
 
 - On your phone, when an app is [paired](phones.md): a notification.
-- In the dashboard: a row in the [list of what needs you](needs.md).
+- In the dashboard: a row in the [list of what needs you](needs.md). **Not Now** or Escape goes back without an
+  answer; the question stays in the list until its time is over.
 - At the address the terminal prints: `Waiting for your yes: https://servera.example.com/approve/… (10 minutes)`.
 
 The agent waits, and goes on by itself after your yes. **Allow Once** is for this one call: the same call

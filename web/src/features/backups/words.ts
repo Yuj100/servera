@@ -292,8 +292,8 @@ function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | und
 }
 
 function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fact | undefined {
-  if (!recovery || all.length > 0 || !list.some((b) => b.status === 'succeeded')) return undefined
-  if (!recovery.offsite) return { id: 'where', text: 'On this server only' }
+  // That nothing is copied elsewhere at all is said by the row that leads to where it is set up.
+  if (!recovery?.offsite || all.length > 0 || !list.some((b) => b.status === 'succeeded')) return undefined
   return list.some((b) => b.offsiteStatus === 'uploaded') ? undefined : { id: 'where', text: 'Not copied elsewhere yet' }
 }
 

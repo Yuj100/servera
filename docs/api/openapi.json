@@ -3238,6 +3238,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenLossRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "",
@@ -5997,7 +6006,7 @@
     },
     "/projects/{projectID}/losses": {
       "get": {
-        "description": "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107).",
+        "description": "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107).",
         "operationId": "listLosses",
         "parameters": [
           {
@@ -28325,6 +28334,15 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "ReopenLossRequest": {
+        "properties": {
+          "name": {
+            "description": "Name of the copy. By default the time in UTC, then the database's name.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReplaceGitTokenRequest": {

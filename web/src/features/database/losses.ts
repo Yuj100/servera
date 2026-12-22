@@ -30,6 +30,12 @@ export const openLosses = (all: readonly DataLoss[], serviceId: string): DataLos
 /** What a copy still has that its database misses, whoever looked at it meanwhile. */
 export const lossOfCopy = (all: readonly DataLoss[], serviceId: string): DataLoss | undefined => all.find((l) => l.copy?.serviceId === serviceId && l.copy.state === 'ready' && l.endedWhy !== 'back')
 
+/** The one that was brought back from a copy, which has done its work with it. */
+export const endedByCopy = (all: readonly DataLoss[], serviceId: string): DataLoss | undefined => all.find((l) => l.copy?.serviceId === serviceId && l.endedWhy === 'back')
+
+/** "The lost tables are back in postgres". */
+export const backIn = (l: DataLoss) => `The lost ${l.title.startsWith('The database ') ? 'database is' : l.title.startsWith('The ') ? 'table is' : 'tables are'} back in ${l.service}`
+
 /** "14 tables disappeared at 14:02". On the database's own page its name is said already. */
 export function lossTitle(l: DataLoss, now?: number, elsewhere = false): string {
   const [from, inside] = [` from ${l.service}`, ` in ${l.service} `]

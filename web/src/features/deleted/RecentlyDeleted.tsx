@@ -10,7 +10,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
+import { daysLeft, deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
 import { absoluteTime, bytes, dayTime, pluralize, relativeTime, shortDate } from '@/lib/format'
 import { DOUBLE_CLICK } from '@/lib/motion'
 import { keys } from '@/lib/queries'
@@ -41,6 +41,7 @@ export function RecentlyDeletedLink({ project, className }: { project?: string; 
 export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project?: string }) {
   const list = useDeleted()
   const items = list.data?.items.filter((d) => !project || d.projectId === project) ?? []
+  const at = list.dataUpdatedAt
   const [ending, setEnding] = useState<Deleted | null>(null)
   const [asking, setAsking] = useState(false)
   const qc = useQueryClient()
@@ -57,7 +58,6 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       void qc.invalidateQueries({ queryKey: keys.deleted })
     },
   })
-  const daysLeft = (d: Deleted) => Math.floor((Date.parse(d.keptUntil) - list.dataUpdatedAt) / DAY)
   return (
     <>
       <DialogRoot open={open && !asking} onOpenChange={onOpenChange}>
@@ -73,8 +73,8 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
                   key={d.id}
                   item={d}
                   named={!project}
-                  twin={items.some((o) => o !== d && o.kind === d.kind && o.name === d.name && (d.kind === 'project' || o.projectId === d.projectId) && daysLeft(o) === daysLeft(d))}
-                  left={daysLeft(d)}
+                  twin={items.some((o) => o !== d && o.kind === d.kind && o.name === d.name && (d.kind === 'project' || o.projectId === d.projectId) && daysLeft(o, at) === daysLeft(d, at))}
+                  left={daysLeft(d, at)}
                   busy={putBack.isPending && putBack.variables.id === d.id}
                   disabled={putBack.isPending}
                   onPutBack={(at) => {
@@ -107,8 +107,6 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
   )
 }
 
-const DAY = 86_400_000
-
 function Row({
   item,
   named,
@@ -123,7 +121,7 @@ function Row({
   named: boolean
   /** Another one has the same name and as long to go: when it was deleted tells them apart. */
   twin: boolean
-  /** Whole days until it is gone for good. */
+  /** Days until it is gone for good, the one that has begun among them. */
   left: number
   busy: boolean
   disabled: boolean
@@ -133,8 +131,8 @@ function Row({
   const { icon: Icon, word } = KINDS[item.kind]
   // What is cut is at the end, so what tells it apart goes first.
   const where = [twin && dayTime(item.deletedAt), named && item.kind !== 'project' && item.project].filter(Boolean).join(', ')
-  const time = left < 1 ? 'Last day' : `${pluralize(left, 'day')} left`
-  const tone = left < 3 && 'text-warning'
+  const time = left <= 1 ? 'Last day' : `${pluralize(left, 'day')} left`
+  const tone = left <= 3 && 'text-warning'
   const when = `Deleted ${absoluteTime(item.deletedAt)}`
   return (
     <li className="flex min-h-13 items-center gap-3 max-sm:min-h-15">

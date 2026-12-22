@@ -38,7 +38,8 @@ What the ⋯ menu offers depends on the deployment:
 **Put This One Back** takes the service back whole: its settings and its own variables are the saved
 ones again, so the next deploy does not undo it. Changes that wait for a deploy are lost, so it asks
 first when there are any. Shared variables and those of other services stay as they are. The new
-deployment is called **Put back:** and the name of the one it brings back. A newer image is under
+deployment is called **Put back:** and the name of the one it brings back, or its time when that one was
+[sent as a folder](drop-a-folder.md#the-same-folder-again) without a message. A newer image is under
 the service's Settings → Source ([images](images.md)).
 
 **Cancel** stops one that is on its way; the one that is live stays. **Stop…**, in the menu of the

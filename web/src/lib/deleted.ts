@@ -27,6 +27,11 @@ const own = new Set<string>()
 /** Something is about to be deleted here, or was not after all: the news of it may be here before the answer. */
 export const expectDeleted = (id: string, now = true) => void (now ? own.add(id) : own.delete(id))
 
+const DAY = 86_400_000
+
+/** The days something can still be put back, at a moment: 7 right after a week began (whatever this clock says), 1 on the last. */
+export const daysLeft = (d: Pick<Deleted, 'deletedAt' | 'keptUntil'>, now: number) => Math.ceil((Date.parse(d.keptUntil) - Math.max(now, Date.parse(d.deletedAt))) / DAY)
+
 /** " by Ayşe", or " with Ayşe's token" when a script or an agent did it in that person's name. */
 export const deletedBy = (d: Deleted) => (d.deletedBy ? (d.byToken ? ` with ${d.deletedBy}'s token` : ` by ${d.deletedBy}`) : '')
 

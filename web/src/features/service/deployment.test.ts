@@ -78,6 +78,11 @@ describe('what was deployed', () => {
     expect(titleOf(again, 'you', [again, second, first])).toBe('Put back: More memory')
     // One that is no longer in the list is told by its code.
     expect(titleOf(again, 'you', [again])).toBe('Put back: Fix the total')
+    // One that was sent is called by what it brought, which is not what putting it back does.
+    const sent = (message: string) => deployment({ id: 'a', trigger: 'cli', createdAt: '2026-12-22T17:04:00', source: { upload: 'u', message } })
+    const back = (message: string) => titleOf(second, 'you', [second, sent(message)])
+    for (const named of ['server.js changed', 'Dockerfile added', 'price list.csv deleted', '3 files changed', 'Uploaded shop', 'Uploaded']) expect(back(named)).toBe('Put back: 22 Dec, 17:04')
+    for (const own of ['Fix the price', 'The price changed']) expect(back(own)).toBe(`Put back: ${own}`)
   })
 
   test('an image without its registry and digest', () => {
@@ -337,6 +342,8 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up returned 503' }))).toBe('/up answers 503')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused' }))).toBe('Port 3000 does not answer')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up: connection refused' }))).toBe('/up does not answer')
+  // It stays while the new version is checked.
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'starting containers' }))).toBe('')
   const image = config({ source: { type: 'image', autoDeploy: false } })
   expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')

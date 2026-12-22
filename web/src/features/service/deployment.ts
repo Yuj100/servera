@@ -1,5 +1,5 @@
 import { settingLabel, settingValue, unsetValue } from '@/lib/changes'
-import { capital, cores, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
+import { capital, cores, dayTime, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
 import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
@@ -33,6 +33,9 @@ export function imageOf(d: Deployment): string {
 /** Every version of a function was called this once. */
 const UNNAMED = 'Function code'
 
+/** What the server calls a version that was sent to it, when nobody wrote what it is (plans.go, uploadChange). */
+const NAMED_BY_SERVERA = /^Uploaded\b|^\d+ files changed$|^(\S+|.+\.\w+) (changed|added|deleted)$/
+
 /** A value longer than this is not read in a title. */
 const SHORT = 32
 
@@ -55,11 +58,13 @@ function changesOf(changes: NonNullable<Deployment['changes']>): string {
  * What tells a deployment from the one before it: the note of the changes it brought, else its commit or
  * its image where that is another one, else what else it changed. One that changed nothing, or of which
  * nobody knows, is told by how it came about. One that puts an older one back is called after that one,
- * which is looked for among `known`.
+ * which is looked for among `known`, or after its time when it was sent without words of its own.
  */
 export function titleOf(d: Deployment, person: string | undefined, known: Deployment[] = []): string {
   if (d.source.putBack) {
     const of = putBackBy(d, known)
+    // "Put back: server.js changed" would say the opposite of what it did.
+    if (of?.source.upload && NAMED_BY_SERVERA.test(of.source.message ?? '')) return `Put back: ${dayTime(of.createdAt)}`
     return `Put back: ${of ? titleOf(of, undefined) : titleOf({ ...d, source: { ...d.source, putBack: undefined } }, undefined)}`
   }
   if (d.changeMessage) return d.changeMessage
@@ -334,7 +339,8 @@ export function waitsFor(d: Deployment): string {
   if (port) return `Port ${port} does not answer`
   const check = /^health check (\S+?):? (returned \d+|.*)/.exec(said)
   if (check) return check[2].startsWith('returned ') ? `${check[1]} answers ${check[2].slice(9)}` : `${check[1]} does not answer`
-  return capital(said)
+  // Its steps say so already, and when it is checked that is over.
+  return said === 'starting containers' ? '' : capital(said)
 }
 
 // ---- how far it is ------------------------------------------------------------------------------

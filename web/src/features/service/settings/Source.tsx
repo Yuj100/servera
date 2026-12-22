@@ -45,7 +45,7 @@ function NoSource({ ask }: { ask: Ask }) {
   const uploaded = !!(ctx.node.next ?? ctx.node.deployment)?.source.upload
   return (
     <Group>
-      {(uploaded || !canEdit) && <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />}
+      {uploaded ? <SettingRow id="source" title="Deployed from a computer" /> : !canEdit && <SettingRow id="source" title="Source" value="None" />}
       {canEdit && (
         <Anchor id={uploaded ? 'connect' : 'source'}>
           <div className="divide-y divide-border">

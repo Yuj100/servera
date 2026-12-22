@@ -61,6 +61,9 @@ it is, so a colleague's folder of the same name is something new; so is one with
 such as `dist`, or a page alone. Drop it on its project to say that it belongs there. Settings and values
 stay as they are; what the folder needs since then is asked for or made. What you went without stays that way.
 
+In **Deployments** each version is called by what it brought: "server.js changed", "3 files changed". With
+`servera up -m "Fix the price"` it has your words.
+
 Of a Compose project, what is built from the folder gets the new version, with the variables it lacks. When
 the file has changed otherwise (a port, a command, another service), the dialog says so: change that in the
 project.

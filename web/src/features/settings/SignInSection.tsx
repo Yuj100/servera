@@ -137,12 +137,9 @@ export function SignInSection() {
         {isPrivate ? (
           <EmptyRow>People can sign in with other accounts once this installation is published</EmptyRow>
         ) : (
-          <>
-            {s.providers.length === 0 && <EmptyRow>Everyone signs in with a password</EmptyRow>}
-            <ActionRow icon={<Plus />} onPress={add}>
-              Add Provider
-            </ActionRow>
-          </>
+          <ActionRow icon={<Plus />} onPress={add}>
+            Add Provider
+          </ActionRow>
         )}
       </Group>
       {s.providers.length > 0 && (
@@ -181,7 +178,7 @@ export function SignInSection() {
         title={`Remove ${removing.item?.name}?`}
         description={
           s.providers.length === 1 && s.policy.providersOnly
-            ? 'Everyone signs in with a password again. Their accounts stay.'
+            ? 'Everyone can sign in with a password again. Their accounts stay.'
             : 'Whoever signs in with it needs another way in from now on. Their accounts stay.'
         }
         confirmLabel="Remove"

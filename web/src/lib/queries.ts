@@ -286,10 +286,10 @@ export const useRecovery = (id: UUID, envId: UUID, enabled = true) =>
   })
 
 /** Tables that disappeared, of the whole environment: a database and the copy of it show the same one. */
+export const lossesQuery = (projectId: UUID, envId: UUID) => queryOptions({ queryKey: keys.losses(projectId, envId), queryFn: () => api.losses(projectId, envId) })
 export const useLosses = (projectId: UUID, envId: UUID, enabled: boolean) =>
   useQuery({
-    queryKey: keys.losses(projectId, envId),
-    queryFn: () => api.losses(projectId, envId),
+    ...lossesQuery(projectId, envId),
     enabled,
     refetchInterval: (q) => (q.state.data?.some((l) => l.copy?.state === 'preparing' || l.bringBack?.state === 'running') ? 2000 : false),
   })

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Mail, Plus, UsersRound } from 'lucide-react'
+import { Building2, Mail, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -9,10 +9,11 @@ import type { MyInvitation } from '@/lib/types'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
 import { NewWorkspaceDialog } from './NewWorkspaceDialog'
 import { PathMenu } from './PathMenu'
+import { pathName } from './barStyles'
 
 /**
  * The workspace at the start of the path (ADR 0042). Someone alone in their only one sees the product's
- * name; a second workspace, another person or an invitation makes it a menu.
+ * name. It is a menu only where there is another one to go to, or an invitation.
  */
 export function WorkspaceSwitcher() {
   const { current, workspaces } = useWorkspace()
@@ -34,6 +35,15 @@ export function WorkspaceSwitcher() {
   if (!several && (!current || people.data?.members.length === 1)) {
     return <span className="animate-fade-in px-1 text-lead font-semibold tracking-[-0.01em]">Servera</span>
   }
+  const picture = current?.logo && <img src={current.logo} alt="" className="size-5 shrink-0 rounded-xs object-cover shadow-[0_0_0_1px_var(--border)]" />
+  if (!several) {
+    return (
+      <span className={pathName}>
+        {picture}
+        <span className="truncate">{current!.name}</span>
+      </span>
+    )
+  }
   const logos = workspaces.some((w) => w.logo)
   const icon = (logo?: string) => (logos ? logo ? <img src={logo} alt="" className="size-4 rounded object-cover" /> : <Building2 /> : undefined)
   return (
@@ -46,13 +56,10 @@ export function WorkspaceSwitcher() {
           invitations.map((i) => ({ id: i.id, name: `Join ${i.workspace}…`, icon: logos && <Mail />, onSelect: () => setAsked(i) })),
           workspaces.map((w) => ({ id: w.id, name: w.name, icon: icon(w.logo), onSelect: () => setCurrentWorkspace(w.id) })),
         ]}
-        actions={[
-          ...(current ? [{ id: 'people', name: 'People', icon: <UsersRound />, href: '/settings/people' }] : []),
-          // Workspaces run on the installation's servers: its administrator makes them.
-          ...(isAdmin ? [{ id: 'new', name: 'New Workspace…', icon: <Plus />, onSelect: () => setCreating(true) }] : []),
-        ]}
+        // Workspaces run on the installation's servers: its administrator makes them.
+        actions={isAdmin ? [{ id: 'new', name: 'New Workspace…', icon: <Plus />, onSelect: () => setCreating(true) }] : []}
       >
-        {current?.logo && <img src={current.logo} alt="" className="size-5 shrink-0 rounded-xs object-cover shadow-[0_0_0_1px_var(--border)]" />}
+        {picture}
         <span className="truncate">{current?.name ?? 'Servera'}</span>
         {invitations.length > 0 && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-fg" />}
       </PathMenu>

@@ -87,13 +87,6 @@ export function movesFrom(d: Draft, current: BackupTarget | null): boolean {
   return place(targetOf(d, current)) !== place(current)
 }
 
-/** Whether everything a connection needs is there. */
-export function isReady(d: Draft, current: BackupTarget | null): boolean {
-  const secret = isSFTP(d) ? (d.auth === 'key' ? d.privateKey : d.password) : d.secretKey
-  const place = isSFTP(d) ? [d.host, d.user] : [d.where, d.bucket, d.accessKey]
-  return place.every((v) => v.trim()) && (!!secret.trim() || hasSecret(d, current))
-}
-
 export function targetOf(d: Draft, current: BackupTarget | null): Parameters<typeof api.putBackupTarget>[0] {
   const prefix = d.prefix.trim() || undefined
   const kept = hasSecret(d, current) ? REDACTED : undefined

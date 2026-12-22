@@ -14,6 +14,7 @@ import { useIsAdmin } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { sentence } from '@/lib/sentence'
 import type { Backup } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { BackupDialog, ImportDialog, TestsDialog } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
@@ -41,13 +42,15 @@ export function Backups({ subject }: { subject: Subject }) {
   const [open, setOpen] = useState<'tests' | 'import' | null>(null)
   const [moment, setMoment] = useState<Ask | null>(null)
   const [backup, setBackup] = useState<Backup | null>(null)
+  const failure = useFailure(backups)
+  const noRecovery = useFailure(recovery)
 
   // One that had no backups yet has no list to wait for.
   const lastTime = useRowsLastTime(`backups.${subject.volumeId ?? service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
 
   const supports = service.database
   const can = reach(state)
-  const says = backups.data && (recovery.data || recovery.isError) ? headline(state) : undefined
+  const says = backups.data && (recovery.data || noRecovery) ? headline(state) : undefined
   const deployed = useDeployed(subject, !!can.from && may.admin)
 
   const beside = !!can.from && !!supports?.pointInTimeRecovery
@@ -93,13 +96,7 @@ export function Backups({ subject }: { subject: Subject }) {
     ),
   }[lead]
 
-  if (backups.isError && !backups.data) {
-    return (
-      <Page>
-        <PageError title="The backups could not be read" error={backups.error} onRetry={backups.refetch} />
-      </Page>
-    )
-  }
+  if (failure) return <PageError page error={failure} onRetry={backups.refetch} />
 
   const stopped = whyNot(subject)
   return (
@@ -149,7 +146,7 @@ export function Backups({ subject }: { subject: Subject }) {
         ) : (
           lastTime > 0 && <SkeletonRows rows={lastTime} />
         )}
-        <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={recovery.isError && !recovery.data ? sentence(errorMessage(recovery.error)) : null} member={may.member} />
+        <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={noRecovery ? sentence(errorMessage(noRecovery)) : null} member={may.member} />
       </Groups>
       <MomentDialog ask={moment} onClose={() => setMoment(null)} subject={subject} reach={can} list={state.list} deployed={deployed} onBeside={p.toMoment} onOver={p.toBackup} />
       <BackupDialog backup={backup} onClose={() => setBackup(null)} subject={subject} list={state.list} onRestore={p.toBackup} />

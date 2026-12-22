@@ -2,7 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
@@ -51,16 +52,13 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
   const why = change.error ? errorMessage(change.error) : ''
   const about = change.error && fieldOf(why)
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (current && next.length >= SHORTEST) change.mutate()
-      }}
+      onSend={() => change.mutate()}
     >
       {/* For password managers: the account this password belongs to. */}
       <input type="text" name="username" autoComplete="username" value={me.data?.user.email ?? ''} readOnly hidden />
-      <Field label="Current password" htmlFor="password-now" error={about === 'current' && why}>
+      <Field label="Current password" htmlFor="password-now" error={about === 'current' && why} wants={!current && 'Enter the password you have'}>
         <Input
           ref={now}
           id="password-now"
@@ -74,7 +72,7 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
           }}
         />
       </Field>
-      <Field label="New password" htmlFor="password-next" hint={`At least ${SHORTEST} characters`} error={about === 'next' && why}>
+      <Field label="New password" htmlFor="password-next" hint={`At least ${SHORTEST} characters`} error={about === 'next' && why} wants={next.length < SHORTEST && `Use at least ${SHORTEST} characters`}>
         <span className="relative">
           <Input
             id="password-next"
@@ -102,11 +100,11 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
       </Field>
       <FormError error={about === 'all' && change.error} />
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || next.length < SHORTEST}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant="primary" loading={change.isPending}>
           Change
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

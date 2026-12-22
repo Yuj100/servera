@@ -1,7 +1,8 @@
 import { useId, useState, type ChangeEvent } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input, Select, Textarea } from '@/components/ui/Input'
 import { addRows, NONE } from './edits'
 import { refusal } from './problem'
@@ -59,10 +60,9 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
   const { parts } = FIRST[type]
   const typing = { className: 'font-mono', autoCapitalize: 'off', autoComplete: 'off', spellCheck: false }
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
+      onSend={() => {
         const key = textHex(name)
         const what = type === 'string' ? { key, value: first.value } : toKeyWrite(collectionId(type, key), addRows(NONE, Object.fromEntries(parts.map(([n]) => [n, first[n]]))))
         write.mutate(
@@ -77,7 +77,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
       }}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_132px] gap-3">
-        <Field label="Key" htmlFor={`${id}k`}>
+        <Field label="Key" htmlFor={`${id}k`} wants={!name && 'Enter a key'}>
           <Input id={`${id}k`} {...typing} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Type" htmlFor={`${id}t`}>
@@ -93,7 +93,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
       {parts.map(([n, label]) => {
         const box = { id: id + n, ...typing, value: first[n], onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setFirst((f) => ({ ...f, [n]: e.target.value })) }
         return (
-          <Field key={n} label={label} htmlFor={id + n}>
+          <Field key={n} label={label} htmlFor={id + n} wants={n !== 'value' && !first[n] && `Enter a ${label.toLowerCase()}`}>
             {n === 'value' ? <Textarea rows={parts.length > 1 ? 3 : 5} {...box} /> : <Input inputMode={n === 'score' ? 'decimal' : undefined} {...box} />}
           </Field>
         )
@@ -103,12 +103,12 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
       </Field>
       {write.isError && <ErrorState message={refusal(write.error)} />}
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={write.isPending} disabled={!name || parts.some(([n]) => n !== 'value' && !first[n])}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant="primary" loading={write.isPending}>
           Add
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -131,21 +131,18 @@ function SetExpiry({ serviceId, envId, hex, ttl, onClose }: { serviceId: string;
   })
   const write = useWriteKey(serviceId, envId)
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        write.mutate({ op: 'expire', key: hex, ttl: inMs(expiry.amount, expiry.unit) }, { onSuccess: onClose })
-      }}
+      onSend={() => write.mutate({ op: 'expire', key: hex, ttl: inMs(expiry.amount, expiry.unit) }, { onSuccess: onClose })}
     >
       <Expiry id={id} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
       {write.isError && <ErrorState message={refusal(write.error)} />}
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
+        <DialogCancel onClick={onClose} />
         <Button type="submit" variant="primary" loading={write.isPending}>
           Set
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

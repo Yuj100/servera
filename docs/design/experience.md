@@ -117,15 +117,18 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 
 - **On the left, where you are**, as a path of names. The logo leads to all projects and an earlier
   name back to its thing. The last name is a menu of what else is here: other projects, the other
-  services. The workspace's name stands only at home, and only once there is a second workspace or another
-  person; the environment stands after the project once there is a second one.
+  services. The workspace's name stands only at home, once there is a second workspace or another person, and
+  is a menu only where there is another workspace to go to or an invitation; the environment stands after the
+  project once there is a second one.
 - **In the middle, the places** of what is open, as words. A soft ground lies under the current one
   and travels to the next. 1 to 9 choose them by the order they stand in.
 - **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state
   control, the account.
 - **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
-  home an arrow back stands in the logo's place. With a service open there is no room for the path: an
-  environment that is not the usual one then stands small under the service's name.
+  home an arrow back stands in the logo's place. There is room for one name: an environment that is not
+  the usual one then stands small under it, and the project's menu holds the environments too. On a
+  tablet the places give up the middle, so that the names before them are whole. Below 1280 px a service's
+  path leaves the environment out in the same way, and a pull request is its number.
 - **A page has no title of its own**: the bar names it.
 - **An address that leads to something deleted** says what is not here and has one button to what is: the
   map, the environment the project opens on, all projects. It never shows another thing in its place.
@@ -141,12 +144,15 @@ window for lines and tables.
 
 A dot and a few words: **All fine**, **2 need you**, **Cannot check** ([ADR
 0101](../adr/0101-one-state-one-list.md)). On a phone and a tablet it is the dot, with the number while
-there is trouble. It replaces every other sign of attention: there is no bell, no triangle, no dot on a
+there is trouble. Where Servera itself does not answer, it says so within a second or two and on every
+width in words, and what is on the page stops claiming anything: its dots turn grey and still, clocks
+stand, and a service's heading says when Servera last answered. It replaces every other sign of attention: there is no bell, no triangle, no dot on a
 tab, no banner and no checklist.
 
 It opens the one list. A row is a dot, one sentence ("api is down") and a quiet line (why, which
 project, since when); choosing it leads to where it is mended. What is broken comes first, then what
-waits. In a project its own rows come first. The list is the same on every page: it is about
+waits. In a project its own rows come first. A list longer than its place ends in the middle of a row,
+which fades. The list is the same on every page: it is about
 everything the person keeps.
 
 When nothing needs anyone, it shows the few facts that make "All fine" true, each with a check: "All
@@ -345,8 +351,9 @@ Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
   that opens from its row.
 
 Adding or changing something happens in a dialog, whose button can always be pressed: what is wrong then
-says so at its field; forms open filled with what is stored (write-only secrets stay empty, with a hint
-that empty keeps them).
+says so at its field, which takes the focus; forms open filled with what is stored (write-only secrets
+stay empty, with a hint that empty keeps them). A dialog has one way out in sight: **Cancel** beside its
+button, or, where it has none, the cross. Never both.
 
 ### Phones and tablets
 
@@ -562,7 +569,8 @@ screen). No other size.
 Lucide, 1.75 px strokes, drawn bare at 16 (beside text), 20 (alone, or leading a row) and 28 px (an
 empty state); 20, 24 and 28 on the iPhone. The same thing has the same icon in all three apps,
 and so has the same act: `components/ui/acts.ts` holds those of leaving, deploying, disconnecting, renaming
-and backing up. One arrow leads back, at one place.
+and backing up. One arrow leads back, at one place: at the left of the page's title, on a phone in the
+bar. A page that the bar leads back from has none of its own.
 
 ### Search
 
@@ -617,7 +625,8 @@ wait.
   take the second half.
 - **Results stay on their object**: a channel's test shows on its row ("Delivered in 120 ms" or the
   error).
-- **Toasts** are for what happens away from where you are, and for Put Back. What somebody else deleted
+- **Toasts** are for what happens away from where you are, and for Put Back. What the open page shows by
+  itself has none, and what has only begun ("Deploying api") has no check mark. What somebody else deleted
   is said on the list of projects and in the project it was in. Bottom right, on the
   phone at the bottom; red only for an error, which stays until it is read.
 - On the iPhone what is done gives one light tap, what failed one heavier.

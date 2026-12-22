@@ -1,5 +1,6 @@
-import { createContext, forwardRef, useContext, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, forwardRef, useContext, type AriaAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
+import { useWants } from './wants'
 
 const field =
   'w-full rounded-control border-0 bg-[var(--field)] px-3.5 text-body text-fg placeholder:text-fg-subtle ' +
@@ -12,25 +13,26 @@ const field =
   'autofill:aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger),inset_0_0_0_40px_var(--field)]'
 
 /** The line under a field, by the field it is about: read out with it. */
-const Line = createContext<{ of: string; id: string } | undefined>(undefined)
-function useLine(id: string | undefined) {
+const Line = createContext<{ of: string; id: string; wrong: boolean } | undefined>(undefined)
+function useLine(rest: { id?: string; 'aria-invalid'?: AriaAttributes['aria-invalid'] }) {
   const line = useContext(Line)
-  return line && line.of === id ? line.id : undefined
+  const mine = line && line.of === rest.id ? line : undefined
+  return { 'aria-describedby': mine?.id, 'aria-invalid': rest['aria-invalid'] || mine?.wrong || undefined }
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
   ref,
 ) {
-  const line = useLine(rest.id)
+  const line = useLine(rest)
   // Browsers set the text of an input a pixel low: this puts it on the line of a label beside it.
-  return <input ref={ref} aria-describedby={line} className={cn(field, 'h-10 pb-px', className)} {...rest} />
+  return <input ref={ref} className={cn(field, 'h-10 pb-px', className)} aria-describedby={line['aria-describedby']} {...rest} aria-invalid={line['aria-invalid']} />
 })
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className, ...rest }, ref) {
-    const line = useLine(rest.id)
-    return <textarea ref={ref} aria-describedby={line} className={cn(field, 'py-2.5 leading-relaxed', className)} {...rest} />
+    const line = useLine(rest)
+    return <textarea ref={ref} className={cn(field, 'py-2.5 leading-relaxed', className)} aria-describedby={line['aria-describedby']} {...rest} aria-invalid={line['aria-invalid']} />
   },
 )
 
@@ -38,9 +40,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   { className, children, ...rest },
   ref,
 ) {
-  const line = useLine(rest.id)
+  const line = useLine(rest)
   return (
-    <select ref={ref} aria-describedby={line} className={cn(field, 'h-10 appearance-none bg-no-repeat pr-8', 'select-chevron', className)} {...rest}>
+    <select ref={ref} className={cn(field, 'h-10 appearance-none bg-no-repeat pr-8', 'select-chevron', className)} aria-describedby={line['aria-describedby']} {...rest} aria-invalid={line['aria-invalid']}>
       {children}
     </select>
   )
@@ -50,7 +52,8 @@ export function Field({
   label,
   htmlFor,
   hint,
-  error,
+  error: given,
+  wants,
   children,
   className,
 }: {
@@ -58,16 +61,20 @@ export function Field({
   htmlFor?: string
   hint?: ReactNode
   error?: ReactNode
+  /** What it still wants, said when the form's button is pressed (Form.tsx). */
+  wants?: string | false
   children: ReactNode
   className?: string
 }) {
+  const { at, said } = useWants(wants)
+  const error = given || said
   const line = htmlFor && (error || hint) ? `${htmlFor}-${error ? 'error' : 'hint'}` : undefined
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div {...at} className={cn('flex flex-col gap-2', className)}>
       <label htmlFor={htmlFor} className="text-body font-medium text-fg">
         {label}
       </label>
-      <Line value={line && htmlFor ? { of: htmlFor, id: line } : undefined}>{children}</Line>
+      <Line value={line && htmlFor ? { of: htmlFor, id: line, wrong: !!error } : undefined}>{children}</Line>
       {error ? (
         <p id={line} className="text-caption text-danger" role="alert">
           {error}

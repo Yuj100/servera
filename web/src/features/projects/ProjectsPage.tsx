@@ -42,7 +42,7 @@ export function ProjectsPage() {
     <Page width="wide">
       <h1 className="sr-only">Projects</h1>
       {failure ? (
-        <PageError className="min-h-[60dvh]" title="The projects could not be read" error={failure} onRetry={projects.refetch} />
+        <PageError page error={failure} onRetry={projects.refetch} />
       ) : !known ? (
         <div className={cn(grid(before), 'animate-appear')} role="status" aria-label="Loading projects">
           {Array.from({ length: before }, (_, i) => (
@@ -140,10 +140,10 @@ function Note({ note }: { note: ProjectNote }) {
       {note.text && (
         <span aria-hidden className="-mr-0.5 ml-auto flex h-5 min-w-0 shrink-[9999] flex-wrap justify-end overflow-hidden text-caption leading-5 whitespace-nowrap">
           <span className="h-5 w-0" />
-          <span className={note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted'}>{note.text}</span>
+          <span className={cn('is-now-word', note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted')}>{note.text}</span>
         </span>
       )}
-      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', !note.text && 'ml-auto', dot[note.tone], note.busy && 'animate-pulse-dot')} />
+      <span aria-hidden className={cn('is-now size-2 shrink-0 rounded-full', !note.text && 'ml-auto', dot[note.tone], note.busy && 'animate-pulse-dot')} />
     </>
   )
 }

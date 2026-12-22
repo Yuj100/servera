@@ -17,6 +17,9 @@ import { ProjectCanvas } from './ProjectCanvas'
 import { useInstead } from './useInstead'
 import { WaitingChanges } from './WaitingChanges'
 
+/** The map lies under the bar too; what is said instead of it stands where any other page says it. */
+const underBar = 'absolute inset-x-0 top-14 bottom-0'
+
 export function ProjectPage() {
   const { projectId } = projectRoute.useParams()
   const search = projectRoute.useSearch()
@@ -75,7 +78,7 @@ export function ProjectPage() {
   const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
   const instead = useInstead(projectId, search.env)
-  if (instead) return instead
+  if (instead) return <div className={underBar}>{instead}</div>
 
   return (
     <div className="absolute inset-0 overflow-hidden">
@@ -87,9 +90,13 @@ export function ProjectPage() {
           </div>
         )}
         {problem ? (
-          <PageError className="h-full" error={problem} onRetry={() => canvas.refetch()} />
+          <div className={underBar}>
+            <PageError page error={problem} onRetry={() => canvas.refetch()} />
+          </div>
         ) : gone ? (
-          <Gone what={search.volume ? 'volume' : 'service'} action="Open the Map" onAction={() => void navigate({ search: { env: envParam }, replace: true })} />
+          <div className={underBar}>
+            <Gone what={search.volume ? 'volume' : 'service'} action="Open the Map" onAction={() => void navigate({ search: { env: envParam }, replace: true })} />
+          </div>
         ) : !canvas.data || !env || missing ? (
           <MarkLoader label="Loading canvas" />
         ) : (

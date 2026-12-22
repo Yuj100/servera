@@ -204,7 +204,7 @@ expect "restore drills list" "Manual" "$("$CLI" backup drills -s PostgreSQL)"
 if docker ps -a --format '{{.Names}}' | grep -c '^srv-drill-' >/dev/null; then fail "drill container left behind"; fi
 echo "ok: drill containers are removed"
 expect "backup list" "Manual" "$("$CLI" backup list -s PostgreSQL)"
-expect "postgres pitr status" "PITR enabled" "$("$CLI" postgres pitr status -s PostgreSQL)"
+expect "postgres pitr status" "Point-in-time recovery: on" "$("$CLI" postgres pitr status -s PostgreSQL)"
 expect "volume browse" "18" "$("$CLI" volume browse -s PostgreSQL)"
 "$CLI" volume files download 18/docker/PG_VERSION "$WORK/PG_VERSION" -s PostgreSQL 2>/dev/null
 expect "volume files download" "18" "$(cat "$WORK/PG_VERSION")"

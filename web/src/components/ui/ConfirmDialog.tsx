@@ -6,7 +6,8 @@ import { giveFocusBack } from '@/lib/focus'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
 import { DialogOverlay } from './DialogOverlay'
-import { Input } from './Input'
+import { Field, Input } from './Input'
+import { Form } from './Form'
 
 /**
  * A question before something important: what will happen, then Cancel and the action, the
@@ -24,7 +25,6 @@ export function ConfirmDialog({
   confirmLabel,
   confirmText,
   danger,
-  disabled,
   loading,
   onConfirm,
 }: {
@@ -38,8 +38,6 @@ export function ConfirmDialog({
   confirmLabel: string
   confirmText?: string
   danger?: boolean
-  /** Something its fields ask for is still missing. */
-  disabled?: boolean
   loading?: boolean
   onConfirm: () => void
 }) {
@@ -54,7 +52,6 @@ export function ConfirmDialog({
     asked.current = { open, label: confirmLabel, at: another ? Date.now() : asked.current.at }
     if (another) content.current?.focus()
   }, [open, confirmLabel])
-  const ok = !confirmText || typed === confirmText
   function change(o: boolean) {
     if (!o) setTyped('') // Cancel too: a dialog opened again asks for the name again
     onOpenChange(o)
@@ -84,10 +81,9 @@ export function ConfirmDialog({
           }}
           tabIndex={-1}
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (ok && Date.now() - asked.current.at > 600) onConfirm()
+          <Form
+            onSend={() => {
+              if (Date.now() - asked.current.at > 600) onConfirm()
             }}
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">
@@ -100,23 +96,28 @@ export function ConfirmDialog({
               </div>
               {children}
               {confirmText && (
-                <label className="block">
-                  <span className="mb-1.5 block text-caption text-fg-muted">
-                    Type <span className="font-mono font-medium text-fg">{confirmText}</span> to confirm
-                  </span>
-                  <Input autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
-                </label>
+                <Field
+                  htmlFor="confirm-name"
+                  label={
+                    <span className="text-caption font-normal text-fg-muted">
+                      Type <span className="font-mono font-medium wrap-anywhere text-fg">{confirmText}</span> to confirm
+                    </span>
+                  }
+                  wants={typed !== confirmText && (typed ? 'That is another name' : 'Type the name')}
+                >
+                  <Input id="confirm-name" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+                </Field>
               )}
             </div>
             <div className="flex items-center justify-end gap-2 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
               <Button onClick={() => change(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ok || disabled} loading={loading}>
+              <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={loading}>
                 {confirmLabel}
               </Button>
             </div>
-          </form>
+          </Form>
         </RD.Content>
       </RD.Portal>
     </RD.Root>

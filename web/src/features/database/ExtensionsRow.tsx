@@ -11,6 +11,7 @@ import { api, errorMessage } from '@/lib/api'
 import { useFlash } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { DBExtension } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import { Anchor } from '../service/settings/fields'
@@ -29,11 +30,13 @@ export function ExtensionsRow({ ctx }: { ctx: ServiceContext }) {
   const version = useVersion(ctx)
   const [open, setOpen] = useState(false)
   const list = useQuery({ queryKey: keys.dbExtensions(service.id, envId), queryFn: () => api.dbExtensions(service.id, envId), enabled: allowed && running })
+  const noVersion = useFailure(version)
+  const failure = useFailure(list)
   // What the database cannot be asked now, its version has said already.
-  if (!allowed || (version.isError && !version.data)) return null
-  if (list.isError && !list.data) {
+  if (!allowed || noVersion) return null
+  if (failure) {
     return (
-      <Row title="Extensions" note={errorMessage(list.error)} tone="danger">
+      <Row title="Extensions" note={errorMessage(failure)} tone="danger">
         <Button size="sm" onClick={() => void list.refetch()}>
           Try Again
         </Button>

@@ -1,9 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import { serverRoute } from '@/app/router'
 import { NotYours } from '@/components/NotYours'
-import { Page } from '@/components/Page'
-import { Button } from '@/components/ui/Button'
-import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
+import { Gone } from '@/features/project/Gone'
 import { useIsAdmin } from '@/lib/queries'
 import { useFailure } from '@/lib/useFailure'
 import { AddServerDialog } from './AddServerDialog'
@@ -21,7 +20,7 @@ export function NodePage() {
   const adding = useAddServer()
   const told = useTold()
   if (!isAdmin) return <NotYours who="administrators" />
-  if (failure) return <PageError className="h-full" error={failure} onRetry={() => void servers.refetch()} />
+  if (failure) return <PageError page error={failure} onRetry={() => servers.refetch()} />
   if (!servers.list || !told.ready) return <ServerShape />
   const node = servers.list.find((n) => n.id === serverId)
   return (
@@ -29,17 +28,7 @@ export function NodePage() {
       {node ? (
         <ServerView key={node.id} node={node} servers={servers.list} told={told} onAdd={adding.add} />
       ) : (
-        <Page>
-          <EmptyState
-            title="This server is not here"
-            description="It may have been removed."
-            action={
-              <Button variant="primary" onClick={() => void navigate({ to: '/servers', replace: true })}>
-                All Servers
-              </Button>
-            }
-          />
-        </Page>
+        <Gone what="server" was="removed" action="All Servers" onAction={() => void navigate({ to: '/servers', replace: true })} />
       )}
       <AddServerDialog open={adding.open} onOpenChange={adding.onOpenChange} />
     </>

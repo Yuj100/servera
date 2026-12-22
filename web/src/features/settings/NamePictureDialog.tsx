@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { EmptyLogo } from '@/components/LogoPicker'
 import { Initials } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
@@ -54,13 +55,12 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
   const same = name.trim() === savedName && (picked === undefined || (picked === null && !savedPicture))
   const choose = () => file.current?.click()
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
       onChange={() => put.isError && put.reset()}
-      onSubmit={(e) => {
-        e.preventDefault()
+      onSend={() => {
         if (same) onClose()
-        else if (name.trim()) put.mutate()
+        else put.mutate()
       }}
     >
       <div className="flex items-center gap-5">
@@ -89,7 +89,7 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
           )}
         </div>
       </div>
-      <Field label="Name" htmlFor="picture-name">
+      <Field label="Name" htmlFor="picture-name" wants={!name.trim() && 'Enter a name'}>
         <Input id="picture-name" maxLength={maxLength} autoComplete={person ? 'name' : 'off'} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <input
@@ -105,11 +105,11 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
       />
       <FormError error={put.error} />
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={put.isPending} disabled={!name.trim() || same}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant="primary" loading={put.isPending}>
           Save
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

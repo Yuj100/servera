@@ -4,12 +4,12 @@ import { Group, Row } from '@/components/Pane'
 import { ScheduleField } from '@/components/ScheduleField'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DrawnCheck } from '@/components/ui/DoneButton'
+import { Form } from '@/components/ui/Form'
 import { Select } from '@/components/ui/Input'
 import { presetOf, SCHEDULE_PRESETS, scheduleWords } from '@/lib/backupSchedule'
 import { cn } from '@/lib/cn'
-import { isSchedule } from '@/lib/cron'
 import { bytes, pluralize } from '@/lib/format'
 import { useBackupTarget, useDatabaseAction, useIsAdmin } from '@/lib/queries'
 import type { RecoveryInfo } from '@/lib/types'
@@ -203,20 +203,15 @@ function ScheduleDialog({ open, current, onClose, onSave }: { open: boolean; cur
 function ScheduleForm({ current, onSave, onClose }: { current: string; onSave: (cron: string) => void; onClose: () => void }) {
   const [cron, setCron] = useState(current)
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (isSchedule(cron)) onSave(cron.trim())
-      }}
-    >
+    <Form onSend={() => onSave(cron.trim())}>
       <ScheduleField id="backup-cron" value={cron} onChange={setCron} />
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!isSchedule(cron)}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant="primary">
           Save
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 

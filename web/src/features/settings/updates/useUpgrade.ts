@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { keys, versionQuery } from '@/lib/queries'
 import { isRelease, justUpgraded, reloads, same, underWay } from '@/lib/upgrade'
+import { useFailure } from '@/lib/useFailure'
 
 /** The version this dashboard was loaded with; another one answering means Servera was upgraded. */
 let loaded: string | undefined
@@ -42,6 +43,8 @@ export function useUpgrade() {
   const watching: boolean = underWay(u)
   const version = useQuery({ ...versionQuery, refetchInterval: watching ? 3000 : false, retry: (count) => watching || count < 2, retryDelay: 2000 })
   const v = version.data
+  const noVersion = useFailure(version)
+  const noUpgrade = useFailure(upgrade)
 
   if (v) loaded ??= v.current
   const mine = !!v && v.current === loaded
@@ -76,7 +79,7 @@ export function useUpgrade() {
   return {
     v,
     u,
-    error: version.error ?? upgrade.error,
+    error: noVersion ?? noUpgrade,
     retry: () => void Promise.all([version.refetch(), upgrade.refetch()]),
     /** Servera does not answer: it restarts on the new version. */
     away: watching && (upgrade.failureCount > 1 || version.failureCount > 1),

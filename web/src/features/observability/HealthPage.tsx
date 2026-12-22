@@ -43,7 +43,7 @@ export function HealthPage() {
   const instead = useInstead(projectId, search.env)
   const failed = useFailure(canvas)
   if (instead) return instead
-  if (failed) return <PageError className="h-full" error={failed} onRetry={() => canvas.refetch()} />
+  if (failed) return <PageError page error={failed} onRetry={() => canvas.refetch()} />
   if (!env || !project.data) return null
   const hours = RANGES.find((r) => `${r.hours}h` === search.from)?.hours ?? RANGES[0].hours
   return (
@@ -132,7 +132,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const later = useLate(known, LONGER)
   if (!ready && known && (later || (trouble.settled && (late || lines.settled)))) setReady(true)
 
-  if (dashboard.error) return <PageError className="h-full" title="The charts could not be read" error={dashboard.error} onRetry={dashboard.retry} />
+  if (dashboard.error) return <PageError page error={dashboard.error} onRetry={dashboard.retry} />
   if (services?.length === 0) {
     return (
       <EmptyState
@@ -275,9 +275,13 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const qc = useQueryClient()
   const charts = useMemo(() => blocks?.flatMap((b) => (isMetric(b.kind) ? [{ id: b.id, metric: b.kind, services: b.services?.length ? b.services : undefined }] : [])) ?? [], [blocks])
   const { hours, serviceOf } = view
+  // Asked again it has not failed yet: what was wrong stays until one of them has something to draw.
+  const [lost, setLost] = useState<Error | null>(null)
   const combine = useCallback(
     (all: Array<UseQueryResult<SeriesResult>>) => ({
       settled: all.every((q) => !q.isPending),
+      none: all.every((q) => !q.data),
+      // eslint-disable-next-line no-restricted-syntax -- kept by `lost`
       failed: all.length > 0 && all.every((q) => q.isError && !q.data) ? all[0].error : null,
       empty: all.flatMap((q, i) => (q.data && !drawnOf(q.data, charts[i].metric, hours).series.length ? [charts[i].id] : [])),
       ids: [...new Set(all.flatMap((q, i) => (q.data ? drawnOf(q.data, charts[i].metric, hours).series.map((s) => serviceOf(s.id)) : [])))].sort(),
@@ -286,9 +290,10 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   )
   const queries = charts.map((c) => seriesQuery(view, c.metric, c.services))
   const now = useQueries({ queries, combine })
+  if (now.none ? now.failed && now.failed !== lost : lost) setLost(now.failed)
   // While another range is read the ones of the last stay.
   const [last, setLast] = useState(now)
   if (now.settled && (last.ids.join() !== now.ids.join() || last.empty.join() !== now.empty.join())) setLast(now)
   const { ids, empty } = now.settled ? now : last
-  return { ...now, ids, empty, retry: () => queries.forEach((q) => void qc.refetchQueries({ queryKey: q.queryKey })) }
+  return { ...now, failed: lost, ids, empty, retry: () => Promise.all(queries.map((q) => qc.refetchQueries({ queryKey: q.queryKey }))) }
 }

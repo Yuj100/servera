@@ -260,10 +260,12 @@ describe('functions and cron jobs', () => {
 
 describe('a Compose file', () => {
   const text = 'services:\n  web:\n    image: nginx\n'
-  const plan = (required: boolean) => ({ data: { content: text, plan: { services: [{ name: 'web' }, { name: 'db' }], variables: [{ name: 'KEY', required }] } as unknown as ComposePlan } as ComposePreview, pending: false })
+  const plan = (required: boolean, name = 'API_KEY') => ({ data: { content: text, plan: { services: [{ name: 'web' }, { name: 'db' }], variables: [{ name, required, secret: true }] } as unknown as ComposePlan } as ComposePreview, pending: false })
   it('is imported at once, or first asked for what it lacks', () => {
     expect(rows(composeView(text, world({ compose: plan(false) })))).toEqual(['Import 2 Services', 'Look It Over First…'])
     expect(rows(composeView(text, world({ compose: plan(true) })))).toEqual(['Import 2 Services…'])
+    // A password only its services share is made, not asked for.
+    expect(rows(composeView(text, world({ compose: plan(true, 'DB_PASSWORD') })))).toEqual(['Import 2 Services', 'Look It Over First…'])
     expect(rows(composeView('', world()))).toEqual(['Choose a File…', 'Write One…'])
     expect(composeView('hello', world()).note?.text).toMatch(/neither a Compose file/)
   })
@@ -275,7 +277,7 @@ describe('a Compose file', () => {
     for (const what of ['build: .', 'image acme/web', 'env_file', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./conf', 'a host’s directories are not given to services; /etc/app gets a volume instead')))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./data', 'a host’s directories are not given to services; /data gets a volume instead')))).toEqual(['Import 1 Service', 'Look It Over First…'])
-    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
+    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge', 'PGDATA']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
   })
   it('is made of a docker run command, wherever an image is asked for', () => {
     const command = 'docker run -d -p 80:80 -e KEY nginx:1.27'

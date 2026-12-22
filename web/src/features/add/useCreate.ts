@@ -129,7 +129,7 @@ export function useCreate({ place, workspaceId, done }: { place?: Place; workspa
       database: ({ key, name }: Template, version?: string) => put(name, async (at) => ({ services: await add(at, [{ name, template: key, version }]) })),
       bucket: () => put('storage', async (at) => ({ services: await add(at, [{ name: 'Bucket', template: 'bucket' }]) })),
       template: ({ key, name }: Stack) => put(name, async (at) => deploying(at, await api.createStack(at.projectId, key))),
-      compose: (projectName: string, content: string) => put(projectName, async (at) => deploying(at, await api.importCompose(at.projectId, { content }))),
+      compose: (projectName: string, content: string, values: Record<string, string>) => put(projectName, async (at) => deploying(at, await api.importCompose(at.projectId, { content, values }))),
       /** An empty service in a project; at home, an empty project. */
       empty: () => put(randomName(), async (at) => ({ services: place ? await add(at, [{ name: 'service' }]) : [] })),
     }

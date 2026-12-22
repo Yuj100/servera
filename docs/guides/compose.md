@@ -10,8 +10,8 @@ logs, domain, scaling and backups. Official database images become managed datab
 
 - **Dashboard:** **+ → Compose File**, or paste the whole file into the field of **+**, or drop it on
   the window. From the Projects page it makes a new project; in a project it is added to that one. A
-  file that comes over whole is imported at once, or after **Look It Over First**; one that leaves a
-  value to fill in, or something Servera does not carry over, opens the preview.
+  file that comes over whole is imported at once, or after **Look It Over First**; one that needs a
+  value only you have, or something Servera does not carry over, opens the preview.
 - **CLI:** `servera compose import docker-compose.yml` (below).
 - **MCP:** the `import-compose` tool, with `dryRun` to see the plan first.
 

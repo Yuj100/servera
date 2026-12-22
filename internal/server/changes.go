@@ -61,6 +61,12 @@ func configSections(c any) map[serviceChangeSection]string {
 	return out
 }
 
+// pitrChanged: turning point-in-time recovery on or off changes the start command (ADR 0047), so
+// of all the settings of backups it waits for a deploy.
+func pitrChanged(sv Service, now, then model.ServiceConfig) bool {
+	return engineOf(sv.Template) == "postgres" && now.Backup.PITROn() != then.Backup.PITROn()
+}
+
 // pendingDeployment is the deployment changes are measured against: the one the canvas shows, or
 // a newer one on its way, which already carries what was changed before it. Once that one fails,
 // its changes count as waiting again: they never ran.
@@ -117,8 +123,7 @@ func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID
 	if !slices.Equal(pgPreloads(inst.Config), pgPreloads(base)) {
 		out.Settings = append(out.Settings, changeDatabase)
 	}
-	// Turning point-in-time recovery on or off changes the start command (ADR 0047).
-	if engineOf(sv.Template) == "postgres" && inst.Config.Backup.PITROn() != base.Backup.PITROn() {
+	if pitrChanged(sv, inst.Config, base) {
 		out.Settings = append(out.Settings, changeBackup)
 	}
 	vars, err := s.store.ListVariables(ctx, envID, nil, true)
@@ -241,6 +246,9 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
 			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
 			cfg.Source.AutoUpdate = autoUpdate
+			if slices.Contains(changes.Settings, changeBackup) {
+				cfg.Backup.PITR = base.Backup.PITR
+			}
 			discarded["settings"] = changes.Settings
 		}
 		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {

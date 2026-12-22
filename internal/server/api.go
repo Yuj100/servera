@@ -1025,7 +1025,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 					}
 					n.VariablesChanged = variablesChangedSince(vars, sv.ID, hashes[base.ID], base.CreatedAt)
 					now, then := configSections(inst.Config), configSections(base.Settings)
-					settingsChanged := !slices.Equal(pgPreloads(inst.Config), pgPreloads(base.Settings))
+					settingsChanged := !slices.Equal(pgPreloads(inst.Config), pgPreloads(base.Settings)) || pitrChanged(sv, inst.Config, base.Settings)
 					for _, k := range settingsSections {
 						settingsChanged = settingsChanged || now[k] != then[k]
 					}

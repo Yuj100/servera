@@ -125,7 +125,7 @@ function Fleet({ list, told, onAdd }: { list: ClusterNode[]; told: Told; onAdd: 
 /** Where the meters have no place beside a name. */
 const PHONE = '(max-width: 639px)'
 
-const columns = 'grid grid-cols-3 gap-3.5 sm:grid-cols-[repeat(3,6.25rem)] sm:gap-6'
+const columns = 'grid grid-cols-3 gap-3.5 sm:grid-cols-[repeat(3,5rem)] sm:gap-4'
 
 /** A name and three meters, on a phone below the name; a word only when it is not simply online. */
 function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: Told; phone: boolean; fresh: boolean }) {
@@ -138,7 +138,7 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
       <Row
         to={{ to: '/servers/$serverId', params: { serverId: n.id } }}
         lead={<Dot tone={now.tone} label={now.word ? undefined : 'Online'} className={cn(now.busy && 'animate-pulse-dot')} />}
-        title={n.name}
+        title={<span className="line-clamp-2 [overflow-wrap:anywhere] whitespace-normal">{n.name}</span>}
         note={
           now.answers && phone ? (
             <>

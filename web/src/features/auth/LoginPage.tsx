@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
-import { useSignInOptions } from '@/lib/signIn'
+import { isEdge, useSignInOptions } from '@/lib/signIn'
 import { AuthLayout, QuietButton } from './AuthLayout'
 import { DoorForm } from './DoorForm'
 import { useEnter } from './enter'
@@ -12,8 +12,12 @@ import { SecondStep } from './SecondStep'
 import { SignInButtons } from './SignInButtons'
 import { checkEmail, checkPassword, troubleOf } from './words'
 
-/** Signing in to a protected domain (ADR 0058) goes on through the server, not the dashboard. */
-const isEdge = (path?: string) => !!path?.startsWith('/api/edge/')
+declare module '@tanstack/history' {
+  interface HistoryState {
+    /** Whose account a link to the sign-in page is about: an invitation's. */
+    email?: string
+  }
+}
 
 /** Sign in: the password or an identity provider, then, for an account that asks for it, a code (ADR 0034). */
 export function LoginPage() {
@@ -21,15 +25,16 @@ export function LoginPage() {
   const navigate = useNavigate()
   const enter = useEnter()
   const options = useSignInOptions()
-  // Someone who is signed in goes on: they came by an old bookmark, or signed in in another tab.
-  const already = useQuery({ queryKey: keys.signedIn, queryFn: () => api.me().catch(() => null), gcTime: 0 })
-  // Whoever signs in on this page has their own way in, which a second look must not cut short.
+  // Nobody was signed in when the page opened (router.tsx); whoever signs in in another tab goes on here too.
+  const { data: user } = useQuery({ queryKey: keys.signedIn, queryFn: () => api.me().catch(() => null), initialData: null, gcTime: 0 })
+  // Whoever signs in on this page has their own way in, which that must not cut short.
   const [entering, setEntering] = useState(false)
-  const goesOn = !!already.data && !entering && !isEdge(redirect)
+  const goesOn = !!user && !entering && !isEdge(redirect)
   useEffect(() => {
     if (goesOn) void navigate({ href: redirect ?? '/', replace: true })
   }, [goesOn, navigate, redirect])
-  const [email, setEmail] = useState('')
+  const invited = useLocation({ select: (l) => l.state.email })
+  const [email, setEmail] = useState(invited ?? '')
   const [challenge, setChallenge] = useState<string>()
   /** Why the second step sent them back to the first. */
   const [back, setBack] = useState<string>()
@@ -47,8 +52,7 @@ export function LoginPage() {
     })
   }
 
-  // Fetched, not pending: what is typed here outlives a second look when the window gets the focus back.
-  if (!options.isFetched || !already.isFetched || goesOn) return <AuthLayout />
+  if (!options.isFetched || goesOn) return <AuthLayout />
   if (forgot) return <LockedOut lost="password" email={email} onBack={() => setForgot(false)} />
   if (challenge) {
     return (

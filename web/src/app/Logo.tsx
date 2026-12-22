@@ -10,12 +10,16 @@ import { opening } from './opening'
  *   you stand (lower left) to where it goes (upper right).
  * - `once` plays it the first time a mark appears after the page loads, and shows it open after.
  * - `loop` is the loader: the road opens, then closes again behind, as long as the wait lasts.
+ * - `looped` is a loader whose wait is over: wherever its road was, it stands open a moment later.
  *
  * Reduced Motion shows the mark open, still.
  */
-export function Mark({ className, animated, ...rest }: SVGProps<SVGSVGElement> & { animated?: 'open' | 'once' | 'loop' }) {
+export function Mark({ className, animated, ...rest }: SVGProps<SVGSVGElement> & { animated?: 'open' | 'once' | 'loop' | 'looped' }) {
   const id = useId()
-  const [play] = useState(() => (animated === 'once' ? !opening.seen : Boolean(animated)))
+  const [opens] = useState(() => animated === 'open' || (animated === 'once' && !opening.seen))
+  const loops = animated === 'loop'
+  const [looping, setLooping] = useState(loops || animated === 'looped')
+  if (loops && !looping) setLooping(true)
   useEffect(() => {
     if (animated === 'once') opening.seen = true
   }, [animated])
@@ -25,7 +29,7 @@ export function Mark({ className, animated, ...rest }: SVGProps<SVGSVGElement> &
       {MARK_HALVES.map((d) => (
         <path key={d} d={d} />
       ))}
-      {play && (
+      {(opens || looping) && (
         // The cover is the road's centre line drawn as a wide stroke, clipped to the road and the
         // circle; its dash slides off to open the road. A stroke, not a mask: Chrome does not repaint
         // animations inside a mask.
@@ -36,12 +40,12 @@ export function Mark({ className, animated, ...rest }: SVGProps<SVGSVGElement> &
           <clipPath id={`${id}-road`}>
             <path d={MARK_ROAD} />
           </clipPath>
-          <g clipPath={`url(#${id}-circle)`}>
+          <g clipPath={`url(#${id}-circle)`} className={looping && !loops ? 'animate-fade-out' : undefined} onAnimationEnd={() => setLooping(loops)}>
             <path
               d={MARK_CENTRE}
               pathLength={1}
               clipPath={`url(#${id}-road)`}
-              className={animated === 'loop' ? 'mark-cover-loop' : 'mark-cover'}
+              className={looping ? 'mark-cover-loop' : 'mark-cover'}
               fill="none"
               stroke="currentColor"
               strokeWidth="6.8"

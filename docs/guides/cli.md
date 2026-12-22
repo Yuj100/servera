@@ -257,12 +257,14 @@ servera backup list -s Postgres
 servera backup create -s Postgres          # logical dump, waits for it
 servera backup create -s Postgres --base   # base backup for PITR
 servera backup restore 01a2b3c4 -y         # safety backup first, then restore
+servera backup download 01a2b3c4           # its file, into this folder (-o names another, - is the output)
 servera backup drill -s Postgres           # test restore: the newest backup into a throwaway database
 servera postgres pitr status -s Postgres   # is it on, and how far back does it reach
 servera postgres pitr -s Postgres --to 15m # restore into a NEW service as of 15 minutes ago
 ```
 
-See [Backups and point-in-time recovery](backups.md).
+Each waits for its end, and what was begun goes on when you break the command off. See [Backups and
+point-in-time recovery](backups.md).
 
 ## Everything else
 

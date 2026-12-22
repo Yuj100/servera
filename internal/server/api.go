@@ -2416,6 +2416,11 @@ type pendingResponse struct {
 	Status string `json:"status" enum:"pending"`
 }
 
+type startedBackupResponse struct {
+	Status  string      `json:"status" enum:"pending"`
+	Backups []uuid.UUID `json:"backups" nullable:"false" description:"The backups being made: one, or one for each volume of an app. The service's list says how each goes."`
+}
+
 type createBackupParams struct {
 	serviceWaitParams
 	Volume *uuid.UUID `query:"volume" json:"-" description:"Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup."`
@@ -2427,10 +2432,9 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	run := func(ctx context.Context) (Backup, error) { return s.runBackup(ctx, sv.ID, env.ID, "manual") }
+	// An app's volumes are backed up (ADR 0035), all or the one asked for.
+	var only *uuid.UUID
 	if engineOf(sv.Template) == "" {
-		// An app's volumes are backed up (ADR 0035).
-		var only *uuid.UUID
 		if v := r.URL.Query().Get("volume"); v != "" {
 			id, err := uuid.Parse(v)
 			if err != nil {
@@ -2439,34 +2443,51 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 			}
 			only = &id
 		}
-		if _, err := s.volumesToBackUp(r.Context(), sv.ID, env.ID, only); err != nil {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		run = func(ctx context.Context) (Backup, error) {
-			return s.runVolumeBackups(ctx, sv, env.ID, only, "manual")
-		}
-	} else if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
-		writeError(w, http.StatusConflict, "the database is not running")
-		return
 	}
-	s.audit(r, &sv.ProjectID, "backup.create", "service", &sv.ID, nil)
-	if r.URL.Query().Get("wait") != "true" {
-		// Large databases take minutes: run in the background, the backup list shows progress.
-		go func() {
-			if _, err := run(context.Background()); err != nil {
-				s.log.Warn("manual backup failed", "service", sv.ID, "err", err)
-			}
-		}()
-		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
-		return
+	var sb *startedBackup
+	if only != nil {
+		sb, err = s.beginVolumeBackups(r.Context(), sv, env.ID, only, "manual")
+	} else {
+		sb, err = s.beginBackup(r.Context(), sv.ID, env.ID, "logical", "manual")
 	}
-	b, err := run(r.Context())
-	if err != nil && b.ID == uuid.Nil {
+	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, b)
+	s.audit(r, &sv.ProjectID, "backup.create", "service", &sv.ID, nil)
+	s.answerBackup(w, r, sv, sb)
+}
+
+type restoreParams struct {
+	BackupID uuid.UUID `path:"backupID" json:"-"`
+	Wait     *bool     `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the restore goes."`
+}
+
+type restoreStarted struct {
+	Status        string    `json:"status" enum:"pending"`
+	ServiceID     uuid.UUID `json:"serviceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// startsRestore answers a restore that is not waited for (wait=false) once it is certain that it runs.
+// A restore can take hours, and a proxy in between gives up on a request long before.
+func (s *Server) startsRestore(w http.ResponseWriter, r *http.Request, serviceID, envID uuid.UUID, kind string, to *time.Time, do func(context.Context) error) bool {
+	if r.URL.Query().Get("wait") != "false" {
+		return false
+	}
+	finish, err := s.restores.begin(serviceID, envID, kind, to)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return true
+	}
+	ctx := context.WithoutCancel(r.Context())
+	go func() {
+		if err := finish(ctx, do); err != nil {
+			s.log.Warn("restore failed", "service", serviceID, "err", err)
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, restoreStarted{Status: "pending", ServiceID: serviceID, EnvironmentID: envID})
+	return true
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
@@ -2476,9 +2497,11 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.restore", "backup", &b.ID, nil)
-	if err := s.restores.run(r.Context(), b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, func(ctx context.Context) error {
-		return s.restoreBackup(ctx, b)
-	}); err != nil {
+	do := func(ctx context.Context) error { return s.restoreBackup(ctx, b) }
+	if s.startsRestore(w, r, b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, do) {
+		return
+	}
+	if err := s.restores.run(r.Context(), b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, do); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

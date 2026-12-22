@@ -301,7 +301,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Restores the backup in place. A logical database restore takes a safety backup first. */
+        /** @description Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes. */
         post: operations["restore"];
         delete?: never;
         options?: never;
@@ -2939,7 +2939,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Restores a database into a new service at the requested time. */
+        /** @description Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made. */
         post: operations["pitr"];
         delete?: never;
         options?: never;
@@ -5718,6 +5718,11 @@ export interface components {
             needsVolumeMove: string[];
         };
         DrillAccepted: {
+            /**
+             * Format: uuid
+             * @description The test restore; it is listed once it has begun.
+             */
+            id: string;
             /** @enum {string} */
             status: "running";
         };
@@ -7572,6 +7577,14 @@ export interface components {
             tables: number;
             trigger: string;
         };
+        RestoreStarted: {
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** @enum {string} */
+            status: "pending";
+        };
         RestoreState: {
             error?: string;
             /** Format: date-time */
@@ -7586,6 +7599,11 @@ export interface components {
              * @description The last change the new database holds then, when that is known.
              */
             reached?: string;
+            /**
+             * Format: uuid
+             * @description The new database a restore to a moment made, once it is there.
+             */
+            serviceId?: string;
             /** @description A part of the database's log is missing: the new database ends before the moment chosen. */
             short?: boolean;
             /** Format: date-time */
@@ -8108,6 +8126,12 @@ export interface components {
             code?: string;
             password: string;
             version: string;
+        };
+        StartedBackupResponse: {
+            /** @description The backups being made: one, or one for each volume of an app. The service's list says how each goes. */
+            backups: string[];
+            /** @enum {string} */
+            status: "pending";
         };
         StopCronResponse: {
             /** @enum {string} */
@@ -9081,7 +9105,10 @@ export interface operations {
     };
     restore: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to false to be answered at once: the service's recovery says how the restore goes. */
+                wait?: null | boolean;
+            };
             header?: never;
             path: {
                 backupID: string;
@@ -9090,6 +9117,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStarted"];
+                };
+            };
             /** @description No Content */
             204: {
                 headers: {
@@ -13957,7 +13993,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PendingResponse"];
+                    "application/json": components["schemas"]["StartedBackupResponse"];
                 };
             };
             default: {
@@ -14075,7 +14111,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PendingResponse"];
+                    "application/json": components["schemas"]["StartedBackupResponse"];
                 };
             };
             default: {
@@ -15942,6 +15978,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description Set to false to be answered at once: the service's recovery says how the restore goes. */
+                wait?: null | boolean;
             };
             header?: never;
             path: {
@@ -15962,6 +16000,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Service"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStarted"];
                 };
             };
             default: {

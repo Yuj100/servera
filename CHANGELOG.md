@@ -96,6 +96,7 @@ you, and a way back for a week from every delete.
   emptied it. ([guide](docs/guides/volumes.md))
 - **A name after a command** is the service it is about: `servera restart api`, also for `down`,
   `redeploy`, `service delete` and `project delete`. The first characters of an ID are enough.
+- `servera backup download` writes a backup's file, and takes a broken connection up where it broke.
 - `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
   up, as the dashboard can.
 
@@ -151,6 +152,9 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A large backup made from the command line** was broken off after ten minutes, or when a proxy gave up
+  waiting, and one that failed was said to be "Backed up". Backups, restores and test restores now go on
+  by themselves, and the command says how they ended.
 - **Two services of a project with one name.** The command line and agents took the first. A name that is
   taken is refused, and between two that share one already you are asked which.
 - **Two people changing the settings of one service at once** undid each other's change without a word.

@@ -91,8 +91,8 @@ func wholeID(typed, what, lister string, ids func() ([]string, error)) (string, 
 	return "", fmt.Errorf("%s is the beginning of %d %ss; type more of it (%s shows them)", typed, len(found), what, lister)
 }
 
-func idsOf[T any](list []T, id func(T) string) []string {
-	out := make([]string, len(list))
+func idsOf[T, ID any](list []T, id func(T) ID) []ID {
+	out := make([]ID, len(list))
 	for i, x := range list {
 		out[i] = id(x)
 	}

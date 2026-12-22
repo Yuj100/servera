@@ -71,7 +71,7 @@ hourly disk health check ([Disks](disks.md)), and prints the **setup token**.
    fingerprint with Robot's before **Trust and Save** ([backups](backups.md#off-site-storage)).
 3. **Settings → Backups → Download Kit:** store the recovery kit in a password manager, not on the
    server.
-4. **Settings → Cloudflare:** a token for the zones you serve, so domains are set up from the
+4. **Settings → Domains → Cloudflare:** a token for the zones you serve, so domains are set up from the
    dashboard ([Domains](domains.md#setting-up-with-cloudflare)).
 5. **Settings → Notifications:** add a channel (Telegram, email, Slack…) and send a test. Disk, RAID,
    memory and offline alerts go there.

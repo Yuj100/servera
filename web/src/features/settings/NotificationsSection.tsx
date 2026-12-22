@@ -93,6 +93,7 @@ export function NotificationsSection() {
         title={`Delete ${deleting?.name ?? 'channel'}?`}
         description="Servera stops sending alerts there. To stop only for a while, pause it instead."
         confirmLabel="Delete Channel"
+        danger
         loading={del.isPending}
         onConfirm={() => deleting && del.mutate(deleting.id)}
       />

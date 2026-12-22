@@ -11,7 +11,7 @@ GitLab (merge requests), Gitea or Forgejo ([Git servers](git-servers.md),
 
 Project → Settings → **Previews** → **Preview every pull request**.
 
-Previews need the repository's Git server connected (Settings → Git providers: the GitHub App or
+Previews need the repository's Git server connected (Settings → Sources: the GitHub App or
 `SERVERA_GITHUB_TOKEN`, or a GitLab, Gitea or Forgejo connection given to the project's workspace)
 and a service in the base environment built from one of its repositories. Until both are there the
 page lists them as steps, each with what to do: connect a Git server, or connect one of the

@@ -65,8 +65,9 @@ by its digest.
 ## Private registries
 
 An image on a private registry is pulled with credentials the workspace keeps under **Settings →
-Registries** ([ADR 0050](../adr/0050-private-registries.md)). Add one set per registry, or per
-namespace in it; an image uses the set whose registry its name starts with, the longest first.
+Sources** ([ADR 0050](../adr/0050-private-registries.md)): **Add Source**, then the registry. Add one
+set per registry, or per namespace in it; an image uses the set whose registry its name starts with,
+the longest first.
 
 | Registry | Registry to enter | Username | Password |
 |---|---|---|---|
@@ -78,8 +79,8 @@ namespace in it; an image uses the set whose registry its name starts with, the 
 Saving signs in to the registry first and says why when it refuses. A registry that only your
 servers can reach (on a private network) cannot be checked from the control plane: use **Save
 Anyway**. The service's Source setting says which credentials its image is pulled with. The token
-is stored encrypted and never shown again; to change it, use **Change Credentials** and enter a new
-one. Members see which registries are set up; owners and admins change them.
+is stored encrypted and never shown again; to change it, use **Change Credentials…** in the line's ⋯
+menu and enter a new one. Members see which registries are set up; owners and admins change them.
 
 A pull the registry refuses fails the deployment with what to do: add credentials (the image is
 private, or the name is wrong), or check the saved ones (the token was revoked or cannot read the

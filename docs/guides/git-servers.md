@@ -10,9 +10,9 @@ A public repository from any host builds without a connection: paste its address
 
 ## Connect a server
 
-Settings → Git providers → **Add Git Server**:
+Settings → Sources → **Add Source**:
 
-1. **GitLab** or **Gitea or Forgejo**. Servera tells Forgejo apart by itself.
+1. **GitLab**, **Gitea** or **Forgejo**.
 2. **Address**: `https://gitlab.com`, or your server's, such as `https://git.example.com`. A server
    under a path (`https://example.com/git`) works too.
 3. **Access token**, made on the server (the dialog links to the page):
@@ -25,9 +25,12 @@ Settings → Git providers → **Add Git Server**:
    The token is checked when you connect, then stored encrypted. Servera reads with it the
    repositories its account reaches.
 4. With more than one workspace, tick the workspaces that may use it (all by default). Change it
-   later in the **Workspaces** table under the servers; see [Workspaces](workspaces.md#github).
+   later with **Workspaces…** in its ⋯ menu; see [Workspaces](workspaces.md#github).
 
-Remove a server with **Remove** beside it: Servera deletes the webhooks it made there. What runs
+The server is then a line of the list: its account, and where. To use a new token, remove the
+connection and add it again.
+
+Remove it with **Remove…** in its ⋯ menu: Servera deletes the webhooks it made there. What runs
 keeps running; services building its private repositories cannot build again until a connection
 reaches them.
 
@@ -54,8 +57,8 @@ Webhooks need:
 
 - **The server to reach the dashboard**: the dashboard on a public domain, or the Git server on the
   same private network as the installation.
-- **The token to have write access** (repository hooks need it). Without it Servera says so beside
-  the server in Settings → Git providers, and finds new commits by checking every 30 seconds instead.
+- **The token to have write access** (repository hooks need it). Without it Servera says so under
+  the server in Settings → Sources, and finds new commits by checking every 30 seconds instead.
 - **Gitea and Forgejo** refuse webhooks to private addresses unless allowed. When both run on one
   network, add the dashboard's host to `[webhook] ALLOWED_HOST_LIST` in the server's `app.ini`
   (for example `ALLOWED_HOST_LIST = private` or the host name).
@@ -70,8 +73,8 @@ commit the webhook already skipped; when it can list nothing, it deploys.
 
 A Git server reachable only on your network can use plain `http://` when its address is private: a
 private or loopback IP, `localhost`, a single-label name, or a name ending in `.lan`, `.local`,
-`.home.arpa` or `.internal`. Servera marks such a server **HTTP on your network** and sends its
-token there unencrypted, so use it on a network you trust. Plain HTTP to a public address is
+`.home.arpa` or `.internal`. Settings → Sources shows such a server with its `http://`, and its
+token goes there unencrypted, so use it on a network you trust. Plain HTTP to a public address is
 refused; use HTTPS.
 
 Builds run on every server of the installation, so each must reach the Git server by the address

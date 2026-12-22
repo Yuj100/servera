@@ -128,14 +128,14 @@ export function Row({
   )
 }
 
-/** A row that does something to the list it ends: "Add Variable", "Show 9 More". */
+/** A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the 20 px of the rows' own, so the words line up. */
 export function ActionRow({ icon, children, onPress, danger, disabled }: { icon?: ReactNode; children: ReactNode; onPress: () => void; danger?: boolean; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onPress}
       disabled={disabled}
-      className={cn(row, pressable, 'gap-2.5 text-body font-medium disabled:opacity-50 [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
+      className={cn(row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
     >
       {icon}
       {children}

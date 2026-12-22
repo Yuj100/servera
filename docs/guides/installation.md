@@ -140,7 +140,7 @@ and for every domain you add, each marked with the comment `servera:<installatio
 or removes only records with that comment: a name that already has another record is left alone,
 and the domain's status says so. The installer waits until the dashboard answers through Cloudflare.
 
-The token is stored as the installation's Cloudflare token (Settings → Cloudflare); one that
+The token is stored as the installation's Cloudflare token (Settings → Domains → **Cloudflare**); one that
 replaces it there needs the same permissions. A custom domain works when its zone is in the same
 Cloudflare account.
 
@@ -180,7 +180,7 @@ done, Projects shows them as a short checklist.
 2. **Back up `/opt/servera/.env` outside the server.** `SERVERA_SECRET_KEY` decrypts every variable.
 3. **Settings → Backups:** add off-site storage (a Hetzner Storage Box over SFTP, or S3-compatible
    storage). See [backups](backups.md).
-4. **Settings → Git providers:** create the GitHub App so private repositories build and pushes deploy
+4. **Settings → Sources:** add GitHub so private repositories build and pushes deploy
    instantly ([GitHub](github.md)).
 5. **Save the recovery kit** (Settings → Backups → Download Kit). Off-site backups are encrypted with
    its key; it is the one thing you need to restore them on a brand-new server.

@@ -11,11 +11,10 @@ import { ApiTokensSection } from './ApiTokensSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
 import { DomainsSection } from './DomainsSection'
-import { GitHubSection } from './GitHubSection'
 import { MembersSection } from './MembersSection'
 import { NotificationsSection } from './NotificationsSection'
-import { RegistriesSection } from './RegistriesSection'
 import { SignInSection } from './SignInSection'
+import { SourcesSection } from './SourcesSection'
 import { UpdatesSection } from './UpdatesSection'
 import { WorkspaceSection } from './WorkspaceSection'
 
@@ -87,7 +86,6 @@ export function SettingsPage() {
 
 function PaneBody({ pane, visible }: { pane: SettingsPane; visible: SettingsPane[] }) {
   const { current: workspace } = useWorkspace()
-  const isAdmin = useIsAdmin()
   const pages = visible.filter((p) => PANES[p].under === pane)
   const more = pages.length > 0 && (
     <Group>
@@ -115,12 +113,7 @@ function PaneBody({ pane, visible }: { pane: SettingsPane; visible: SettingsPane
     case 'domains':
       return <DomainsSection />
     case 'sources':
-      return (
-        <div className="flex flex-col gap-10">
-          {isAdmin && <GitHubSection />}
-          {workspace && workspace.role !== 'viewer' && <RegistriesSection key={workspace.id} workspace={workspace} />}
-        </div>
-      )
+      return <SourcesSection key={workspace?.id} />
     case 'people':
       return (
         workspace && (

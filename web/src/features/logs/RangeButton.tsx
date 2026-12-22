@@ -140,7 +140,13 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
           return (
             <span
               key={i}
-              className={cn('my-px', several && 'bg-surface-3', (isFirst || i % 7 === 0) && 'rounded-l-full', (isLast || i % 7 === 6) && 'rounded-r-full')}
+              className={cn(
+                'my-px',
+                // The band runs from the middle of the first day to the middle of the last, under their discs.
+                several && isFirst && i % 7 < 6 && 'bg-linear-to-r from-transparent from-50% to-surface-3 to-50%',
+                several && isLast && i % 7 > 0 && 'bg-linear-to-l from-transparent from-50% to-surface-3 to-50%',
+                several && !isFirst && !isLast && cn('bg-surface-3', i % 7 === 0 && 'rounded-l-full', i % 7 === 6 && 'rounded-r-full'),
+              )}
             >
               <button
                 type="button"
@@ -178,7 +184,7 @@ function Moment({ label, day, at, onChange }: { label: string; day: Date; at: Da
   const [text, setText] = useState<string | null>(null)
   const wrong = text !== null && readClock(text) === undefined
   return (
-    <label className="flex items-center gap-2 pl-1 text-body">
+    <label className="flex items-center gap-2 pl-1 text-body pointer-coarse:text-subtitle">
       <span className="w-11 text-fg-muted">{label}</span>
       <span className="flex-1">{shortDate(day.toISOString())}</span>
       <input

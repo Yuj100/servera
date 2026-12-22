@@ -159,13 +159,31 @@ func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, upload fun
 	_ = s.store.SetWALShipping(ctx, svc, env, newest, msg, nil)
 }
 
+// binlogStartsAnew ends point-in-time recovery from the dumps there are, the one being made too: data
+// has come into the database that its log does not hold (an import). The next round of shipping makes
+// the dump it starts from again.
+func (s *Server) binlogStartsAnew(ctx context.Context, svc, env uuid.UUID) {
+	if _, err := s.store.db.Exec(ctx, `UPDATE backups SET binlog_file='', binlog_pos=-1 WHERE service_id=$1 AND environment_id=$2
+		AND kind='logical' AND (binlog_file <> '' OR status IN ('pending', 'running'))`, svc, env); err != nil {
+		s.log.Error("point-in-time recovery still counts on backups from before an import", "service", svc, "err", err)
+	}
+}
+
+// SetBackupBinlog keeps where a dump stands in the log, unless the log started anew while it was made.
+func (s *Store) SetBackupBinlog(ctx context.Context, id uuid.UUID, file string, pos int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE backups SET binlog_file=$2, binlog_pos=$3 WHERE id=$1 AND binlog_pos >= 0`, id, file, pos)
+	return err
+}
+
 // pruneBinlogs removes copied log files older than the oldest dump they could be replayed from.
 func (s *Server) pruneBinlogs(ctx context.Context) {
 	rows, err := s.store.db.Query(ctx, `SELECT f.service_id, f.environment_id, f.name, f.node_id, f.location, f.offsite_key FROM binlog_files f
 		WHERE f.created_at < now() - interval '1 hour' AND NOT EXISTS (
 			SELECT 1 FROM backups b WHERE b.service_id = f.service_id AND b.environment_id = f.environment_id
 				AND b.status = 'succeeded' AND b.binlog_file <> ''
-				AND split_part(b.binlog_file, '.', 2)::bigint <= split_part(f.name, '.', 2)::bigint)`)
+				AND split_part(b.binlog_file, '.', 2)::bigint <= split_part(f.name, '.', 2)::bigint)
+		AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = f.service_id AND b.environment_id = f.environment_id
+			AND b.kind = 'logical' AND b.status IN ('pending', 'running'))`) // the dump being made may begin in it
 	if err != nil {
 		return
 	}
@@ -211,9 +229,12 @@ type MySQLRecovery struct {
 func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRecovery {
 	var r MySQLRecovery
 	_ = s.store.db.QueryRow(ctx, `SELECT enabled, error, shipped_at FROM binlog_shipping WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Enabled, &r.Error, &r.ShippedAt)
-	// A dump holds the data as of some moment while it was made: from its end on, replay is exact.
-	_ = s.store.db.QueryRow(ctx, `SELECT min(coalesce(finished_at, created_at)) FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND status='succeeded' AND binlog_file <> ''`, svc, env).Scan(&r.Earliest)
+	// A dump holds the data as of some moment while it was made: from its end on, replay is exact. Only
+	// those count from which on no file of the log is missing.
+	_ = s.store.db.QueryRow(ctx, `WITH log AS (SELECT split_part(name, '.', 2)::bigint AS n FROM binlog_files WHERE service_id=$1 AND environment_id=$2),
+		dumps AS (SELECT coalesce(finished_at, created_at) AS at, split_part(binlog_file, '.', 2)::bigint AS n FROM backups
+			WHERE service_id=$1 AND environment_id=$2 AND status='succeeded' AND binlog_file <> '')
+		SELECT min(d.at) FROM dumps d WHERE (SELECT count(*) FROM log WHERE log.n >= d.n) = greatest((SELECT max(n) FROM log) - d.n + 1, 0)`, svc, env).Scan(&r.Earliest)
 	_ = s.store.db.QueryRow(ctx, `SELECT max(last_at) FROM binlog_files WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Latest)
 	return r
 }

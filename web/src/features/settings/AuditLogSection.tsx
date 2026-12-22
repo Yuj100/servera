@@ -114,7 +114,7 @@ function LogRow({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void })
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2"
+      className="flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-3"
     >
       <ActorMark actor={e.actor} />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

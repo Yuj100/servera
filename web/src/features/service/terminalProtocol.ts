@@ -54,11 +54,14 @@ export type End =
   | { by: 'no shell' }
   /** The connection broke; the shell went with it. */
   | { by: 'loss' }
+  /** This person may not open one: another try is answered the same. */
+  | { by: 'refused'; message: string }
   | { by: 'error'; message: string }
 
 /** Why nothing runs in the terminal any more, in one line. */
 export function endLine(end: End, name: string, now: { running: boolean; replaced: boolean }): string {
   if (end.by === 'no shell') return 'This image has no shell'
+  if (end.by === 'refused') return capital(end.message)
   if (!now.running) return `${name} is not running any more`
   if (end.by === 'error') return capital(end.message)
   if (now.replaced) return 'A newer deployment took its place'
@@ -70,14 +73,14 @@ export function endLine(end: End, name: string, now: { running: boolean; replace
  * Why the server refused a session. A browser cannot read what a WebSocket was answered, but the same
  * request without the upgrade is answered the same.
  */
-export async function whyRefused(url: string): Promise<string> {
+export async function whyRefused(url: string): Promise<End> {
   try {
     const res = await fetch(url.replace(/^ws/, 'http'))
-    if (res.status === 426) return 'A proxy in front of Servera does not let WebSockets through'
+    if (res.status === 426) return { by: 'error', message: 'A proxy in front of Servera does not let WebSockets through' }
     const { error } = (await res.json()) as { error?: string }
-    if (error) return error
+    if (error) return { by: res.status === 403 ? 'refused' : 'error', message: error }
   } catch {
     // no answer, or not Servera's
   }
-  return 'Servera did not answer'
+  return { by: 'error', message: 'Servera did not answer' }
 }

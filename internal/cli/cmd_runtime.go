@@ -48,8 +48,9 @@ func upCmd() *cobra.Command {
 			"In a directory that is not linked yet, Servera looks at what is in it and says what it becomes:\n" +
 			"its apps, the databases they need, their addresses and secrets. It asks only for the values\n" +
 			"nobody else can know (those in your .env are used), makes everything at once, or nothing, and\n" +
-			"links the directory, so that the next one is a new version. Without a terminal it ends with what is missing before anything is made;\n" +
-			"give it with --variable KEY=VALUE, or go without it with --without KEY.",
+			"links the directory, so that the next one is a new version, planned the same way. It ends once\n" +
+			"everything runs. Without a terminal it ends with what is missing before anything is made; give it\n" +
+			"with --variable KEY=VALUE, or go without it with --without KEY.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()

@@ -283,8 +283,8 @@ type upFlags struct {
 	yes, verbose                     bool
 }
 
-// upFolder puts a folder online, as something new or as the next version of what it became: the server says what it becomes,
-// what only the person knows is asked for, and everything is made at once, or nothing.
+// upFolder puts a folder online, as something new or as the next version of what it became: the server
+// says what that is, what only the person knows is asked for, and all of it is made at once, or nothing.
 func upFolder(ctx context.Context, t targetFlags, dir string, o upFlags, notLinked error) error {
 	cfg, err := LoadConfig()
 	if err != nil {

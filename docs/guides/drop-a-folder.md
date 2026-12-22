@@ -94,8 +94,8 @@ servera up --new                            # a new project, whatever the direct
 ```
 
 In a directory that went online this way, `servera up` makes the next version: planned like the first, with
-the same things left out, and only what is new is asked for. A service that was made another way (`servera
-add`, the dashboard) gets the directory as it is, without what `.gitignore` names, as before.
+the same things left out, and only what is new is asked for. A service that was not made from a folder
+(`servera add`) gets the directory as it is, without what `.gitignore` names, as before.
 Without a terminal (in CI, for an agent) a missing value ends it before anything is made, with exit code
 1 and `missing: STRIPE_SECRET_KEY (.env.example says "From the Stripe dashboard")`.
 

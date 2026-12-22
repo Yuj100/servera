@@ -11,7 +11,7 @@ only when we are ready to migrate real projects (M12).
 **Now: public preview.** What each release brought is in the [changelog](../CHANGELOG.md).
 
 Status: ✅ done · 🚧 in progress · ○ planned. A line without a mark is part of a milestone's first plan and is
-built. A milestone with something open in it is in progress.
+built, except in M12 and M13, which are still to do. A milestone with something open in it is in progress.
 
 ---
 
@@ -49,7 +49,7 @@ A milestone is done only when all of these hold:
 
 Servera is an open-source alternative to Railway for anyone who runs their own servers. 1.0 is
 the release people can bet a business on: what it does, it does reliably, and upgrading never
-loses data. The release candidates move toward it on four tracks; 1.0 ships when every ○ below is ✅.
+loses data. The release candidates move toward it on three tracks; 1.0 ships when every ○ below is ✅.
 
 **Reliability**
 - ✅ Upgrades from the previous release tested on every release (`scripts/upgrade-path-test.sh`);
@@ -169,7 +169,7 @@ in `servera-build/ios`.
 - Monorepo layout, Go workspace, web app workspace, shared API schema
 - CI: lint, unit and integration tests, build, container images, SBOM, dependency scanning
 - Local dev environment: one command brings up the control plane, an agent, the edge proxy,
-  a registry and a builder on Docker; an Ubuntu 26.04 VM acts as a "remote node"
+  object storage and a builder on Docker; an Ubuntu 26.04 VM acts as a "remote node"
 - Release process: semantic versioning, signed artifacts, changelog
 - Contributor docs: `CONTRIBUTING.md`, code style, commit conventions, `SECURITY.md`
 

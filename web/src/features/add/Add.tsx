@@ -168,8 +168,8 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
       else early.current = !!view.waiting
     } else if (key === 'Backspace' && !said && trail.length > 1 && !e.repeat) back()
     else if (key === 'Escape') {
-      // In a dialog Escape is the dialog's to hear first (AddDialog.tsx).
-      if (!back()) onLeave?.()
+      // In a dialog the dialog hears it first, and has taken the step (AddDialog.tsx).
+      if (!e.defaultPrevented && !back()) onLeave?.()
     } else return
     e.preventDefault()
     e.stopPropagation()

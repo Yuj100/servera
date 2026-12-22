@@ -55,7 +55,7 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 		}
 		on, _ := s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
 		if target != nil {
-			s.copyBinlogs(ctx, x.svc, x.env, func(node uuid.UUID, location, key string) error {
+			s.copyBinlogs(ctx, x.svc, x.env, target.Place(), func(node uuid.UUID, location, key string) error {
 				return s.copyElsewhere(ctx, node, location, key, *target)
 			})
 		}
@@ -85,19 +85,29 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 	if err != nil && strings.Contains(err.Error(), "unknown request kind") {
 		return false, nil // an older agent: nothing to ship until it is upgraded
 	}
+	place := ""
+	if target != nil {
+		place = target.Place()
+	}
 	for _, f := range res.Files {
-		status := ""
-		if f.OffsiteKey != "" {
-			status = "uploaded"
-			if f.OffsiteError != "" {
-				status = "failed"
+		_ = s.store.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+			key, status := f.OffsiteKey, ""
+			if key != "" {
+				status = "uploaded"
+				if f.OffsiteError != "" {
+					status = "failed"
+				}
+				if !still { // the storage changed meanwhile: copyBinlogs copies it to the new one
+					key, status = "", ""
+				}
 			}
-		}
-		_, _ = s.store.db.Exec(ctx, `INSERT INTO binlog_files (service_id, environment_id, name, node_id, location, size_bytes, sha256, first_at, last_at, offsite_key, offsite_status)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,to_timestamp(nullif($8,0)),to_timestamp(nullif($9,0)),$10,$11)
-			ON CONFLICT (service_id, environment_id, name) DO UPDATE SET node_id=$4, location=$5, size_bytes=$6, sha256=$7,
-				first_at=to_timestamp(nullif($8,0)), last_at=to_timestamp(nullif($9,0)), offsite_key=$10, offsite_status=$11`,
-			svc, env, f.Name, node, f.Location, f.SizeBytes, f.SHA256, f.FirstAt, f.LastAt, f.OffsiteKey, status)
+			_, err := tx.Exec(ctx, `INSERT INTO binlog_files (service_id, environment_id, name, node_id, location, size_bytes, sha256, first_at, last_at, offsite_key, offsite_status)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,to_timestamp(nullif($8,0)),to_timestamp(nullif($9,0)),$10,$11)
+				ON CONFLICT (service_id, environment_id, name) DO UPDATE SET node_id=$4, location=$5, size_bytes=$6, sha256=$7,
+					first_at=to_timestamp(nullif($8,0)), last_at=to_timestamp(nullif($9,0)), offsite_key=$10, offsite_status=$11`,
+				svc, env, f.Name, node, f.Location, f.SizeBytes, f.SHA256, f.FirstAt, f.LastAt, key, status)
+			return err
+		})
 		last = f.Name
 	}
 	msg := res.Error
@@ -123,7 +133,7 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 // copyBinlogs copies elsewhere the log files that are not there: those from before a storage was set
 // up, and those it did not take. One that cannot be read does not hold back the ones after it, and a
 // storage that does not answer is let be after a minute, until the next round.
-func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, upload func(node uuid.UUID, location, key string) error) {
+func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, place string, upload func(node uuid.UUID, location, key string) error) {
 	rows, err := s.store.db.Query(ctx, `SELECT name, location, node_id FROM binlog_files
 		WHERE service_id=$1 AND environment_id=$2 AND offsite_status <> 'uploaded' ORDER BY split_part(name, '.', 2)::bigint`, svc, env)
 	if err != nil {
@@ -149,14 +159,20 @@ func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, upload fun
 		} else if err != nil {
 			status, msg = "failed", f.name+": "+err.Error()
 		}
-		_, _ = s.store.db.Exec(ctx, `UPDATE binlog_files SET offsite_key=$4, offsite_status=$5 WHERE service_id=$1 AND environment_id=$2 AND name=$3`, svc, env, f.name, key, status)
+		_ = s.store.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+			if !still {
+				return nil
+			}
+			_, err := tx.Exec(ctx, `UPDATE binlog_files SET offsite_key=$4, offsite_status=$5 WHERE service_id=$1 AND environment_id=$2 AND name=$3`, svc, env, f.name, key, status)
+			return err
+		})
 	}
 	// How the copies of a database's log stand is kept in one place for every engine.
 	var newest string
 	_ = s.store.db.QueryRow(ctx, `SELECT name FROM (SELECT name FROM binlog_files WHERE service_id=$1 AND environment_id=$2
 			AND offsite_status='uploaded' ORDER BY split_part(name, '.', 2)::bigint DESC LIMIT 1) n
 		WHERE name <> coalesce((SELECT last_shipped FROM wal_shipping WHERE service_id=$1 AND environment_id=$2), '')`, svc, env).Scan(&newest)
-	_ = s.store.SetWALShipping(ctx, svc, env, newest, msg, nil)
+	_ = s.store.SetWALShipping(ctx, svc, env, place, newest, msg, nil)
 }
 
 // binlogStartsAnew ends point-in-time recovery from the dumps there are, the one being made too: data
@@ -210,6 +226,9 @@ func (s *Server) pruneBinlogs(ctx context.Context) {
 			req.Offsite, req.OffsiteKey = target, f.key
 		}
 		if err := s.hub.RequestOK(ctx, *f.node, protocol.RequestDeleteBackup, req, nil, nil); err != nil {
+			continue
+		}
+		if target == nil && f.key != "" && s.leaveCopy(ctx, f.key) != nil {
 			continue
 		}
 		_, _ = s.store.db.Exec(ctx, `DELETE FROM binlog_files WHERE service_id=$1 AND environment_id=$2 AND name=$3`, f.svc, f.env, f.name)
@@ -317,7 +336,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return Service{}, err
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
-		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
+		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID, RestoringTo: &target, RestoringIn: &envID})
 	if err != nil {
 		return Service{}, err
 	}
@@ -384,7 +403,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return nsv, fmt.Errorf("replay the binary log: %w", err)
 	}
 	s.log.Info("mysql point-in-time recovery", "source", src.ID, "service", nsv.ID, "target", target.UTC(), "stop", res.StopFile, "pos", res.StopPos)
-	return nsv, nil
+	return s.store.Restored(ctx, nsv.ID)
 }
 
 // enableMariaDBBinlog stages MariaDB's start command with its binary log on (ADR 0036).

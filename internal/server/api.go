@@ -1709,6 +1709,10 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 	if _, err := s.store.MovingDeployment(ctx, serviceID, envID); err == nil {
 		return Deployment{}, conflictError{errors.New("it is moving to another server: deploy it once the move is done")}
 	}
+	// Its data is on its way too: it would start empty, and write into what is being brought.
+	if sv, err := s.store.GetService(ctx, serviceID); err == nil && sv.RestoringTo != nil && trigger != "restore" {
+		return Deployment{}, errDataComing
+	}
 	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, TriggeredBy: by, Config: inst.Config, NodeID: inst.NodeID}
 	if cs != nil {
 		d.ChangeSetID, d.ChangeMessage = &cs.ID, cs.Message
@@ -1915,6 +1919,9 @@ type redeployRequest struct {
 // redeploy deploys the exact same commit/image and config again (also used for rollback).
 func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	old, sv, err := s.deploymentFromURL(r, routeAccess(r))
+	if err == nil && sv.RestoringTo != nil {
+		err = errDataComing
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

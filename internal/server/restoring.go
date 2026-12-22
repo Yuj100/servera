@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // RestoreState is data being brought back into a service now, or how the last time ended. It is
@@ -28,6 +29,10 @@ type restores struct {
 }
 
 var errRestoring = conflictError{errors.New("its data is being brought back already: wait until that has finished")}
+
+// errDataComing refuses to start a database whose data is on its way: it would start empty, or break
+// off what is being brought.
+var errDataComing = conflictError{errors.New("its data is still being restored: wait until that is done")}
 
 // run does a restore as the only one of its service, to its end: who asked for it can leave, and
 // a proxy can give up waiting, without leaving a database half restored.
@@ -74,4 +79,55 @@ func (rs *restores) of(serviceID, envID uuid.UUID) *RestoreState {
 	}
 	cp := *st
 	return &cp
+}
+
+// Restored says that the data of a database made by a restore is there.
+func (s *Store) Restored(ctx context.Context, id uuid.UUID) (Service, error) {
+	return scanService(s.db.QueryRow(ctx, `UPDATE services SET restoring_to=NULL, restoring_in=NULL WHERE id=$1 AND deleted_at IS NULL RETURNING `+serviceCols, id))
+}
+
+var errRestoreCut = errors.New("Servera restarted before the data was there, and the new database was removed: restore it again")
+
+// recoverMomentRestores removes the databases whose data a restart kept from coming, as a restore that
+// fails does: beside the original, an empty or half filled one would be taken for the restored one. The
+// original says what happened.
+func (s *Server) recoverMomentRestores(ctx context.Context) {
+	type cut struct {
+		id, from, env *uuid.UUID
+		to, began     time.Time
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT id, restored_from, restoring_in, restoring_to, created_at FROM services WHERE restoring_to IS NOT NULL AND deleted_at IS NULL`)
+	if err != nil {
+		s.log.Error("read the restores a restart broke off", "err", err)
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (c cut, err error) {
+		return c, r.Scan(&c.id, &c.from, &c.env, &c.to, &c.began)
+	})
+	if err != nil {
+		s.log.Error("read the restores a restart broke off", "err", err)
+		return
+	}
+	for _, c := range list {
+		if err := s.store.SoftDeleteService(ctx, *c.id, nil); err != nil {
+			s.log.Error("remove the database of a restore that was broken off", "service", *c.id, "err", err)
+			continue
+		}
+		s.log.Warn("a restore was broken off by a restart: its database was removed", "service", *c.id, "source", c.from)
+		if c.from != nil && c.env != nil {
+			s.restores.ended(*c.from, *c.env, RestoreState{Kind: "moment", To: &c.to, StartedAt: c.began}, errRestoreCut)
+		}
+	}
+}
+
+// ended notes how a restore ended that this process did not run.
+func (rs *restores) ended(serviceID, envID uuid.UUID, st RestoreState, err error) {
+	now := time.Now().UTC()
+	st.FinishedAt, st.Error = &now, err.Error()
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.by == nil {
+		rs.by = map[string]*RestoreState{}
+	}
+	rs.by[serviceID.String()+"/"+envID.String()] = &st
 }

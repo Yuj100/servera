@@ -52,7 +52,7 @@ var resourceRoutes = []route{
 		Description: "The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range.",
 		Request:     backupParams{}, ResponseContentType: "application/octet-stream", Handler: (*Server).downloadBackup},
 	{Method: http.MethodDelete, Path: "/backups/{backupID}", Access: accessAdmin,
-		Description: "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+		Description: "Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline.",
 		Request:     backupParams{}, Status: http.StatusNoContent, Handler: (*Server).deleteBackup},
 }
 

@@ -265,6 +265,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.store.InterruptBackups(ctx); err != nil {
 		s.log.Warn("close interrupted backups", "err", err)
 	}
+	s.recoverMomentRestores(ctx)
 	go s.deployer.run(ctx)
 	go s.runScheduler(ctx)
 	go s.runAutoDeploy(ctx)

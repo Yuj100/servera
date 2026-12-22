@@ -18,6 +18,7 @@ import { api, errorMessage } from '@/lib/api'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { StandbyStatus, TakeoverView } from '@/lib/types'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { sentence } from './format'
 import { standbySays, takeoverSays, votersOf } from './standby'
 import { useStandby } from './useStandby'
@@ -38,7 +39,7 @@ export function PrimaryLost({ ctx }: { ctx: ServiceContext }) {
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(ctx.projectId) })
     },
   })
-  if (!s?.primaryLost) return null
+  if (!s?.primaryLost || s.state === 'none') return null
   const lost = s.primaryNode ?? 'Its server'
   const standby = s.node ?? 'another server'
   const alone = s.takeover?.automatic && s.takeover.fresh && s.takeover.mode === 'sync'
@@ -58,7 +59,7 @@ export function PrimaryLost({ ctx }: { ctx: ServiceContext }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Is ${lost} really off?`}
+        title={`Is ${lost} Really Off?`}
         description={`The standby on ${standby} becomes ${service.name}, with its name, address and variables. If ${lost} still runs somewhere, cut off, what it writes there is lost.`}
         confirmLabel="Take Over"
         confirmText={service.name}
@@ -92,7 +93,7 @@ export function AvailabilityRows({ ctx }: { ctx: ServiceContext }) {
   }
   return (
     <>
-      {s.state === 'none' ? <NoStandby ctx={ctx} s={s} admin={admin} /> : <Standby ctx={ctx} s={s} admin={admin} />}
+      <Anchor id="standby">{s.state === 'none' ? <NoStandby ctx={ctx} s={s} admin={admin} /> : <Standby ctx={ctx} s={s} admin={admin} />}</Anchor>
       {s.takeover && (s.state !== 'none' || s.takeover.automatic) && <Takeover ctx={ctx} s={s} t={s.takeover} admin={admin} />}
       {s.previous.map((p) => (
         <LeftBehind key={p.docker} {...p} />
@@ -207,7 +208,7 @@ function Standby({ ctx, s, admin }: { ctx: ServiceContext; s: StandbyStatus; adm
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Remove the standby of ${service.name}?`}
+        title={`Remove the Standby of ${service.name}?`}
         description="Its copy is deleted. A new one copies the database again."
         confirmLabel="Remove"
         danger
@@ -274,7 +275,7 @@ function Takeover({ ctx, s, t, admin }: { ctx: ServiceContext; s: StandbyStatus;
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title="Turn automatic takeover off?"
+        title="Turn Off Automatic Takeover?"
         description={`If ${s.primaryNode ?? 'its server'} is lost, ${service.name} stays down until someone confirms the takeover.`}
         confirmLabel="Turn Off"
         loading={set.isPending}

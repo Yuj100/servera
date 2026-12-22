@@ -74,7 +74,7 @@
     },
     "/account/devices/{deviceID}": {
       "delete": {
-        "description": "Unpairs a phone: its token stops working at once.",
+        "description": "Signs a phone out: its token stops working at once.",
         "operationId": "revokeDevice",
         "parameters": [
           {
@@ -5041,7 +5041,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "",
+        "description": "The project's move from Railway; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -5070,7 +5070,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Migration"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Migration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -6193,6 +6200,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateWebhookResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/projects/{projectID}/webhooks/check": {
+      "post": {
+        "description": "Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field.",
+        "operationId": "checkWebhook",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWebhookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
                 }
               }
             }
@@ -10828,6 +10885,55 @@
         "x-servera-access": "member"
       }
     },
+    "/services/{serviceID}/use-instead": {
+      "post": {
+        "description": "Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment.",
+        "operationId": "useInstead",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repointed"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
     "/services/{serviceID}/variables": {
       "get": {
         "description": "",
@@ -12681,7 +12787,7 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startUpgrade",
         "requestBody": {
           "content": {
@@ -12745,7 +12851,7 @@
     },
     "/system/upgrade/nodes": {
       "post": {
-        "description": "Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startNodeUpgrades",
         "requestBody": {
           "content": {
@@ -14494,6 +14600,10 @@
           "detail": {
             "type": "string"
           },
+          "idea": {
+            "description": "Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out.",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -15646,6 +15756,49 @@
         ],
         "type": "object"
       },
+      "CheckWebhookRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environmentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "A value adds or replaces a header. Null removes it. Omitted names stay unchanged.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Required unless webhookId is given.",
+            "type": "string"
+          },
+          "webhookId": {
+            "description": "A saved webhook to check with these changes. Empty fields keep its settings.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Checklist": {
         "properties": {
           "dismissed": {
@@ -16709,6 +16862,10 @@
             "format": "double",
             "type": "number"
           },
+          "cronSchedule": {
+            "description": "An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time.",
+            "type": "string"
+          },
           "deploy": {
             "type": "boolean"
           },
@@ -16868,6 +17025,10 @@
       },
       "CreateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -17758,6 +17919,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/DeletedKind"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/ServiceMark",
+            "description": "Of a service: what its icon is chosen by."
           },
           "name": {
             "type": "string"
@@ -20782,6 +20947,9 @@
           "invitedBy": {
             "type": "string"
           },
+          "notMailed": {
+            "type": "boolean"
+          },
           "role": {
             "enum": [
               "owner",
@@ -22226,6 +22394,15 @@
       },
       "NodeContents": {
         "properties": {
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "onlyBackups": {
+            "type": "integer"
+          },
           "others": {
             "items": {
               "$ref": "#/components/schemas/NodeContainer"
@@ -22252,6 +22429,8 @@
           "services",
           "others",
           "volumes",
+          "deleted",
+          "onlyBackups",
           "reported"
         ],
         "type": "object"
@@ -22293,6 +22472,9 @@
           },
           "healthy": {
             "type": "integer"
+          },
+          "image": {
+            "type": "string"
           },
           "memoryBytes": {
             "minimum": 0,
@@ -22429,6 +22611,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "mountPath": {
@@ -24898,6 +25083,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -25060,6 +25248,30 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "Repointed": {
+        "properties": {
+          "services": {
+            "description": "The services whose variables lead to this database now.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shared": {
+            "description": "The shared variables that do.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "shared"
         ],
         "type": "object"
       },
@@ -26002,6 +26214,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "restoredFrom": {
+            "description": "The database it was made from by a restore to a moment.",
+            "format": "uuid",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -26163,6 +26380,25 @@
         ],
         "type": "object"
       },
+      "ServiceMark": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "template",
+          "icon"
+        ],
+        "type": "object"
+      },
       "ServicePreview": {
         "properties": {
           "at": {
@@ -26182,6 +26418,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "kind": {
@@ -27590,6 +27829,10 @@
       },
       "UpdateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -28252,6 +28495,16 @@
           "lastError": {
             "type": "string"
           },
+          "lastProblem": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelProblem"
+              }
+            ]
+          },
           "lastStatus": {
             "type": "string"
           },
@@ -28279,7 +28532,8 @@
           "lastError",
           "lastDeliveryAt",
           "createdAt",
-          "format"
+          "format",
+          "lastProblem"
         ],
         "type": "object"
       },

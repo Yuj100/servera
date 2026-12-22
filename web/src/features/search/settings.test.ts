@@ -1,7 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { settingLabel } from '@/lib/changes'
 import { PROJECT_PANES, SERVICE_TABS, SETTINGS_PANES } from '@/lib/places'
-import { INSTALLATION, mayOpen, PLACE_WORDS, PROJECT, SERVICE, type Kind } from './settings'
+import { INSTALLATION, mayDo, mayOpen, PLACE_WORDS, PROJECT, SERVICE, VOLUME, VOLUME_BACKUPS, type Kind } from './settings'
 
 const pane = (all: Record<string, Array<{ name: string; words: string }>>, word: string) =>
   Object.entries(all).flatMap(([p, entries]) => (entries.some((e) => `${e.name} ${e.words}`.toLowerCase().includes(word)) ? [p] : []))
@@ -63,4 +65,30 @@ test('shows the installation’s panes to those who may open them', () => {
   expect(panes({ admin: false, role: 'member' })).toEqual(['you', 'sources', 'people', 'agents'])
   expect(panes({ admin: false, role: 'owner' })).toEqual(['you', 'sources', 'people', 'agents', 'activity'])
   expect(panes({ admin: true, role: 'owner' }).length).toBe(Object.keys(INSTALLATION).length)
+})
+
+test('offers what only an admin or an owner can do to them alone', () => {
+  const inPeople = (role: 'owner' | 'admin' | 'member') => INSTALLATION.people!.filter((e) => mayDo(e, { role })).map((e) => e.name)
+  expect(inPeople('owner')).toContain('Delete Workspace…')
+  expect(inPeople('admin')).not.toContain('Delete Workspace…')
+  expect(inPeople('member')).toEqual(['People', 'Members'])
+  expect(PROJECT.general.filter((e) => mayDo(e, { role: 'viewer' }))).toEqual([])
+  const you = (twoStep: boolean) => INSTALLATION.you!.filter((e) => mayDo(e, { twoStep })).map((e) => e.name)
+  expect(you(true)).toContain('Recovery codes')
+  expect(you(false)).not.toContain('Recovery codes')
+})
+
+test('calls everything what its own page calls it', () => {
+  const src = join(import.meta.dirname, '../..')
+  const pages = ['features', 'lib']
+    .flatMap((dir) => readdirSync(join(src, dir), { recursive: true, encoding: 'utf8' }).map((file) => join(src, dir, file)))
+    .filter((file) => /\.tsx?$/.test(file) && !/[/\\]search[/\\]|\.test\./.test(file))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n')
+  // A row that has a person's, a project's or a workspace's own name in it is called by what it is.
+  const itsOwn = ['Name and picture', 'Email', 'Where you are signed in', 'Git servers', 'Members', 'SCIM', 'Project name', 'Project picture', 'Move to workspace', 'Connection']
+  const all = [...Object.values(INSTALLATION).flat(), ...Object.values(PROJECT).flat(), ...SERVICE, ...VOLUME, ...VOLUME_BACKUPS].map((e) => e.name)
+  // Written as a word of the code, or as what stands on its own line between two tags.
+  const written = (name: string) => [`'${name}`, `"${name}`, `>${name}<`].some((text) => pages.includes(text)) || pages.split('\n').some((line) => line.trim() === name)
+  expect([...new Set(all)].filter((name) => !itsOwn.includes(name) && !written(name))).toEqual([])
 })

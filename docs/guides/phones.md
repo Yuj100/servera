@@ -52,7 +52,7 @@ later than the phone's own.
 In the app, open **Settings → Notifications** and turn on **Notifications on this iPhone** (or iPad,
 or Mac). The system asks for permission the first time. The device then receives what you choose
 under **What it gets**: by default every event that is critical or a warning (a crash, a failed
-deploy or backup, a takeover, a triggered monitor), and, if you administer the installation, a
+deploy or backup, a takeover, an alert of a service), and, if you administer the installation, a
 server going offline, a disk filling up or failing. **Send a Test**, in the same dialog, checks the
 whole way.
 

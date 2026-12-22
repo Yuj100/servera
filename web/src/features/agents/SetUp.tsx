@@ -1,42 +1,53 @@
-import { Copy } from 'lucide-react'
+import { Bot, SquareTerminal } from 'lucide-react'
 import { useState } from 'react'
-import { Group, Row } from '@/components/Pane'
-import { DoneButton, DrawnCheck } from '@/components/ui/DoneButton'
+import { Row } from '@/components/Pane'
+import { DoneButton } from '@/components/ui/DoneButton'
+import { MenuItem } from '@/components/ui/Menu'
 import { useCopy } from '@/lib/clipboard'
-import { AgentMark } from './AgentMark'
-import { AGENTS, setUpPrompt } from './agents'
+import { setUpPrompt } from './agents'
 import { ByHandDialog } from './ByHandDialog'
+import { Lead } from './Lead'
 
 /**
- * The one thing most people come here for: a prompt that has any agent install the CLI, sign in and
- * deploy. Then it waits with them, and says when the agent has arrived.
+ * A prompt that has any agent install the CLI, sign in and deploy. Then the row waits with whoever
+ * copied it, and says when the agent has arrived.
  */
 export function SetUp({ waiting, arrived, onCopied }: { waiting: boolean; arrived?: string; onCopied: () => void }) {
   const { copied, copy } = useCopy(setUpPrompt(window.location.origin), onCopied)
   const [byHand, setByHand] = useState(false)
-  const says = arrived ? `${arrived} is signed in` : waiting ? 'Now paste it into your agent' : 'Set up any agent in one paste'
+  const says = arrived ? `${arrived} is signed in` : waiting ? 'Paste it into your agent' : undefined
   return (
-    <Group>
-      <div className="ai-edge flex flex-col items-center gap-5 px-5 pt-9 pb-8 text-center">
-        <span role="img" aria-label={`Works with ${AGENTS.map((a) => a.name).join(', ')} and others`} className="flex gap-6 max-sm:gap-5">
-          {AGENTS.map((a, i) => (
-            <span key={`${a.id}-${waiting}`} title={a.name} className={waiting ? 'animate-pop' : undefined} style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}>
-              <AgentMark id={a.id} className="size-8" />
+    <>
+      <Row
+        lead={
+          <Lead>
+            <Bot />
+          </Lead>
+        }
+        title="New agent"
+        note={
+          says && (
+            <span key={says} className="inline-block animate-label-in">
+              {says}
             </span>
-          ))}
-        </span>
-        <h2 aria-live="polite" className="text-title font-semibold tracking-[-0.015em]">
-          <span key={says} className="flex animate-label-in items-center justify-center gap-2 [overflow-wrap:anywhere]">
-            {arrived && <DrawnCheck className="size-5 shrink-0 text-success" />}
-            {says}
-          </span>
-        </h2>
-        <DoneButton variant="primary" size="lg" done={copied} doneLabel="Copied" icon={<Copy className="size-4" />} onClick={copy} className="min-w-40">
+          )
+        }
+        menuLabel="More for a new agent"
+        menu={
+          <MenuItem icon={<SquareTerminal />} onSelect={() => setByHand(true)}>
+            Set Up by Hand…
+          </MenuItem>
+        }
+        className="max-[350px]:gap-1.5"
+      >
+        <DoneButton size="sm" done={copied} doneLabel="Copied" onClick={copy} className="min-w-25 max-[350px]:min-w-0 max-[350px]:px-2">
           Copy Prompt
         </DoneButton>
-      </div>
-      <Row title="Set Up by Hand" onPress={() => setByHand(true)} />
+      </Row>
+      <span aria-live="polite" className="sr-only">
+        {says}
+      </span>
       <ByHandDialog open={byHand} onOpenChange={setByHand} />
-    </Group>
+    </>
   )
 }

@@ -16,7 +16,7 @@ Generated for it: MYSQL_ROOT_PASSWORD.
 
 ## The first sign-in
 
-The installer belongs to whoever opens the domain first: finish it right after deploying.
+The installer belongs to whoever opens the domain first: finish it right after deploying. WordPress, its themes and its plugins then update from its own dashboard, not through image updates.
 
 ## Start it
 

@@ -10,7 +10,7 @@ settings, variables, domains and ports.
 
   ```bash
   servera deleted            # what can be put back, and until when
-  servera restore postgres   # by name or ID
+  servera put-back postgres  # by name or ID
   ```
 
 - **Your agent** can do it too: `list-deleted` and `put-back-deleted` ([MCP](mcp.md)).

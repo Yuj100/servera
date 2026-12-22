@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { GitHubAccountChecklist } from '@/components/GitHubAccounts'
 import { Button } from '@/components/ui/Button'
@@ -9,6 +9,7 @@ import { Field, Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { githubAccounts, type GitHubAccount } from '@/lib/githubAccounts'
 import { gitConnectionsQuery, githubQuery, keys } from '@/lib/queries'
+import { useLate } from '@/lib/useLate'
 import { setCurrentWorkspace } from '@/lib/workspace'
 
 export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -29,15 +30,7 @@ export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOp
 function useAccounts(asked: boolean) {
   const github = useQuery({ ...githubQuery, staleTime: 30_000, enabled: asked })
   const connections = useQuery({ ...gitConnectionsQuery, staleTime: 30_000, enabled: asked })
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (!asked) return
-    const timer = setTimeout(() => setLate(true), 500)
-    return () => {
-      clearTimeout(timer)
-      setLate(false)
-    }
-  }, [asked])
+  const late = useLate(asked, 500)
   return { accounts: githubAccounts(github.data, connections.data), known: late || !(github.isLoading || connections.isLoading) }
 }
 

@@ -85,8 +85,8 @@ func (s *Server) createGitConnection(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if len(c.Name) > 80 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be at most 80 characters")
+	if c.Name, err = givenName(c.Name, otherNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	c, err = s.store.CreateGitConnection(r.Context(), c)

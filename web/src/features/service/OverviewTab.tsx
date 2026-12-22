@@ -1,15 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Ellipsis } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
+import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
-import { IconButton } from '@/components/ui/IconButton'
 import { LinkButton } from '@/components/ui/LinkButton'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Trend } from '@/components/ui/Trend'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -20,7 +18,10 @@ import { useFunctionActivity } from '@/lib/functionActivity'
 import { keys, useNodes, useTCPProxies } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { serves, serviceWord, toneBg } from '@/lib/status'
+import { ConnectButton, ConnectionString } from '../database/Connect'
+import { RestoredFrom } from '../database/RestoredFrom'
 import { FunctionRequests } from '../functions/FunctionActivity'
+import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
 import { problemOf, type Problem } from './deployment'
@@ -34,7 +35,9 @@ import type { ServiceContext } from './ServicePage'
  * did, how to reach it, and how much it uses. Everything else has a place of its own.
  */
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
-  const { service, config, attention, state } = ctx.node
+  const { service, config, state } = ctx.node
+  // What is only worth doing is in the one list; but without a source this row is the only way on.
+  const attention = ctx.node.attention?.filter((a) => !a.idea || a.kind === 'source')
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   return (
@@ -45,11 +48,12 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         {(attention?.length ?? 0) > 0 && (
           <Group>
             {attention!.map((a) => (
-              <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
+              <Row key={a.kind + a.title} lead={!a.idea && <Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
             ))}
           </Group>
         )}
-        <Reach ctx={ctx} />
+        {service.restoredFrom && serves(state) && <RestoredFrom ctx={ctx} />}
+        {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
         {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
         {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
@@ -80,12 +84,10 @@ function Head({ ctx }: { ctx: ServiceContext }) {
     ? ''
     : schedule && serves(state)
       ? describeSchedule(schedule)
-      : state?.is === 'none' && !config.source.type
-        ? 'Connect a repository or an image in Settings'
-        : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
-          serverless && serves(state)
-          ? running > 1 && `${running} instances`
-          : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
+      : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+        serverless && serves(state)
+        ? running > 1 && `${running} instances`
+        : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 gap-3.5">
@@ -93,7 +95,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
           <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         </span>
         <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.label}
+          <span role="status">{word.label}</span>
           {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
@@ -119,23 +121,8 @@ function Head({ ctx }: { ctx: ServiceContext }) {
             <LinkButton href={domainHref(domain)}>Open</LinkButton>
           </span>
         )}
-        <MenuRoot>
-          <MenuTrigger asChild>
-            <IconButton label="More" tooltip={false} className="bg-surface-2 hover:bg-surface-3">
-              <Ellipsis className="size-[18px]" />
-            </IconButton>
-          </MenuTrigger>
-          <MenuContent>
-            {(lead ? rest : actions).map((a, i, all) => (
-              <span key={a.id}>
-                {a.danger && i > 0 && !all[i - 1].danger && <MenuSeparator />}
-                <MenuItem icon={a.icon} danger={a.danger} disabled={a.pending} onSelect={a.run}>
-                  {a.label}
-                </MenuItem>
-              </span>
-            ))}
-          </MenuContent>
-        </MenuRoot>
+        {service.kind === 'database' && serves(state) && <ConnectButton ctx={ctx} />}
+        <ActionsMenu actions={lead ? rest : actions} />
       </div>
       {dialogs}
     </header>
@@ -217,7 +204,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
           </Row>
         )
       })}
-      {ordered.length > 3 && !all && <ActionRow onPress={() => setAll(true)}>Show {ordered.length - 3} More</ActionRow>}
+      <ShowMore left={all ? 0 : ordered.length - 3} onPress={() => setAll(true)} />
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}

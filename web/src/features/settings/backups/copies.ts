@@ -1,7 +1,7 @@
 // Whether the backups arrive at the storage elsewhere.
 import { pluralize } from '@/lib/format'
+import { sentence } from '@/lib/sentence'
 import type { BackupOverview } from '@/lib/types'
-import { sentence } from '../../backups/words'
 import { storageProblem } from './problems'
 
 /** What the row of the storage says beside its name, when there is something to say. */

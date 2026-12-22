@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/Button'
+import { ScheduleField } from '@/components/ScheduleField'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
-import { CRON_PRESETS, isSchedule, nextRun } from '@/lib/cron'
-import { dayTime, relativeTime } from '@/lib/format'
+import { CRON_PRESETS, isSchedule, nextRuns } from '@/lib/cron'
 import { withValue } from './config'
-import { DialogForm, TextField } from './DialogForm'
+import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
 import { useSave, useSettings, useWaiting } from './useSettings'
 
@@ -43,24 +42,16 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
   const stored = config.deploy.cronSchedule ?? ''
   const [expr, setExpr] = useState(stored || CRON_PRESETS[2][1])
   const [custom, setCustom] = useState(!!stored && !presetOf(stored))
-  const [opened] = useState(() => new Date())
-  const next = nextRun(expr, opened)
+  const [opened] = useState(() => Date.now())
   const set = (schedule: string) => save.mutateAsync((c) => withValue(c, 'deploy.cronSchedule', schedule))
-  const when = next && `Next run ${dayTime(next.toISOString())} your time, ${relativeTime(next.toISOString(), opened.getTime())}`
   return (
     <DialogForm
       disabled={!isSchedule(expr)}
       onDone={onDone}
       onSubmit={() => set(expr.trim())}
-      extra={
-        stored && (
-          <Button variant="destructive" loading={save.isPending && !save.variables} onClick={() => void set('').then(onDone)}>
-            Remove Schedule
-          </Button>
-        )
-      }
+      removal={stored ? { label: 'Remove Schedule', run: () => set('') } : undefined}
     >
-      <Field label="Runs" htmlFor="schedule-preset" hint={!custom && when}>
+      <Field label="Runs" htmlFor="schedule-preset" hint={!custom && nextRuns(expr, opened)}>
         <Select
           id="schedule-preset"
           value={custom ? 'custom' : expr.trim()}
@@ -77,17 +68,7 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
           <option value="custom">Custom</option>
         </Select>
       </Field>
-      {custom && (
-        <TextField
-          label="Cron expression"
-          mono
-          autoFocus
-          hint={when ?? 'Minute, hour, day, month and weekday, in UTC.'}
-          value={expr}
-          onChange={setExpr}
-          check={(text) => (isSchedule(text) ? undefined : 'Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5.')}
-        />
-      )}
+      {custom && <ScheduleField id="schedule-expression" value={expr} onChange={setExpr} />}
     </DialogForm>
   )
 }

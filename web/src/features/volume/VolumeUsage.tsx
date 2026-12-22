@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Groups } from '@/components/Pane'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { Unread } from '@/components/Unread'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import type { CanvasService, Volume } from '@/lib/types'
-import { inSentence, sentence } from '../backups/words'
+import { inSentence } from '../backups/words'
 import { firstIn, nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
 const HOUR = 3_600_000
@@ -49,14 +49,14 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
         <Chart
           usage={usage}
           loading={series.isPending}
-          error={series.isError && !series.data ? sentence(errorMessage(series.error)) : null}
-          onRetry={() => void series.refetch()}
+          error={series.data ? null : series.error}
+          onRetry={series.refetch}
           from={Date.parse(series.data?.times?.[0] ?? '')}
           to={Date.parse(series.data?.times?.at(-1) ?? '')}
           name={range.name}
           made={Date.parse(volume.createdAt)}
         >
-          <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
+          {measured && <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />}
         </Chart>
       </section>
       {known && <Disk name={volume.name} server={server!.name} used={used} free={free} total={total} full={full} />}
@@ -68,7 +68,7 @@ const H = 200
 const TOP = 26
 
 /** The line of a volume, from nothing to a round size: what is missing in it was not measured. */
-function Chart({ usage, loading, error, onRetry, from, to, name, made, children }: { usage: Usage; loading: boolean; error: string | null; onRetry: () => void; from: number; to: number; name: string; made: number; children: React.ReactNode }) {
+function Chart({ usage, loading, error, onRetry, from, to, name, made, children }: { usage: Usage; loading: boolean; error: unknown; onRetry: () => unknown; from: number; to: number; name: string; made: number; children: React.ReactNode }) {
   const { points, runs, growth } = usage
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
@@ -124,9 +124,7 @@ function Chart({ usage, loading, error, onRetry, from, to, name, made, children 
         onPointerLeave={() => setAt(null)}
       >
         {error ? (
-          <div className="px-5 pb-5">
-            <ErrorState message={error} onRetry={onRetry} />
-          </div>
+          <Unread title="How full it was" error={error} onRetry={onRetry} />
         ) : loading ? (
           <div role="status" aria-label="Loading" className="absolute inset-x-0 border-y border-border" style={{ top: TOP, height: H - TOP }} />
         ) : drawn ? (

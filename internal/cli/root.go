@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Version is set by the build.
@@ -45,24 +46,36 @@ func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "servera",
 		Short:         "Deploy and operate apps and databases on your Servera installation",
-		Long:          "servera is the command-line interface for Servera. Command names and flags follow the Railway CLI, so existing habits and scripts carry over.",
+		Long:          "Deploy and operate apps and databases on your Servera installation.\nCommands and flags are named as in the Railway CLI, so habits and scripts carry over.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       Version,
 	}
 	root.SetVersionTemplate("servera {{.Version}}\n`servera version` compares it with your installation; `servera upgrade` brings it in step.\n")
-	root.AddCommand(
-		loginCmd(), logoutCmd(), whoamiCmd(),
-		initCmd(), listCmd(), projectCmd(), linkCmd(), unlinkCmd(), statusCmd(), openCmd(), docsCmd(),
-		environmentCmd(), serviceCmd(), addCmd(),
-		upCmd(), deploymentCmd(), redeployCmd(), restartCmd(), downCmd(), scaleCmd(),
-		logsCmd(), variableCmd(), domainCmd(), volumeCmd(),
-		runCmd(), shellCmd(), connectCmd(), sshCmd(),
-		cronCmd(), metricsCmd(), templatesCmd(), deployTemplateCmd(),
-		backupCmd(), postgresCmd(), nodeCmd(),
-		configCmd(), tokenCmd(), tcpProxyCmd(), composeCmd(), bucketCmd(), functionsCmd(), webhookCmd(), monitorCmd(), deleteCmd(), deletedCmd(), restoreCmd(), apiCmd(), mcpCmd(), versionCmd(),
-		upgradeCmd(),
-	)
+	group := func(id, title string, cs ...*cobra.Command) {
+		root.AddGroup(&cobra.Group{ID: id, Title: title})
+		for _, c := range cs {
+			c.GroupID = id
+		}
+		root.AddCommand(cs...)
+	}
+	cobra.EnableCommandSorting = false // in the order they are used, not of the alphabet
+	group("start", "Start:", loginCmd(), initCmd(), linkCmd(), upCmd(), addCmd(), logsCmd(), statusCmd(), openCmd())
+	group("project", "A project:", listCmd(), projectCmd(), environmentCmd(), configCmd(), composeCmd(), templatesCmd(), webhookCmd(), deletedCmd(), putBackCmd(), unlinkCmd())
+	group("service", "A service:", serviceCmd(), variableCmd(), domainCmd(), tcpProxyCmd(), volumeCmd(), scaleCmd(), deploymentCmd(), redeployCmd(), restartCmd(), downCmd(),
+		cronCmd(), functionsCmd(), metricsCmd(), monitorCmd(), sshCmd(), runCmd(), shellCmd())
+	group("data", "Its data:", connectCmd(), backupCmd(), postgresCmd(), bucketCmd())
+	group("rest", "The installation and you:", serverCmd(), tokenCmd(), whoamiCmd(), logoutCmd(), mcpCmd(), apiCmd(), upgradeCmd(), versionCmd(), docsCmd())
+	root.SetHelpCommandGroupID("rest")
+	root.SetCompletionCommandGroupID("rest")
+	// What has another name here keeps working for hands and scripts that come from Railway's CLI, or
+	// from an older one of ours; help does not say everything twice.
+	root.AddCommand(hidden(deleteCmd()), hidden(deployTemplateCmd()), restoreCmd())
+	for _, c := range root.Commands() {
+		for _, sc := range c.Commands() {
+			sc.Hidden = sc.Hidden || doubled[c.Name()+" "+sc.Name()]
+		}
+	}
 	// One line on stderr, after the command, when the CLI is older than the installation (ADR 0091):
 	// not for the MCP server (its stdout is the protocol, its stderr a client's log), nor for the
 	// commands that already say it, nor when stderr is not a terminal.
@@ -79,6 +92,18 @@ func NewRoot() *cobra.Command {
 		}
 	}
 	return root
+}
+
+// doubled are the second names of a command that stands on its own.
+var doubled = map[string]bool{
+	"project list": true, "project link": true,
+	"service logs": true, "service redeploy": true, "service restart": true, "service scale": true, "service status": true,
+	"deployment up": true, "deployment redeploy": true,
+}
+
+func hidden(c *cobra.Command) *cobra.Command {
+	c.Hidden = true
+	return c
 }
 
 // ---- target resolution ---------------------------------------------------------------------------
@@ -186,6 +211,15 @@ func printJSON(v any) error {
 	return enc.Encode(v)
 }
 
+// listed prints a table under its header, or what there is none of: "No volumes".
+func listed(rows [][]string, none string) {
+	if len(rows) < 2 {
+		fmt.Println(none)
+		return
+	}
+	table(rows)
+}
+
 // table prints rows; a first row in capitals is the header. In a terminal it is the dashboard's
 // table, aligned by what shows; elsewhere plain columns.
 func table(rows [][]string) {
@@ -231,20 +265,23 @@ func color(code string) func(string) string {
 	}
 }
 
-func statusColor(s string) string {
+// stateWord is a state of the API in Servera's words, as the dashboard has them; --json keeps the API's.
+func stateWord(s string) string { return inColor(words.State(s)) }
+
+func inColor(w words.Word) string {
 	if forPeople() {
 		ui()
-		return tui.Status(s)
+		return tui.Word(w)
 	}
-	switch s {
-	case "active", "succeeded":
-		return green(s)
-	case "failed", "crashed":
-		return red(s)
-	case "building", "deploying", "queued", "running":
-		return yell(s)
+	switch w.Tone {
+	case "success":
+		return green(w.Label)
+	case "danger":
+		return red(w.Label)
+	case "warning":
+		return yell(w.Label)
 	}
-	return dim(s)
+	return dim(w.Label)
 }
 
 // confirm asks y/N unless yes is set; it refuses in non-interactive sessions.

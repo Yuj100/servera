@@ -646,7 +646,7 @@ func NewMCPServer() *mcp.Server {
 				fmt.Fprintf(&b, "%s %s %d %s %.0fms %dB ip=%s id=%s ua=%q\n", e.TS.Format(time.RFC3339Nano), e.Method, e.Status, e.Path, e.DurationMS, e.Bytes, e.ClientIP, e.RequestID, e.UserAgent)
 			}
 			if b.Len() == 0 {
-				return "(no matching requests; HTTP logs cover requests since each node's agent started)", nil
+				return "(no matching requests; HTTP logs cover requests since each server's agent started)", nil
 			}
 			return b.String(), nil
 		}
@@ -900,7 +900,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		ApplicationPort int `json:"applicationPort,omitempty" jsonschema:"Port inside the service (default: the database's port)"`
 	}
-	tool(s, "create-tcp-proxy", "Expose a service port on a public TCP port of its node. Databases also get a *_PUBLIC_URL variable.", func(ctx context.Context, in tcpIn) (any, error) {
+	tool(s, "create-tcp-proxy", "Expose a service port on a public TCP port of its server. Databases also get a *_PUBLIC_URL variable.", func(ctx context.Context, in tcpIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1109,7 +1109,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		TargetTime string `json:"targetTime" jsonschema:"RFC 3339 time (2026-12-07T15:04:05Z) or a duration ago such as 15m"`
 	}
-	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres service into a new service (the original is left untouched).", func(ctx context.Context, in pitrIn) (any, error) {
+	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres, MySQL or MariaDB service into a new service (the original is left untouched; the apps go on using it until their variables name the new one).", func(ctx context.Context, in pitrIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1204,9 +1204,9 @@ func NewMCPServer() *mcp.Server {
 
 	type moveIn struct {
 		serviceIn
-		Node string `json:"node" jsonschema:"Target node ID or name"`
+		Node string `json:"node" jsonschema:"Target server, by name or ID"`
 	}
-	tool(s, "move-service", "Move a service (and its volumes) to another node. Brief downtime while data is copied.", func(ctx context.Context, in moveIn) (any, error) {
+	tool(s, "move-service", "Move a service (and its volumes) to another server. Brief downtime while data is copied.", func(ctx context.Context, in moveIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1221,7 +1221,7 @@ func NewMCPServer() *mcp.Server {
 				return out, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/move"+tg.envQ(), map[string]any{"nodeId": n["id"]}, &out)
 			}
 		}
-		return nil, fmt.Errorf("node %q not found", in.Node)
+		return nil, fmt.Errorf("server %q not found", in.Node)
 	})
 
 	tool(s, "get-status", "Is everything fine? Everything that needs a person (what is broken now, what will break, what is worth doing), each with since when and where it is fixed; what was checked and when; and the servers. Start here when asked how things are.", func(ctx context.Context, _ empty) (any, error) {
@@ -1237,8 +1237,10 @@ func NewMCPServer() *mcp.Server {
 			resp.Body.Close()
 			out["controlPlane"] = resp.Status
 		}
-		if n := cl.Needs(ctx); n != nil {
+		if n, err := cl.Needs(ctx); err == nil {
 			out["state"], out["needs"], out["facts"] = words.Needs(n.State, n.Count).Label, n.Rows, n.Facts
+		} else {
+			out["state"], out["needsError"] = words.Needs("unknown", 0).Label, err.Error()
 		}
 		var ns []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/nodes", nil, &ns); err == nil {

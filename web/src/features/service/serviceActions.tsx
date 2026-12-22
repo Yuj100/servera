@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Play, RotateCcw, Square, SquareTerminal, Sunrise, Trash2, Upload } from 'lucide-react'
+import { Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
+import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -61,12 +62,12 @@ export function useServiceActions(projectId: string, environmentId: string, node
   if (!bucket) {
     if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, pending: wake.isPending, run: () => wake.mutate() })
     if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, pending: runNow.isPending, run: () => runNow.mutate() })
-    if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <Upload />, pending: deploy.isPending, run: () => deploy.mutate(service.id) })
+    if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, pending: deploy.isPending, run: () => deploy.mutate(service.id) })
     if (d && !busy) {
       actions.push({
         id: 'redeploy',
         label: d.status === 'removed' ? 'Start' : 'Redeploy',
-        icon: d.status === 'removed' ? <Play /> : <RotateCcw />,
+        icon: d.status === 'removed' ? <Play /> : <RedeployIcon />,
         pending: redeploy.isPending,
         run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
       })
@@ -83,7 +84,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
     }
     if (d?.status === 'active') actions.push({ id: 'stop', label: 'Stop…', icon: <Square />, run: () => setAsk('stop') })
   }
-  actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
+  if (admin) actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
 
   return {
     actions,

@@ -317,7 +317,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return Service{}, err
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
-		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath})
+		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
 	if err != nil {
 		return Service{}, err
 	}
@@ -392,19 +392,17 @@ func (s *Server) enableMariaDBBinlog(ctx context.Context, svc Service, envID uui
 	if svc.Template != "mariadb" {
 		return "", validationError{errors.New("MySQL writes its binary log already")}
 	}
-	inst, err := s.store.GetInstance(ctx, svc.ID, envID)
+	_, err := s.store.ChangeInstanceConfig(ctx, svc.ID, envID, func(cfg *model.ServiceConfig) error {
+		if strings.Contains(cfg.Deploy.StartCommand, "--log-bin") {
+			return nil
+		}
+		if cfg.Deploy.StartCommand != "" {
+			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Advanced)")}
+		}
+		cfg.Deploy.StartCommand = mariadbBinlogCommand
+		return nil
+	})
 	if err != nil {
-		return "", err
-	}
-	if strings.Contains(inst.Config.Deploy.StartCommand, "--log-bin") {
-		return "pending-deploy", nil
-	}
-	if inst.Config.Deploy.StartCommand != "" {
-		return "", validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Deploy)")}
-	}
-	cfg := inst.Config
-	cfg.Deploy.StartCommand = mariadbBinlogCommand
-	if err := s.store.UpdateInstanceConfig(ctx, svc.ID, envID, cfg); err != nil {
 		return "", err
 	}
 	return "pending-deploy", nil

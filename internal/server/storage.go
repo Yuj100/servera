@@ -33,8 +33,9 @@ const (
 	storageRegion  = "servera" // s3_region in garage.toml
 )
 
-// bucketPurgeDelay is how long a deleted bucket's data is kept after its keys are revoked: 48
-// hours, so a mistaken delete can be undone. SERVERA_BUCKET_PURGE_SECONDS shortens it in tests.
+// bucketPurgeDelay is for a bucket whose deletion has no record, from before ADR 0100: its data goes 48
+// hours after its keys were revoked. One with a record goes when it can no longer be put back.
+// SERVERA_BUCKET_PURGE_SECONDS shortens it in tests.
 func bucketPurgeDelay() time.Duration {
 	if v, err := strconv.Atoi(os.Getenv("SERVERA_BUCKET_PURGE_SECONDS")); err == nil && v >= 0 {
 		return time.Duration(v) * time.Second
@@ -140,7 +141,7 @@ func (g *garageClient) ensureLayout(ctx context.Context) error {
 		return nil
 	}
 	if len(st.Nodes) == 0 {
-		return errors.New("object storage has no node yet")
+		return errors.New("object storage has no server yet")
 	}
 	n := st.Nodes[0]
 	capacity := int64(1 << 40) // a weight between nodes; the data partition size when known
@@ -404,7 +405,7 @@ func (d *deployer) deployBucket(ctx context.Context, dep Deployment, sv Service)
 // ---- deletion ---------------------------------------------------------------------------------
 
 // reconcileBuckets revokes the keys of buckets whose service, environment or project was
-// deleted, and removes their data once bucketPurgeDelay has passed.
+// deleted, and removes their data once they can no longer be put back.
 func (s *Server) reconcileBuckets(ctx context.Context) {
 	if !s.storageEnabled() {
 		return

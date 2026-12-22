@@ -17,7 +17,7 @@ Generated for it: GLITCHTIP_SECRET_KEY, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-The first account to sign up is the admin; sign-up closes after it.
+The first account to sign up is the admin; sign-up closes after it. Its emails go to its log until you set EMAIL_URL to an SMTP server.
 
 ## Start it
 

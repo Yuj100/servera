@@ -22,7 +22,23 @@ func TestNeedsComeAndGo(t *testing.T) {
 	s.platform = newPlatformMonitor()
 	ctx := t.Context()
 	sid, eid, node := f.service.ID, f.env.ID, *f.deployment.NodeID
-	f.exec(t, `UPDATE domains SET dns_state='live', dns_checked_at=now(), cert_expires_at=now() + interval '80 days'`)
+	// What a check of the domain found, some time ago.
+	look := func(found DomainDNS, ago time.Duration) {
+		t.Helper()
+		var id uuid.UUID
+		f.one(t, &id, `SELECT id FROM domains WHERE hostname=$1`, keptHost)
+		at := time.Now().Add(ago)
+		found.CheckedAt, found.Found = &at, []string{}
+		if err := s.store.SaveDomainCheck(ctx, id, found); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := func() {
+		t.Helper()
+		ends := time.Now().Add(80 * 24 * time.Hour)
+		look(DomainDNS{State: DNSLive, CertExpiresAt: &ends}, 0)
+	}
+	live()
 	f.exec(t, `UPDATE nodes SET status='online', version='v-test'`)
 	f.exec(t, `UPDATE users SET totp_enabled_at=now()`)
 	if err := s.store.SetSetting(ctx, settingRecoveryKitSaved, recoveryKitSaved{At: time.Now()}); err != nil {
@@ -61,7 +77,7 @@ func TestNeedsComeAndGo(t *testing.T) {
 		{"a failed deploy, the old version serves",
 			func() { deploy(failed, StatusFailed, "The build failed. See its logs.") },
 			func() { f.exec(t, `DELETE FROM deployments WHERE id=$1`, failed) },
-			"The last deploy of Test Database failed", needWaiting, "deployment", ""},
+			"The last deployment of Test Database failed", needWaiting, "deployment", ""},
 		{"a crash",
 			func() {
 				f.exec(t, `UPDATE deployments SET status='crashed', status_detail='exit code 1'||chr(10)||'stack' WHERE id=$1`, f.deployment.ID)
@@ -71,9 +87,31 @@ func TestNeedsComeAndGo(t *testing.T) {
 			},
 			"Test Database is down", needBroken, "deployment", ""},
 		{"a domain that led here",
-			func() { f.exec(t, `UPDATE domains SET dns_state='missing' WHERE hostname=$1`, keptHost) },
-			func() { f.exec(t, `UPDATE domains SET dns_state='live'`) },
+			func() { look(DomainDNS{State: DNSMissing}, 0) },
+			live,
 			keptHost + " does not lead here any more", needBroken, "service", "settings"},
+		{"a domain that led here through a proxy, without a certificate to show",
+			func() {
+				look(DomainDNS{State: DNSLive}, -10*time.Minute)
+				look(DomainDNS{State: DNSElsewhere}, 0)
+			},
+			live,
+			keptHost + " does not lead here any more", needBroken, "service", "settings"},
+		{"a domain that led here and does not answer, twice",
+			func() { look(DomainDNS{State: DNSLive}, -20*time.Minute); look(DomainDNS{State: DNSReady}, 0) },
+			live,
+			keptHost + " does not answer any more", needBroken, "service", "settings"},
+		{"a domain that never led here",
+			func() { f.exec(t, `UPDATE domains SET reached_at=NULL`); look(DomainDNS{State: DNSMissing}, 0) },
+			live,
+			keptHost + " does not lead here yet", needWaiting, "service", "settings"},
+		{"addresses Servera gave, after their record went",
+			func() {
+				f.exec(t, `INSERT INTO domains (id, service_id, environment_id, hostname, kind, status, dns_state, dns_checked_at, reached_at)
+					SELECT gen_random_uuid(), $1, $2, h || '.apps.example.com', 'generated', 'active', 'missing', now(), now() - interval '1 hour' FROM unnest(ARRAY['a','b']) h`, sid, eid)
+			},
+			func() { f.exec(t, `DELETE FROM domains WHERE kind='generated'`) },
+			"2 addresses do not answer", needBroken, "settings", ""},
 		{"a certificate that is not renewed",
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '5 days'`) },
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '80 days'`) },
@@ -101,7 +139,7 @@ func TestNeedsComeAndGo(t *testing.T) {
 				f.exec(t, `INSERT INTO previews (id, project_id, repo, number, title, author, head_ref, base_ref, state) VALUES ($1,$2,'acme/shop',12,'Fix the cart','ada','fix','main','fork')`, preview, f.project.ID)
 			},
 			func() { f.exec(t, `UPDATE previews SET state='dismissed' WHERE id=$1`, preview) },
-			"Pull request #12 waits for your approval", needWaiting, "previews", ""},
+			"Pull request #12 is from a fork", needWaiting, "previews", ""},
 		{"a job whose run failed",
 			func() {
 				f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE service_id=$1`, sid)
@@ -152,6 +190,34 @@ func TestNeedsComeAndGo(t *testing.T) {
 			func() {
 				f.exec(t, `UPDATE platform_alerts SET state='ok'`)
 				delete(s.platform.offlineSeen, node)
+			},
+			"test-node does not answer", needBroken, "server", ""},
+		{"a server that is away, and all that follows from it",
+			func() {
+				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))
+				deploy(failed, StatusFailed, "Server offline: the server holding this service's volume is offline")
+				f.exec(t, `UPDATE deployments SET status='crashed' WHERE id=$1`, f.deployment.ID)
+				f.exec(t, `INSERT INTO backups (id, service_id, environment_id, node_id, kind, trigger, status, status_detail, created_at, finished_at) VALUES ($1,$2,$3,$4,'logical','schedule','failed','agent disconnected',now(),now())`, badBackup, sid, eid, node)
+				f.exec(t, `UPDATE restore_drills SET status='failed', backup_id=$2 WHERE id=$1`, drill, badBackup)
+				f.exec(t, `UPDATE monitors SET state='alerting' WHERE id=$1`, monitor)
+				f.exec(t, `UPDATE cron_runs SET status='failed' WHERE id=$1`, cronRun)
+				look(DomainDNS{State: DNSLive}, -20*time.Minute)
+				look(DomainDNS{State: DNSReady}, 0)
+				member := needsViewer{user: f.owner.ID, projects: map[uuid.UUID]string{f.project.ID: "member"}}
+				list()
+				if got := s.needs.latest().listFor(member, time.Now()); len(got.Rows) != 1 || got.Rows[0].Title != "Test Database cannot be reached" {
+					t.Errorf("who cannot see servers is told %+v", got.Rows)
+				}
+			},
+			func() {
+				f.exec(t, `UPDATE platform_alerts SET state='ok'`)
+				f.exec(t, `DELETE FROM deployments WHERE id=$1`, failed)
+				f.exec(t, `UPDATE deployments SET status='active' WHERE id=$1`, f.deployment.ID)
+				f.exec(t, `UPDATE restore_drills SET status='succeeded'`)
+				f.exec(t, `DELETE FROM backups WHERE id=$1`, badBackup)
+				f.exec(t, `UPDATE monitors SET state='ok'`)
+				f.exec(t, `UPDATE cron_runs SET status='succeeded'`)
+				live()
 			},
 			"test-node does not answer", needBroken, "server", ""},
 		{"a server short of memory",

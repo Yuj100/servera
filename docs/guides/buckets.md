@@ -17,7 +17,8 @@ staging never touches production's files; a new environment gets its buckets whe
 ## Use it from a service
 
 Reference the bucket's variables from the service that uses it (Railway's names). **Connect** on the
-bucket's page has these lines to paste, and the same with their values for a `.env` file elsewhere:
+bucket's page has each of them to copy, and under **References** what stands for it in a variable.
+**Copy All** copies them as lines to paste into a service's variables, or into a `.env` file elsewhere:
 
 ```bash
 S3_BUCKET=${{Uploads.BUCKET}}
@@ -71,12 +72,12 @@ whether you import the file or create one of the templates that need one
 
 ## Credentials
 
-The bucket's **Overview** shows how much is in it and how to reach it: endpoint, name, region and keys,
-each to copy. `servera bucket credentials` prints them as a `.env` block. **Settings → Keys → Reset…**
+**Connect** on the bucket's **Overview** has what a client asks for, each to copy: endpoint, name, region
+and keys. `servera bucket credentials` prints them as a `.env` block. **Settings → Keys → Reset…**
 (`--reset`) issues a new key, revokes the old one immediately and redeploys the services that reference
 the bucket.
 
-## Off-site copies and restore
+## Backup and restore
 
 With [copies elsewhere](backups.md#copies-elsewhere) set up (Settings → Backups), every bucket is
 copied there **every hour**: new and changed objects only, each encrypted with the installation's
@@ -106,11 +107,11 @@ them belongs in a database too, or in an application-level second write.
 ## Deleting
 
 Deleting a bucket service (or its environment or project) revokes its keys at once. Its data is kept
-for a week, and the bucket [can be put back](deleted.md) with it; its services then get new keys. The
-off-site copy is kept as described above.
+for a week, and the bucket [can be put back](deleted.md) with it; its services then get new keys. Its
+backup is kept as described above.
 
 ## Limits
 
 - Buckets live on the control-plane server's disk (`/var/lib/servera/storage`), not yet replicated
-  to others; the hourly off-site copy is the protection against losing that disk.
+  to others; the hourly backup is the protection against losing that disk.
 - No bucket versioning, lifecycle rules or public website hosting yet.

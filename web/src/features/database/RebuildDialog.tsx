@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
@@ -29,11 +29,13 @@ const steps = (size: string, counted = 'Every table is counted on both sides. If
  */
 export function RebuildDialog({ ctx, info, readAt, open, onOpenChange }: { ctx: ServiceContext; info: PGVersionInfo; readAt: number; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { name } = ctx.node.service
+  const navigate = useNavigate()
   // One that was started here is told to its end; an older one is the row's to tell.
   const [started, setStarted] = useState<string>()
   const rb = info.rebuild
   const now = rebuildState(rb, readAt)
   const state = now?.is === 'running' || (rb && rb.id === started) ? now : undefined
+  const held = state ? undefined : heldBack(ctx, info)
   const upgrade = state && rb ? upgrades(rb) : info.targets.some((v) => v !== info.major)
   const title = {
     ask: `${upgrade ? 'Upgrade' : 'Rebuild'} ${name}`,
@@ -50,15 +52,44 @@ export function RebuildDialog({ ctx, info, readAt, open, onOpenChange }: { ctx: 
       }}
     >
       <DialogContent
-        size="lg"
+        size={held ? 'md' : 'lg'}
         title={title}
         // Where there is a choice, it says so itself.
-        description={state || info.codePoint || info.keepLocale ? undefined : `It sorts text as ${info.collation} now, and by code point after.`}
+        description={held?.why ?? (state || info.codePoint || info.keepLocale ? undefined : `It sorts text as ${info.collation} now, and by code point after.`)}
       >
-        {state && rb ? <Progress state={state} info={info} onAgain={() => setStarted(undefined)} /> : <Ask ctx={ctx} info={info} onStarted={setStarted} />}
+        {held ? (
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              onClick={() => {
+                onOpenChange(false)
+                void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, tab: 'settings' as const, ...held.at }) })
+              }}
+            >
+              {held.show}
+            </Button>
+          </DialogFooter>
+        ) : state && rb ? (
+          <Progress state={state} info={info} onAgain={() => setStarted(undefined)} />
+        ) : (
+          <Ask ctx={ctx} info={info} onStarted={setStarted} />
+        )}
       </DialogContent>
     </DialogRoot>
   )
+}
+
+/** Why it cannot begin yet, and where that is seen to. Nothing is asked before. */
+function heldBack(ctx: ServiceContext, info: PGVersionInfo): { why: string; show: string; at: { section: string; target?: string } } | undefined {
+  // Its copy would go on following the old data.
+  if (ctx.allServices.some((n) => n.service.standbyOf === ctx.node.service.id))
+    return { why: 'Remove its standby first, and add it again after.', show: 'Show Standby', at: { section: 'database', target: 'standby' } }
+  if (info.freeBytes > 0 && info.freeBytes < info.needBytes)
+    return { why: `The volume has ${bytes(info.freeBytes)} free, and the copy needs ${bytes(info.needBytes)}.`, show: 'Open Storage', at: { section: 'storage' } }
+  return undefined
 }
 
 function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInfo; onStarted: (id: string) => void }) {
@@ -69,9 +100,6 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
   const [image, setImage] = useState('')
   const [keep, setKeep] = useState(false)
   const own = version === 'image'
-  const short = info.freeBytes > 0 && info.freeBytes < info.needBytes
-  // Its copy would go on following the old data.
-  const followed = ctx.allServices.some((n) => n.service.standbyOf === service.id)
   const start = useMutation({
     mutationFn: () => api.dbRebuild(service.id, envId, { ...(own ? { image: image.trim() } : { version }), collation: keep ? 'keep' : 'codepoint' }),
     meta: { silent: true },
@@ -90,7 +118,7 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-4">
           {info.targets.length > 0 && (
-            <div role="radiogroup" aria-label="Version" className="grid gap-2 sm:grid-cols-2">
+            <Choices label="Version" className="grid gap-2 sm:grid-cols-2">
               {info.targets.map((v, i) => (
                 <Choice
                   key={v}
@@ -98,11 +126,11 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
                   onSelect={() => setVersion(v)}
                   title={`PostgreSQL ${v}`}
                   badge={v === info.major ? 'Now' : i === 0 ? 'Newest' : undefined}
-                  text={v !== info.major ? `Up from ${info.major}` : info.serveraImage ? 'To sort by code point' : "With Servera's extensions"}
+                  text={v !== info.major ? `Up from ${info.major}` : info.serveraImage ? 'To sort by code point' : 'With Servera’s extensions'}
                 />
               ))}
               <Choice on={own} onSelect={() => setVersion('image')} title="Another image" text="Citus, ParadeDB or your own" />
-            </div>
+            </Choices>
           )}
           {own && (
             <Field label="Image" htmlFor="rebuild-image" hint="Built on the official PostgreSQL image, with every extension this database uses.">
@@ -113,34 +141,23 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
         {info.keepLocale && (
           <section>
             <h3 className="mb-2.5 text-body font-semibold">Sorting</h3>
-            <div role="radiogroup" aria-label="Sorting" className="grid gap-2 sm:grid-cols-2">
+            <Choices label="Sorting" className="grid gap-2 sm:grid-cols-2">
               <Choice on={!keep} onSelect={() => setKeep(false)} title="By code point" badge="Recommended" text="The same on every server, after every update" />
               <Choice on={keep} onSelect={() => setKeep(true)} title={`As ${info.keepLocale}`} badge="Now" text="By language; a system update can change it" />
-            </div>
+            </Choices>
           </section>
         )}
         <section>
           <h3 className="mb-2.5 text-body font-semibold">What happens</h3>
           <Steps>{steps(bytes(info.sizeBytes))}</Steps>
         </section>
-        {followed ? (
-          <ErrorState message="Remove its standby first, and add it again after." />
-        ) : short ? (
-          <p role="alert" className="text-body text-danger">
-            The volume has {bytes(info.freeBytes)} free, and the copy needs {bytes(info.needBytes)}.{' '}
-            <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'storage' })} className="font-medium underline underline-offset-2">
-              Open Storage
-            </Link>
-          </p>
-        ) : (
-          start.error && <ErrorState message={errorMessage(start.error)} />
-        )}
+        {start.error && <ErrorState message={errorMessage(start.error)} />}
       </div>
       <DialogFooter>
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>
-        <Button type="submit" variant="primary" loading={start.isPending} disabled={short || followed || (own && !image.trim())}>
+        <Button type="submit" variant="primary" loading={start.isPending} disabled={own && !image.trim()}>
           {!own && version !== info.major ? 'Upgrade' : 'Rebuild'}
         </Button>
       </DialogFooter>

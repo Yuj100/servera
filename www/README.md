@@ -23,7 +23,7 @@ App Store links to.
 - `src/privacy.html` and `src/support.html`: what these two pages say; when the policy changes, change
   the date in `build.py` too;
 - each template's `compose.yaml` (its description, licence, website, services and secrets) and the
-  "Signing in" table in `docs/guides/new-project.md`, for the template pages; a template is listed
+  table in `docs/guides/template-sign-in.md`, for the template pages; a template is listed
   there before its page says how to sign in;
 - the mark in `web/src/app/mark.ts`, and the release from `CHANGELOG.md`.
 

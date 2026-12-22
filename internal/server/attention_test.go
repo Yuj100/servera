@@ -133,7 +133,7 @@ func TestDatabaseImageAttention(t *testing.T) {
 	up := &ImageUpdate{Image: "mysql:8.4", CurrentDigest: cur, LatestDigest: next, CurrentVersion: "8.4.7", LatestVersion: "8.4.8"}
 
 	got := serviceAttention(attentionInput{service: db, image: "mysql:8.4@" + cur, update: up, now: day("2026-12-09")})
-	if len(got) != 1 || got[0].Title != "A newer image is available" || !strings.Contains(got[0].Detail, "8.4.7 → 8.4.8") || got[0].Section != "database" {
+	if len(got) != 1 || !got[0].Idea || got[0].Title != "A newer image is available" || !strings.Contains(got[0].Detail, "8.4.7 → 8.4.8") || got[0].Section != "database" {
 		t.Fatalf("update: %+v", got)
 	}
 	// Deployed before digests were recorded: the node's answer stands in.
@@ -150,7 +150,7 @@ func TestDatabaseImageAttention(t *testing.T) {
 		t.Errorf("ending: %+v", got)
 	}
 	got = serviceAttention(attentionInput{service: db, image: "mysql:8.4@" + next, now: day("2032-06-01")})
-	if len(got) != 1 || got[0].Title != "MySQL 8.4 is no longer supported" || got[0].Section != "database" {
+	if len(got) != 1 || got[0].Idea || got[0].Title != "MySQL 8.4 is no longer supported" || got[0].Section != "database" {
 		t.Errorf("ended: %+v", got)
 	}
 	// An app with an update is not listed: apps on :latest move all the time.

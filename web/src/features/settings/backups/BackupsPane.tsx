@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Group, Row } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
@@ -12,7 +13,9 @@ import { absoluteDate, relativeTime } from '@/lib/format'
 import { useFlash, useFresh } from '@/lib/motion'
 import { keys, useBackupTarget } from '@/lib/queries'
 import type { BackupTarget, ControlPlaneBackup } from '@/lib/types'
-import { moment, sentence } from '../../backups/words'
+import { useFailure } from '@/lib/useFailure'
+import { reasonOf } from '../../backups/reasons'
+import { moment } from '../../backups/words'
 import { coverage, summary } from './coverage'
 import { CoverageDialog } from './CoverageDialog'
 import { DestinationDialog } from './Destination'
@@ -46,9 +49,11 @@ export function BackupsPane() {
   const [works, flashWorks] = useFlash(2400)
   const qc = useQueryClient()
 
-  if (overview.isError || target.isError) {
-    const failed = overview.isError ? overview : target
-    return <PageError title="Backups could not be read" message={sentence(errorMessage(failed.error))} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
+  const noOverview = useFailure(overview)
+  const noTarget = useFailure(target)
+  const failure = noOverview ?? noTarget
+  if (failure) {
+    return <PageError title="Backups could not be read" error={failure} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
   }
   if (!overview.data || !target.data || cover.isPending || own.isPending) return <SkeletonRows rows={4} />
 
@@ -112,8 +117,8 @@ export function BackupsPane() {
           ),
         }
       : { id: 'kit', row: <Row title="Recovery kit" value={o.kitSavedAt ? `Saved ${absoluteDate(o.kitSavedAt)}` : 'Not saved'} onPress={() => show('kit')} /> },
-    cover.isError
-      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={() => void cover.refetch()} /> }
+    cover.isError && !cover.data
+      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={cover.refetch} /> }
       : {
           id: 'coverage',
           tone: all.tone,
@@ -132,8 +137,8 @@ export function BackupsPane() {
             />
           ),
         },
-    own.isError
-      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={() => void own.refetch()} /> }
+    own.isError && !own.data
+      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={own.refetch} /> }
       : {
           id: 'own',
           tone: mine.note ? 'danger' : undefined,
@@ -182,24 +187,18 @@ const titleOf = (words: string) => words.replace(/\b(volumes|buckets)\b/g, (w) =
 /** A value as long as a storage's name: it gives way before the title does. */
 const Value = ({ children }: { children: ReactNode }) => <span className="flex max-w-[46vw] sm:max-w-96">{children}</span>
 
-const Unread = ({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) => (
-  <Row title={title} note={sentence(errorMessage(error))} tone="danger">
-    <Button size="sm" onClick={onRetry}>
-      Try Again
-    </Button>
-  </Row>
-)
-
 /** One more backup of Servera's own database, watched from the row and from its dialog alike. */
 function useOwnBackup() {
   const qc = useQueryClient()
   const [fresh, markFresh] = useFresh(2400)
   const create = useMutation({
     mutationFn: api.createControlPlaneBackup,
+    meta: { silent: true },
     onSuccess: (b) => {
       qc.setQueryData<ControlPlaneBackup[]>(keys.controlPlaneBackups, (list) => [b, ...(list ?? []).filter((x) => x.location !== b.location)])
       markFresh(b.location)
     },
+    onError: (err) => toast.error('Servera was not backed up', { description: reasonOf(errorMessage(err)) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.controlPlaneBackups }),
   })
   return { since: create.isPending ? create.submittedAt : null, fresh, start: () => create.mutate() }

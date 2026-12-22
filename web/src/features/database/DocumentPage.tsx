@@ -1,12 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Ellipsis } from 'lucide-react'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { useFlash } from '@/lib/motion'
 import type { MongoDocument } from '@/lib/types'
 import type { Mark } from './Editor'
 import { JsonTree } from './JsonTree'
@@ -32,7 +34,7 @@ export function DocumentPage({
   title: ReactNode
   /** Undefined while it is on its way, and for a new one. */
   doc?: MongoDocument
-  failed?: { message: string; onRetry: () => void }
+  failed?: { error: unknown; onRetry: () => void }
   /** The text of a new document. */
   start?: string
   /** It was opened to be written: when that is done it closes. */
@@ -47,16 +49,23 @@ export function DocumentPage({
   const [was, setWas] = useState(text)
   const [mark, setMark] = useState<Mark>()
   const [asking, setAsking] = useState<'stop' | 'close'>()
+  const [saved, flash] = useFlash()
+  const editButton = useRef<HTMLButtonElement>(null)
   const writing = text !== undefined
   const save = useMutation({
     // What went wrong is said above the text.
     meta: { silent: true },
     mutationFn: async (json: string) => onSave?.(json),
-    onSuccess: () => end(),
+    onSuccess: () => {
+      end()
+      if (start === undefined) flash()
+    },
   })
   const end = () => {
-    if (start !== undefined || edit) onClose()
-    else setText(undefined)
+    if (start !== undefined || edit) return onClose()
+    setText(undefined)
+    // The keyboard goes back to where it came from.
+    setTimeout(() => editButton.current?.focus())
   }
   const stop = () => {
     save.reset()
@@ -91,8 +100,14 @@ export function DocumentPage({
           </span>
         ) : (
           <>
+            {saved && (
+              <span className="mr-2 flex">
+                <Done>Saved</Done>
+              </span>
+            )}
             {onSave && doc && (
               <Button
+                ref={editButton}
                 className="mr-1"
                 onClick={() => {
                   setWas(shellText(doc))
@@ -135,6 +150,8 @@ export function DocumentPage({
                 label="Document"
                 language="mongo"
                 start={text}
+                // Before the first field, or where it goes in a new one.
+                caret={4}
                 fill
                 mark={mark}
                 onChange={(t) => {
@@ -158,7 +175,7 @@ export function DocumentPage({
       <ConfirmDialog
         open={!!asking}
         onOpenChange={() => setAsking(undefined)}
-        title="Discard what you wrote?"
+        title="Discard What You Wrote?"
         confirmLabel="Discard"
         danger
         onConfirm={() => {

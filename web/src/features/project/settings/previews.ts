@@ -42,9 +42,6 @@ export function withoutApp(repos: string[], github: GitHub | undefined): string[
   return [...new Set(repos.filter(onGitHub).map((r) => r.split('/')[0]))].filter((owner) => !installed.has(owner.toLowerCase()))
 }
 
-/** How often Servera looks at the pull requests by itself. */
-export const everyMinutes = (d: Pick<ProjectPreviews, 'repos' | 'github'>): 1 | 5 => (d.repos.some(onGitHub) && !d.github.token ? 5 : 1)
-
 const PLACE: Record<PullRequestPreview['state'], number> = { fork: 0, approval: 0, active: 1, waiting: 2, dismissed: 3 }
 
 /** Those that wait for a person first, then what runs, then what does not; the newest first in each. */

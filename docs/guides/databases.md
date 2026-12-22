@@ -1,11 +1,24 @@
 # Databases
 
-Settings → Database → **Version** shows the release a database runs and, when you point at it, **how
+Settings → **Version** shows the release a database runs and, when you point at it, **how
 long that release is supported**: the date its security fixes end, from the
 [version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before that date, and
 after it, the row says so in amber and the database is listed as needing attention, with the way to
 upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
+
+## Licences
+
+| Database | Licence |
+| --- | --- |
+| PostgreSQL | PostgreSQL License |
+| Redis (Valkey) | BSD-3-Clause |
+| Redis | AGPL-3.0 |
+| MySQL, MariaDB | GPL-2.0 |
+| MongoDB | SSPL-1.0 |
+
+The SSPL asks something of whoever offers MongoDB itself to others as a service, not of an app that uses
+it. What the AGPL asks is told under [Redis](#redis-valkey-or-redis-itself).
 
 ## PostgreSQL versions and image
 
@@ -21,7 +34,7 @@ never need rebuilding after an update. To sort by a language, use an ICU collati
 keeps Railway's collation (`en_US.UTF-8`), so the imported app sorts as before.
 
 A database keeps the image it was deployed with. When a newer Servera ships a newer build of the
-same major, Settings → Database shows it as **Newer image**, with **Update**: a change to deploy, with
+same major, Settings shows it as **Newer image**, with **Update**: a change to deploy, with
 the same data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
 they are rebuilt.
 
@@ -29,7 +42,7 @@ they are rebuilt.
 
 A database can run any image built on the official PostgreSQL image, keeping its entrypoint,
 variables and data directory: Citus, ParadeDB, PGroonga, `timescale/timescaledb-ha`, or a team's
-own build. Set it in Settings → Database, with **Use Another Image…** in the menu of its Image, and
+own build. Set it in Settings → Advanced, with **Use Another Image…** in the menu of its Image, and
 deploy (project admins).
 
 Before a deployment stops the database for a new image, Servera runs the image once, without a
@@ -51,7 +64,7 @@ extension. A server running an older agent skips the check and says so in the bu
 
 ## Rebuilds: another image, major or sorting
 
-Settings → Database → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
+Settings → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
 there is none. Both move the database with the same mechanism: to a newer major (16 to 18, for
 example), to Servera's image, to an image of your own, or to another sorting. The dialog then ticks
 off its steps; closed, the row goes on saying which one it is at.
@@ -69,9 +82,9 @@ off its steps; closed, the row goes on saying which one it is at.
    at the switch (what was written since is lost). Finish removes it and frees the space; a rebuild
    left unfinished for a week is listed as needing attention.
 
-The volume needs about the size of the data free; when there is not enough, the dialog says how much
-it needs. A database with a standby is rebuilt without it: remove the standby first and add it again
-after. A major can only go up: a dump loads into the same or a newer PostgreSQL.
+The volume needs about the size of the data free. A database with a standby is rebuilt without it:
+remove the standby first and add it again after. When one of the two is in the way, the dialog says only
+that, with the way there. A major can only go up: a dump loads into the same or a newer PostgreSQL.
 
 **Onto a custom image.** Choose **Another image** and give its reference (API: `{"image":
 "citusdata/citus:14.2.0-pg17"}`). Servera pulls it and reads its major, which decides the version,
@@ -91,7 +104,7 @@ plan it for a quiet hour.
 
 ## Extensions
 
-Settings → Database → **Extensions** opens a list: what is installed, then every extension the image
+Settings → **Extensions** opens a list: what is installed, then every extension the image
 ships, by category (AI & search, Geography, Time series & analytics, Graph, Jobs & partitions,
 Monitoring & tuning, Security, Foreign data, Languages & development, Data types), searchable.
 Among them: pgvector, PostGIS (raster, topology, SFCGAL), pgRouting, H3, TimescaleDB (the Apache
@@ -120,7 +133,7 @@ them: see [Custom images](#custom-images) above.
 
 PostgreSQL allows 100 connections by default, each a process of its own. Apps that open many (a pool
 per replica, serverless functions, many workers) run out long before the database is busy.
-Settings → Database → **Connection pooling** is a switch that puts PgBouncer in front of the database:
+Settings → **Connection pooling** is a switch that puts PgBouncer in front of the database:
 
 - It applies at once, with no deploy, and the database keeps running. Turning it off removes
   PgBouncer the same way.
@@ -159,7 +172,7 @@ newest.
   Valkey ([Compose import](compose.md)). A Railway project's Redis is imported as Redis of the same
   series, so its data copies across.
 
-Settings → Database shows the server's **Version** and the **Modules** it loads. **Update…** moves a
+Settings shows the server's **Version** and the **Modules** it loads. **Update…** moves a
 database to the newest image of its own family: an older Valkey to Valkey's bundle, a
 Redis older than 8.2 to Redis 8.2. It is a change to deploy, with the same data. A database does not
 move between families on its own: Redis cannot read the data Valkey 8 and later write.
@@ -184,7 +197,7 @@ image's entrypoint on its next deploy, without a change to its settings.
 innovation releases cannot go back to an LTS. Both use the same variables (`MYSQL_ROOT_PASSWORD`,
 `MYSQL_URL`, `MYSQLHOST`…), as Railway's template does; MariaDB's image accepts them.
 
-Settings → Database → **Version** shows the release and offers the next LTS release as an
+Settings → **Version** shows the release and offers the next LTS release as an
 **Upgrade…**: a change to deploy that upgrades in place. The deploy backs the database up first
 (trigger `pre-upgrade`) and does not upgrade if that backup fails; the server converts the data
 when it first opens it (MariaDB's system tables through `MARIADB_AUTO_UPGRADE`). There is no way
@@ -263,7 +276,8 @@ picture as one. Binary values say what they are ("PNG image · 14 KB") instead o
 A text is changed with **Edit**. What a hash, list, set or sorted set holds is changed like a table's
 rows: press a value twice, or **Add Field**, **Add Item** or **Add Member**; the changes wait in blue,
 and **Apply** writes each key's at once or not at all. A list that somebody else changed meanwhile is
-left as it is. **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates a text.
+left as it is. **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key**
+creates a key of any of these types with its first part.
 
 ### Query
 
@@ -277,7 +291,7 @@ is said at its place in the text. A statement PostgreSQL runs only outside a tra
 DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
 `DELIMITER` is the client's command and does not run here.
 
-Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a change in a read-only
+Queries are **read-only** unless **Allow writes** is on: PostgreSQL refuses a change in a read-only
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
@@ -306,21 +320,27 @@ with the button that mends it or the place to do so:
 
 Then the numbers. Some open: for Postgres the slowest queries (from `pg_stat_statements`) and every
 table with its rows, data and index size, dead rows and last vacuum, which its menu can start; for
-MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. A
-number's name says what it means when you point at it.
+MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. What
+a finding speaks of once it matters (connections, reads from disk, the hit rate) has no number of its
+own. A number's name says what it means when you point at it.
 
 `pg_stat_statements` is loaded at start in Postgres databases created from now on. For an older one,
 **Turn On** stages the change to its start command (blue, like any change); deploy it, then **Turn
 On** again creates the extension.
 
-### Settings → Database
+### Connect
 
-**Connection** has what a client asks for, each to copy: the URL and the reference another service
-uses, the host, port, user, password (shown on request) and database, for the private network, for the
-pool when it is on, and for the internet once the database is [public](tcp-proxy.md). **Password** is
-reset in the database and every service that uses it (see [database passwords](database-passwords.md)).
-Below them are its version and what keeps it up to date, and for Postgres its extensions and its
-[standby](high-availability.md).
+The database's **Overview** has its connection string to copy, the public one once the database is
+[public](tcp-proxy.md). **Connect** beside its state has everything a client asks for, each to copy: the
+URL and the reference another service uses, the host, port, user, password (shown on request) and
+database, for the private network, for the pool when it is on, and for the internet.
+
+### Settings
+
+One page: its name, its [public access](tcp-proxy.md), its password ([reset](database-passwords.md) in
+the database and every service that uses it) and pooling; its version, extensions and updates; its
+[standby](high-availability.md); its server, limits and volume; and its alerts. **Advanced** at the end
+holds the private address, the image, the restart policy and the start command.
 
 ### API
 

@@ -1,32 +1,34 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { NotYours } from '@/components/NotYours'
 import { Page } from '@/components/Page'
 import { ActionRow, Dot, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh } from '@/lib/motion'
 import { useIsAdmin } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { AddServerDialog } from './AddServerDialog'
 import { Meter } from './Meter'
-import { HIGH, inOrder, MEASURES, share, standing, usage, type Measure, type Told } from './node'
+import { inOrder, inTone, MEASURES, share, standing, toneOf, troubles, usage, type Told } from './node'
 import { lastCount, useAddServer, useServers, useTold } from './servers'
 import { ServerView } from './ServerView'
 
 /** Servers (experience.md, "Servers"): with one, that server; with more, a row each, trouble first. */
 export function NodesPage() {
   const servers = useServers()
+  const failure = useFailure({ data: servers.list, error: servers.error })
   const isAdmin = useIsAdmin()
   const adding = useAddServer()
   const told = useTold()
-  if (!isAdmin) return <NotYours />
-  if (servers.isPending || !told.ready) return <ListShape />
+  if (!isAdmin) return <NotYours who="administrators" />
+  if (failure) return <PageError className="h-full" error={failure} onRetry={() => void servers.refetch()} />
   const list = servers.list
-  if (!list) return <PageError className="h-full" message={errorMessage(servers.error)} onRetry={() => void servers.refetch()} />
+  if (!list || !told.ready) return <ListShape />
   return (
     <>
       {list.length === 1 ? (
@@ -51,15 +53,6 @@ export function NodesPage() {
       )}
       <AddServerDialog open={adding.open} onOpenChange={adding.onOpenChange} />
     </>
-  )
-}
-
-/** Servers are the installation's: its administrator's place (ADR 0042). */
-export function NotYours() {
-  return (
-    <Page>
-      <EmptyState title="Servers are for administrators" description="Ask an administrator of this Servera." />
-    </Page>
   )
 }
 
@@ -137,7 +130,7 @@ const columns = 'grid grid-cols-3 gap-3.5 sm:grid-cols-[repeat(3,6.25rem)] sm:ga
 /** A name and three meters, on a phone below the name; a word only when it is not simply online. */
 function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: Told; phone: boolean; fresh: boolean }) {
   const now = standing(n, told)
-  const use = usage(n)
+  const figures = <Figures node={n} told={told} />
   // Work under way moves its dot; only trouble colours the words.
   const tone = !now.busy && (now.tone === 'danger' || now.tone === 'warning') ? now.tone : undefined
   return (
@@ -150,7 +143,7 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
           now.answers && phone ? (
             <>
               {now.word}
-              <Figures use={use} className="mt-1" />
+              <span className="mt-1 block">{figures}</span>
             </>
           ) : (
             now.answers && now.word
@@ -159,9 +152,9 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
         tone={tone}
         value={
           !now.answers ? (
-            <span className={tone && { danger: 'text-danger', warning: 'text-warning' }[tone]}>{now.word}</span>
+            <span className={tone && inTone[tone]}>{now.word}</span>
           ) : phone ? undefined : (
-            <Figures use={use} />
+            figures
           )
         }
       />
@@ -169,17 +162,19 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
   )
 }
 
-function Figures({ use, className }: { use: Record<Measure, number | undefined>; className?: string }) {
+function Figures({ node: n, told }: { node: ClusterNode; told: Told }) {
+  const use = usage(n)
+  const found = troubles(n, told)
   return (
-    <span className={cn(columns, 'text-caption text-fg-muted tabular-nums', className)}>
+    <span className={cn(columns, 'text-caption text-fg-muted tabular-nums')}>
       {MEASURES.map(({ id, label }) => {
-        const value = use[id]
+        const tone = toneOf(id, found)
         return (
           <span key={id} className="flex items-center gap-2">
-            <Meter value={value} className="flex-1" />
-            <span className={cn('w-9 text-right', value != null && value > HIGH && 'text-danger')}>
+            <Meter value={use[id]} tone={tone} className="flex-1" />
+            <span className={cn('w-9 text-right', tone && inTone[tone])}>
               <span className="sr-only">{label} </span>
-              {share(value)}
+              {share(use[id])}
             </span>
           </span>
         )

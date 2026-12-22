@@ -1,17 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ChevronLeft, Ellipsis } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { CheckRow } from '@/components/CheckRow'
+import { Page } from '@/components/Page'
 import { EmptyRow, Group, Groups, Row } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { Input, Switch } from '@/components/ui/Input'
+import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { arrive, staying } from '@/features/add/arrive'
+import { OnlyLooking } from '@/features/add/OnlyLooking'
+import { useMayAdd } from '@/features/add/useMayAdd'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -35,7 +41,7 @@ const LONG = 10
  */
 export function ImportRailwayPage() {
   const { step } = useSearch({ strict: false }) as { step?: 'project' | 'review' }
-  const { current: workspace } = useWorkspace()
+  const mayAdd = useMayAdd()
   const navigate = useNavigate()
   const router = useRouter()
   const qc = useQueryClient()
@@ -73,9 +79,10 @@ export function ImportRailwayPage() {
   }, [lost, navigate])
 
   const back = () => router.history.back()
+  const toAdd = () => void navigate({ to: '/new' })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
-    if (at === 'token') return void (!token && navigate({ to: '/new' }))
+    if (at === 'token') return void (!token && toAdd())
     if (!isTypingTarget(e.target)) back()
   })
   useEffect(() => {
@@ -83,13 +90,20 @@ export function ImportRailwayPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  if (!mayAdd) {
+    return (
+      <Page width="wide">
+        <h1 className="sr-only">Move from Railway</h1>
+        <OnlyLooking />
+      </Page>
+    )
+  }
   if (at === 'review') {
     return <Review key={project!.id} token={token} project={project!} left={left} onLeave={setLeft} copyData={copyData} onCopyData={setCopyData} onBack={back} />
   }
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
-  if (workspace?.role === 'viewer') return <Question title="Move from Railway" line="Viewers cannot import" />
   return (
-    <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow>
+    <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <form
         className="flex flex-col gap-6"
         onSubmit={(e) => {
@@ -129,7 +143,7 @@ function Question({
   line?: string
   /** A field, not a list. */
   narrow?: boolean
-  onBack?: () => void
+  onBack: () => void
   action?: ReactNode
   children?: ReactNode
   foot?: ReactNode
@@ -144,11 +158,7 @@ function Question({
       <div className="h-full overflow-y-auto overscroll-contain">
         <div className="mx-auto w-full max-w-[600px] px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]">
           <header className="relative flex min-h-9 items-center justify-center px-10">
-            {onBack && (
-              <IconButton label="Back" tooltip={false} onClick={onBack} className="absolute left-0 -ml-2">
-                <ChevronLeft className="size-5" />
-              </IconButton>
-            )}
+            <BackArrow onBack={onBack} className="absolute left-0 -ml-2" />
             <h1 ref={heading} tabIndex={-1} className="min-w-0 text-center text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
               {title}
             </h1>
@@ -172,18 +182,13 @@ function Projects({ projects, onBack, onChoose }: { projects: RailwayProject[]; 
   return (
     <Question title="Choose a Project" onBack={onBack}>
       {all.length > LONG && (
-        <Input
-          type="text"
-          inputMode="search"
+        <SearchField
+          label="Search projects"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && shown.length === 1) onChoose(shown[0])
-            if (e.key === 'Escape' && !query) onBack()
           }}
-          aria-label="Search projects"
-          placeholder="Search"
-          autoComplete="off"
           className="mb-3"
         />
       )}
@@ -226,17 +231,23 @@ function Review({
     retry: false,
     staleTime: 60_000,
   })
+  const { history } = useRouter()
   const run = useMutation({
     mutationFn: (deploy: boolean) =>
       api.railwayImport({ token, projectId: project.id, ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
-    onSuccess: (res) => {
+    onMutate: () => staying(history),
+    onSuccess: (res, _, here) => {
       // What went wrong while it was made was not in the plan.
       const known = new Set(remarks(plan.data!))
       const added = remarks(res.plan).filter((r) => !known.has(r))
       if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
       void qc.invalidateQueries({ queryKey: keys.projects })
       // Under way until the project is there, so that nothing is pressed again.
-      return navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
+      const waited = here()
+      return arrive(waited, res.project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: waited }))
+    },
+    onError: (err, _, here) => {
+      if (!here?.()) toast.error(`${project.name} was not imported: ${errorMessage(err)}`)
     },
     // The pill says a failure itself.
     meta: { silent: true },
@@ -277,7 +288,7 @@ function Review({
       }
     >
       {plan.isError ? (
-        <PageError title="The project could not be read" message={errorMessage(plan.error)} onRetry={() => void plan.refetch()} />
+        <PageError title="The project could not be read" error={plan.error} onRetry={() => void plan.refetch()} />
       ) : (
         <div inert={run.isPending}>
           <Groups>

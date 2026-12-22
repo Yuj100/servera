@@ -19,7 +19,7 @@ field, saves it, Shift+Enter starts a new line, and Escape keeps the value it ha
 - **A row's menu** (⋯) copies the value, renames the variable, seals it and deletes it. References to
   it in the same list follow a new name; one in another service has to be changed there, and that
   service's list says so.
-- **The menu at the end of Add Variable** has **Edit as Text**, the whole list as a `.env` file where
+- **The menu at the end of Add Variable** has **Edit as Text…**, the whole list as a `.env` file where
   a line you take out deletes its variable; **Copy All**, with every reference followed; and **Show
   Values**.
 - A list of more than twelve has a search field, for a variable's name or what it references (`/`
@@ -44,7 +44,7 @@ payment provider's live key, a signing secret ([ADR 0051](../adr/0051-sealed-var
   variable and add it again to start over.
 - One that is deployed can be put back after you replace or delete it, until the next deploy. Any
   other is gone, so deleting it asks first.
-- **Edit as Text** names sealed variables in a comment and never deletes them; a line with a sealed
+- **Edit as Text…** names sealed variables in a comment and never deletes them; a line with a sealed
   name replaces its value. **Copy All** leaves them out.
 - `servera config pull` leaves sealed variables out of the file, and `apply` does not change them.
 

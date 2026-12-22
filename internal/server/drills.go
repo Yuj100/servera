@@ -13,6 +13,7 @@ import (
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- restore drills ---------------------------------------------------------------------------
@@ -66,7 +67,7 @@ var (
 func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID, trigger string) (RestoreDrill, error) {
 	key := serviceID.String() + "/" + envID.String()
 	if _, busy := drillLocks.LoadOrStore(key, true); busy {
-		return RestoreDrill{}, errors.New("a restore drill is already running for this database")
+		return RestoreDrill{}, errors.New("a test restore of this database is already running")
 	}
 	defer drillLocks.Delete(key)
 	drillSlots <- struct{}{}
@@ -78,7 +79,7 @@ func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID
 	}
 	engine := engineOf(sv.Template)
 	if engine == "" {
-		return RestoreDrill{}, errors.New("restore drills are for databases")
+		return RestoreDrill{}, errors.New("test restores are for databases")
 	}
 	var backup *Backup
 	bs, err := s.store.ListBackups(ctx, serviceID, envID)
@@ -133,7 +134,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 	case ref != nil:
 		online := s.hub.OnlineNodes()
 		if len(online) == 0 {
-			return nil, errors.New("no node is online")
+			return nil, errors.New("no server is online")
 		}
 		nodeID = online[0]
 	default:
@@ -170,7 +171,7 @@ func (s *Server) emitDrillFailed(d RestoreDrill, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": d.BackupID, "drill": d.ID, "detail": detail}
-		ev.Message = fmt.Sprintf("Restore drill of %s (%s/%s) failed: the latest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("The test restore of %s (%s/%s) failed: the newest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(detail).String(), 200))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -237,7 +238,7 @@ func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if engineOf(sv.Template) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "restore drills are for databases")
+		writeError(w, http.StatusUnprocessableEntity, "test restores are for databases")
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.drill", "service", &sv.ID, nil)

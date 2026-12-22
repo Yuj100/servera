@@ -11,7 +11,7 @@ import { Input, Switch } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
-import { pluralize } from '@/lib/format'
+import { who } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { keys, useUpdateService } from '@/lib/queries'
 import type { BucketInfo } from '@/lib/types'
@@ -147,15 +147,12 @@ function KeysRow({ ctx }: { ctx: ServiceContext }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Reset the keys of ${service.name}?`}
+        title={`Reset the Keys of ${service.name}?`}
         description="The keys it has now stop working at once. The services here that use it are deployed again with the new ones; anything elsewhere needs them from you."
-        confirmLabel="Reset Keys"
+        confirmLabel="Reset"
         loading={reset.isPending}
         onConfirm={() => reset.mutate()}
       />
     </>
   )
 }
-
-/** "api", "api and web", "api, web and worker", "5 services". */
-const who = (names: string[]): string => (names.length > 3 ? pluralize(names.length, 'service') : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and '))

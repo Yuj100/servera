@@ -111,4 +111,4 @@ seconds.
 
 Builds of a connected server's private repositories need the agent of this release on every server. One
 upgrade carries them all; a server that was offline meanwhile is listed in Settings → Updates, with
-**Upgrade Servers**.
+**Update Servers**.

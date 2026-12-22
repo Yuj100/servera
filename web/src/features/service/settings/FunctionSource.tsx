@@ -60,7 +60,7 @@ function RuntimeRow() {
   )
 }
 
-const schedule = { to: '.', search: (prev) => ({ ...prev, section: 'deploy', target: 'deploy.cronSchedule' }), replace: true } as LinkProps
+const schedule = { to: '.', search: (prev) => ({ ...prev, section: 'deploy', target: 'deploy.cronSchedule' }) } as LinkProps
 
 function RunsRow() {
   const { config } = useSettings()

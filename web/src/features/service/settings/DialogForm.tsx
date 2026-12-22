@@ -16,21 +16,24 @@ import { useSettings } from './useSettings'
 export function DialogForm({
   submit = 'Save',
   disabled,
-  extra,
+  removal,
   onSubmit,
   onDone,
   children,
 }: {
   submit?: string
   disabled?: boolean
-  /** Another way out, at the other end: "Remove Schedule". */
-  extra?: ReactNode
+  /** Takes away what the dialog sets, at the other end: "Remove Schedule". */
+  removal?: { label: string; run: () => Promise<unknown> }
   onSubmit: () => Promise<unknown>
   onDone: () => void
   children: ReactNode
 }) {
   const { canEdit } = useSettings()
   const send = useMutation({ mutationFn: onSubmit, meta: { silent: true }, onSuccess: onDone })
+  const remove = useMutation({ mutationFn: async () => removal?.run(), meta: { silent: true }, onSuccess: onDone })
+  const busy = send.isPending || remove.isPending
+  const error = send.error ?? remove.error
   if (!canEdit)
     return (
       <div className="flex flex-col gap-5">
@@ -52,21 +55,38 @@ export function DialogForm({
         e.preventDefault()
         // React carries the event to a form around the dialog's trigger.
         e.stopPropagation()
-        if (!disabled) send.mutate()
+        if (disabled || busy) return
+        remove.reset()
+        send.mutate()
       }}
     >
       {children}
-      {send.error && (
+      {error && (
         <p role="alert" className="text-caption break-words text-danger">
-          {errorMessage(send.error)}
+          {errorMessage(error)}
         </p>
       )}
-      <DialogFooter>
-        {extra && <span className="mr-auto">{extra}</span>}
+      <DialogFooter
+        aside={
+          removal && (
+            <Button
+              variant="destructive"
+              disabled={send.isPending}
+              loading={remove.isPending}
+              onClick={() => {
+                send.reset()
+                remove.mutate()
+              }}
+            >
+              {removal.label}
+            </Button>
+          )
+        }
+      >
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>
-        <Button type="submit" variant="primary" disabled={disabled} loading={send.isPending}>
+        <Button type="submit" variant="primary" disabled={disabled || remove.isPending} loading={send.isPending}>
           {submit}
         </Button>
       </DialogFooter>

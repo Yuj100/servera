@@ -8,15 +8,15 @@ directly to the newest one ([ADR 0021](../adr/0021-upgrade-compatibility.md)).
 ## Is there a new version?
 
 **Settings → Updates** says where the installation stands in one line: up to date, a newer version is
-available, an upgrade is running, or the last one failed. With a newer version, what is new in it is
+available, an update is running, or the last one failed. With a newer version, what is new in it is
 below: first what has to be done or known before upgrading, when there is something, then one line for
 each change that opens for the rest. When everything is current, the page has the version and nothing
-else.
+else. When GitHub cannot be asked, it says so instead of calling an old answer current.
 
 The **⋯** beside it holds the rest: **What’s New** (the notes of the version you run), **Check Now**,
-**Upgrade from a Terminal…** (the commands that do the same) and **Last Upgrade…** (when, from which
+**Update from a Terminal…** (the commands that do the same) and **Last Update…** (when, from which
 version, how long it took, and its log). Servers that were left behind are named with their version, and
-**Upgrade Servers** takes them along.
+**Update Servers** takes them along.
 
 Administrators also see it in [the list of what needs them](needs.md): as something worth doing, which
 **Not Now** puts aside, or as something that waits and cannot be put aside, when a release fixes a security
@@ -37,7 +37,7 @@ sudo /opt/servera/upgrade.sh --check
 
 ## Upgrade from the dashboard
 
-**Settings → Updates → Upgrade** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
+**Settings → Updates → Update** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
 password (and a current code, with two-step sign-in on), and Servera upgrades itself the way the command below does, backup and automatic
 rollback included.
 
@@ -53,7 +53,7 @@ rollback included.
   servers**, with the upgrader's log below. While Servera restarts (a few seconds) the page waits for
   it without errors, and your session stays: it is kept in Servera's database. Once the new version
   answers, the page loads that version's dashboard, which shows how it ended: **Servera is on X** with
-  what is new, or **The upgrade to X failed** with the reason, the log and **Try Again**. You can leave
+  what is new, or **The update to X failed** with the reason, the log and **Try Again**. You can leave
   the page meanwhile; the list of what needs you says so when it failed, and the result is kept in
   `/var/lib/servera/upgrade/status.json`, the log beside it.
 - **One upgrade carries every server** ([ADR 0070](../adr/0070-one-click-upgrade-of-every-server.md)):
@@ -61,8 +61,10 @@ rollback included.
   time, stopping at the first that does not come back. The page does not have to stay open.
   A server that cannot reach the registry for a moment (a laptop just woken or on another network)
   keeps trying for about a minute and a half before it gives up. One that is asleep or offline is
-  passed over and listed as running an older version; **Upgrade Servers** takes it on once it is back.
-- A deploy running at the time starts over: the question before the upgrade says so.
+  passed over and listed as running an older version; **Update Servers** takes it on once it is back.
+- A deploy running at the time starts over: the question before the upgrade says so. A backup, a
+  restore, a rebuild or a move would be broken off instead, so the update does not start while one
+  runs, and says which it is.
 
 The button needs a release that publishes `images.txt` (from v0.1.0-rc.5 on) and an agent that can
 start the upgrader. Where it cannot, the page says why and shows the command instead of the button: an
@@ -76,13 +78,14 @@ choose the days and hours, in UTC, and confirm with your password. It is off unt
 - In those hours Servera installs the newest release **of the series it runs**: 0.4.3 on 0.4.2. A new
   series (0.5.0) always waits for you.
 - It is the same upgrade as the button's: a backup first, back by itself when the new version does not
-  start, then the other servers one at a time. It waits while a deploy runs.
+  start, then the other servers one at a time. It waits while a deploy, a backup, a restore, a rebuild or a
+  move runs.
 - A release whose **Upgrade notes** ask something of you is left to you, and the row says so.
 - Each release is tried once. One that failed is in the list of what needs you in the morning, and in
   Settings → Updates with the reason; the next release of the series gets its own try.
 - The row says what it takes next and when, such as "0.4.3, Sunday 02:00 UTC".
 
-**Turn Off** in the same dialog stops it at once. The activity log has every change of it and every
+The switch turns it off at once. **Update window**, below it, changes the days and hours. The activity log has every change of it and every
 upgrade it made.
 
 ## Upgrade the control-plane server from the terminal

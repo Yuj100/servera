@@ -30,7 +30,8 @@ var projectToolRoutes = []route{
 		Request:     importComposeRequest{}, Response: []Service{}, Status: http.StatusCreated, Handler: (*Server).importCompose},
 
 	{Method: http.MethodGet, Path: "/projects/{projectID}/migration", Access: accessViewer,
-		Request: projectParams{}, Response: Migration{}, Handler: (*Server).getMigration},
+		Description: "The project's move from Railway; null for a project that was not imported from there.",
+		Request:     projectParams{}, Response: &Migration{}, Handler: (*Server).getMigration},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/migration/cutover", Access: accessAdmin,
 		Description: "Also requires an instance admin.",
 		Request:     projectEnvParams{}, Response: CutoverPlan{}, Handler: (*Server).getCutoverPlan},
@@ -53,4 +54,7 @@ var projectToolRoutes = []route{
 	{Method: http.MethodPost, Path: "/projects/{projectID}/webhooks", Access: accessAdmin,
 		Description: "Returns the signing secret once.",
 		Request:     createWebhookRequest{}, Response: createWebhookResponse{}, Status: http.StatusCreated, Handler: (*Server).createWebhook},
+	{Method: http.MethodPost, Path: "/projects/{projectID}/webhooks/check", Access: accessAdmin,
+		Description: "Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field.",
+		Request:     checkWebhookRequest{}, Response: checkChannelResponse{}, Handler: (*Server).checkWebhook},
 }

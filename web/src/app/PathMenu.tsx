@@ -1,10 +1,11 @@
 import * as RP from '@radix-ui/react-popover'
 import { useRouter } from '@tanstack/react-router'
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { StatusDot } from '@/components/ui/Badge'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { MenuContent, MenuItem, menuRow, MenuRoot, MenuSeparator, menuSurface, MenuTrigger } from '@/components/ui/Menu'
 import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
 import { PopoverTrigger } from '@/components/ui/Popover'
+import { searchRow } from '@/components/ui/SearchField'
 import { rank } from '@/features/search/rank'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
@@ -40,7 +41,7 @@ const OUT = -6
 interface Menu {
   /** What pressing the name does, read out: "Project: storefront. Switch project". */
   label: string
-  /** What the field asks for: "Find a project". */
+  /** What the field searches, read out: "Search projects". */
   find: string
   /** Groups of what is here; a line stands between them. */
   groups: PathItem[][]
@@ -111,6 +112,7 @@ function LongMenu({ label, tight, quiet, children, ...list }: Menu) {
       <RP.Portal>
         <RP.Content
           ref={panel}
+          aria-label={list.find}
           align="start"
           alignOffset={OUT}
           sideOffset={6}
@@ -199,18 +201,17 @@ function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'la
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        placeholder={find}
+        placeholder="Search"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)
           reset()
         }}
         onKeyDown={onKeyDown}
-        className="h-9 w-full bg-transparent px-2.5 text-subtitle outline-none placeholder:text-fg-subtle sm:text-body"
+        className={cn(searchRow, '-mx-1.5 -mt-1.5 mb-1.5 w-[calc(100%+12px)]!')}
       />
-      <MenuLine />
       <div ref={list} id="path-list" role="listbox" aria-label={find}>
-        <div style={{ height: height + (typed ? foot : 0) }} className="max-h-[calc(100dvh-14rem)] overflow-y-auto overscroll-contain">
+        <div style={{ height: height + (typed ? foot : 0) }} className="max-h-[calc(var(--radix-popover-content-available-height)-8rem)] overflow-y-auto overscroll-contain">
           {typed
             ? shown.map(row)
             : groups.map((group, i) => (

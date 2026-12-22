@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch, who } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -49,4 +49,8 @@ test('names a day inside a sentence', () => {
 
 test('a clock that runs counts minutes, then hours', () => {
   expect([0, 900, 42_000, 725_400, 3_725_000, -500].map(stopwatch)).toEqual(['0:00', '0:00', '0:42', '12:05', '1:02:05', '0:00'])
+})
+
+test('names a few services and counts many', () => {
+  expect([['api'], ['api', 'web'], ['api', 'web', 'worker'], ['a', 'b', 'c', 'd']].map(who)).toEqual(['api', 'api and web', 'api, web and worker', '4 services'])
 })

@@ -1,6 +1,8 @@
 // What is backed up of everything there is: what is wrong first, then what has nothing.
-import { nextRun } from '@/lib/backupSchedule'
+import { nextRun } from '@/lib/cron'
+import { sentence } from '@/lib/sentence'
 import type { BackedUp } from '@/lib/types'
+import { reasonOf } from '../../backups/reasons'
 import { inSentence, moment } from '../../backups/words'
 
 const HOUR = 3_600_000
@@ -18,14 +20,14 @@ export interface Covered {
 export function covered(item: BackedUp, elsewhere: boolean, now = Date.now()): Covered {
   const { kind, error, lastAt, schedule, running } = item
   const value = lastAt ? moment(lastAt, now) : 'None'
-  if (error) return { item, value, note: error, tone: 'danger' }
+  if (error) return { item, value, note: kind === 'bucket' ? sentence(error) : reasonOf(error), tone: 'danger' }
   // A bucket's only backup is its copy elsewhere, made every hour.
   if (kind === 'bucket') return { item, value, note: lastAt ? undefined : elsewhere ? 'Its first copy is made within the hour' : 'Backed up once copies go elsewhere' }
   if (!schedule) return { item, value, note: lastAt ? 'No backups are scheduled' : undefined }
   if (!running) return { item, value, note: 'It does not run, so none are made' }
   if (!lastAt) return { item, value, note: 'The first one is made with its schedule' }
-  const due = nextRun(schedule, Date.parse(lastAt))
-  if (due !== null && now > due + 2 * HOUR) return { item, value, note: `One was due ${inSentence(new Date(due).toISOString(), now)}`, tone: 'warning' }
+  const due = nextRun(schedule, new Date(lastAt))
+  if (due && now > due.getTime() + 2 * HOUR) return { item, value, note: `One was due ${inSentence(due.toISOString(), now)}`, tone: 'warning' }
   return { item, value, note: elsewhere && !item.elsewhere ? 'On its own server only' : undefined }
 }
 

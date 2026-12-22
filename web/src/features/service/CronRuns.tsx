@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -91,9 +91,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
         return <RunRow key={r.id} run={r} now={now} fresh={fresh} mine={r.trigger === 'manual' && r.triggeredBy === me} />
       })}
       {data.runs.length > FIRST && !older.data && (
-        <ActionRow icon={<span className="size-2" />} onPress={() => setAll(true)} disabled={older.isFetching}>
-          Show Older
-        </ActionRow>
+        <ShowMore older onPress={() => setAll(true)} busy={older.isFetching} />
       )}
     </Group>
   )

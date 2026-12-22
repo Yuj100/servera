@@ -7,7 +7,7 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
-import { count, pluralize, short } from '@/lib/format'
+import { capital, count, pluralize, short } from '@/lib/format'
 import { keep, useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { DBColumn, DBFilter, DBTable } from '@/lib/types'
@@ -57,7 +57,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
   const edited = useMemo(() => new Set(Object.keys(held.edits)), [held.edits])
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -74,7 +74,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
     )
   }
   return (
-    <Split list={<NameList label="Tables" find="Find a table" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} edited={edited} />}>
+    <Split list={<NameList label="Tables" find="Search tables" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} edited={edited} />}>
       {open && <Rows key={tableId(open)} of={of} table={open} place={place} held={held} catalog={catalog} canEdit={canEdit} narrow={narrow} />}
     </Split>
   )
@@ -324,7 +324,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
   return (
     <div className="flex h-full flex-col">
       <TopLine>
-        {narrow && <BackLine label="Tables" name={table.name} onBack={() => place.go({ view: 'browse' })} />}
+        {narrow && <BackLine name={table.name} onBack={() => place.go({ view: 'browse' })} />}
         {!narrow && shownFilters}
         <span className="min-w-0 flex-1" />
         {words && !waiting && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
@@ -381,7 +381,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
             }
           />
         ) : problem ? (
-          <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(problem)} onRetry={reload} />
+          <PageError className="h-full" title={`${table.name} could not be read`} error={problem} message={refusal(problem)} onRetry={reload} />
         ) : (
           <LoadingRows />
         )}
@@ -442,9 +442,9 @@ function RowItems({ state, onCopy, onDuplicate, onRemove }: { state: GridRow['st
   )
 }
 
-/** What a column is, beside its name: "bigint · primary key". */
+/** What holds for a column, besides the name and the type over it: "Not NULL · default now()". */
 function facts(c: DBColumn): string {
-  return [c.type, c.pk && 'primary key', !c.nullable && !c.pk && 'not NULL', c.generated ? 'generated' : c.default !== null && `default ${c.default}`].filter(Boolean).join(' · ')
+  return capital([c.pk ? 'primary key' : !c.nullable && 'not NULL', c.generated ? 'generated' : c.default !== null && `default ${c.default}`].filter(Boolean).join(' · '))
 }
 
 /** Where a row stands among the ones that are shown. */

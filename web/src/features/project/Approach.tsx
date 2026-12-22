@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { focusPage } from '@/lib/focus'
 import { DOUBLE_CLICK, still } from '@/lib/motion'
 
 const COME = { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' as const }
@@ -43,7 +44,11 @@ export function Approach({
     const key = (openKey ?? from)!
     const card = cardOf(key)
     const at = document.activeElement
-    if (!openKey) card?.focus({ preventScroll: true })
+    // Of what was deleted there is no card to go back to.
+    if (!openKey) {
+      if (card) card.focus({ preventScroll: true })
+      else focusPage()
+    }
     // Also from a dialog that leaves, as Add's.
     else if (!from || at === document.body || at?.closest('[role=dialog]')) page.current?.focus({ preventScroll: true })
     if (openKey && !from) came.current = performance.now()
@@ -55,11 +60,8 @@ export function Approach({
       if (!openKey) gone()
       return
     }
-    if (openKey && from) {
-      // One service to the next beside it: the same distance, so only the page changes.
-      parts.page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease' })
-      return
-    }
+    // One service to the next beside it: the same distance, so the page is the next one at once, as a tab is.
+    if (openKey && from) return
 
     // Where everything is seen this moment: it may be under way to somewhere else.
     const before = moving.current
@@ -195,7 +197,9 @@ function faceOf(card: HTMLElement, zoom: number): HTMLElement {
   holder.className = 'map card-face'
   holder.dataset.distance = map?.dataset.distance
   holder.style.setProperty('--zoom', map?.style.getPropertyValue('--zoom') || '1')
-  Object.assign(holder.style, { width: `${100 / zoom}%`, height: `${100 / zoom}%`, transform: `scale(${zoom})` })
+  // As wide as the card from the first step to the last, so its words break where they do on it.
+  const { width, height } = getComputedStyle(card)
+  Object.assign(holder.style, { width, height, transform: `scale(${zoom})` })
   holder.append(face)
   return holder
 }

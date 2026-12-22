@@ -263,7 +263,11 @@ func (s *Server) putFunctionCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	src := cfg.Source
+	if cfg, err = s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = src
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -337,7 +341,7 @@ func (s *Server) agentDownloadBundle(w http.ResponseWriter, r *http.Request) {
 func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg model.ServiceConfig, sv Service, nodeID uuid.UUID) bool {
 	src := cfg.Source
 	if !d.srv.hub.hasFeature(nodeID, protocol.FeatureFunctions) {
-		d.fail(*dep, errors.New("this server's agent is older than functions: upgrade Servera on it (Settings → Updates → Upgrade Servers), then deploy again"))
+		d.fail(*dep, errors.New("this server's agent is older than functions: update Servera on it (Settings → Updates → Update Servers), then deploy again"))
 		return false
 	}
 	var fromRepo *protocol.FetchFilesResult

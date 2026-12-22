@@ -48,7 +48,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Unpairs a phone: its token stops working at once. */
+        /** @description Signs a phone out: its token stops working at once. */
         delete: operations["revokeDevice"];
         options?: never;
         head?: never;
@@ -1697,6 +1697,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The project's move from Railway; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -1982,6 +1983,23 @@ export interface paths {
         put?: never;
         /** @description Returns the signing secret once. */
         post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectID}/webhooks/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field. */
+        post: operations["checkWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2958,6 +2976,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/use-instead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment. */
+        post: operations["useInstead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/variables": {
         parameters: {
             query?: never;
@@ -3575,7 +3610,7 @@ export interface paths {
         };
         get: operations["getUpgrade"];
         put?: never;
-        /** @description Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startUpgrade"];
         delete?: never;
         options?: never;
@@ -3609,7 +3644,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startNodeUpgrades"];
         delete?: never;
         options?: never;
@@ -4129,6 +4164,8 @@ export interface components {
         };
         Attention: {
             detail?: string;
+            /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
+            idea?: boolean;
             kind: string;
             section?: string;
             tab: string;
@@ -4471,6 +4508,23 @@ export interface components {
         CheckImagesResponse: {
             updates: number;
         };
+        CheckWebhookRequest: {
+            enabled?: boolean;
+            environmentIds?: string[];
+            events?: string[];
+            /** @description A value adds or replaces a header. Null removes it. Omitted names stay unchanged. */
+            headers?: {
+                [key: string]: null | string;
+            };
+            name?: string;
+            /** @description Required unless webhookId is given. */
+            url?: string;
+            /**
+             * Format: uuid
+             * @description A saved webhook to check with these changes. Empty fields keep its settings.
+             */
+            webhookId?: string;
+        };
         Checklist: {
             dismissed: boolean;
             items: components["schemas"]["ChecklistItem"][];
@@ -4798,6 +4852,8 @@ export interface components {
             canvasX?: number;
             /** Format: double */
             canvasY?: number;
+            /** @description An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time. */
+            cronSchedule?: string;
             deploy?: boolean;
             files?: components["schemas"]["File"][];
             name?: string;
@@ -4858,6 +4914,8 @@ export interface components {
             mountPath: string;
         };
         CreateWebhookRequest: {
+            /** @description These settings just passed a check, so the webhook starts out as delivered. */
+            checked?: boolean;
             enabled?: boolean;
             environmentIds?: string[];
             events?: string[];
@@ -5107,6 +5165,8 @@ export interface components {
             /** Format: date-time */
             keptUntil: string;
             kind: components["schemas"]["DeletedKind"];
+            /** @description Of a service: what its icon is chosen by. */
+            mark?: components["schemas"]["ServiceMark"];
             name: string;
             project: string;
             /** Format: uuid */
@@ -5933,6 +5993,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             invitedBy?: string;
+            notMailed?: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "viewer";
             /** Format: uuid */
@@ -6356,6 +6417,8 @@ export interface components {
             state: string;
         };
         NodeContents: {
+            deleted: string[];
+            onlyBackups: number;
             others: components["schemas"]["NodeContainer"][];
             reported: boolean;
             services: components["schemas"]["NodeService"][];
@@ -6374,6 +6437,7 @@ export interface components {
             environmentId: string;
             environmentName: string;
             healthy: number;
+            image?: string;
             memoryBytes: number;
             /** Format: uuid */
             projectId: string;
@@ -6412,6 +6476,7 @@ export interface components {
             environmentName: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             mountPath: string;
             name: string;
             /** Format: uuid */
@@ -7112,6 +7177,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             own: string[];
@@ -7154,6 +7220,12 @@ export interface components {
         };
         RenameWorkspaceRequest: {
             name: string;
+        };
+        Repointed: {
+            /** @description The services whose variables lead to this database now. */
+            services: string[];
+            /** @description The shared variables that do. */
+            shared: string[];
         };
         ResetBucketCredentialsResponse: {
             accessKeyId: string;
@@ -7429,6 +7501,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             projectId: string;
+            /**
+             * Format: uuid
+             * @description The database it was made from by a restore to a moment.
+             */
+            restoredFrom?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -7465,6 +7542,11 @@ export interface components {
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
         };
+        ServiceMark: {
+            icon: string;
+            kind: string;
+            template: string;
+        };
         ServicePreview: {
             /** Format: date-time */
             at?: string;
@@ -7475,6 +7557,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             repo?: string;
@@ -7888,6 +7971,8 @@ export interface components {
             requireTls: boolean;
         };
         UpdateWebhookRequest: {
+            /** @description These settings just passed a check, so the webhook starts out as delivered. */
+            checked?: boolean;
             enabled?: boolean;
             environmentIds?: string[];
             events?: string[];
@@ -8081,6 +8166,7 @@ export interface components {
             /** Format: date-time */
             lastDeliveryAt: null | string;
             lastError: string;
+            lastProblem: null | components["schemas"]["ChannelProblem"];
             lastStatus: string;
             name: string;
             /** Format: uuid */
@@ -11887,7 +11973,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Migration"];
+                    "application/json": components["schemas"]["Migration"] | null;
                 };
             };
             default: {
@@ -12595,6 +12681,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateWebhookResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckChannelResponse"];
                 };
             };
             default: {
@@ -15424,6 +15544,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    useInstead: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repointed"];
                 };
             };
             default: {

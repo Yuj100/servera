@@ -5,10 +5,12 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
+import { whyUnread } from '@/lib/away'
 import { cn } from '@/lib/cn'
 import { bytes, count, percent, short } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { DashboardBlock, ObsMetric } from '@/lib/types'
+import { useAgain } from '@/lib/useAgain'
 import { LineRow } from '../logs/Lines'
 import { type Column, type Line, lineOf, markOf } from '../logs/line'
 import { COLUMNS, requestLine } from '../logs/request'
@@ -76,11 +78,12 @@ function Per({ metric, services, view }: { metric: ObsMetric; services?: string[
 }
 
 /** What a block shows could not be read. */
-function Silent({ onRetry }: { onRetry: () => void }) {
+function Silent({ error, onRetry }: { error: unknown; onRetry: () => unknown }) {
+  const [trying, again] = useAgain(onRetry)
   return (
     <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-5 pb-5 text-caption text-fg-muted" style={{ minHeight: HEIGHT }}>
-      Servera did not answer
-      <Button size="sm" onClick={onRetry}>
+      {whyUnread(error)}
+      <Button size="sm" loading={trying} onClick={again}>
         Try Again
       </Button>
     </div>
@@ -106,7 +109,7 @@ function MetricBody({ metric, services, title, view }: { metric: ObsMetric; serv
     })
     return { ...d, series: shown }
   }, [q.data, metric, covers, slotOf, serviceOf, chosen])
-  if (q.isError && !q.data) return <Silent onRetry={() => void q.refetch()} />
+  if (q.isError && !q.data) return <Silent error={q.error} onRetry={q.refetch} />
   return (
     <TimeChart
       label={title}
@@ -144,7 +147,7 @@ function Online({ view }: { view: View }) {
 function UsageBody({ view }: { view: View }) {
   const q = useUsage(view)
   const u = q.data
-  if (q.isError && !u) return <Silent onRetry={() => void q.refetch()} />
+  if (q.isError && !u) return <Silent error={q.error} onRetry={q.refetch} />
   const figures: Array<[string, string | undefined]> = [
     ['CPU', u && percent(u.cpu * 100)],
     ['Memory', u && bytes(u.memoryBytes)],
@@ -251,13 +254,13 @@ function LinesBody({
   empty,
   to,
 }: {
-  q: { isPending: boolean; isError: boolean; isPlaceholderData: boolean; refetch: () => unknown }
+  q: { isPending: boolean; isError: boolean; error: unknown; isPlaceholderData: boolean; refetch: () => unknown }
   lines: Line[] | undefined
   columns: Column[]
   empty: string
   to: (l: Line) => LinkProps
 }) {
-  if (q.isError && !lines) return <Silent onRetry={() => void q.refetch()} />
+  if (q.isError && !lines) return <Silent error={q.error} onRetry={q.refetch} />
   const template = ['8ch', ...columns.map((c) => c.width), 'minmax(0,1fr)'].join(' ')
   let mark = 0
   return (

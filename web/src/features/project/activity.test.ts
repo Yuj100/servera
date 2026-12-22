@@ -50,7 +50,8 @@ describe('a deployment on its own', () => {
     expect(plain({ status: 'removed' }).dropped).toBeUndefined()
     expect(plain({ status: 'building' }).doing).toBe('Building')
     expect(plain({ status: 'skipped' }).dropped).toBe('Skipped')
-    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1\nmore' }).problem).toBe('Container exited with code 1')
+    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1\nmore' }).problem).toBe('It stopped while starting')
+    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1; it last printed: Error: MAIL_FROM is not set' }).problem).toBe('Error: MAIL_FROM is not set')
     expect(plain({ status: 'crashed' }).problem).toBe('Crashed')
   })
 })
@@ -98,7 +99,7 @@ describe('changes deployed together', () => {
         { id: 'd1', serviceId: 'w', status: 'failed', statusDetail: 'pre-deploy command exited with code 2' },
       ],
     })
-    expect(s.problem).toBe('worker: pre-deploy command exited with code 2')
+    expect(s.problem).toBe('worker: The pre-deploy command failed')
     expect(s.changes?.map((c) => [c.name, c.deployment])).toEqual([
       ['api', 'd0'],
       ['worker', 'd1'],

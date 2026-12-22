@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, troubleTime, type Protection } from './words'
+import { counted, firstStep, headline, imported, inSentence, reach, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -77,7 +77,7 @@ describe('from when the data can be brought back', () => {
   it('says why it reaches back less far than it is set to', () => {
     const gap = { ...pitr, archiving: true, wholeSince: '2026-12-12T13:00:00.000Z' }
     expect(says({ list: [backup(5)], recovery: gap, drills: [drill(48, 'succeeded')] })).toMatchObject({ tone: 'success', facts: ['Before that, a part of the log is missing', 'Test restore passed 2 days ago'] })
-    expect(says({ list: [backup(5)], recovery: { ...gap, earliest: null } }).facts[0]).toBe('Point-in-time recovery starts again: a part of the log is missing')
+    expect(says({ list: [backup(5)], recovery: { ...gap, earliest: null } }).facts[0]).toBe('Point-in-time recovery is starting again')
   })
 })
 
@@ -86,7 +86,7 @@ describe('trouble', () => {
     const failed = backup(5, { status: 'failed', statusDetail: 'no space left on device' })
     const h = says({ list: [failed, backup(29)] })
     expect(h).toMatchObject({ tone: 'danger', title: 'The last backup failed', aside: '5 hr ago', facts: [`The newest good backup is from ${day(29)}.`] })
-    expect(h.trouble?.reason).toBe('No space left on device')
+    expect(h.trouble?.reason).toMatch(/^The server’s disk is full/)
     expect(says({ list: [failed] }).facts).toEqual(['There is no good backup yet.'])
     expect(says({ list: [backup(5, { kind: 'base', status: 'failed' })], recovery: recovery({ pitr: true, earliest: null }) })).toMatchObject({ title: 'The last full copy failed', facts: ['There is no good backup yet.'] })
     const pitr = recovery({ pitr: true, earliest: new Date(2026, 11, 12, 14, 2, 11).toISOString() })
@@ -106,11 +106,10 @@ describe('trouble', () => {
     expect(troubles(p, now).map((t) => t.id)).toEqual(['base', 'test', 'copy'])
     expect(says(p)).toMatchObject({ title: 'The last full copy failed', more: [{ id: 'test' }, { id: 'copy', since: ago(28) }] })
   })
-  it('says since when the log of changes is not copied, which is not a backup that is missing there', () => {
+  it('says since when the log of changes is not copied elsewhere, though every backup is there', () => {
     const wal = { archiveBytes: null, lastError: 'connect box:22: i/o timeout', lastShipped: 'x', lastShippedAt: ago(4), updatedAt: ago(0) }
     const h = says({ list: [backup(5, { offsiteStatus: 'uploaded', offsiteAt: ago(5) })], recovery: recovery({ walShipping: wal }) })
-    expect(h).toMatchObject({ title: 'Changes are not copied elsewhere', aside: `since ${day(4)}`, trouble: { id: 'log' } })
-    expect(h.facts).toEqual([`The newest good backup is from ${day(5)}.`])
+    expect(h).toMatchObject({ title: 'Copies elsewhere are failing', aside: undefined, trouble: { id: 'log' }, facts: [`No changes have reached it since ${day(4)}.`] })
   })
   it('names a failed test and the one that passed', () => {
     expect(says({ list: [backup(5)], drills: [drill(3, 'failed'), drill(192, 'succeeded')] }).facts).toEqual(['One passed 8 days ago.'])
@@ -120,16 +119,14 @@ describe('trouble', () => {
   it('says since when what goes on failing has failed', () => {
     const p = { list: [backup(5, { offsiteStatus: 'failed', offsiteDetail: 'refused' }), backup(29, { offsiteStatus: 'uploaded', offsiteAt: ago(28) })], drills: [drill(3, 'failed')], recovery: recovery({}) }
     expect(troubles(p, now).map((t) => plain(troubleTime(t, now) ?? ''))).toEqual(['3 hr ago', `since ${day(28)}`])
+    expect(says({ ...p, drills: [] })).toMatchObject({ aside: undefined, facts: [`No backup has reached it since ${day(28)}.`] })
+    expect(says({ ...p, drills: [], list: p.list.slice(0, 1) }).facts).toEqual(['No backup has reached it yet.'])
   })
-  it('gives a reason without the names of files', () => {
-    const restore = { kind: 'backup' as const, to: ago(30), startedAt: ago(1), finishedAt: ago(1), error: "the backup's file on this server is damaged, and its copy elsewhere could not be read: s3 get backups/e/s/20261222T054508Z.dump.age: " }
-    const reason = (answer: string) => troubles({ list: [], recovery: recovery({ restore: { ...restore, error: restore.error + answer } }) }, now)[0].reason
-    expect(reason('507 Insufficient Storage')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: 507 Insufficient Storage")
-    expect(reason('Please reduce your request rate.')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: the storage is too busy right now.")
-    const log = "replay the binary log: binlog.000006: the backup's file is not on this server, and its copy elsewhere could not be read: decrypt b/e/s/binlog.000006.age: Please reduce your request rate."
-    expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, error: log } }) }, now)[0].reason).toBe(
-      'A file of the log is not on this server, and its copy elsewhere could not be read: the storage is too busy right now.',
-    )
+  it('says what a failed restore left as it was', () => {
+    const after = (kind: 'backup' | 'moment' | 'import', error: string) => says({ list: [backup(5)], recovery: recovery({ restore: { kind, startedAt: ago(0.5), finishedAt: ago(0.5), error } }) })
+    expect(after('moment', 'node is offline')).toMatchObject({ title: 'The last restore failed', trouble: { reason: 'Its server is offline.' }, facts: ['The database itself was not changed.'] })
+    expect(after('import', 'pg_dump: error: connection to server at "h", port 1 failed: Connection refused')).toMatchObject({ title: 'The last import failed', facts: ['Nothing was changed.'] })
+    expect(after('import', 'ERROR:  syntax error').facts).toEqual([`The newest good backup is from ${day(5)}.`])
   })
   it('says where a restore ended that could not go up to its moment', () => {
     const restore = { kind: 'moment' as const, to: ago(2), startedAt: ago(1), finishedAt: ago(1), short: true, reached: new Date(2026, 11, 22, 6, 54, 50).toISOString() }
@@ -140,7 +137,10 @@ describe('trouble', () => {
     expect(says({ list: [backup(0.5, { kind: 'base', finishedAt: ago(0.5) }), backup(5)], recovery: recovery(pitr) }).facts).toEqual([`Any second since ${day(0.5)} can be reached.`])
     expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, reached: undefined } }) }, now)[0].reason).toBe('The new database ends before the moment you chose: a part of the log is missing.')
   })
-  it('keeps a failed restore for a day', () => {
+  it('keeps a failed restore for a day, and for an hour one that left all as it was', () => {
+    const wrong = (h: number) => recovery({ restore: { kind: 'import', startedAt: ago(h), finishedAt: ago(h), error: 'FATAL:  password authentication failed for user "a"' } })
+    expect(says({ list: [backup(5)], recovery: wrong(0.5) }).title).toBe('The last import failed')
+    expect(says({ list: [backup(5)], recovery: wrong(2) }).title).toBe('Backed up 5 hr ago')
     const failed = (h: number) => recovery({ restore: { kind: 'backup', to: ago(30), startedAt: ago(h), finishedAt: ago(h), error: 'out of disk' } })
     expect(says({ list: [backup(5)], recovery: failed(1) })).toMatchObject({ title: 'The last restore failed', aside: '1 hr ago' })
     expect(says({ list: [backup(5)], recovery: failed(25) }).title).toBe('Backed up 5 hr ago')
@@ -183,10 +183,12 @@ describe('a restore', () => {
   })
 })
 
-it('writes an error of the server as a sentence, and leaves what a tool printed', () => {
-  expect(sentence('the backups could not be read')).toBe('The backups could not be read')
-  expect(sentence('pg_dump: error: no space')).toBe('pg_dump: error: no space')
-  expect(sentence('Servera did not answer')).toBe('Servera did not answer')
+it('says what a test restore counted, as the engine calls it', () => {
+  expect(counted({ tables: 28, rows: 1330 })).toBe('28 tables, 1,330 rows')
+  expect(counted({ tables: 1, rows: 0 })).toBe('1 table')
+  expect(counted({ tables: 2, rows: 301 }, 'mongo')).toBe('2 collections, 301 documents')
+  expect(counted({ tables: 0, rows: 5 }, 'redis')).toBe('5 keys')
+  expect(counted({ tables: 0, rows: 0 }, 'redis')).toBeUndefined()
 })
 
 describe('an import', () => {
@@ -196,4 +198,29 @@ describe('an import', () => {
     expect(imported({ counts: null, warnings: ['Accounts other than root are not copied: app@%.'] }, 'mysql')).toEqual({ held: undefined, doubt: 'Accounts other than root are not copied: app@%.' })
     expect(imported({ counts: [{ name: '0', source: 5, target: 5 }] }, 'redis').held).toBe('1 database, 5 keys')
   })
+})
+
+describe('a server that does not answer', () => {
+  const away = (since: string | null) => ({ server: 'node2', since })
+  const on = { list: [backup(3)], recovery: recovery({ pitr: true, earliest: ago(100) }) }
+  it('is never green, and reaches up to when it was last heard', () => {
+    expect(says({ ...on, running: false, away: away(ago(1)) })).toMatchObject({ tone: 'neutral', title: `Any second from ${day(100)} to ${day(1)}`, facts: ['node2 does not answer', 'No test restore yet'] })
+    // Who may not know when that was still sees the newest backup.
+    expect(says({ ...on, running: false, away: away(null) })).toMatchObject({ tone: 'neutral', title: 'Backed up 3 hr ago', facts: ['node2 does not answer', 'No test restore yet'] })
+  })
+  it('says so under what else is wrong', () => {
+    expect(says({ ...on, list: [backup(3, { status: 'failed', statusDetail: 'x' })], running: false, away: away(ago(1)) })).toMatchObject({ tone: 'danger', facts: ['node2 does not answer: nothing can be restored until it does.'] })
+  })
+  it('is why nothing can be done', () => {
+    expect(whyNot({ name: 'postgres', running: false, away: away(null) })).toBe('node2 does not answer')
+    expect(whyNot({ name: 'postgres', running: false })).toBe('postgres does not run')
+    expect(whyNot({ name: 'postgres', running: true })).toBeUndefined()
+  })
+})
+
+it('gives a reason once', () => {
+  const gone = { status: 'failed' as const, statusDetail: 'the database was not running on its server' }
+  const h = headline({ list: [backup(1, gone), backup(2, { ...gone, kind: 'base' })], recovery: recovery({ pitr: true }), drills: [drill(3, 'failed', 'the checksum is wrong')], config: { schedule: daily }, running: true }, now)
+  expect(h.trouble?.reason).toBe('The database was not running on its server')
+  expect(h.more.map((t) => [t.id, t.reason])).toEqual([['base', ''], ['test', 'The checksum is wrong']])
 })

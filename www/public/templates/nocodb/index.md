@@ -16,7 +16,7 @@ Generated for it: NC_ADMIN_PASSWORD, NC_AUTH_JWT_SECRET, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-admin@example.com with NC_ADMIN_PASSWORD; then turn on invite-only sign-up under Account → App Settings.
+admin@example.com with NC_ADMIN_PASSWORD. Then turn on invite-only sign-up under Account → App Settings: until then anyone can sign up, as a viewer who sees only what they are invited to.
 
 ## Start it
 

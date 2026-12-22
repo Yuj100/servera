@@ -32,6 +32,9 @@ import { useShape } from './useShape'
 const PAGE = 30
 const NONE: MongoDocument[] = []
 
+/** A page of them, and how many of it were deleted here since it was read. */
+type Page = MongoPage & { gone?: number }
+
 interface Of {
   projectId: string
   serviceId: string
@@ -46,7 +49,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -63,7 +66,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
     )
   }
   return (
-    <Split list={<NameList label="Collections" find="Find a collection" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} />}>
+    <Split list={<NameList label="Collections" find="Search collections" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} />}>
       {open && <Documents key={tableId(open)} of={of} table={open} place={place} canEdit={canEdit && open.kind === 'table'} narrow={narrow} />}
     </Split>
   )
@@ -85,14 +88,15 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
 
   const found = useInfiniteQuery({
     queryKey: keys.dbDocuments(serviceId, envId, id, filter, sort),
-    queryFn: ({ pageParam }) => api.dbDocuments(serviceId, envId, { table: id, filter: filter || undefined, sort: sort || undefined, skip: pageParam, limit: PAGE }),
+    queryFn: ({ pageParam }): Promise<Page> => api.dbDocuments(serviceId, envId, { table: id, filter: filter || undefined, sort: sort || undefined, skip: pageParam, limit: PAGE }),
     initialPageParam: 0,
-    getNextPageParam: (last, pages) => (last.documents.length < PAGE ? undefined : pages.length * PAGE),
+    // What was deleted here since is in neither the page nor the database.
+    getNextPageParam: (last, pages) => (last.documents.length + (last.gone ?? 0) < PAGE ? undefined : pages.reduce((n, p) => n + p.documents.length, 0)),
     // The same filter is refused the same way.
     retry: false,
   })
   // While another filter is asked, and when it is refused, the documents from before stay.
-  const [last, setLast] = useState<InfiniteData<MongoPage>>()
+  const [last, setLast] = useState<InfiniteData<Page>>()
   if (found.data && found.data !== last) setLast(found.data)
   const data = found.data ?? last
   const docs = useMemo(() => data?.pages.flatMap((p) => p.documents) ?? NONE, [data])
@@ -105,12 +109,13 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
 
   /** Shows a write at once, where the document stands, without reading everything again. */
   const putBack = (which: string, doc: MongoDocument | undefined) =>
-    qc.setQueriesData<InfiniteData<MongoPage>>({ queryKey: keys.dbDocuments(serviceId, envId, id, filter, sort) }, (d) =>
+    qc.setQueriesData<InfiniteData<Page>>({ queryKey: keys.dbDocuments(serviceId, envId, id, filter, sort) }, (d) =>
       d && {
         ...d,
         pages: d.pages.map((p) => ({
           ...p,
           total: doc || p.total < 0 ? p.total : p.total - 1,
+          gone: (p.gone ?? 0) + (!doc && p.documents.some((x) => docId(x) === which) ? 1 : 0),
           documents: p.documents.flatMap((x) => (docId(x) !== which ? [x] : doc ? [doc] : [])),
         })),
       },
@@ -119,7 +124,8 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
     meta: { silent: true },
     mutationFn: (doc: MongoDocument) => api.dbWriteDocument(serviceId, envId, { table: id, op: 'delete', id: docId(doc) }),
     onSuccess: (_, doc) => {
-      toast.success('Document deleted')
+      // In the list it is seen to go; an open one closes.
+      if (opened) toast.success('Document deleted')
       setDeleting(undefined)
       setOpened(undefined)
       putBack(docId(doc), undefined)
@@ -131,12 +137,11 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
     qc.setQueryData(keys.dbRow(serviceId, envId, id, { _id: docId(doc) }), { _id: doc._id, ...next })
     if (tooLarge(doc) === undefined) putBack(docId(doc), { _id: doc._id, ...next })
     else reload()
-    toast.success('Document saved')
   }
   const add = async (json: string) => {
     await api.dbWriteDocument(serviceId, envId, { table: id, op: 'insert', document: json })
-    toast.success('Document added')
     reload()
+    toast.success('Document added')
   }
   const duplicate = (doc: MongoDocument) => setOpened({ start: shellText(Object.fromEntries(Object.entries(doc).filter(([k]) => k !== '_id'))) })
 
@@ -167,7 +172,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
   return (
     <div className="flex h-full flex-col">
       <TopLine>
-        {narrow ? <BackLine label="Collections" name={table.name} onBack={() => place.go({ view: 'browse' })} /> : look}
+        {narrow ? <BackLine name={table.name} onBack={() => place.go({ view: 'browse' })} /> : look}
         <span className="min-w-0 flex-1" />
         {words && !dim && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in max-lg:hidden">{words}</span>}
         <ShapeButton shape={shape} onShape={setShape} />
@@ -183,7 +188,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
       <div className={cn('min-h-0 flex-1 transition-opacity', dim && 'opacity-50')}>
         {!data ? (
           found.isError ? (
-            <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(found.error)} onRetry={reload} />
+            <PageError className="h-full" title={`${table.name} could not be read`} error={found.error} message={refusal(found.error)} onRetry={reload} />
           ) : shape === 'tree' ? (
             <div className="px-12 pt-1 max-md:px-5">
               <LoadingLines lines={12} />
@@ -242,7 +247,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
           setDeleting(undefined)
           remove.reset()
         }}
-        title="Delete this document?"
+        title="Delete This Document?"
         description="Only a backup brings it back."
         confirmLabel="Delete"
         danger
@@ -272,7 +277,7 @@ function OpenDocument({ of, table, doc, edit, onSave, onStep, menu, onClose }: {
         </>
       }
       doc={large ? whole.data : doc}
-      failed={large && whole.isError ? { message: errorMessage(whole.error), onRetry: () => void whole.refetch() } : undefined}
+      failed={large && whole.isError ? { error: whole.error, onRetry: () => void whole.refetch() } : undefined}
       edit={edit}
       onSave={onSave}
       onStep={onStep}

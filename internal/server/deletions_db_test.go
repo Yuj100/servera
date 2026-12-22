@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -142,6 +143,9 @@ func TestDeletedComesBack(t *testing.T) {
 			if err != nil || len(list) != 1 || list[0].ID != subject || list[0].Kind != kind || list[0].Services != 1 || list[0].Bytes != 1234 || list[0].DeletedBy != "Owner" {
 				t.Fatalf("deleted: %+v %v", list, err)
 			}
+			if mark := list[0].Mark; (mark != nil) != (kind == deletedService) || mark != nil && mark.Kind != f.service.Kind {
+				t.Errorf("a deleted %s has the mark %+v", kind, mark)
+			}
 			// Days later its data and its image are still there, and its names are free.
 			f.exec(t, `UPDATE volumes SET deleted_at=now() - interval '6 days'`)
 			f.exec(t, `UPDATE deployments SET finished_at=now() - interval '6 days'`)
@@ -182,6 +186,37 @@ func TestDeletedComesBack(t *testing.T) {
 }
 
 // Its name, domain and port may have gone to another service meanwhile; its data still comes back.
+// Someone presses Put Back and closes the tab: it starts all the same, and the Activity Log knows.
+func TestDeletedComesBackWithoutItsBrowser(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ask := f.signedIn(t)
+	if err := f.store.SoftDeleteService(t.Context(), f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	// Starting again takes long enough here for the browser to be gone in the middle of it.
+	f.exec(t, `CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$`)
+	f.exec(t, `CREATE TRIGGER slowly BEFORE INSERT ON deployments FOR EACH ROW EXECUTE FUNCTION slowly()`)
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	go func() {
+		for back := false; !back && t.Context().Err() == nil; time.Sleep(5 * time.Millisecond) {
+			_ = f.store.db.QueryRow(context.Background(), `SELECT restored_at IS NOT NULL FROM deletions WHERE subject_id=$1`, f.service.ID).Scan(&back)
+		}
+		leave()
+	}()
+	ask(ctx, http.MethodPost, "/deleted/"+f.service.ID.String()+"/restore", "")
+	if ctx.Err() == nil {
+		t.Fatal("the browser was still there")
+	}
+	var started, told int
+	f.one(t, &started, `SELECT count(*) FROM deployments WHERE service_id=$1 AND trigger='undelete'`, f.service.ID)
+	f.one(t, &told, `SELECT count(*) FROM audit_log WHERE action='service.restore'`)
+	if started != 1 || told != 1 {
+		t.Errorf("started %d, in the Activity Log %d, want 1 and 1", started, told)
+	}
+}
+
 func TestDeletedComesBackBesideAnother(t *testing.T) {
 	t.Parallel()
 	f := newKeptFixture(t)
@@ -234,6 +269,63 @@ func TestDeletedWithoutItsServerDoesNotStart(t *testing.T) {
 	}
 	if len(back.Live) != 0 || len(back.Notes) != 1 || !strings.Contains(back.Notes[0], "Restore a backup") {
 		t.Errorf("restored: %+v", back)
+	}
+}
+
+// What only a server holds is named before it is removed, and its backups no longer count as good ones.
+func TestRemovedServerNamesWhatGoesWithIt(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	node := *f.deployment.NodeID
+	made := map[string]uuid.UUID{}
+	for _, copied := range []string{"none", "failed", "uploaded"} {
+		b, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "schedule")
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[copied] = b.ID
+		f.exec(t, `UPDATE backups SET status='succeeded', location='x', node_id=$2, offsite_status=$3 WHERE id=$1`, b.ID, node, copied)
+	}
+	if deleted, backups, err := f.store.onlyOnNode(ctx, node); err != nil || len(deleted) != 0 || backups != 2 {
+		t.Errorf("before: %v, %d backups, %v", deleted, backups, err)
+	}
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	if deleted, backups, err := f.store.onlyOnNode(ctx, node); err != nil || !slices.Equal(deleted, []string{f.service.Name}) || backups != 2 {
+		t.Errorf("deleted, not gone: %v, %d backups, %v", deleted, backups, err)
+	}
+	if err := f.store.DeleteNode(ctx, node); err != nil {
+		t.Fatal(err)
+	}
+	for copied, id := range made {
+		b, err := f.store.GetBackup(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gone := copied != "uploaded"; (b.Status == "failed") != gone || strings.Contains(b.StatusDetail, "was removed") != gone {
+			t.Errorf("copied %s: %s, %q", copied, b.Status, b.StatusDetail)
+		}
+	}
+}
+
+// What is gone for good is not lost a second time.
+func TestRemovedServerForgetsWhatIsGone(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	b, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE backups SET status='succeeded', node_id=$2 WHERE id=$1`, b.ID, f.deployment.NodeID)
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deletions SET gone_at=now()`)
+	if deleted, backups, err := f.store.onlyOnNode(ctx, *f.deployment.NodeID); err != nil || len(deleted) != 0 || backups != 0 {
+		t.Errorf("%v, %d backups, %v", deleted, backups, err)
 	}
 }
 

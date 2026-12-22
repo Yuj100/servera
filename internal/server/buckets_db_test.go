@@ -76,7 +76,7 @@ func TestLostBucket(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	set("running", "Restoring from the off-site copy")
+	set("running", "Restoring from its backup")
 	f.s.recoverBucketRestores(ctx)
 	if b := ask().Backup; b.RestoreState != "failed" || b.RestoreDetail != "The restore stopped when Servera restarted" || b.Reason != "" {
 		t.Errorf("after a restart: %+v", b)

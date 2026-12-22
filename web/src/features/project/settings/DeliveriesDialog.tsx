@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button } from '@/components/ui/Button'
+import { ShowMore } from '@/components/Pane'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/ui/Spinner'
@@ -37,14 +37,12 @@ export function DeliveriesDialog({ webhook, catalog, open, onClose }: { webhook:
               {shown.map((d) => (
                 <Delivery key={d.id} d={d} label={eventLabel(d.event, catalog)} />
               ))}
+              {data && shown.length < data.length && (
+                <li className="-mx-3">
+                  <ShowMore left={data.length - shown.length} onPress={() => setAll(true)} />
+                </li>
+              )}
             </ul>
-            {data && shown.length < data.length && (
-              <div className="mt-4 flex justify-center">
-                <Button size="sm" onClick={() => setAll(true)}>
-                  Show {data.length - shown.length} More
-                </Button>
-              </div>
-            )}
           </>
         )}
       </DialogContent>

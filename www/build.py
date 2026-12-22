@@ -411,8 +411,10 @@ write("index.md", f"""# Servera
 
 # --- the templates ------------------------------------------------------------------------------
 # A page for each, made only of what Servera itself knows about it: what it is, the services it
-# creates, how the first sign-in is protected (docs/guides/new-project.md), and that it is deployed
-# and checked every night. Nothing is copied from the app's own site.
+# creates, how the first sign-in is protected (SIGN_IN_GUIDE), and that it is deployed and checked
+# every night. Nothing is copied from the app's own site.
+
+SIGN_IN_GUIDE = "docs/guides/template-sign-in.md"
 
 MANAGED = {"postgres": "postgresql", "pgvector/pgvector": "postgresql", "postgis/postgis": "postgresql", "mysql": "mysql",
            "mariadb": "mariadb", "mongo": "mongodb", "redis": "redis", "valkey/valkey": "redis"}
@@ -447,11 +449,10 @@ def services_of(compose: str) -> list[dict]:
 
 
 def sign_ins() -> dict[str, str]:
-    """The guide's "Signing in" table, by template name, as HTML."""
-    guide = (REPO / "docs/guides/new-project.md").read_text()
-    section = guide[guide.index("### Signing in"):]
+    """The table of SIGN_IN_GUIDE, by template name, as HTML."""
+    guide = (REPO / SIGN_IN_GUIDE).read_text()
     rows = {}
-    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", section, re.M):
+    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", guide, re.M):
         if name.strip() in ("Template", "---"):
             continue
         t = html.escape(text.strip(), quote=False)
@@ -758,7 +759,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 
 # --- what crawlers read ------------------------------------------------------------------------
 
-GUIDE = changed("docs/guides/new-project.md")
+GUIDE = changed(SIGN_IN_GUIDE)
 PAGES = {"": changed("www/src/home.html", "www/src/home.js"), "templates/": changed("templates", "www/src/templates.js"),
          **{f"templates/{t['key']}/": max(t["changed"], GUIDE) for t in TEMPLATES},
          "support": changed("www/src/support.html"), "privacy": changed("www/src/privacy.html")}

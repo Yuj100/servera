@@ -13,13 +13,27 @@ export const lastStage = () => last
 /** The style of what shows a project: the canvas, or the card of the project just left. */
 export const stageStyle = (on = true) => (on ? { viewTransitionName: NAME } : undefined)
 
-const projectIn = (path: string | undefined) => /^\/projects\/([^/]+)\/?$/.exec(path ?? '')?.[1]
+interface At {
+  pathname: string
+  search?: { env?: string; service?: string; volume?: string }
+}
+
+/** The project whose map is shown there; what is open over the map is no picture of its card. */
+const projectIn = (at: At | undefined) => (at?.search?.service || at?.search?.volume ? undefined : /^\/projects\/([^/]+)\/?$/.exec(at?.pathname ?? '')?.[1])
+
+let left: string | undefined
+/** The project somebody came home from, by whatever way; none when they came from elsewhere. */
+export const leftProject = () => left
+export function noteLeaving({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }) {
+  if (fromLocation?.pathname === toLocation.pathname) return
+  left = toLocation.pathname === '/' ? /^\/projects\/([^/]+)/.exec(fromLocation?.pathname ?? '')?.[1] : undefined
+}
 
 /** The types of a navigation's view transition; false is no transition. */
-export function stageTransition({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }): string[] | false {
+export function stageTransition({ fromLocation, toLocation }: { fromLocation?: At; toLocation: At }): string[] | false {
   if (still()) return false
-  const opening = fromLocation?.pathname === '/' ? projectIn(toLocation.pathname) : undefined
-  const closing = toLocation.pathname === '/' ? projectIn(fromLocation?.pathname) : undefined
+  const opening = fromLocation?.pathname === '/' ? projectIn(toLocation) : undefined
+  const closing = toLocation.pathname === '/' ? projectIn(fromLocation) : undefined
   if (opening) {
     last = opening
     document.querySelectorAll<HTMLElement>('[data-stage]').forEach((el) => {

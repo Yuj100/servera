@@ -109,7 +109,7 @@ const statusGrace = 90 * time.Second
 // target has not reported since this control plane started. Sending it would remove a working
 // proxy and break private connections across nodes until the report arrives, so it is held back;
 // the node's first report pushes again.
-var errAddressesPending = errors.New("waiting for nodes to report their workload addresses")
+var errAddressesPending = errors.New("waiting for servers to report their workload addresses")
 
 // awaitingReport reports whether a node has not reported since start, within the grace period.
 func (h *Hub) awaitingReport(nodeID uuid.UUID) bool {
@@ -290,7 +290,7 @@ func (h *Hub) hasFeature(nodeID uuid.UUID, feature string) bool {
 }
 
 // ErrNodeOffline is returned when a request targets a node without a live agent.
-var ErrNodeOffline = errors.New("node is offline")
+var ErrNodeOffline = errors.New("the server is offline")
 
 // handleConnect upgrades an agent connection.
 func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {

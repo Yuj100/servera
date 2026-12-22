@@ -1,3 +1,5 @@
+import { clockTime, dayInWords } from './format'
+
 /** Common schedules, offered wherever a cron schedule is set. Schedules are in UTC. */
 export const CRON_PRESETS = [
   ['Every 15 minutes', '*/15 * * * *'],
@@ -83,15 +85,27 @@ export function describeSchedule(expr: string): string {
   return itself
 }
 
+/** The words the server takes for a schedule, written as it takes them. */
+const WORDS: Record<string, string> = {
+  '@hourly': '0 * * * *',
+  '@daily': '0 0 * * *',
+  '@midnight': '0 0 * * *',
+  '@weekly': '0 0 * * 0',
+  '@monthly': '0 0 1 * *',
+  '@yearly': '0 0 1 1 *',
+  '@annually': '0 0 1 1 *',
+}
+
 /** The five fields of an expression; undefined for one that has others, or a mistake in one. */
 function read(expr: string): Allowed[] | undefined {
-  const fields = expr.trim().toLowerCase().split(/\s+/)
+  const text = expr.trim()
+  const fields = (WORDS[text] ?? text).toLowerCase().split(/\s+/)
   if (fields.length !== FIELDS.length) return undefined
   const all = fields.map((f, i) => allowed(f, FIELDS[i]))
   return all.every((f) => f !== undefined) ? all : undefined
 }
 
-/** Whether an expression can be a schedule. Those the server reads in another way ("@hourly") are left to it. */
+/** Whether an expression can be a schedule. Those only the server reads ("@every 90m") are left to it. */
 export const isSchedule = (expr: string): boolean => /^(@|(CRON_)?TZ=)/.test(expr.trim()) || !!read(expr)
 
 /** When a schedule runs next, by UTC; undefined when that is never, or not known here. */
@@ -120,4 +134,21 @@ export function nextRun(expr: string, after: Date): Date | undefined {
     t.setUTCHours(0, 0)
   }
   return undefined
+}
+
+/** "at 06:17", "tomorrow at 06:17", "on 4 January at 06:17", in the time of whoever reads it. */
+export function ahead(at: Date, now: number): string {
+  const iso = at.toISOString()
+  const clock = clockTime(iso, { seconds: false })
+  const midnight = new Date(now).setHours(24, 0, 0, 0)
+  if (at.getTime() < midnight) return `at ${clock}`
+  if (at.getTime() < new Date(midnight).setHours(24, 0, 0, 0)) return `tomorrow at ${clock}`
+  return `on ${dayInWords(iso, now)} at ${clock}`
+}
+
+/** The next two times a schedule runs: "Next at 18:00, then tomorrow at 06:00, in your time." */
+export function nextRuns(expr: string, now: number): string | undefined {
+  const first = nextRun(expr, new Date(now))
+  const second = first && nextRun(expr, first)
+  return first && `Next ${ahead(first, now)}${second ? `, then ${ahead(second, now)}` : ''}, in your time.`
 }

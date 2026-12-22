@@ -86,13 +86,14 @@ func (d *deletion) record(ctx context.Context, tx pgx.Tx) (*uuid.UUID, error) {
 // Deleted is something that can still be put back.
 type Deleted struct {
 	// ID is the deleted thing's own id.
-	ID          uuid.UUID   `json:"id"`
-	Kind        deletedKind `json:"kind"`
-	Name        string      `json:"name"`
-	WorkspaceID uuid.UUID   `json:"workspaceId"`
-	ProjectID   uuid.UUID   `json:"projectId"`
-	Project     string      `json:"project"`
-	DeletedAt   time.Time   `json:"deletedAt"`
+	ID          uuid.UUID    `json:"id"`
+	Kind        deletedKind  `json:"kind"`
+	Name        string       `json:"name"`
+	Mark        *serviceMark `json:"mark,omitempty" description:"Of a service: what its icon is chosen by."`
+	WorkspaceID uuid.UUID    `json:"workspaceId"`
+	ProjectID   uuid.UUID    `json:"projectId"`
+	Project     string       `json:"project"`
+	DeletedAt   time.Time    `json:"deletedAt"`
 	// KeptUntil: after this its data is removed from the servers.
 	KeptUntil time.Time `json:"keptUntil"`
 	DeletedBy string    `json:"deletedBy,omitempty" description:"The person's name."`
@@ -102,16 +103,24 @@ type Deleted struct {
 	Bytes    int64 `json:"bytes" description:"How much its volumes hold."`
 }
 
+// serviceMark is what a service's icon is chosen by.
+type serviceMark struct {
+	Kind     string `json:"kind"`
+	Template string `json:"template"`
+	Icon     string `json:"icon"`
+}
+
 const deletedSQL = `SELECT d.subject_id, d.kind, d.name, d.workspace_id, d.project_id, p.name, d.deleted_at, d.keep_until, coalesce(u.name, ''), d.actor_kind = 'token',
 	CASE WHEN d.kind = 'environment' THEN (SELECT count(DISTINCT x.service_id) FROM deployments x WHERE x.id = ANY(d.live))
 		ELSE (SELECT count(*) FROM services s WHERE s.deletion_id = d.id) END,
-	(SELECT coalesce(sum(v.used_bytes), 0)::bigint FROM volumes v WHERE v.deletion_id = d.id)
+	(SELECT coalesce(sum(v.used_bytes), 0)::bigint FROM volumes v WHERE v.deletion_id = d.id),
+	(SELECT jsonb_build_object('kind', s.kind, 'template', s.template, 'icon', s.icon) FROM services s WHERE d.kind = 'service' AND s.id = d.subject_id)
 	FROM deletions d JOIN projects p ON p.id = d.project_id LEFT JOIN users u ON u.id = d.deleted_by
 	WHERE d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now()`
 
 func scanDeleted(r pgx.CollectableRow) (Deleted, error) {
 	var d Deleted
-	return d, r.Scan(&d.ID, &d.Kind, &d.Name, &d.WorkspaceID, &d.ProjectID, &d.Project, &d.DeletedAt, &d.KeptUntil, &d.DeletedBy, &d.ByToken, &d.Services, &d.Bytes)
+	return d, r.Scan(&d.ID, &d.Kind, &d.Name, &d.WorkspaceID, &d.ProjectID, &d.Project, &d.DeletedAt, &d.KeptUntil, &d.DeletedBy, &d.ByToken, &d.Services, &d.Bytes, &d.Mark)
 }
 
 // Deleted lists what a member of its workspace can still put back, newest first. What went with a
@@ -503,6 +512,8 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// It is back, and nobody asks again: what ran starts even if the browser has gone away meanwhile.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
 	out := restoreDeletedResponse{Kind: back.Kind, ProjectID: back.ProjectID, EnvironmentID: back.EnvironmentID, ServiceID: back.ServiceID, Notes: append([]string{}, back.Notes...)}
 	// Buckets first: the services that use them read their new keys as they start.
 	if err := s.reviveBuckets(r.Context()); err != nil {

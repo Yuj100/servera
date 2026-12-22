@@ -14,8 +14,8 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 const frame = () => Promise.race([new Promise<number>(requestAnimationFrame), wait(120).then(() => performance.now())])
 
 /**
- * One picture stands behind every page of the entrance and outlives them, so going from one to the next
- * changes only the words on it. It lies under the app; for the way in it comes above it.
+ * One picture stands behind the first pages of an installation and outlives them, so going from one to the
+ * next changes only the words on it. It lies under the app; for the way in it comes above it.
  */
 class Door {
   readonly layer = document.createElement('div')
@@ -131,8 +131,9 @@ export function stepBack(t: number, from: View, to: View, width: number, height:
 let door: Door | undefined
 
 /** Shows the picture behind the page as long as it is there, its dots clear of the page's content. */
-export function useDoor(content: RefObject<HTMLElement | null>) {
+export function useDoor(content: RefObject<HTMLElement | null>, shown = true) {
   useLayoutEffect(() => {
+    if (!shown) return
     door ??= new Door()
     const mine = door
     mine.pages++
@@ -141,14 +142,14 @@ export function useDoor(content: RefObject<HTMLElement | null>) {
     return () => {
       if (--mine.pages > 0 || mine.leaving) return
       mine.layer.hidden = true
-      // The next page of the entrance goes on with the same picture; without one it ends.
+      // The next page goes on with the same picture; without one it ends.
       setTimeout(() => {
         if (mine.pages > 0 || mine.leaving || door !== mine) return
         mine.end()
         door = undefined
       }, 500)
     }
-  }, [content])
+  }, [content, shown])
 }
 
 /**
@@ -177,7 +178,7 @@ export async function goThrough(go: () => Promise<unknown>) {
     }
   } finally {
     mine.leaving = false
-    // Another page of the entrance, or it could not open: the picture is behind it again.
+    // It could not open: the picture is behind the page again.
     if (mine.pages) void mine.cover(false, 220)
     else {
       mine.end()

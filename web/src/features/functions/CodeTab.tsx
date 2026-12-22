@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ellipsis, ExternalLink, FilePlus2, Pencil, Search, Trash2 } from 'lucide-react'
+import { Ellipsis, FilePlus2, Search, Trash2 } from 'lucide-react'
+import { LeaveIcon, RenameIcon } from '@/components/ui/acts'
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -9,7 +10,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { repoFolder } from '@/lib/deploymentSource'
 import { useKept } from '@/lib/kept'
@@ -40,7 +41,7 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const envId = ctx.environment.id
   const code = useQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId) })
   const failure = useFailure(code)
-  if (failure) return <PageError className="h-full" title="The code could not be read" message={errorMessage(failure)} onRetry={() => void code.refetch()} />
+  if (failure) return <PageError className="h-full" title="The code could not be read" error={failure} onRetry={() => void code.refetch()} />
   if (!code.data) {
     return (
       <div role="status" aria-label="Loading" className="h-full pt-15">
@@ -133,6 +134,7 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
   const discard = () => {
     const dropped = draftOf(key)
     setDraft(key, {})
+    editor.current?.focus()
     toast('Changes discarded', { action: { label: 'Put Back', onClick: () => setDraft(key, dropped) } })
   }
   const remove = ({ path, content }: CodeFile) => {
@@ -179,13 +181,13 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
                   Search
                 </MenuItem>
                 {folder?.url && (
-                  <MenuItem icon={<ExternalLink />} onSelect={() => window.open(folder.url, '_blank', 'noopener')}>
+                  <MenuItem icon={<LeaveIcon />} onSelect={() => window.open(folder.url, '_blank', 'noopener')}>
                     Open Repository
                   </MenuItem>
                 )}
                 {ownFile && (
                   <>
-                    <MenuItem icon={<Pencil />} onSelect={() => setNaming('rename')}>
+                    <MenuItem icon={<RenameIcon />} onSelect={() => setNaming('rename')}>
                       Rename {nameOf(shown.path)}…
                     </MenuItem>
                     <MenuSeparator />
@@ -293,8 +295,9 @@ function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]
               aria-current={path === open ? 'true' : undefined}
               onClick={() => onOpen(path)}
               className={cn(
-                'flex h-9 max-w-72 shrink-0 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
-                column && 'md:max-w-none',
+                // The open one stands clear of the fade at the edge.
+                'flex h-9 max-w-72 shrink-0 scroll-mx-12 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
+                column && 'md:max-w-none md:scroll-my-6',
                 path === open ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
               )}
             >
@@ -335,14 +338,12 @@ function NameForm({ from, taken, onName, onCancel }: { from?: string; taken: str
     if (path && path !== from && !problem) onName(path)
   }
   return (
-    <form onSubmit={go} className="flex flex-col gap-6">
+    <form onSubmit={go} className="flex flex-col gap-5">
       <Field label="Name" htmlFor="file-name" error={typing ? undefined : problem}>
         <Input id="file-name" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!problem && !typing} placeholder="lib/db.ts" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="font-mono" />
       </Field>
       <DialogFooter>
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!path || path === from || !!problem}>
           {from ? 'Rename' : 'Add File'}
         </Button>

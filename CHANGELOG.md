@@ -152,6 +152,8 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A restore could fill the server's disk**, and with it stop every database there; so could the weekly test
+  restore. Now one that does not fit is refused, and one that turns out larger is stopped in time.
 - **A large backup made from the command line** was broken off after ten minutes, or when a proxy gave up
   waiting, and one that failed was said to be "Backed up". Backups, restores and test restores now go on
   by themselves, and the command says how they ended.

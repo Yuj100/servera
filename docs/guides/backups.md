@@ -61,6 +61,9 @@ Every backup has a SHA-256 checksum. A restore does not use a file whose checksu
 the copy elsewhere, and fails when there is none or that one is damaged too. A download of a damaged file
 fails instead of ending with a wrong one.
 
+No restore and no test restore fills the server's disk: one that does not fit is refused before anything is
+changed, and one that turns out larger is stopped while there is still 1 GB left.
+
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
 says how it ends. A new database whose data could not be brought is removed again. A backup that a restart
 of Servera cuts off is listed as failed, and is made again with the schedule or with **Back Up Now**.
@@ -261,7 +264,7 @@ Restores…** behind ⋯ lists what each found and runs one now, as do `servera 
 leads the page in red and is sent to the project's webhooks as `backup.drill_failed`
 ([alerts](alerts.md)).
 
-A test needs temporary disk space for one restored copy; it is limited to 2 GB of memory, and two run at a
+A test needs disk space for one restored copy while it runs, and fails when there is too little; it is limited to 2 GB of memory, and two run at a
 time per installation. Base backups (for point-in-time recovery) are tried by
 `scripts/durability-test.sh`, not by these tests.
 

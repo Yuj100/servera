@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -78,15 +79,9 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 		return nil, err
 	}
 
-	run := func(cmd string, stdin *os.File) (string, error) {
+	run := func(cmd string, stdin io.Reader) (string, error) {
 		var out, errb bytes.Buffer
-		var code int
-		var err error
-		if stdin != nil {
-			code, err = r.execIn(ctx, name, []string{"sh", "-c", cmd}, stdin, &out, &errb)
-		} else {
-			code, err = r.execIn(ctx, name, []string{"sh", "-c", cmd}, nil, &out, &errb)
-		}
+		code, err := r.execIn(ctx, name, []string{"sh", "-c", cmd}, stdin, &out, &errb)
 		if err == nil && code != 0 {
 			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(lastLines(toolError(errb.String()+out.String()), 5)))
 		}
@@ -126,8 +121,12 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 		"mongo":    `mongorestore --archive --gzip -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`,
 		"redis":    `cat > /tmp/drill.rdb`,
 	}[req.Engine]
-	if _, err := run(restore, f); err != nil {
-		return nil, fmt.Errorf("restore failed: %w", err)
+	room, err := r.roomFor(ctx, name, dataDirs[req.Engine], fileSize(f))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := run(restore, room.reader(f)); err != nil {
+		return nil, room.or(fmt.Errorf("restore failed: %w", err))
 	}
 
 	// Count what came back.

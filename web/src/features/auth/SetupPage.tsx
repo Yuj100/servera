@@ -32,7 +32,7 @@ export function SetupPage() {
   if (welcome) return <Welcome onEnd={welcomed} />
   if (over) {
     return (
-      <AuthLayout title={over.title} line={over.line}>
+      <AuthLayout picture title={over.title} line={over.line}>
         <Button variant="primary" size="lg" className="w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined }, state: { email: over.email } })}>
           Sign In
         </Button>
@@ -41,7 +41,7 @@ export function SetupPage() {
   }
   const withToken = askToken && data?.setupTokenRequired !== false
   return (
-    <AuthLayout title="Create Your Account">
+    <AuthLayout picture title="Create Your Account">
       <DoorForm
         fields={[
           ...(withToken

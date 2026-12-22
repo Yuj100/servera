@@ -1,9 +1,22 @@
+import { createMemoryHistory } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { arrive } from './arrive'
+import { arrive, staying } from './arrive'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 beforeEach(() => vi.clearAllMocks())
+
+it('knows that a page was left, also by whoever came back to it', () => {
+  const history = createMemoryHistory({ initialEntries: ['/new'] })
+  const here = staying(history)
+  history.push('/new', { step: 2 } as never)
+  expect(here()).toBe(true)
+  history.push('/servers')
+  expect(here()).toBe(false)
+  history.back()
+  expect(here()).toBe(false)
+  expect(history.subscribers.size).toBe(0)
+})
 
 it('opens what was made for the one who waited', () => {
   const open = vi.fn()

@@ -538,10 +538,10 @@ func (s *Server) needURL(a NeedAction) string {
 	return base + path
 }
 
-// sortNeeds puts what is broken first, then what waits, then ideas; the oldest of each first.
+// sortNeeds puts what is broken first, then what waits, then ideas; the newest of each first.
 func sortNeeds(rows []Need) {
 	rank := map[string]int{needBroken: 0, needWaiting: 1, needIdea: 2}
 	slices.SortStableFunc(rows, func(a, b Need) int {
-		return cmp.Or(cmp.Compare(rank[a.Rank], rank[b.Rank]), a.Since.Compare(b.Since), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(rank[a.Rank], rank[b.Rank]), b.Since.Compare(a.Since), cmp.Compare(a.ID, b.ID))
 	})
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn'
 import { clockTime, dayLabel, relativeTime } from '@/lib/format'
 import { still } from '@/lib/motion'
 import type { Backup } from '@/lib/types'
+import { useNow } from '@/lib/useNow'
 import { backupAt, backupMoment, clockOf, dayOf, daysIn, firstMoment, happenings, momentOf, momentOfLine, stepAt, timeline, wholeSeconds, type Happening, type Line } from './moments'
 import type { Subject, useDeployed } from './useProtection'
 import { inSentence, outlives, type Reach } from './words'
@@ -53,18 +54,9 @@ export function MomentDialog({ ask, onClose, subject, reach, list, deployed, onB
   )
 }
 
-/** Now, read again every few seconds: what is said beside it stays true while the dialog is open. */
-function useClock() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 5000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
-
 function Picker({ first, subject, from, to, list, deployed, onCancel, onBeside, onOver }: { first: number | null; subject: Subject; from: string; to?: string; list: readonly Backup[]; deployed: Deployed; onCancel: () => void; onBeside: (iso: string) => void; onOver: (b: Backup) => void }) {
-  const now = useClock()
+  // What is said beside it stays true while the dialog is open.
+  const now = useNow(5000)
   const span = useMemo(() => wholeSeconds(from, to ? Date.parse(to) : now), [from, to, now])
   const around = useMemo(() => happenings(deployed.services, list, span), [deployed.services, list, span])
   // Until one is chosen, it is the one before the last change, as soon as that is known.

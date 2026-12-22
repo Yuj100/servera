@@ -57,8 +57,7 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
     <SettingsContext value={settings}>
       <SettingsFrame
         label={`${service.name} settings`}
-        // Replaced in the history like the service's own places, so Back leaves the service.
-        items={panes.map((p) => ({ id: p.id, label: p.label, to: { to: '.', search: (prev: Search) => ({ ...prev, ...opens(p.id) }), replace: true } as LinkProps, current: p.id === pane }))}
+        items={panes.map((p) => ({ id: p.id, label: p.label, to: { to: '.', search: (prev: Search) => ({ ...prev, ...opens(p.id) }) } as LinkProps, current: p.id === pane }))}
         pane={`${service.id}/${pane}`}
       >
         <h1 className="sr-only">{panes.find((p) => p.id === pane)?.label}</h1>

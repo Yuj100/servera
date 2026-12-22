@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useEnvironmentComparison, useSyncEnvironments } from '@/lib/queries'
 import type { Environment } from '@/lib/types'
+import { useLate } from '@/lib/useLate'
 import { useCanDeploy } from '@/lib/workspace'
 import { partsOf, requestOf, shortName, sourcesFor, suggestedOf, takenOf, toggleOne, togglePart, type Difference, type Part } from './sync'
 
@@ -35,7 +36,7 @@ export function SyncEnvironmentDialog({ open, onOpenChange, projectId, environme
   const source = sources.find((e) => e.id === picked) ?? sources[0]
   // It opens with its list, so nothing grows; only a slow answer is waited for in the open.
   const first = useEnvironmentComparison(projectId, open ? source?.id : undefined, target.id)
-  const late = useLate(open)
+  const late = useLate(open, 200)
   return (
     <DialogRoot open={open && (late || !source || !first.isPending)} onOpenChange={onOpenChange}>
       <DialogContent
@@ -71,7 +72,7 @@ function Source({ sources, source, onChange }: { sources: Environment[]; source:
         <span className="min-w-0 truncate">{shortName(source)}</span>
         <ChevronDown className="size-4 shrink-0 text-fg-subtle transition-colors group-hover:text-fg group-data-[state=open]:text-fg" aria-hidden />
       </MenuTrigger>
-      <MenuContent align="start" className="max-h-(--radix-dropdown-menu-content-available-height) max-w-80 overflow-y-auto">
+      <MenuContent align="start" className="max-w-80">
         <MenuChoices value={source.id} onChange={onChange}>
           {sources.map((e) => (
             <MenuChoice key={e.id} value={e.id}>
@@ -134,13 +135,16 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
         ))}
       </div>
       {may && (
-        <DialogFooter>
-          {sync.error && (
-            <p role="alert" className="mb-1 basis-full text-body text-danger">
-              {isApiError(sync.error) && sync.error.status === 409 ? 'Something changed meanwhile. Look at the list again.' : errorMessage(sync.error)}
-            </p>
-          )}
-          <p className="mr-auto text-caption text-fg-muted max-sm:w-full">Nothing is deployed yet</p>
+        <DialogFooter
+          over={
+            sync.error && (
+              <p role="alert" className="text-body text-danger">
+                {isApiError(sync.error) && sync.error.status === 409 ? 'Something changed meanwhile. Look at the list again.' : errorMessage(sync.error)}
+              </p>
+            )
+          }
+          aside={<p className="text-caption text-fg-muted">Nothing is deployed yet</p>}
+        >
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={count === 0} loading={sync.isPending}>
             Copy {count === 0 ? 'Changes' : pluralize(count, 'Change')}
@@ -248,18 +252,4 @@ function useSaid(projectId: string, target: Environment) {
       action: { label: 'Show', onClick: () => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: target.id } }) },
     })
   }
-}
-
-/** True once something has been awaited for longer than goes unnoticed. */
-function useLate(waiting: boolean) {
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (!waiting) return
-    const t = setTimeout(() => setLate(true), 200)
-    return () => {
-      clearTimeout(t)
-      setLate(false)
-    }
-  }, [waiting])
-  return late
 }

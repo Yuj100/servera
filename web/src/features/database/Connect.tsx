@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Fact, FactLine, Facts, FactsWaiting, HIDDEN, ShowButton } from '@/components/Facts'
+import { FactsWaiting, HIDDEN, ShowButton, Value } from '@/components/ConnectFacts'
+import { Fact, Facts } from '@/components/Fact'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -83,28 +84,30 @@ function Ways({ ctx }: { ctx: ServiceContext }) {
       {ways.length > 1 && <Segmented label="From" className="self-start" value={way.id} onChange={setPicked} options={ways.map((w) => ({ value: w.id, label: NAMES[w.id] }))} />}
       <Facts>
         {/* Where the line is too short, an address breaks before its host and its port, a reference before its name. */}
-        {way.url && <Fact name="URL" text={way.url} shown={<Joints text={shown ? way.url : masked(way.url)} at={/(?<=@)|(?=:\d+\/)/} />} />}
-        {way.reference && <Fact name="Reference" text={way.reference} shown={<Joints text={way.reference} at={/(?=\.[^.]*$)/} />} />}
-        <Fact name="Host" text={way.host} />
-        <Fact name="Port" text={way.port} />
-        <Fact name="User" text={way.user} />
+        {way.url && <Value short name="URL" text={way.url} shown={<Joints text={shown ? way.url : masked(way.url)} at={/(?<=@)|(?=:\d+\/)/} />} />}
+        {way.reference && <Value short name="Reference" text={way.reference} shown={<Joints text={way.reference} at={/(?=\.[^.]*$)/} />} />}
+        <Value short name="Host" text={way.host} />
+        <Value short name="Port" text={way.port} />
+        <Value short name="User" text={way.user} />
         {way.password ? (
-          <Fact name="Password" text={way.password} shown={shown ? way.password : HIDDEN}>
+          <Value short name="Password" text={way.password} shown={shown ? way.password : HIDDEN}>
             <ShowButton shown={shown} onChange={setShown} />
-          </Fact>
+          </Value>
         ) : (
-          <FactLine name="Password">Sealed</FactLine>
+          <Fact name="Password" short>
+            <span className="text-fg-muted">Sealed</span>
+          </Fact>
         )}
-        {way.database && <Fact name="Database" text={way.database} />}
+        {way.database && <Value short name="Database" text={way.database} />}
         {!service.standbyOf && !ways.some((w) => w.id === 'public') && (
           <Link
             to="."
             search={(prev) => ({ ...prev, tab: 'settings', section: 'networking', target: 'public' })}
-            className="block transition-colors hover:text-fg focus-visible:-outline-offset-2 [&_dd]:text-inherit"
+            className="block transition-colors hover:text-fg focus-visible:-outline-offset-2"
           >
-            <FactLine name="Public" end={<ChevronRight className="mr-2 size-4 self-center text-fg-subtle" aria-hidden />}>
-              Off
-            </FactLine>
+            <Fact name="Public" short end={<ChevronRight className="mr-2 size-4 self-center text-fg-subtle" aria-hidden />}>
+              <span className="text-fg-muted">Off</span>
+            </Fact>
           </Link>
         )}
       </Facts>

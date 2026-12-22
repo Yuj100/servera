@@ -236,20 +236,17 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
           ))}
         </div>
       )}
-      {/* Slack and Discord read none. */}
-      {receiver === 'servera' && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-my-2 -ml-3 self-start"
-          onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}
-        >
-          Add Header
-        </Button>
-      )}
-
       {problem && !wrong && <ProblemNote problem={problem.is} raw={problem.raw} />}
-      <DialogFooter>
+      <DialogFooter
+        // Slack and Discord read none.
+        aside={
+          receiver === 'servera' && (
+            <Button variant="ghost" className="-ml-4" onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}>
+              Add Header
+            </Button>
+          )
+        }
+      >
         <Button onClick={onClose}>Cancel</Button>
         {problem?.raw && (
           <Button disabled={tested.busy} onClick={() => run('anyway')}>

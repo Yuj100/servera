@@ -23,7 +23,7 @@ beside your name ([ADR 0084](../adr/0084-a-persons-picture.md)). An API token ca
 After the password, a six-digit code from an authenticator app on your phone (1Password, Google
 Authenticator, Authy, Bitwarden, Microsoft Authenticator…).
 
-1. Turn on **Two-Step Sign-In** and scan the QR code with the app. **Enter Key by Hand** shows the
+1. Turn on **Two-step sign-in** and scan the QR code with the app. **Enter Key by Hand** shows the
    key instead (time-based, 6 digits, 30 seconds); on a phone, **Open Authenticator App** passes it
    on. The QR code is drawn on your server: the key never goes to a QR service.
 2. Enter the code the app shows.
@@ -35,7 +35,7 @@ password; six digits sign in without a click. **Use a Recovery Code** takes one 
 A code works once, and wrong codes count toward the account's sign-in limit (20 failures in
 15 minutes) like wrong passwords.
 
-**Recovery Codes** makes ten new ones (the old ones stop working), and says so when three or fewer are
+**Recovery codes** makes ten new ones (the old ones stop working), and says so when three or fewer are
 left. Turning two-step sign-in off goes back to a password alone. Both ask for the password and a
 current code or a recovery code, and are in the Activity Log.
 

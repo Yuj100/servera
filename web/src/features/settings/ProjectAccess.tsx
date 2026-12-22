@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { CheckboxMark } from '@/components/ui/Checkbox'
-import { Input } from '@/components/ui/Input'
+import { SearchField } from '@/components/ui/SearchField'
 import { Segmented } from '@/components/ui/Tabs'
 import type { ProjectListItem } from '@/lib/types'
 
@@ -29,7 +29,7 @@ export function ProjectAccess({ projects, value, onChange }: { projects: Project
       {value && (
         <div className="animate-expand">
           {projects.length > SEARCH_FROM && (
-            <Input type="search" aria-label="Search projects" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className="mb-1" />
+            <SearchField label="Search projects" value={query} onChange={setQuery} className="mb-1" />
           )}
           <ul className="-mx-2.5 max-h-56 overflow-y-auto">
             {rows.map((p) => {

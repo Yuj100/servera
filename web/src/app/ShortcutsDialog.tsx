@@ -11,7 +11,7 @@ const shortcuts: Array<{ keys: string[]; does: string }> = [
   { keys: ['1–9'], does: 'Go to a place in the bar' },
   { keys: ['Esc'], does: 'Step back' },
   { keys: [SHIFT, ENTER], does: 'Deploy changes' },
-  { keys: ['/'], does: 'Filter logs or variables' },
+  { keys: ['/'], does: 'Search this page' },
   { keys: [modKey, ENTER], does: 'Run a query' },
   { keys: ['?'], does: 'Show these shortcuts' },
 ]

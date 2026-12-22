@@ -6,6 +6,7 @@ import tseslint from 'typescript-eslint'
 import { noArbitrarySize } from './eslint/noArbitrarySize.js'
 import { noInlineQueryKey } from './eslint/noInlineQueryKey.js'
 import { noOwnFormat } from './eslint/noOwnFormat.js'
+import { titleCase } from './eslint/titleCase.js'
 
 export default tseslint.config(
   { ignores: ['dist', 'node_modules'] },
@@ -16,7 +17,7 @@ export default tseslint.config(
     plugins: {
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
-      servera: { rules: { 'no-inline-query-key': noInlineQueryKey, 'no-arbitrary-size': noArbitrarySize, 'no-own-format': noOwnFormat } },
+      servera: { rules: { 'no-inline-query-key': noInlineQueryKey, 'no-arbitrary-size': noArbitrarySize, 'no-own-format': noOwnFormat, 'title-case': titleCase } },
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
@@ -26,6 +27,7 @@ export default tseslint.config(
       'servera/no-inline-query-key': 'error',
       'servera/no-arbitrary-size': 'error',
       'servera/no-own-format': 'error',
+      'servera/title-case': 'error',
     },
   },
 )

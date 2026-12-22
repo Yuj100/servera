@@ -59,7 +59,7 @@ export function PrimaryLost({ ctx }: { ctx: ServiceContext }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Is ${lost} really off?`}
+        title={`Is ${lost} Really Off?`}
         description={`The standby on ${standby} becomes ${service.name}, with its name, address and variables. If ${lost} still runs somewhere, cut off, what it writes there is lost.`}
         confirmLabel="Take Over"
         confirmText={service.name}
@@ -208,7 +208,7 @@ function Standby({ ctx, s, admin }: { ctx: ServiceContext; s: StandbyStatus; adm
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Remove the standby of ${service.name}?`}
+        title={`Remove the Standby of ${service.name}?`}
         description="Its copy is deleted. A new one copies the database again."
         confirmLabel="Remove"
         danger
@@ -275,7 +275,7 @@ function Takeover({ ctx, s, t, admin }: { ctx: ServiceContext; s: StandbyStatus;
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title="Turn automatic takeover off?"
+        title="Turn Off Automatic Takeover?"
         description={`If ${s.primaryNode ?? 'its server'} is lost, ${service.name} stays down until someone confirms the takeover.`}
         confirmLabel="Turn Off"
         loading={set.isPending}

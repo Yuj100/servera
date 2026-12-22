@@ -36,6 +36,8 @@
   --danger: #ff453a;
   --danger-strong: #ff453a;
   --danger-soft: rgb(255 69 58 / 0.14);
+  /* The ground of a button that destroys: white reads on it (4.5:1). */
+  --danger-fill: #d92b20;
   --canvas-dot: rgb(255 255 255 / 0.1);
   --edge: rgb(255 255 255 / 0.32);
   /* A deploy's own lights, on the map: at work, live, failed. */
@@ -78,7 +80,7 @@
   --border-strong: rgb(0 0 0 / 0.14);
   --fg: #1d1d1f;
   --fg-muted: #58585d;
-  --fg-subtle: #6e6e73;
+  --fg-subtle: #68686d;
   --accent: #000000;
   --accent-hover: #2c2c2e;
   --accent-fg: #ffffff;
@@ -88,11 +90,12 @@
   --success-soft: rgb(52 199 89 / 0.14);
   --warning: #a65f00;
   --warning-soft: rgb(255 149 0 / 0.14);
-  --change: #007aff;
+  --change: #0066d6;
   --change-soft: rgb(0 122 255 / 0.1);
   --danger: #d70015;
   --danger-strong: #ff3b30;
   --danger-soft: rgb(255 59 48 / 0.1);
+  --danger-fill: #d92b20;
   --canvas-dot: rgb(0 0 0 / 0.1);
   --edge: rgb(0 0 0 / 0.3);
   --work: #ff9500;
@@ -133,6 +136,7 @@
   --surface-3: #38383b;
   --field: #2a2a2c;
   --pane: #262628;
+  --fg-subtle: #a1a1a6;
 }
 [data-theme='light'] .over {
   --surface: #ffffff;
@@ -181,10 +185,10 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-change: var(--change);
-  --color-change-soft: var(--change-soft);
   --color-danger: var(--danger);
   --color-danger-strong: var(--danger-strong);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-fill: var(--danger-fill);
   --color-work: var(--work);
   --color-overlay: var(--overlay);
   /* Three shadows (docs/design/experience.md, "Surfaces"): a control on its ground; menus, popovers
@@ -228,7 +232,6 @@
   --transition-duration-surface: 220ms;
   --transition-duration-panel: 280ms;
   --transition-duration-travel: 440ms;
-  --transition-duration-settle: 420ms;
   --animate-pulse-dot: pulse-dot 1.4s ease-in-out infinite;
   --animate-caret: caret 1.06s steps(1) infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
@@ -408,19 +411,24 @@
       --toasts: 80px;
     }
   }
+  /* A message comes and goes like everything else that lies over the page. */
+  [data-sonner-toast] {
+    transition-duration: 220ms !important;
+    transition-timing-function: var(--ease-out-soft) !important;
+  }
   /* Beside a Compose file it stands in the middle of the map, not of the window: under the toasts. */
   :root:has(#plan .changes-pill) {
     --toasts: 80px;
   }
   @media (max-width: 47.99rem) {
     :root {
-      --foot: calc(88px + env(safe-area-inset-bottom));
+      --foot: 88px;
       --tail: var(--foot);
-      --toasts: calc(72px + env(safe-area-inset-bottom));
+      --toasts: 72px;
     }
     :root:has(.changes-pill) {
-      --foot: calc(144px + env(safe-area-inset-bottom));
-      --toasts: calc(128px + env(safe-area-inset-bottom));
+      --foot: 144px;
+      --toasts: 128px;
     }
   }
   #root {
@@ -455,6 +463,42 @@
       font-size: 16px !important;
     }
   }
+  /* What is drawn smaller than a finger is pressed as if it were 44 px. */
+  .touch {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .touch::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
+    /* A row that is only a switch is pressed anywhere. */
+    .pane-row:has([role='switch']):not(:has(a, input, select, button:not([role='switch']))) {
+      position: relative;
+      > span > .touch {
+        position: static;
+        &::after {
+          width: 100%;
+          height: 100%;
+        }
+      }
+    }
+  }
+  /* A phone's keyboard leaves half of the screen: what floats at its foot makes way for the field, and
+     the page keeps the room it had for it. */
+  @media (pointer: coarse) and (max-width: 47.99rem), (pointer: coarse) and (max-height: 32rem) {
+    :root:has(
+        :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [readonly]), textarea:not([readonly]), [contenteditable='true']):focus
+      )
+      :is(.at-foot, .changes-pill) {
+      visibility: hidden;
+    }
+  }
   /* Without a mouse nothing is ever hovered: what a row reveals on hover (a remove button, a
      disclosure chevron) is simply shown on a touch screen (ADR 0049). */
   @media (hover: none) {
@@ -466,7 +510,7 @@
     background: color-mix(in srgb, var(--fg) 18%, transparent);
   }
   :focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--fg) 28%, transparent);
+    outline: 3px solid var(--ring);
     outline-offset: 1px;
   }
   h1,
@@ -484,7 +528,6 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
-      animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
@@ -931,49 +974,46 @@
   color: var(--fg-subtle);
 }
 
-/* Range sliders in settings: a thin track filled up to the thumb, a white round thumb. */
-.settings-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--fg) var(--pct), var(--surface-3) var(--pct));
+/* There is one arrow back on the screen: where the bar has it, what is open in the page has none (BackArrow.tsx). */
+@media (max-width: 47.99rem) {
+  .own-arrow {
+    display: none;
+  }
 }
-.settings-range::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--fg) var(--pct), var(--surface-3) var(--pct));
-}
-.settings-range::-webkit-slider-thumb {
-  appearance: none;
-  margin-top: -8px;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.2);
-}
-.settings-range::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.2);
-}
-.settings-range:focus-visible {
-  outline: none;
-}
-.settings-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--accent-soft), 0 1px 4px rgb(0 0 0 / 0.35);
+@media (max-width: 63.99rem) {
+  :root:has([data-way='lg']) .own-arrow {
+    display: none;
+  }
 }
 
-/* Rows leaving or reordering through a view transition: quick, ease-in out, ease-out in. */
-::view-transition-old(*) {
-  animation-duration: 160ms;
-  animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+/* Rows leaving, coming or changing places through a view transition. Of what is in both pictures the
+   two together are always whole, so that it does not grow faint on the way; and nothing waits for it. */
+::view-transition {
+  pointer-events: none;
 }
-::view-transition-new(*) {
+::view-transition-group(*) {
   animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 200ms;
+  animation-timing-function: linear;
+}
+/* The bar changes its words at once, and the page around the rows stands still. */
+::view-transition-old(bar) {
+  display: none;
+}
+::view-transition-new(bar) {
+  animation: none;
+}
+html:not(:active-view-transition-type(project-open, project-close)) {
+  &::view-transition-old(root) {
+    display: none;
+  }
+  &::view-transition-new(root) {
+    animation: none;
+  }
 }
 
 /* Opening a project comes closer to its card and closing it goes back (lib/stage.ts): the map and
@@ -984,35 +1024,44 @@ html:active-view-transition-type(project-open, project-close) {
     view-transition-name: none !important;
   }
   &::view-transition-group(project-stage) {
-    animation-duration: 440ms;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     overflow: clip;
     border-radius: var(--radius-card);
   }
   &::view-transition-image-pair(project-stage) {
     isolation: isolate;
   }
+  /* The one that comes lies over the other, which stays whole under it: nothing shines through. */
   &::view-transition-old(project-stage),
   &::view-transition-new(project-stage) {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    animation-duration: 220ms;
-    animation-timing-function: ease;
   }
-  /* The old picture is gone before the new one's names arrive, so none is read twice. */
   &::view-transition-old(project-stage) {
-    animation-duration: 100ms;
+    animation: none;
   }
+  /* An animation of its own: the browser's adds the light of the two together. */
   &::view-transition-new(project-stage) {
-    animation-delay: 60ms;
-    animation-fill-mode: both;
+    animation: fade-in 160ms linear both;
   }
+}
+html:active-view-transition-type(project-open) {
+  &::view-transition-group(project-stage) {
+    animation-duration: 440ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+html:active-view-transition-type(project-close) {
+  &::view-transition-group(project-stage) {
+    animation-duration: 320ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  /* The page behind is there from the first moment. */
   &::view-transition-old(root) {
-    animation-duration: 140ms;
+    display: none;
   }
   &::view-transition-new(root) {
-    animation-duration: 300ms;
+    animation: none;
   }
 }
 

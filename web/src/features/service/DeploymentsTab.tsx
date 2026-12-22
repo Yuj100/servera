@@ -2,15 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, relativeTime, stopwatch } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
-import { still } from '@/lib/motion'
+import { scrolling } from '@/lib/motion'
 import { keys, useDeployments } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { isInProgress } from '@/lib/status'
@@ -52,10 +52,10 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
     return (d: Deployment) => ways.get(titleOf(d, by(d)))!.size > 1
   }, [rows])
   const person = usePeople(ctx.projectId, rows)
-  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))
+  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: scrolling() }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
-  if (failure) return <PageError message={errorMessage(failure)} onRetry={() => void list.refetch()} className="h-full" />
+  if (failure) return <PageError error={failure} onRetry={() => void list.refetch()} className="h-full" />
   if (!list.data) {
     return (
       <Page>
@@ -111,9 +111,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
           />
         ))}
         {(list.data.length === FIRST && !older.data) && (
-          <ActionRow icon={<span className="size-2" />} onPress={() => setAll(true)} disabled={older.isFetching}>
-            Show Older
-          </ActionRow>
+          <ShowMore older onPress={() => setAll(true)} busy={older.isFetching} />
         )}
       </Group>
       {actions.dialogs}

@@ -22,6 +22,7 @@ import { changeTo } from './draft'
 import { FindBar } from './FindBar'
 
 export interface CodeEditorHandle {
+  focus: () => void
   /** Opens the search in this file. */
   find: () => void
   /** Puts the cursor at a line and column, both from 1. */
@@ -128,6 +129,7 @@ export function CodeEditor({
   useImperativeHandle(
     ref,
     () => ({
+      focus: () => view.current?.focus(),
       find: () => view.current && void openSearchPanel(view.current),
       go: (n, column) => {
         const v = view.current

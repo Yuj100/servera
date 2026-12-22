@@ -1,6 +1,5 @@
 import {
   ArrowDownToLine,
-  ArrowUpRight,
   BookOpen,
   Braces,
   Building2,
@@ -29,9 +28,9 @@ import {
   Sun,
   Table2,
   Trash2,
-  Upload,
   type LucideIcon,
 } from 'lucide-react'
+import { DeployIcon, LeaveIcon } from '@/components/ui/acts'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { cn } from '@/lib/cn'
 import type { Glyph, Icon } from './lines'
@@ -53,8 +52,8 @@ const glyphs: Record<Glyph, LucideIcon> = {
   logs: ScrollText,
   variables: Braces,
   settings: Settings,
-  web: ArrowUpRight,
-  deploy: Upload,
+  web: LeaveIcon,
+  deploy: DeployIcon,
   review: FileDiff,
   add: Plus,
   arrange: LayoutDashboard,

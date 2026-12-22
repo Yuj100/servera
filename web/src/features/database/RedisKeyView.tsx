@@ -78,7 +78,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
 
   const gone = detail.error instanceof ApiError && detail.error.status === 404
   if (detail.isError && (gone ? !editing && asking !== 'delete' : !d)) {
-    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
+    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" error={detail.error} message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
   }
   return (
     <div className="flex h-full flex-col">
@@ -166,7 +166,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           <ConfirmDialog
             open={asking === 'discard'}
             onOpenChange={() => setAsking(undefined)}
-            title="Discard what you wrote?"
+            title="Discard What You Wrote?"
             confirmLabel="Discard"
             danger
             onConfirm={() => {

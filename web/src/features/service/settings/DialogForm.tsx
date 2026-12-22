@@ -66,21 +66,23 @@ export function DialogForm({
           {errorMessage(error)}
         </p>
       )}
-      <DialogFooter>
-        {removal && (
-          <Button
-            variant="destructive"
-            className="mr-auto"
-            disabled={send.isPending}
-            loading={remove.isPending}
-            onClick={() => {
-              send.reset()
-              remove.mutate()
-            }}
-          >
-            {removal.label}
-          </Button>
-        )}
+      <DialogFooter
+        aside={
+          removal && (
+            <Button
+              variant="destructive"
+              disabled={send.isPending}
+              loading={remove.isPending}
+              onClick={() => {
+                send.reset()
+                remove.mutate()
+              }}
+            >
+              {removal.label}
+            </Button>
+          )
+        }
+      >
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>

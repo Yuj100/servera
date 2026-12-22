@@ -150,7 +150,7 @@ export function JoinDialog({
         joined ? (
           <span role="status" className="flex items-center gap-2.5">
             <DrawnCheck className="size-5 shrink-0 text-success" />
-            {name} has joined
+            {name} Joined
           </span>
         ) : (
           `Run This on ${name}`

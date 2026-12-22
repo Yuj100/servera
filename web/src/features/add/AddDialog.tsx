@@ -1,6 +1,7 @@
 import * as RD from '@radix-ui/react-dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { overlayClass, sheetClass } from '@/components/ui/Dialog'
+import { DialogOverlay } from '@/components/ui/DialogOverlay'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import { environmentAt, openingEnvironment, useProject } from '@/lib/queries'
@@ -30,7 +31,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
   return (
     <RD.Root open={open && !!place} onOpenChange={change}>
       <RD.Portal>
-        <RD.Overlay className={overlayClass} />
+        <DialogOverlay className={overlayClass} />
         <RD.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {

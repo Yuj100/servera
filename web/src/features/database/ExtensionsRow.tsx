@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Done } from '@/components/ui/DoneButton'
+import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { useFlash } from '@/lib/motion'
@@ -14,7 +15,6 @@ import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import { Anchor } from '../service/settings/fields'
 import { chosen, inShort, isChosen, shelves } from './extensions'
-import { FindField } from './FindField'
 import { sentence } from './format'
 import { Refused } from './Refused'
 import { useStaged } from './useStaged'
@@ -70,7 +70,7 @@ function Shelves({ ctx, all }: { ctx: ServiceContext; all: DBExtension[] }) {
   return (
     <>
       <div className="sticky top-0 z-10 -mt-1 bg-surface pt-1 pb-5">
-        <FindField value={q} onChange={setQ} label="Find an extension" />
+        <SearchField value={q} onChange={setQ} label="Search extensions" />
       </div>
       {found.map((s) => (
         <section key={s.title} className="mb-6 last:mb-0">

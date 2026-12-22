@@ -7,6 +7,7 @@ import { ActionRow, Group, Groups } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { FieldButton } from '@/components/ui/FieldButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
+import { searchRow } from '@/components/ui/SearchField'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { paletteFilter } from '@/lib/paletteFilter'
@@ -103,11 +104,11 @@ function IconRow() {
               {name}
             </FieldButton>
           </PopoverTrigger>
-          <PopoverContent className="w-(--radix-popover-trigger-width)">
-            <Command filter={paletteFilter} label="Icons" loop>
-              <Command.Input autoFocus placeholder="Search" className="h-11 w-full border-b border-border bg-transparent px-4 text-body outline-none placeholder:text-fg-subtle" />
-              <Command.List className="max-h-80 overflow-y-auto p-1.5">
-                <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">No icon matches.</Command.Empty>
+          <PopoverContent className="flex w-(--radix-popover-trigger-width) flex-col">
+            <Command filter={paletteFilter} label="Icons" loop className="flex min-h-0 flex-col">
+              <Command.Input autoFocus placeholder="Search" className={searchRow} />
+              <Command.List className="max-h-80 min-h-0 overflow-y-auto p-1.5">
+                <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">No icon matches</Command.Empty>
                 {item('', 'Automatic')}
                 {all.map((l) => item(l.icon, l.name))}
               </Command.List>

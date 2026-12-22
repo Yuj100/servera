@@ -10,6 +10,8 @@ export interface Entry {
   words: string
   /** What it is as good as called. */
   is?: string
+  /** Who has it: an admin of the workspace, its owner, whoever has a second step. Everyone, without it. */
+  needs?: 'admin' | 'owner' | 'two-step'
 }
 
 // ---- the installation -----------------------------------------------------------------------------
@@ -19,6 +21,15 @@ export interface Rights {
   admin: boolean
   /** In the workspace that is open. */
   role?: Role
+  /** The person signs in with a second step. */
+  twoStep?: boolean
+}
+
+/** Whether what an entry leads to is there for this person. */
+export function mayDo({ needs }: Entry, { role, twoStep }: Pick<Rights, 'role' | 'twoStep'>): boolean {
+  if (needs === 'owner') return role === 'owner'
+  if (needs === 'admin') return role === 'owner' || role === 'admin'
+  return needs !== 'two-step' || !!twoStep
 }
 
 export function mayOpen(pane: SettingsPane, { admin, role }: Rights): boolean {
@@ -37,7 +48,7 @@ export function mayOpen(pane: SettingsPane, { admin, role }: Rights): boolean {
   }
 }
 
-const e = (name: string, words: string, is?: string): Entry => ({ name, words, is })
+const e = (name: string, words: string, more: Omit<Entry, 'name' | 'words'> = {}): Entry => ({ name, words, ...more })
 
 /** A pane of Settings: the pane itself, then what is set in it. */
 export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = {
@@ -46,8 +57,8 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Name and picture', 'display name rename avatar photo image'),
     e('Email', 'mail address'),
     e('Password', 'change password reset password'),
-    e('Two-Step Sign-In', '2fa two factor mfa totp authenticator otp security'),
-    e('Recovery codes', 'two step backup codes'),
+    e('Two-step sign-in', '2fa two factor mfa totp authenticator otp security'),
+    e('Recovery codes', 'two step backup codes', { needs: 'two-step' }),
     e('Where you are signed in', 'sessions browsers devices sign out everywhere'),
     e('Connect iPhone or Mac', 'apps ios ipad mobile phone pair qr'),
   ],
@@ -72,18 +83,18 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Sources', 'git repositories images'),
     e('GitHub', 'github app organization repositories'),
     e('Git servers', 'gitlab gitea forgejo bitbucket'),
-    e('Registries', 'docker hub ghcr container registry private images credentials'),
+    e('Container registries', 'docker hub ghcr registry private images credentials'),
   ],
   people: [
-    e('People', 'users workspace', 'team'),
+    e('People', 'users workspace', { is: 'team' }),
     e('Members', 'team users roles owner admin viewer remove leave'),
-    e('Invitations', 'invite people add member'),
-    e('Workspace name and picture', 'rename workspace logo icon'),
-    e('Delete workspace', 'remove workspace'),
+    e('Invite People', 'invitations add member', { needs: 'admin' }),
+    e('Workspace', 'name and picture rename logo icon', { needs: 'admin' }),
+    e('Delete Workspace…', 'remove workspace', { needs: 'owner' }),
   ],
   'sign-in': [
     e('Sign-In', 'login authentication security'),
-    e('Identity providers', 'sso single sign on oidc saml openid google okta entra azure microsoft keycloak'),
+    e('Add Provider', 'identity providers sso single sign on oidc saml openid google okta entra azure microsoft keycloak'),
     e('Passwords', 'disable passwords sso only'),
     e('SCIM', 'provisioning directory sync groups'),
   ],
@@ -103,10 +114,10 @@ export const PROJECT_PLACES = {
 /** What is set in a project's panes. The first one of a pane is the pane itself, but for General. */
 export const PROJECT: Record<ProjectPane, Entry[]> = {
   general: [
-    e('Project name', 'rename project', 'name'),
-    e('Project picture', 'logo icon image'),
-    e('Move to workspace', 'transfer project'),
-    e('Delete project', 'remove project danger', 'delete'),
+    e('Project name', 'rename project', { is: 'name', needs: 'admin' }),
+    e('Project picture', 'logo icon image', { needs: 'admin' }),
+    e('Move to workspace', 'transfer project', { needs: 'admin' }),
+    e('Delete Project…', 'remove project danger', { is: 'delete', needs: 'admin' }),
   ],
   variables: [e('Shared Variables', 'env environment variables secrets config')],
   environments: [
@@ -182,7 +193,7 @@ export const SERVICE: ServiceSetting[] = [
   s('database', 'Update automatically', 'auto update newest image maintenance window patch', database, 'source.autoUpdate'),
   s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish', app),
   set('networking.port', 'listen http target port expose', app),
-  s('networking', 'TCP proxy', 'public port external connect from outside expose', app),
+  s('networking', 'TCP Proxy', 'public port external connect from outside expose', app),
   s('networking', 'Public access', 'tcp proxy public port external connect from outside internet tls expose publish', database, 'public'),
   s('networking', 'Private address', 'private network internal hostname private dns', running, 'private'),
   set('deploy.startCommand', 'run cmd entrypoint', (k) => started(k) || database(k)),
@@ -207,8 +218,8 @@ export const SERVICE: ServiceSetting[] = [
   s('database', 'Connection pooling', 'pgbouncer pooler pool max connections', engine('postgres'), 'pooling'),
   s('database', 'Extensions', 'pgvector vector postgis timescaledb pg_cron', engine('postgres'), 'extensions'),
   // The section has a place of its own, Backups, which its address leads to.
-  s('backups', 'Backup schedule', 'automatic backups daily hourly', database),
-  s('backups', 'Keep backups for', 'retention days', database),
+  s('backups', 'Back up', 'backup schedule automatic backups daily hourly', database),
+  s('backups', 'Keep for', 'keep backups for retention days', database),
   s('backups', 'Point-in-time recovery', 'pitr wal archive restore', engine('postgres')),
   s('backups', 'Test a restore', 'drill verify check backups', database),
   s('alerts', 'Alerts', 'monitor threshold notify', running),
@@ -236,10 +247,10 @@ export const FIRST_WORDS: Record<string, string> = {
 export const PLACE_IS: Partial<Record<ServiceTab, string>> = { variables: 'env', backups: 'restore' }
 
 /** A volume's settings, all in its last place. */
-export const VOLUME: Entry[] = [e('Mount path', 'folder directory attach'), e('Server', 'move to another server node machine')]
+export const VOLUME: Entry[] = [e('Mounted at', 'mount path folder directory attach'), e('Server', 'move to another server node machine')]
 /** And in its Backups, which a volume of a database does not have. */
 export const VOLUME_BACKUPS: Entry[] = [
-  e('Backup schedule', 'automatic backups daily hourly'),
-  e('Keep backups for', 'retention days'),
-  e('Pause while copying', 'stop service during backup consistent'),
+  e('Back up', 'backup schedule automatic backups daily hourly'),
+  e('Keep for', 'keep backups for retention days'),
+  e('While copying', 'pause while copying stop service during backup consistent'),
 ]

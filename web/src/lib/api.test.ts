@@ -39,5 +39,5 @@ test('an error reads as a sentence; a field or a host keeps its spelling', () =>
   expect(errorMessage(new Error('mountPath must be absolute'))).toBe('mountPath must be absolute')
   expect(errorMessage(new Error('api.example.com is taken'))).toBe('api.example.com is taken')
   expect(errorMessage(new Error('https://example.com does not answer'))).toBe('https://example.com does not answer')
-  expect(errorMessage(undefined)).toBe('Something went wrong')
+  expect(errorMessage(undefined)).toBe('Servera could not do this')
 })

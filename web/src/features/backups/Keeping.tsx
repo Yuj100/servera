@@ -142,7 +142,7 @@ function PointInTime({ subject, recovery, error, backup, save, saved, locked }: 
       <ConfirmDialog
         open={off}
         onOpenChange={setOff}
-        title="Turn off point-in-time recovery?"
+        title="Turn Off Point-in-Time Recovery?"
         description={`${name} can then only go back to its backups. With the next deploy it restarts, and its log${recovery?.walShipping?.archiveBytes ? ` (${bytes(recovery.walShipping.archiveBytes)})` : ''} is deleted.`}
         confirmLabel="Turn Off"
         danger

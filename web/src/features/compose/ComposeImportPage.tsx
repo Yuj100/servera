@@ -1,16 +1,18 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouter, useSearch, type LinkProps } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
 import { Page } from '@/components/Page'
-import { arrive } from '@/features/add/arrive'
+import { arrive, staying } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { changesPill } from '@/features/project/changesPill'
+import { atEdge, BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage, isApiError } from '@/lib/api'
+import { isAway } from '@/lib/away'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
@@ -26,7 +28,7 @@ import { FileValues } from './FileValues'
 import { ImportPill, ProjectName } from './ImportPill'
 import { PlanMap } from './PlanMap'
 import { PlannedServiceDialog } from './PlannedServiceDialog'
-import { isAway, isGone, leftOut, readProblem, whyNot, type Problem } from './problem'
+import { isGone, leftOut, readProblem, whyNot, type Problem } from './problem'
 import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
@@ -56,6 +58,8 @@ function Import({ projectId }: { projectId?: string }) {
   const narrow = useMediaQuery('(max-width: 47.99rem)')
   const editor = useRef<HTMLTextAreaElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
+
+  const from: LinkProps = projectId ? { to: '/projects/$projectId', params: { projectId } } : { to: '/new' }
 
   const { history } = useRouter()
   const [visit] = useState(() => history.location.state.__TSR_key)
@@ -202,8 +206,6 @@ function Import({ projectId }: { projectId?: string }) {
   // ---- importing --------------------------------------------------------------------------------
 
   const called = useMemo(() => (plan ? projectName(plan.content, origin, plan.plan) : ''), [plan, origin])
-  /** Whether the page is still open. */
-  const here = () => history.location.state.__TSR_key === visit
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
@@ -226,15 +228,16 @@ function Import({ projectId }: { projectId?: string }) {
     },
     // The pill says a failure itself.
     meta: { silent: true },
-    onError: (err) => {
-      if (!here()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
+    onMutate: () => staying(history),
+    onError: (err, _, here) => {
+      if (!here?.()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
       if (!isGone(err)) return
       // One made here is made anew by the next try.
       made.current = undefined
       // Of a given one, reading the file again says so.
       if (projectId) void preview.refetch()
     },
-    onSuccess: (id) => {
+    onSuccess: (id, _, here) => {
       if (!id) return
       sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })
@@ -264,7 +267,7 @@ function Import({ projectId }: { projectId?: string }) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Not with a file in hand: it is kept nowhere else.
     if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
-    void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
+    void navigate(from)
   })
   // Pasted anywhere, it is the file.
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
@@ -319,6 +322,7 @@ function Import({ projectId }: { projectId?: string }) {
       }}
     >
       <h1 className="sr-only">Compose File</h1>
+      <BackArrow to={from} className={cn(atEdge, 'transition-opacity', begun && 'pointer-events-none invisible opacity-0')} />
       {/* Under the bar, and like it: what scrolls fades as it comes near. */}
       {begun && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 animate-fade-in *:pointer-events-auto md:hidden">

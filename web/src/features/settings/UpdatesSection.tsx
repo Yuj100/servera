@@ -1,4 +1,5 @@
-import { ArrowUpRight, FileText, History, RefreshCw, SquareTerminal } from 'lucide-react'
+import { FileText, History, RefreshCw, SquareTerminal } from 'lucide-react'
+import { LeaveIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Group, Groups, Row } from '@/components/Pane'
@@ -30,7 +31,7 @@ type Asks = 'update' | 'servers' | 'news' | 'terminal' | 'last'
 export function UpdatesSection() {
   const { v, u, error, retry, away, greets, check, checking, follow } = useUpgrade()
   const [asks, setAsks] = useState<Asks | null>(null)
-  if (!v || !u) return error ? <PageError message={errorMessage(error)} onRetry={retry} /> : <Waiting />
+  if (!v || !u) return error ? <PageError error={error} onRetry={retry} /> : <Waiting />
 
   const known = standing(v, u)
   // Servera itself did not answer the check: what stood there before is not news of now.
@@ -51,7 +52,7 @@ export function UpdatesSection() {
           </MenuItem>
         ),
         at.is === 'new' && (
-          <MenuItem key="github" icon={<ArrowUpRight />} onSelect={() => window.open(at.release.url, '_blank', 'noopener')}>
+          <MenuItem key="github" icon={<LeaveIcon />} onSelect={() => window.open(at.release.url, '_blank', 'noopener')}>
             Open on GitHub
           </MenuItem>
         ),

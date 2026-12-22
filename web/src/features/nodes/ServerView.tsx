@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, HardDrive, Hammer, Layers } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { HardDrive, Hammer, Layers } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
+import { BackArrow } from '@/components/ui/BackArrow'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { Done } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -77,11 +79,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
     <Page>
       <Groups>
         <header className="flex items-center gap-3.5">
-          {many && (
-            <Link to="/servers" aria-label="All servers" className="-mr-1.5 -ml-2.5 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-              <ChevronLeft className="size-5" />
-            </Link>
-          )}
+          {many && <BackArrow label="All servers" to={{ to: '/servers' }} className="-mr-1.5 -ml-2.5" />}
           <span role="img" aria-label={now.word ?? 'Online'} title={now.word ?? 'Online'} className={cn('size-3 shrink-0 rounded-full', toneBg[now.tone === 'change' ? 'neutral' : now.tone], now.busy && 'animate-pulse-dot')} />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
             <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em] break-words">{n.name}</h1>
@@ -108,7 +106,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
             <Takes
               node={n}
               contents={contents.data}
-              error={contents.isError ? errorMessage(contents.error) : undefined}
+              error={contents.error}
               retry={() => void contents.refetch()}
               away={away}
               measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
@@ -322,8 +320,8 @@ function Takes({
 }: {
   node: ClusterNode
   contents: NodeContents | undefined
-  error: string | undefined
-  retry: () => void
+  error: unknown
+  retry: () => unknown
   away: boolean
   measure: Measure
   space: FreeSpace
@@ -336,7 +334,11 @@ function Takes({
   if (!contents) {
     // As many as there will be, where they will be.
     const count = measure === 'disk' ? n.volumes + 1 : n.services
-    return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
+    return error ? (
+      <Group>
+        <Unread title="What runs here" error={error} onRetry={retry} />
+      </Group>
+    ) : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
   }
   const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
   // Said above: nothing waits for it.
@@ -349,7 +351,7 @@ function Takes({
       {shown.map((t) => (
         <TakerRow key={t.key} taker={t} />
       ))}
-      {shown.length < named.length && <ActionRow onPress={() => setAll(true)}>Show {named.length - shown.length} More</ActionRow>}
+      <ShowMore left={named.length - shown.length} onPress={() => setAll(true)} />
       {rest.map((t) => (
         <Row
           key={t.key}

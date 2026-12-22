@@ -17,17 +17,15 @@ const widths = {
 export function Page({
   children,
   width = 'column',
-  className,
   ref,
 }: {
   children: ReactNode
   width?: keyof typeof widths
-  className?: string
   ref?: Ref<HTMLDivElement>
 }) {
   return (
     <div ref={ref} className="h-full overflow-y-auto overscroll-contain">
-      <div className={cn('mx-auto w-full px-5 pt-6 pb-(--foot) sm:px-8 sm:pt-10', widths[width], className)}>{children}</div>
+      <div className={cn('mx-auto w-full px-5 pt-6 pb-(--foot) sm:px-8 sm:pt-10', widths[width])}>{children}</div>
     </div>
   )
 }

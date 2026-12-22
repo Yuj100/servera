@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 
 /** Whether the person asked for less motion: what moves then only changes. */
 export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/** How the page goes to something on it. */
+export const scrolling = (): ScrollBehavior => (still() ? 'auto' : 'smooth')
 
 type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => { ready?: Promise<unknown> } }
 

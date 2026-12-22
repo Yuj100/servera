@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Fact, FactLine, Facts, HIDDEN, ShowButton } from '@/components/Facts'
+import { HIDDEN, ShowButton, Value } from '@/components/ConnectFacts'
+import { Fact, Facts } from '@/components/Fact'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Segmented } from '@/components/ui/Tabs'
@@ -49,17 +50,19 @@ function Ways({ name, b }: { name: string; b: BucketInfo }) {
           </Button>
         </div>
       )}
-      <Facts wide>
+      <Facts>
         {facts.map((f) =>
           f.key === 'SECRET_ACCESS_KEY' && way === 'values' ? (
-            <Fact key={f.key} name={f.name} text={f.text} shown={shown ? f.text : HIDDEN}>
+            <Value key={f.key} name={f.name} text={f.text} shown={shown ? f.text : HIDDEN}>
               <ShowButton shown={shown} onChange={setShown} />
-            </Fact>
+            </Value>
           ) : (
-            <Fact key={f.key} name={f.name} text={f.text} shown={way === 'references' ? <Joints text={f.text} at={/(?=\.)|(?<=_)/} /> : undefined} />
+            <Value key={f.key} name={f.name} text={f.text} shown={way === 'references' ? <Joints text={f.text} at={/(?=\.)|(?<=_)/} /> : undefined} />
           ),
         )}
-        <FactLine name="URL style">Path</FactLine>
+        <Fact name="URL style">
+          <span className="text-fg-muted">Path</span>
+        </Fact>
       </Facts>
     </div>
   )

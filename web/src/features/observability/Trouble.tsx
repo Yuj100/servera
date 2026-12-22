@@ -1,7 +1,6 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { ActionRow, Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { relativeTime } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
@@ -49,11 +48,7 @@ export function Trouble({ trouble: { failures, silent, unread, retry }, view, ch
             to={place(f, view)}
           />
         ))}
-        {shown.length < kept.failures.length && (
-          <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>
-            Show {rest} More
-          </ActionRow>
-        )}
+        <ShowMore left={kept.failures.length - shown.length} onPress={() => setAll(true)} />
         {kept.unread && (
           <Row title="Errors cannot be read">
             <Retry onRetry={retry} />

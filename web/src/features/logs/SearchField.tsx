@@ -163,6 +163,8 @@ export function SearchField({
               setText('')
               search('')
               input.current?.focus()
+              // All lines are what was asked for, not offers over them.
+              setOpen(false)
             }}
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg"
           >

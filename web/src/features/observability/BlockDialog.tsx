@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -90,15 +89,12 @@ function BlockForm({ block, services, onSave, onCancel }: { block: DashboardBloc
           <MenuRoot>
             <MenuTrigger
               id={`${id}-services`}
-              className="flex h-10 w-full items-center gap-2 rounded-control bg-[var(--field)] px-3.5 text-left text-body transition-[box-shadow] focus:outline-none focus-visible:shadow-[inset_0_0_0_1.5px_var(--fg)] data-[state=open]:shadow-[inset_0_0_0_1.5px_var(--fg)]"
+              className="select-chevron h-10 w-full truncate rounded-control bg-[var(--field)] bg-no-repeat pr-8 pl-3.5 text-left text-body transition-[box-shadow] pointer-coarse:text-subtitle focus:outline-none focus-visible:shadow-[inset_0_0_0_1.5px_var(--fg)] data-[state=open]:shadow-[inset_0_0_0_1.5px_var(--fg)]"
             >
-              <span className="min-w-0 flex-1 truncate">
-                {services
-                  .filter((s) => chosen.includes(s.id))
-                  .map((s) => s.name)
-                  .join(', ') || 'All'}
-              </span>
-              <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />
+              {services
+                .filter((s) => chosen.includes(s.id))
+                .map((s) => s.name)
+                .join(', ') || 'All'}
             </MenuTrigger>
             <MenuContent align="start" className="max-h-80 w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
               <MenuCheckItem checked={chosen.length === 0} onChange={() => setChosen([])}>

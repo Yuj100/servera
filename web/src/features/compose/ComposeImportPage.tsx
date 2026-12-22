@@ -1,10 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch, type LinkProps } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
 import { Page } from '@/components/Page'
-import { arrive, staying } from '@/features/add/arrive'
+import { arrive } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { changesPill } from '@/features/project/changesPill'
@@ -33,7 +33,21 @@ import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
-const IMPORT = ['compose-import']
+const IMPORT = 'compose-import'
+
+/** An import as it was begun: whoever leaves the page and comes back to it finds it so. */
+interface Begun {
+  name: string
+  typed: Record<string, string>
+  choices: Record<string, ComposeChoice>
+  plan: ComposePreview | undefined
+  into: Into
+}
+
+/** The project made for an import, once there is one: a second try goes into the same one. */
+interface Into {
+  made?: { id: string; name: string }
+}
 
 export function ComposeImportPage() {
   const { project } = useSearch({ strict: false }) as { project?: string }
@@ -63,6 +77,18 @@ function Import({ projectId }: { projectId?: string }) {
 
   const { history } = useRouter()
   const [visit] = useState(() => history.location.state.__TSR_key)
+  // The import belongs to the visit, not to the page: it goes on while one is away, and is still under
+  // way for whoever comes back.
+  const mutations = qc.getMutationCache()
+  const mine = useMemo(() => ({ mutationKey: [IMPORT, visit] }), [visit])
+  const [before] = useState(() => {
+    const then = mutations.findAll(mine).at(-1)?.state
+    // After one that went well the page begins anew.
+    return then?.status === 'success' ? undefined : (then?.variables as Begun | undefined)
+  })
+  const last = useMutationState({ filters: mine, select: ({ state }) => ({ status: state.status, error: state.error }) }).at(-1)
+  const importing = last?.status === 'pending'
+  const forget = () => mutations.findAll(mine).forEach((m) => mutations.remove(m))
   const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? drafted(visit))
   /** What a phone shows: of a file that came whole its map, unless it has to be mended. */
   const [view, setView] = useState<'file' | 'map'>(content.trim() ? 'map' : 'file')
@@ -71,9 +97,9 @@ function Import({ projectId }: { projectId?: string }) {
   useEffect(() => draft(visit, content), [visit, content])
   /** Where the file came from, for the project's name. */
   const [origin, setOrigin] = useState<string>()
-  const [typed, setTyped] = useState<Record<string, string>>({})
-  const [choices, setChoices] = useState<Record<string, ComposeChoice>>({})
-  const [name, setName] = useState<string>()
+  const [typed, setTyped] = useState<Record<string, string>>(before?.typed ?? {})
+  const [choices, setChoices] = useState<Record<string, ComposeChoice>>(before?.choices ?? {})
+  const [name, setName] = useState(before?.name)
   const [open, setOpen] = useState<string>()
   const [asked, setAsked] = useState(false)
 
@@ -120,9 +146,8 @@ function Import({ projectId }: { projectId?: string }) {
   })
 
   // The last plan that could be read stays on the map while the file is being changed.
-  const [plan, setPlan] = useState<ComposePreview>()
+  const [plan, setPlan] = useState(before?.plan)
   // While it is imported its services already have their names in the project, and it stays as it was.
-  const importing = useIsMutating({ mutationKey: IMPORT }) > 0
   if (preview.data && preview.data !== plan && content.trim() && !importing) setPlan(preview.data)
   if (!content.trim() && plan) setPlan(undefined)
 
@@ -206,53 +231,52 @@ function Import({ projectId }: { projectId?: string }) {
   // ---- importing --------------------------------------------------------------------------------
 
   const called = useMemo(() => (plan ? projectName(plan.content, origin, plan.plan) : ''), [plan, origin])
-  /** The project made for this import: a second try goes into the same one. */
-  const made = useRef<{ id: string; name: string }>(undefined)
+  const into = useRef<Into>(before?.into ?? {})
+  const here = () => history.location.state.__TSR_key === visit
   const run = useMutation({
-    mutationKey: IMPORT,
-    mutationFn: async () => {
+    ...mine,
+    mutationFn: async ({ name: wanted, into }: Begun) => {
       // The file as it is now, planned again: what is wrong with it is said before anything exists.
       const fresh = await qc.fetchQuery(read(now)).catch(() => undefined)
       if (!fresh || unanswered(fresh.plan.variables, typed).length > 0) return undefined
-      const wanted = name?.trim() || called
-      if (!projectId && !made.current) {
+      if (!projectId && !into.made) {
         const { project: p } = await api.createProject({ name: wanted, workspaceId: workspace?.id })
-        made.current = { id: p.id, name: wanted }
-      } else if (made.current && made.current.name !== wanted) {
-        await api.updateProject(made.current.id, { name: wanted })
-        made.current.name = wanted
+        into.made = { id: p.id, name: wanted }
+      } else if (into.made && into.made.name !== wanted) {
+        await api.updateProject(into.made.id, { name: wanted })
+        into.made.name = wanted
       }
-      const id = projectId ?? made.current!.id
+      const id = projectId ?? into.made!.id
       await api.importCompose(id, { content, values: answers(fresh.plan.variables, typed), choices })
       return id
     },
-    // The pill says a failure itself.
+    // The pill says a failure itself, and still does to whoever comes back later.
     meta: { silent: true },
-    onMutate: () => staying(history),
-    onError: (err, _, here) => {
-      if (!here?.()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
+    gcTime: Infinity,
+    onError: (err, { into }) => {
+      if (!here()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
       if (!isGone(err)) return
       // One made here is made anew by the next try.
-      made.current = undefined
+      into.made = undefined
       // Of a given one, reading the file again says so.
       if (projectId) void preview.refetch()
     },
-    onSuccess: (id, _, here) => {
+    onSuccess: (id, { into }) => {
       if (!id) return
       sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
       // Under way until the project is there, so that nothing is pressed again.
-      return arrive(here(), made.current?.name ?? pluralize(services.length, 'service'), () => navigate({ to: '/projects/$projectId', params: { projectId: id } }))
+      return arrive(here(), into.made?.name ?? pluralize(services.length, 'service'), () => navigate({ to: '/projects/$projectId', params: { projectId: id } }))
     },
   })
   // That a given project is gone is said with the file already.
-  const failed = run.error && !(projectId && isGone(run.error)) ? whyNot(run.error) : undefined
+  const failed = last?.error && !(projectId && isGone(last.error)) ? whyNot(last.error) : undefined
   const press = () => {
-    if (services.length === 0 || run.isPending) return
+    if (services.length === 0 || importing) return
     if (problem) return
     const first = unanswered(variables, typed)[0]
-    if (!first) return run.mutate()
+    if (!first) return run.mutate({ name: name?.trim() || called, typed, choices, plan, into: into.current })
     setAsked(true)
     setView('file')
     requestAnimationFrame(() => document.getElementById(`value-${first.name}`)?.focus())
@@ -306,7 +330,7 @@ function Import({ projectId }: { projectId?: string }) {
         )
       }
       count={services.length}
-      run={{ isPending: run.isPending, error: failed, reset: run.reset }}
+      run={{ isPending: importing, error: failed, reset: forget }}
       onImport={trouble ? undefined : press}
     />
   )

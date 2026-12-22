@@ -167,7 +167,7 @@ export function JoinDialog({
           </>
         )}
         <DialogFooter>
-          <Button onClick={close}>{joined ? 'Close' : 'Done'}</Button>
+          <DialogCancel onClick={close}>{joined ? 'Close' : 'Done'}</DialogCancel>
           {joined && !here && (
             <Button variant="primary" onClick={() => void navigate({ to: '/servers/$serverId', params: { serverId: id } })}>
               Open

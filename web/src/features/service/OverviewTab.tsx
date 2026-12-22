@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -219,8 +218,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
   const [all, setAll] = useState(false)
   const generate = useMutation({
     mutationFn: () => api.createDomain(service.id, envId, {}),
-    onSuccess: (dm) => {
-      toast.success(`${dm.hostname} added`)
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.domains(service.id, envId) })
       void qc.invalidateQueries({ queryKey: keys.canvas(ctx.projectId, envId) })
     },

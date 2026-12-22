@@ -133,6 +133,10 @@ How to write an entry:
 
 ### Fixed
 
+- With seven tabs open, nothing loaded any more. Every open tab kept a connection for its live updates, and a browser has six for
+  one address. Now only the tab you look at keeps one.
+- While Servera did not answer, an open page went on showing everything as fine. It now says so within a
+  second or two, and catches up when Servera is back.
 - **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
   listed as failed with "context canceled", and sends no failure alert.
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling

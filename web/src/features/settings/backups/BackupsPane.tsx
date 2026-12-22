@@ -213,7 +213,6 @@ function RemoveDialog({ open, onOpenChange, target }: { open: boolean; onOpenCha
     mutationFn: api.deleteBackupTarget,
     onSuccess: () => {
       onOpenChange(false)
-      toast.success(`${name} removed`)
       for (const k of [keys.backupTarget, keys.backupOverview]) void qc.invalidateQueries({ queryKey: k })
     },
   })

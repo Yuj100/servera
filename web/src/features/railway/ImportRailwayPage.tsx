@@ -154,16 +154,16 @@ function Question({
   return (
     <div className="relative h-full">
       <div className="h-full overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full max-w-[600px] px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]">
-          <header className="relative flex min-h-9 items-center justify-center px-10">
-            <BackArrow onBack={onBack} className="absolute left-0 -ml-2" />
-            <h1 ref={heading} tabIndex={-1} className="min-w-0 text-center text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
+        <div className={cn('mx-auto w-full px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]', narrow ? 'max-w-[464px]' : 'max-w-[600px]')}>
+          <header className="flex min-h-9 items-center gap-1">
+            <BackArrow onBack={onBack} className="-ml-2.5" />
+            <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
               {title}
             </h1>
-            {action && <span className="absolute right-0 -mr-2">{action}</span>}
+            {action && <span className="-mr-2">{action}</span>}
           </header>
-          {line && <p className="mt-2 text-center text-lead text-balance text-fg-muted">{line}</p>}
-          <div className={cn('mt-8 animate-rise', narrow && 'mx-auto max-w-[340px]')}>{children}</div>
+          {line && <p className="mt-2 text-lead text-balance text-fg-muted">{line}</p>}
+          <div className="mt-8 animate-rise">{children}</div>
         </div>
       </div>
       {foot}

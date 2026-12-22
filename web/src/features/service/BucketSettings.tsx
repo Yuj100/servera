@@ -93,7 +93,7 @@ function KeysRow({ ctx }: { ctx: ServiceContext }) {
     meta: { silent: true },
     onSuccess: ({ redeployed }) => {
       void qc.invalidateQueries({ queryKey: keys.bucket(service.id, env) })
-      toast.success(redeployed?.length ? `New keys: deploying ${who(redeployed)} with them` : 'The bucket has new keys')
+      toast.success(redeployed?.length ? `The bucket has new keys. Deploying ${who(redeployed)} with them` : 'The bucket has new keys')
     },
     onSettled: () => setAsking(false),
   })

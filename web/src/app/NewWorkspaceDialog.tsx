@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { GitHubAccountChecklist } from '@/components/GitHubAccounts'
 import { Button } from '@/components/ui/Button'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -59,7 +58,6 @@ function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone:
       await qc.invalidateQueries({ queryKey: keys.me })
       setCurrentWorkspace(ws.id)
       onDone()
-      toast.success(`${ws.name} created`)
       void navigate({ to: '/' })
     },
   })

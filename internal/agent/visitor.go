@@ -2,6 +2,7 @@ package agent
 
 import (
 	_ "embed"
+	"maps"
 	"net/http"
 	"strings"
 )
@@ -39,23 +40,23 @@ func wantsPage(r *http.Request) bool {
 var browsers = obj{"method": []string{http.MethodGet}, "header": obj{"Accept": []string{"*text/html*"}}}
 
 // pageAnswer is the edge's answer with a page; status may be a placeholder.
-func pageAnswer(status any, page string) obj {
-	return obj{
-		"handler":     "static_response",
-		"status_code": status,
-		"headers": obj{
-			"Content-Type":  []string{"text/html; charset=utf-8"},
-			"Cache-Control": []string{"no-store"},
-			pageHeader:      []string{"1"},
-		},
-		"body": page,
-	}
+func pageAnswer(status any, page string, headers obj) obj {
+	all := obj{}
+	maps.Copy(all, headers)
+	maps.Copy(all, obj{
+		"Content-Type":  []string{"text/html; charset=utf-8"},
+		"Cache-Control": []string{"no-store"},
+		pageHeader:      []string{"1"},
+	})
+	return obj{"handler": "static_response", "status_code": status, "headers": all, "body": page}
 }
 
-// pageOr answers browsers with the page and everything else with plain.
+// pageOr answers browsers with the page and everything else with plain. The page keeps plain's other
+// headers: a crawler asks for HTML too, and Retry-After tells it to come back.
 func pageOr(page string, plain obj) obj {
+	headers, _ := plain["headers"].(obj)
 	return obj{"handler": "subroute", "routes": []obj{
-		{"match": []obj{browsers}, "handle": []obj{pageAnswer(plain["status_code"], page)}, "terminal": true},
+		{"match": []obj{browsers}, "handle": []obj{pageAnswer(plain["status_code"], page, headers)}, "terminal": true},
 		{"handle": []obj{plain}},
 	}}
 }
@@ -68,7 +69,7 @@ func errorPages() obj {
 		for k, v := range browsers {
 			match[k] = v
 		}
-		return obj{"match": []obj{match}, "handle": []obj{pageAnswer("{http.error.status_code}", html)}, "terminal": true}
+		return obj{"match": []obj{match}, "handle": []obj{pageAnswer("{http.error.status_code}", html, nil)}, "terminal": true}
 	}
 	return obj{"routes": []obj{
 		page(awayPage, "502", "503", "504"),

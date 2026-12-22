@@ -262,7 +262,7 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return nil, errors.New("the database is not running")
 	}
-	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-restore"); err != nil {
+	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-import"); err != nil {
 		return nil, fmt.Errorf("safety backup failed, nothing was copied: %w", err)
 	}
 	denv, err := s.store.DeploymentEnv(ctx, dep.ID)

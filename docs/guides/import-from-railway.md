@@ -129,7 +129,7 @@ written to can differ by the writes made during the copy; the cutover's pause av
 
 For Postgres, MySQL, MariaDB, MongoDB and Redis services, Servera can pull the whole database from a
 connection URL (`redis://default:…@host:port` for Redis, `mysql://root:…@host:port` for MySQL and
-MariaDB), from the service's Backups tab (**Import data from URL**) or through the API:
+MariaDB), from the database's Backups (⋯ → **Import Data…**) or through the API:
 
 ```
 POST /api/v1/services/{id}/import-data?environment={env}

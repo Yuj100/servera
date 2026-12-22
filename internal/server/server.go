@@ -181,6 +181,8 @@ type Server struct {
 	cfCache cloudflareCache
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
+	// restores are what is being restored now, and how it ended (restoring.go).
+	restores restores
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }

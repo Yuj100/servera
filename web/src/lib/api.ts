@@ -18,6 +18,7 @@ import type {
   ServiceChanges,
   Backup,
   BackupAccepted,
+  BackedUp,
   BackupOverview,
   SFTPHostKey,
   BackupTargetState,
@@ -152,8 +153,8 @@ export function onUnauthorized(fn: () => void) {
   unauthorizedHandler = fn
 }
 
-async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   let body: string | Blob | undefined
   if (opts.blob) {
     // Bytes as they are (a workspace logo), with their own type.
@@ -603,13 +604,18 @@ export const api = {
     request<BackupAccepted>('POST', `/services/${id}/base-backups`, { query: env(environmentId) }),
   recovery: (id: UUID, environmentId: UUID) =>
     request<RecoveryInfo>('GET', `/services/${id}/recovery`, { query: env(environmentId) }),
-  /** Restores a Postgres service to a point in time into a NEW service; the source is untouched. */
-  pointInTimeRestore: (id: UUID, environmentId: UUID, targetTime: string) =>
-    request<Service>('POST', `/services/${id}/pitr`, {
-      query: env(environmentId),
-      body: { targetTime } satisfies Schemas['PitrRequest'],
-    }),
+  /** A new database as this one was at a moment; this one is untouched. */
+  pointInTimeRestore: (id: UUID, environmentId: UUID, input: Schemas['PitrRequest']) =>
+    request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: input }),
   restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
+  /** Deletes the backup here and its copy elsewhere. */
+  deleteBackup: (backupId: UUID) => request<void>('DELETE', `/backups/${backupId}`),
+  /** Where the browser downloads a backup's file, once the first byte was given: what is wrong is said here. */
+  backupFile: async (backupId: UUID) => {
+    const path = `/backups/${backupId}/download`
+    await request<void>('GET', path, { headers: { Range: 'bytes=0-0' } })
+    return buildUrl(path)
+  },
   /** Copies a whole Postgres/MongoDB database from a connection URL (a safety backup is taken first). */
   importData: (id: UUID, environmentId: UUID, sourceUrl: string) =>
     request<Schemas['ImportDBResult']>('POST', `/services/${id}/import-data`, {
@@ -625,6 +631,7 @@ export const api = {
   recoveryKey: () => request<RecoveryKey>('GET', '/settings/recovery-key'),
   markRecoveryKitSaved: () => request<{ kitSavedAt: string }>('POST', '/settings/recovery-key/saved'),
   backupOverview: () => request<BackupOverview>('GET', '/settings/backups/overview'),
+  backupCoverage: () => request<BackedUp[]>('GET', '/settings/backups/coverage'),
   sftpHostKey: (input: { host: string; port: number }) => request<SFTPHostKey>('POST', '/settings/backup-target/host-key', { body: input }),
   controlPlaneBackups: () => request<ControlPlaneBackup[]>('GET', '/settings/control-plane-backups'),
   createControlPlaneBackup: () => request<ControlPlaneBackup>('POST', '/settings/control-plane-backups'),

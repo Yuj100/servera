@@ -527,6 +527,34 @@ func (r *Runtime) DeleteBackup(ctx context.Context, backupDir string, req protoc
 	return err
 }
 
+// readBackup returns a piece of a backup file. Paths are confined to the backup directory.
+func readBackup(backupDir string, req protocol.ReadBackupRequest) (*protocol.ReadBackupResult, error) {
+	if req.Offset < 0 || req.Length < 0 || req.Location == "" {
+		return nil, errors.New("invalid read of a backup")
+	}
+	f, err := os.Open(filepath.Join(backupDir, filepath.Clean("/"+req.Location)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("the backup's file is not on this server")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("not a backup file")
+	}
+	buf := make([]byte, min(int64(req.Length), protocol.ReadBackupMax, max(0, st.Size()-req.Offset)))
+	n, err := f.ReadAt(buf, req.Offset)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return &protocol.ReadBackupResult{Size: st.Size(), Data: buf[:n]}, nil
+}
+
 // importCommand streams a dump from SOURCE_URL straight into the local database.
 // pipefail makes a failing dump fail the whole import.
 func importCommand(engine string) ([]string, error) {

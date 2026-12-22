@@ -149,6 +149,8 @@ export type PasswordRotation = Schemas['PasswordRotation']
 export type APIToken = Schemas['APIToken']
 
 export type RestoreDrill = Schemas['RestoreDrill']
+/** What a copy from another database counted on both sides. */
+export type ImportDBResult = Schemas['ImportDBResult']
 
 export type NotificationChannel = Schemas['NotificationChannel']
 
@@ -193,8 +195,11 @@ export type BackupTarget = Schemas['BackupTarget']
 
 export type BackupTargetState = Schemas['BackupTargetState']
 
-/** What the Backups settings say at the top (GET /settings/backups/overview). */
+/** Whether copies reach the storage elsewhere, and when the recovery kit was saved. */
 export type BackupOverview = Schemas['BackupOverview']
+
+/** One thing that holds data, and what is kept of it (GET /settings/backups/coverage). */
+export type BackedUp = Schemas['BackedUp']
 
 /** An SFTP server's host key, read by the server for pinning. */
 export type SFTPHostKey = Schemas['SftpHostKey']

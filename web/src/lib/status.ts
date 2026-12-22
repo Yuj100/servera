@@ -59,20 +59,6 @@ export function moveProgress(detail: string | undefined | null): number | null {
   return total > 0 ? Math.min(1, done / total) : null
 }
 
-export function backupStatusInfo(status: string): Word {
-  switch (status) {
-    case 'succeeded':
-      return { label: 'Healthy', tone: 'success', busy: false }
-    case 'failed':
-      return { label: 'Failed', tone: 'danger', busy: false }
-    case 'running':
-    case 'pending':
-      return { label: 'Backing Up', tone: 'warning', busy: true }
-    default:
-      return unknown(status)
-  }
-}
-
 export const toneText: Record<Tone, string> = {
   success: 'text-success',
   warning: 'text-warning',

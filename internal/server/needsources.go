@@ -719,7 +719,11 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 	}
 	var own []controlPlaneBackup
 	if s.store.GetSetting(ctx, settingControlPlaneBackups, &own) == nil && len(own) > 0 && own[0].Error != "" {
-		add("own-backup", needWaiting, "Servera's own backup failed", asSentence(firstSentence(own[0].Error)), "Open Backups", "backups", false).Since = own[0].CreatedAt
+		title := "Servera's own backup failed"
+		if own[0].Offsite == "failed" {
+			title = "Servera's own backup does not reach your other storage"
+		}
+		add("own-backup", needWaiting, title, asSentence(firstSentence(own[0].Error)), "Open Backups", "backups", false).Since = own[0].CreatedAt
 	}
 
 	channels, err := s.store.ListChannels(ctx)

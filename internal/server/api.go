@@ -2215,27 +2215,15 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
-	id, err := uuidParam(r, "backupID")
+	b, sv, err := s.backupFromURL(r, routeAccess(r))
 	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	b, err := s.store.GetBackup(r.Context(), id)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	sv, err := s.store.GetService(r.Context(), b.ServiceID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.authorizeProject(r, sv.ProjectID, routeAccess(r)); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.restore", "backup", &b.ID, nil)
-	if err := s.restoreBackup(r.Context(), b); err != nil {
+	if err := s.restores.run(r.Context(), b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, func(ctx context.Context) error {
+		return s.restoreBackup(ctx, b)
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -2273,10 +2261,13 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, &sv.ProjectID, "database.import", "service", &sv.ID, nil) // the URL holds credentials: not logged
-	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Hour)
-	defer cancel()
-	res, err := s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
-	if err != nil {
+	var res *protocol.ImportDBResult
+	if err := s.restores.run(r.Context(), sv.ID, env.ID, "import", nil, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
+		defer cancel()
+		res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
+		return err
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

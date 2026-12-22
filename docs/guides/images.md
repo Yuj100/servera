@@ -11,7 +11,7 @@ When a deployment of an image starts, the node pulls the tag and Servera records
 digest: the deployment log says `Using image mysql:9.7, now sha256:b0007ee20ed1`, and the service's
 image setting says which digest it runs. Everything of that deployment runs exactly that image:
 its replicas on every server, restarts, a move to another server, its cron runs and pre-deploy
-command, restore drills.
+command, test restores.
 
 When a new deployment takes the newest image of the tag:
 

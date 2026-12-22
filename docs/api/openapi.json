@@ -440,6 +440,80 @@
         "x-servera-access": "public"
       }
     },
+    "/backups/{backupID}": {
+      "delete": {
+        "description": "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+        "operationId": "deleteBackup",
+        "parameters": [
+          {
+            "name": "backupID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/backups/{backupID}/download": {
+      "get": {
+        "description": "The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range.",
+        "operationId": "downloadBackup",
+        "parameters": [
+          {
+            "name": "backupID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
     "/backups/{backupID}/restore": {
       "post": {
         "description": "Restores the backup in place. A logical database restore takes a safety backup first.",
@@ -11071,6 +11145,38 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/backups/coverage": {
+      "get": {
+        "description": "Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed.",
+        "operationId": "getBackupCoverage",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackedUp"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/backups/overview": {
       "get": {
         "description": "Summarizes off-site backup copies and what there is to back up across every project.",
@@ -14246,6 +14352,71 @@
         ],
         "type": "object"
       },
+      "BackedUp": {
+        "properties": {
+          "elsewhere": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "volume",
+              "bucket"
+            ],
+            "type": "string"
+          },
+          "lastAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "volumeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "project",
+          "environmentId",
+          "environment",
+          "serviceId",
+          "name",
+          "running",
+          "elsewhere"
+        ],
+        "type": "object"
+      },
       "Backup": {
         "properties": {
           "createdAt": {
@@ -14391,6 +14562,9 @@
           },
           "failed": {
             "type": "integer"
+          },
+          "failedReason": {
+            "type": "string"
           },
           "kitSavedAt": {
             "format": "date-time",
@@ -16907,12 +17081,17 @@
           "pointInTimeRecovery": {
             "description": "Whether it can be restored to a moment between two backups. Whether that is on, and how far back it reaches, is in recovery.",
             "type": "boolean"
+          },
+          "restore": {
+            "description": "Whether Servera can put one of its backups back into it. One it cannot is downloaded and restored by hand.",
+            "type": "boolean"
           }
         },
         "required": [
           "engine",
           "importFromUrl",
-          "pointInTimeRecovery"
+          "pointInTimeRecovery",
+          "restore"
         ],
         "type": "object"
       },
@@ -22758,6 +22937,10 @@
       },
       "PitrRequest": {
         "properties": {
+          "name": {
+            "description": "Name of the new database. By default the source's, with the target time in UTC.",
+            "type": "string"
+          },
           "targetTime": {
             "format": "date-time",
             "type": "string"
@@ -23911,6 +24094,10 @@
             "description": "Postgres: whether point-in-time recovery is enabled in the settings.",
             "type": "boolean"
           },
+          "restore": {
+            "$ref": "#/components/schemas/RestoreState",
+            "description": "The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."
+          },
           "walShipping": {
             "anyOf": [
               {
@@ -24515,6 +24702,40 @@
           "durationMs",
           "startedAt",
           "finishedAt"
+        ],
+        "type": "object"
+      },
+      "RestoreState": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "description": "A backup put back in place, a new database as it was at a moment, or data copied from another database.",
+            "enum": [
+              "backup",
+              "moment",
+              "import"
+            ],
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to": {
+            "description": "The time of the backup, or the moment chosen.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "startedAt"
         ],
         "type": "object"
       },

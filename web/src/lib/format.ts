@@ -178,6 +178,14 @@ export function dayLabel(iso: string, now: number = Date.now()): string {
   return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(day.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
+/** A day inside a sentence: "today", "yesterday", "12 December", "4 March 2025". */
+export function dayInWords(iso: string, now: number = Date.now()): string {
+  const label = dayLabel(iso, now)
+  if (label === 'Today' || label === 'Yesterday') return label.toLowerCase()
+  const day = new Date(iso)
+  return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(day.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })
+}
+
 /** The spans a chart or a list can show, and what they are called: on a control, and in a sentence. */
 export const RANGES = [
   { hours: 1, label: '1 hr', name: 'Last hour' },

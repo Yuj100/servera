@@ -94,7 +94,7 @@ and region in place of the file's, each rewrite shown in the preview. With two b
 none (an app that creates its own buckets), it stays a container and the preview says why. Turn
 **Servera bucket** off to keep the file's image ([ADR 0080](../adr/0080-s3-servers-in-compose-files-become-buckets.md)).
 
-An imported database starts empty. To bring data along, restore a dump from its Backups tab, or
+An imported database starts empty. To bring data along, import it from the running one (its Backups → ⋯ → **Import Data…**), or
 import the project from Railway with its data ([guide](import-from-railway.md)).
 
 ## From the CLI

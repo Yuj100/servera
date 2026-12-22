@@ -1527,8 +1527,10 @@ func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
 }
 
+// ServiceVolumes lists a service's volumes, always in the same order: the first is the one that is
+// backed up and restored.
 func (s *Store) ServiceVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL`, serviceID, envID)
+	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL ORDER BY created_at, name, id`, serviceID, envID)
 	if err != nil {
 		return nil, err
 	}
@@ -1540,7 +1542,7 @@ func (s *Store) EnvironmentsVolumes(ctx context.Context, envIDs []uuid.UUID) (ma
 	if len(envIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE environment_id = ANY($1) AND service_id IS NOT NULL AND deleted_at IS NULL`, envIDs)
+	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE environment_id = ANY($1) AND service_id IS NOT NULL AND deleted_at IS NULL ORDER BY created_at, name, id`, envIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -2076,9 +2078,13 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 				SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
 					AND n.kind = b.kind AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
 					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))
+		-- Point-in-time recovery starts from the newest base backup before its window, which can be
+		-- longer than the retention (ADR 0047).
 		AND (b.status <> 'succeeded' OR EXISTS (
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at))`)
+				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at
+				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
+					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
 	if err != nil {
 		return nil, err
 	}
@@ -2387,14 +2393,6 @@ func (s *Store) PendingOffsite(ctx context.Context) ([]Backup, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Backup, error) { return scanBackup(r) })
-}
-
-// LatestBaseBackup returns the newest successful base backup that started before t, of the
-// cluster the database ran on at t (a rebuilt or rolled-back database has had several).
-func (s *Store) LatestBaseBackup(ctx context.Context, serviceID, envID uuid.UUID, t time.Time) (Backup, error) {
-	prefix := s.walPrefixAt(ctx, serviceID, envID, t)
-	return scanBackup(s.db.QueryRow(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND kind='base' AND status='succeeded' AND created_at < $3 AND ($4 = '' OR wal_prefix = $4) ORDER BY created_at DESC LIMIT 1`, serviceID, envID, t, prefix))
 }
 
 // SetBackupCluster records which Postgres cluster a base backup belongs to.

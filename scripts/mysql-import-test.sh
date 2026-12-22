@@ -110,7 +110,7 @@ expect "the trigger fires" "$(sql "$DST" "SELECT COUNT(*) FROM app.audit")" "1"
 expect "the account was not created" "$(sql "$DST" "SELECT COUNT(*) FROM mysql.user WHERE user = 'reporter'")" "0"
 
 step "The safety backup holds every database of the target"
-B=$(api GET "/services/$DST/backups?environment=$ENV" | json '[b["id"] for b in d if b["trigger"] == "pre-restore" and b["status"] == "succeeded"][0]')
+B=$(api GET "/services/$DST/backups?environment=$ENV" | json '[b["id"] for b in d if b["trigger"] == "pre-import" and b["status"] == "succeeded"][0]')
 R=$(try POST "/backups/$B/restore")
 [ -z "$R" ] || fail "the restore failed: $R"
 expect "restoring it brings back old_stuff" "$(sql "$DST" "SELECT v FROM old_stuff.t")" "7"

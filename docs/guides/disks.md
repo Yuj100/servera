@@ -21,10 +21,10 @@ Run the check by hand with `sudo systemctl start servera-disk-health` and look a
 ## When a disk fails (RAID 1)
 
 The server keeps running on the remaining disk; nothing is lost yet, but one more failure would
-lose everything since the last off-site backup. Act the same day.
+lose everything since the last copy elsewhere. Act the same day.
 
-1. **Check the backups.** Settings → Backups: the last off-site copy should be recent. Take one now
-   if not (Settings → Backups → Back Up Now, and each database's Backups tab).
+1. **Check the backups.** Settings → Backups: Copies elsewhere should say that the newest one is recent.
+   If not, take one now (**Back Up Now** in Servera's own backup there, and in each database's Backups).
 2. **Find the failed disk.** `cat /proc/mdstat` shows the missing member as `_` (`[U_]`), and
    `sudo mdadm --detail /dev/md2` lists which device is gone. Note the healthy disk's serial number:
    `sudo smartctl -i /dev/nvme0 | grep Serial`.

@@ -463,7 +463,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Commit string `json:"commit,omitempty" jsonschema:"Deploy this commit SHA instead of the branch head (repository sources)"`
 	}
-	tool(s, "create-deployment", "Deploy the service from its source (latest commit of the branch, a specific commit, or its image) and wait until it is live. "+heldToolNote, func(ctx context.Context, in deployIn) (any, error) {
+	tool(s, "create-deployment", "Deploy the service from its source (latest commit of the branch, a specific commit, or its image) and wait for it, up to 50 seconds. "+heldToolNote, func(ctx context.Context, in deployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -544,7 +544,7 @@ func NewMCPServer() *mcp.Server {
 		FromSource bool `json:"fromSource,omitempty" jsonschema:"Pull the latest source and rebuild instead of re-running the current image"`
 		Anyway     bool `json:"anyway,omitempty" jsonschema:"Deploy the version that was held back, without opening its pages first. Only when the person agrees: visitors then get the broken page"`
 	}
-	tool(s, "redeploy", "Redeploy the latest deployment of a service (same image), or rebuild from source, and wait until it is live. "+heldToolNote, func(ctx context.Context, in redeployIn) (any, error) {
+	tool(s, "redeploy", "Redeploy the latest deployment of a service (same image), or rebuild from source, and wait for it, up to 50 seconds. "+heldToolNote, func(ctx context.Context, in redeployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err

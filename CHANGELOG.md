@@ -21,7 +21,8 @@ How to write an entry:
   pages your visitors open, on it and on the version that is running, and compares. When one that
   worked is broken, or a secret can be read in one, nothing is switched: visitors keep the version
   they had, and you read which page, what it answered before and now, and what the app printed.
-  **Deploy Anyway** is there when you know better. ([guide](docs/guides/first-visitor.md))
+  **Deploy Anyway** is there when you know better. A secret that was always readable is told too, on
+  Overview. ([guide](docs/guides/first-visitor.md))
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.

@@ -24,34 +24,49 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    function, no cron job. Everywhere else nothing happens and nothing is said.
 2. **Which pages.** `/`, then the pages opened most in the last day, ten in all: only `GET`, only what
    answered with HTML, only what at least three different addresses opened. That last rule keeps out
-   the links meant for one person (a password reset, an invitation). A path that looks like signing out,
-   unsubscribing, deleting, confirming or a token is never counted, let alone opened. The agent counts in
+   the links meant for one person (a password reset, an invitation). An address counts once per page and
+   hour (an IPv6 one by its /48), so that nobody decides alone what is opened. A path that looks like doing
+   something or like a token is never counted, let alone opened. The agent counts in
    memory; the control plane saves the counts once an hour and whenever a visit is planned
    (`service_pages`), without queries and without addresses, so a restart does not forget them. Pages are
    remembered for 30 days and those of the last day come first: a quiet site keeps its list over a weekend.
 3. **How.** The agent beside the new containers asks both versions, straight at the container, as the edge
    would: the host people used, `X-Forwarded-*`, no cookies, `Servera-Check` as the browser's name.
-   Redirects are compared, not followed.
+   Redirects are compared, not followed. Two pages at a time, and one request per page at a time: a
+   version with one worker and cold caches answers the second page after the first, and asking it again
+   while it works would only make it later. The version before gets five seconds for a page: when it hangs,
+   that is why somebody deploys.
 4. **What holds a deploy.** Only this: the version before answers below 500, and the new one answers 500
-   or more, or nothing at all, three times in a row with a moment in between; each time both are
-   asked again. A page that is not ready (502, 503, 504, no answer) gets twenty seconds. A 404 where
-   there was a page is a note. If the version before fails too, it is not this deploy's doing.
+   or more, or nothing at all, whenever it is asked in twenty seconds, whatever it answers. What is
+   broken is asked once more at the end, together with the version before. A 404 where there was a page is
+   a note. If the version before fails too, it is not this deploy's doing. Whatever the agent knows when
+   its time is up counts: a page seen broken stays broken when others are left.
+   While other services of the environment are being deployed, a broken page waits for them and is opened
+   again: a site and its API are often one push.
 5. **The same visit looks for secrets in what everyone can read**: those pages and the scripts they load
    from the site, `/.env` and `/.git/config`. The agent looks for the values of the service's own
-   variables that are clearly secret: sealed ones, passwords of databases, and values in the form of a
-   known key. Values never leave the agent and are never written; a finding is a variable's name and a
-   page. It holds only for a secret the version before did not show.
+   variables that are clearly secret: sealed ones whatever their name, passwords of databases, and
+   values in the form of a known key. A finding is a variable's name and a page. It holds unless the
+   version before was seen to show the same value: a key that was replaced and is shown again is a new
+   leak, and so is one of which nobody can say. What the app printed is kept with the names of its
+   variables in the place of their values.
+   A version that went live without a visit, because nothing served before it, is looked at in the same
+   way just after. What everybody can read of the version that serves is a row in the one list of what
+   needs somebody ([ADR 0101](0101-one-state-one-list.md)), until it is fixed or meant to be public.
 6. **Held back is failed.** The deployment ends as `failed`, its containers go, the version before was
    never touched. Every older client understands that. New is `check` on the deployment, a sentence in
    `statusDetail`, and `lastHeld` beside `lastFailed` in the service's state.
 7. **Deploy Anyway** runs the same image with the same settings, unchecked, in seconds. It is written to
-   the activity log. "It's Meant to Be Public" is said once for a variable's name.
+   the activity log. "It's Meant to Be Public" is said once for a variable's name. Putting back a version
+   that was live is not checked either: it differs from the one that serves on purpose, and it is what
+   somebody does at night.
 8. **A check that cannot be made never holds a deploy.** An older agent, a server that does not answer, an
    error of ours, or thirty seconds gone: the deploy goes on, and its log and `check` say that it was not
    checked and why.
 9. **One switch per service**, on by default: `deploy.pageCheck`.
-10. **A pull request's preview** is compared with its version before like anything else, but holds nothing:
-    the result is one line in the comment on the pull request.
+10. **A pull request's preview** is compared with its version before like anything else. A broken page
+    holds nothing there, and is one line in the comment on the pull request. A new secret does, and
+    places anybody can read (that comment, a commit's status) say only that there is one.
 
 The step runs once, in `watch`, just before the switch. It keeps no state of its own: a control plane that
 restarts in the middle finds the deployment still starting and opens the pages again. So does one whose
@@ -70,15 +85,21 @@ visit waits for it, within its thirty seconds, instead of taking "nobody can say
   broken page would be customers again.
 - **Watching after the switch and returning by itself.** Another promise, with other ways of being wrong
   (tables changed meanwhile). Later, if at all.
+- **Several requests to a page at once**, so that one slow answer decides nothing. It was built so
+  first, and held good versions back: ten pages asked four times over kept a cold app busy past its time.
+- **Calling a page broken after three tries.** An app that answers 500 for eight seconds after it listens
+  is common, and is not broken. The price is that a broken one is known after twenty seconds, not seven.
 - **Looking for secrets in the control plane.** It could, it has the variables; but then the pages of every
   app would travel to it. The agent has the container's variables anyway.
 
 ## Consequences
 
-- A good deploy takes as long as its slowest page: usually a fraction of a second.
+- A good deploy takes as long as its pages do: usually a fraction of a second. A broken one is known
+  after about twenty seconds.
 - Apps see a few more requests per deploy: up to ten pages, on both versions, and on the new one the
   scripts they load and the two files. An app that prints its requests shows them, from `Servera-Check`.
 - It cannot see what is behind a sign-in (it is not signed in), a page that answers 200 with an error in
-  it, and what breaks only under load. The guide says so.
+  it, and what breaks only under load. A page that asks its own public address reaches the version before,
+  and one that needs something only the new version has looks broken. The guide says so.
 - What the new version did before it was opened has happened: its pre-deploy command, changes it makes to
   tables when it starts. If they broke the version before, both fail and nothing is held.

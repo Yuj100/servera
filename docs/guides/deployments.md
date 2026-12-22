@@ -5,7 +5,8 @@ the image, or the note its changes were deployed with ([changes](changes.md)). W
 one that ran before, it is called by what it changed, such as `Port 9999` or `GREETING added`. A
 [function](functions.md) has no commit, so it is what changed in its files, such as
 `index.ts +3 −1`. The live one has a green dot, one on its way says what it is doing and for how long, or
-what it waits for, and one that failed says why, in red until a newer one is live. Where the same
+what it waits for, and one that failed says why, in red until a newer one is live; one that was
+[held back](first-visitor.md) says it in amber. Where the same
 commit or image was deployed by several people, or in several ways, its rows also say by whom.
 
 ## One deployment

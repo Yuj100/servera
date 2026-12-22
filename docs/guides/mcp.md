@@ -86,15 +86,16 @@ Notes on a few of them:
   `deploy: true` to apply it right away. `get-service-config` shows the fields.
 - **`deploy-directory`** is `servera up` for agents: it uploads a local directory (Git-ignored
   files skipped).
-- **`create-deployment`, `deploy-directory`, `redeploy`** wait until the deployment is live, for up to 3
-  minutes, and return its status and the end of its log; `noWait: true` returns at once. A deployment
-  that is [held back](first-visitor.md) is an error with the page, both answers and what the app
+- **`create-deployment`, `deploy-directory`, `redeploy`** wait until the deployment is live, for up to 50
+  seconds, and return its status and the end of its log. One that takes longer is still on its way then:
+  `get-deployment-diagnosis` with `wait: true` tells how it ends. (`deploy-directory` with `wait: true`
+  waits up to 20 minutes, for a client that lets it.) A deployment that is [held back](first-visitor.md) is an error with the page, both answers and what the app
   printed. `redeploy` with `anyway: true` then deploys it all the same: a person's decision.
 - **`get-logs`** returns runtime logs, or build logs with `type: "build"` / `deploymentId`;
   `filter` keeps matching lines and `lines` limits the count.
 - **`get-deployment-diagnosis`** returns a deployment's status, the reason it failed, the pages opened
   before it went live and the last 120 log lines: the first thing to call when a deploy goes wrong.
-  `wait: true` waits for the end of one that is still on its way.
+  `wait: true` waits up to 50 seconds for the end of one that is still on its way.
 - **`exec-command`** runs a command in the running container (`["sh","-c","ls /app"]`) and returns
   stdout, stderr and the exit code; output is capped at 256 KiB per stream.
 - **Postgres tools** run SQL with `psql` inside the database container. Index tools use

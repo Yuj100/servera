@@ -14,7 +14,7 @@ import { githubReposQuery, useWorkspace } from '@/lib/workspace'
 import { checkInside, checkStaticDir } from './checks'
 import { isSet, withValue, type Edit, type SettingPath } from './config'
 import { SourceDialogs, type Asked } from './ConnectSource'
-import { Advanced, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, TextRow, type Option } from './fields'
+import { Advanced, Anchor, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, TextRow, type Option } from './fields'
 import { FunctionSource } from './FunctionSource'
 import { ImageSource } from './ImageSource'
 import { cleanRoot, folderSuggestions } from './pathSuggestions'
@@ -45,8 +45,14 @@ function NoSource({ ask }: { ask: Ask }) {
   return (
     <Group>
       {(uploaded || !canEdit) && <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />}
-      {canEdit && <Row lead={<GitReposMark className="size-5!" />} title="Use a Repository…" onPress={() => ask({ kind: 'repo' })} />}
-      {canEdit && <Row lead={<DockerMark className="size-5!" />} title="Use an Image…" onPress={() => ask({ kind: 'image' })} />}
+      {canEdit && (
+        <Anchor id={uploaded ? 'connect' : 'source'}>
+          <div className="divide-y divide-border">
+            <Row lead={<GitReposMark className="size-5!" />} title="Use a Repository…" onPress={() => ask({ kind: 'repo' })} />
+            <Row lead={<DockerMark className="size-5!" />} title="Use an Image…" onPress={() => ask({ kind: 'image' })} />
+          </div>
+        </Anchor>
+      )}
       {uploaded && <Advanced rows={[rootDirectory(config), build(config)]} />}
     </Group>
   )

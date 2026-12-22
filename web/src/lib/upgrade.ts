@@ -120,6 +120,17 @@ export function laggingWhy(u: UpgradeInfo, name: string): string {
   return reasonOf(now ?? then ?? '')
 }
 
+/** The servers that were tried and did not follow, while the upgrade goes on: one that was only offline is taken on later. */
+export function leftBehind(u: UpgradeInfo): { why: string; tone: 'warning' | 'danger' } | undefined {
+  const left = u.nodesDone.filter((n) => !n.ok)
+  if (left.length === 0) return undefined
+  const sentences = left.map(({ node }) => {
+    const why = laggingWhy(u, node) || 'It failed.'
+    return why.startsWith('It ') ? `${node}${why.slice(2)}` : `${node}: ${why}`
+  })
+  return { why: sentences.join(' '), tone: left.every((n) => /is offline/i.test(n.detail ?? '')) ? 'warning' : 'danger' }
+}
+
 /** What the upgrader last reported can be about the try before this one. Its times are whole seconds. */
 const isOld = (st: NonNullable<UpgradeInfo['status']>, plan: UpgradePlan) => Date.parse(st.updatedAt) < Date.parse(plan.startedAt) - 2000
 

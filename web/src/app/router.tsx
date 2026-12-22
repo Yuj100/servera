@@ -301,7 +301,8 @@ export const projectRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): ProjectSearch => ({
     env: typeof s.env === 'string' ? s.env : undefined,
     service: typeof s.service === 'string' ? s.service : undefined,
-    tab: serviceTab(s.tab),
+    // A deployment is in the list of them, also where an address does not say so.
+    tab: serviceTab(s.tab) ?? (typeof s.deployment === 'string' ? 'deployments' : undefined),
     terminal: s.terminal === true || s.tab === 'terminal' || undefined,
     target: typeof s.target === 'string' && /^[\w.*:-]{1,253}$/.test(s.target) ? s.target : undefined,
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,

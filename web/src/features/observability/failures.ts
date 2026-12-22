@@ -40,13 +40,20 @@ export function failedRequests(requests: SeriesResult, errors: SeriesResult): Fa
 /** The errors services wrote, each told by its newest one. `total` knows better than the lines when there are more. */
 export function failedLines(lines: LogRecord[], total: Map<UUID, number> = new Map()): Failure[] {
   const by = new Map<UUID, LogRecord[]>()
-  for (const l of lines) by.set(l.serviceId, [...(by.get(l.serviceId) ?? []), l])
+  const kept = new Map<UUID, number>()
+  for (const l of lines) {
+    if (keptSecret(l.message)) kept.set(l.serviceId, (kept.get(l.serviceId) ?? 0) + 1)
+    else by.set(l.serviceId, [...(by.get(l.serviceId) ?? []), l])
+  }
   return [...by].map(([serviceId, own]) => {
     const newest = own.reduce((a, b) => (b.ts > a.ts ? b : a))
-    const n = Math.max(own.length, total.get(serviceId) ?? 0)
+    const n = Math.max(own.length, (total.get(serviceId) ?? 0) - (kept.get(serviceId) ?? 0))
     return { serviceId, service: newest.service, words: wordsOf(newest), errors: n > 1 ? pluralize(n, 'error') : undefined, at: newest.ts }
   })
 }
+
+/** A web server that has no /.env to give, whoever asks for it (the check of a new version does): that is well. */
+const keptSecret = (message: string) => /"(GET|HEAD) \/\.(env|git\/config)[ ?"]/.test(message)
 
 /** What an error says, on one line and without the cross some programs draw before it. */
 function wordsOf(r: LogRecord): string {

@@ -31,6 +31,7 @@ const SAYS: Record<string, Says> = {
   'service.restore': 'put back {service}',
   'service.purge': 'deleted {service} for good',
   'service.config.update': 'changed the settings of {t}',
+  'service.public_variable': (d) => `said that ${text(d.name) || 'a variable'} of {t} ${d.public ? 'is meant to be public' : 'is a secret again'}`,
   'service.changes.discard': 'discarded the changes to {t}',
   'service.image_update': (d) => `updated {t} to ${text(d.image) || 'a newer image'}`,
   'service.exec': (d) => {

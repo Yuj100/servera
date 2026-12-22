@@ -146,19 +146,27 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 			return
 		}
 		ev.Deployment = map[string]any{"id": dep.ID, "detail": detail, "commit": dep.Source.Commit, "trigger": dep.Trigger}
-		verb := map[string]string{EventDeploymentSucceeded: "deployed", EventDeploymentFailed: "failed to deploy",
-			EventDeploymentCrashed: "crashed", EventDeploymentRecovered: "recovered", EventDeploymentStarted: "started deploying",
-			EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[typ]
-		ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
-		if detail != "" && typ != EventDeploymentSucceeded && typ != EventDeploymentStarted {
-			said := detail
-			if typ == EventDeploymentFailed || typ == EventDeploymentCrashed {
-				said = words.Why(detail).String()
-			}
-			ev.Message += ": " + words.Cut(said, 200)
-		}
+		ev.sayDeployment(detail)
 		s.dispatch(ctx, ev)
 	}()
+}
+
+// sayDeployment writes the sentence of a deployment's event.
+func (ev *Event) sayDeployment(detail string) {
+	verb := map[string]string{EventDeploymentSucceeded: "deployed", EventDeploymentFailed: "failed to deploy",
+		EventDeploymentCrashed: "crashed", EventDeploymentRecovered: "recovered", EventDeploymentStarted: "started deploying",
+		EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[ev.Type]
+	if ev.Type == EventDeploymentFailed && strings.HasPrefix(detail, notSwitched) {
+		ev.Deployment["held"], verb = true, "was held back" // nothing failed (ADR 0105)
+	}
+	ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
+	if detail != "" && ev.Type != EventDeploymentSucceeded && ev.Type != EventDeploymentStarted {
+		said := detail
+		if ev.Type == EventDeploymentFailed || ev.Type == EventDeploymentCrashed {
+			said = strings.TrimPrefix(words.Why(detail).String(), "Held back. ")
+		}
+		ev.Message += ": " + words.Cut(said, 200)
+	}
 }
 
 func (s *Server) emitBackupFailed(b Backup, detail string) {

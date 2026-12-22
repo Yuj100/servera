@@ -42,6 +42,11 @@ const line = (id: number, serviceId: string, message: string, more: Partial<LogR
 })
 
 describe('failedLines', () => {
+  it('passes over a web server that has no .env to give, and does not count it', () => {
+    const asked = (id: number, path: string) => line(id, 'web', `2026/12/22 10:00:00 [error] 29#29: *1 open() "/usr/share/nginx/html/${path}" failed (2: No such file or directory), request: "GET /${path} HTTP/1.1"`)
+    expect(failedLines([asked(1, '.env'), asked(2, '.git/config')])).toEqual([])
+    expect(failedLines([asked(1, '.env'), line(2, 'web', 'no space left'), asked(3, 'logo.png')]).map((f) => f.errors)).toEqual(['2 errors'])
+  })
   it('tells each service once, by its newest error', () => {
     const got = failedLines([line(1, 'api', 'old'), line(3, 'api', 'Error: refused\n    at connect (net.js:1)'), line(2, 'worker', 'no space left')])
     expect(got.map((f) => [f.service, f.words, f.errors])).toEqual([

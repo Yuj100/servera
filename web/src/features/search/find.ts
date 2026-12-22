@@ -72,7 +72,7 @@ function kindOf(s: NonNullable<ProjectListItem['preview']>[number], live?: Canva
   const code = s.sourceType === 'code'
   const cron = live ? !!deploy?.cronSchedule : s.state.is === 'scheduled'
   const worker = code && source?.mode === 'worker'
-  return { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf, cron, worker, serverless: code && !cron && !worker && (!live || !!deploy?.scale) }
+  return { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf, cron, worker, serverless: code && !cron && !worker && (!live || !!deploy?.scale), volume: !!live?.volumes.length }
 }
 const wordsFor = (k: Kind, repo?: string) =>
   [k.template, TEMPLATE_WORDS[k.template], k.kind === 'database' && 'db', repo?.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')].filter(Boolean).join(' ')

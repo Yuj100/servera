@@ -205,6 +205,9 @@ func phoneTitle(ev *Event) string {
 	if ev.Type == EventTest {
 		label = "Test"
 	}
+	if ev.Deployment["held"] == true {
+		label = "Held back"
+	}
 	switch {
 	case ev.Service != nil:
 		return label + " · " + ev.Service.Name

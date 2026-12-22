@@ -132,7 +132,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 |---|---|
 | `deployment.started` | a deployment began |
 | `deployment.succeeded` | a deployment went live |
-| `deployment.failed` | a build or deployment failed (detail in the payload) |
+| `deployment.failed` | a build or deployment failed (detail in the payload), or a new version was held back (`"held": true` in `deployment`) |
 | `cron.failed` | a [cron run](cron-jobs.md) exited with an error or could not start; webhooks and channels told of failed deployments are told of these too |
 | `deployment.crashed` | a running deployment's containers stopped |
 | `deployment.oom_killed` | a replica was killed for using more memory than its limit (also sent as `deployment.crashed`) |

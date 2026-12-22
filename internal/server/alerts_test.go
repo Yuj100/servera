@@ -35,6 +35,20 @@ func TestWebhookFormatAndHint(t *testing.T) {
 	}
 }
 
+// A version that was held back did not fail, and neither the sentence nor a phone's title says so.
+func TestDeploymentEventWords(t *testing.T) {
+	for detail, want := range map[string][2]string{
+		"the build failed": {"api (shop/production) failed to deploy: The build failed.", "Failed · api"},
+		"Not switched: /checkout answers 500 on the new version. Visitors still have the version before.": {"api (shop/production) was held back: /checkout answers 500 on the new version.", "Held back · api"},
+	} {
+		ev := &Event{Type: EventDeploymentFailed, Service: &eventRef{Name: "api"}, Project: &eventRef{Name: "shop"}, Environment: &eventRef{Name: "production"}, Deployment: map[string]any{}}
+		ev.sayDeployment(detail)
+		if ev.Message != want[0] || phoneTitle(ev) != want[1] {
+			t.Errorf("%q: %q, %q", detail, ev.Message, phoneTitle(ev))
+		}
+	}
+}
+
 func TestWebhookBodyAndSignature(t *testing.T) {
 	ev := &Event{Type: EventDeploymentFailed, Message: "api failed to deploy", URL: "https://servera.example.com/projects/1"}
 	var slack map[string]string

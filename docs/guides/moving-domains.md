@@ -7,7 +7,7 @@ also how an installation on a free name under `servera.run` moves to a domain of
 
 ## 1. Choose the names
 
-Press **Dashboard** or **New Services**. On a free name the dialog asks for one domain: the dashboard
+Press **Dashboard** or **New services**. On a free name the dialog asks for one domain: the dashboard
 goes to `servera.<it>`, services under `apps.<it>`. **Choose Each Name** sets them apart. On a domain
 of your own it shows both names, to change one of them or both. It says how many service addresses
 change with them.
@@ -19,7 +19,7 @@ for the services, at this server's address. Behind a Cloudflare Tunnel Servera m
 
 Servera looks for each new name every few seconds, from outside, until it answers as this
 installation with a valid certificate, and goes on by itself. Nothing else changes meanwhile. You can
-close the dialog: the rows say how far it is, and open it again. **Cancel the Move** stops here.
+close the dialog: the rows say how far it is, and open it again. **Cancel Move** stops here.
 
 ## 3. Move
 
@@ -40,7 +40,7 @@ move on, sign-in through them uses the new address.
 
 ## 4. Finish, then retire the old names
 
-After the move the page has a row **Old Addresses**. It opens the list of what still uses them, which
+After the move the page has a row **Old addresses**. It opens the list of what still uses them, which
 ticks itself where Servera can tell:
 
 | To do | What to do |
@@ -48,7 +48,8 @@ ticks itself where Servera can tell:
 | Servers follow the new address | Nothing, unless one is listed: update Servera on it (Settings → Updates), or set `SERVERA_SERVER_URL=wss://<new dashboard>/api/agent/connect` in its `/opt/servera/.env` and restart its agent |
 | Custom domains point at the new names | Change each listed CNAME to the new generated name |
 | Services know their new addresses | Redeploy the listed services: they read `SERVERA_PUBLIC_DOMAIN`, a bucket's endpoint, TCP proxy names and other services' domains when deployed |
-| Sign-in providers, GitHub App, repository webhooks | Change the addresses shown at the provider |
+| Sign-in providers | Register the new addresses at each; Settings → People → Sign-In shows them |
+| GitHub App, repository webhooks | Change the addresses shown at the provider |
 | Your CLI and apps | `servera login https://<new dashboard>`; pair the iPhone and Mac apps again |
 
 **Move Back** returns to the old names while they still answer. **Retire** stops them answering; type

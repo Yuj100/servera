@@ -2,19 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { keys, versionQuery } from '@/lib/queries'
-import { isRelease, justUpgraded, same, underWay } from '@/lib/upgrade'
+import { isRelease, justUpgraded, reloads, same, underWay } from '@/lib/upgrade'
 
 /** The version this dashboard was loaded with; another one answering means Servera was upgraded. */
 let loaded: string | undefined
 
-/** Loads the dashboard of the version that answers; once for each: two that answer in turn would reload it for ever. */
-function loadItsOwn(version: string) {
-  const key = 'servera.reloaded-for'
+/** Loads the dashboard of the version that answers. */
+function loadItsOwn() {
+  const key = 'servera.reloads'
   try {
-    if (sessionStorage.getItem(key) === version) return
-    sessionStorage.setItem(key, version)
+    const times = reloads(sessionStorage.getItem(key))
+    if (!times) return
+    sessionStorage.setItem(key, times.join())
   } catch {
-    // Without storage it is loaded as before.
+    // Without storage it is loaded all the same.
   }
   window.location.reload()
 }
@@ -45,7 +46,7 @@ export function useUpgrade() {
   if (v) loaded ??= v.current
   const mine = !!v && v.current === loaded
   useEffect(() => {
-    if (v && !mine) loadItsOwn(v.current)
+    if (v && !mine) loadItsOwn()
   }, [v, mine])
 
   // Whether there is an upgrade to greet is decided once, when none is under way any more, and

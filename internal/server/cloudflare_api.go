@@ -106,7 +106,7 @@ func (s *Server) getCloudflare(w http.ResponseWriter, r *http.Request) {
 	if c != nil {
 		st.Connected = true
 		if zs, err := s.cloudflareZones(r.Context(), c); err != nil {
-			st.Error = err.Error()
+			st.Error = cfTrouble(err)
 		} else {
 			st.Zones = zoneNames(zs)
 			if st.Domains, err = s.zoneDomains(r.Context(), st.Zones); err != nil {

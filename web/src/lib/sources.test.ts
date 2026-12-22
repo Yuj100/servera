@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
-import { mayUse, registryLogo, registryName, serverAddress, sourcesOf, typedRegistry, withAccount } from './sources'
+import { mayUse, registryLogo, registryName, serverAddress, sourcesOf, typedRegistry, typedServer, withAccount } from './sources'
 
 const app = { name: 'Servera example', owner: 'acme', slug: 'servera', htmlUrl: '', permissionsUrl: '', advancedUrl: '', public: true }
 const status = (o: Partial<GitHubStatus> = {}): GitHubStatus => ({ configured: true, app, publicUrl: 'https://servera.example.com', webhooks: true, installations: [], ...o })
@@ -41,6 +41,8 @@ describe('sourcesOf', () => {
       undefined,
       'The token cannot add webhooks to acme/web. New commits are found within 30 seconds.',
     ])
+    // A repository keeps its name as it is written.
+    expect(sourcesOf(undefined, [server({ hookError: 'acme/web was not found.' })], [])[0].trouble?.text).toMatch(/^acme\/web was not found\. New/)
   })
 })
 
@@ -52,6 +54,7 @@ it('names servers and registries as people do', () => {
   expect(registryLogo('ghcr.io/acme')).toBe('github')
   expect(registryLogo('registry.example.com:5000')).toBe('registry')
   expect(typedRegistry(' https://GHCR.io/Acme/ ')).toBe('ghcr.io/acme')
+  expect([' git.acme.dev/ ', 'HTTP://192.168.1.20:3000/', 'https://example.com/gitlab', ' '].map(typedServer)).toEqual(['https://git.acme.dev', 'http://192.168.1.20:3000', 'https://example.com/gitlab', ''])
 })
 
 describe('withAccount', () => {

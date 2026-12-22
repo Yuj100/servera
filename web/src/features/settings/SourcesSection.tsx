@@ -348,19 +348,19 @@ function RemoveDialog({ asking, accounts, loading, onCancel, onConfirm }: { aski
     : last.remove === 'github'
       ? {
           title: 'Disconnect GitHub?',
-          description: `Servera forgets its app${accounts.length > 0 ? ` and with it ${accounts.length > 3 ? pluralize(accounts.length, 'account') : accounts.join(', ')}` : ''}. Private repositories cannot be built again until you connect GitHub anew; what runs keeps running. The app itself stays on GitHub: delete it there if you no longer need it.`,
+          description: `Servera forgets its app${accounts.length > 0 ? `, and ${accounts.length > 3 ? `${accounts.length} accounts` : new Intl.ListFormat('en-GB').format(accounts)} with it` : ''}. Private repositories cannot be built until you connect GitHub again; what runs keeps running. The app stays on GitHub: delete it there if you no longer need it.`,
           label: 'Disconnect',
         }
       : last.remove === 'server'
         ? {
             title: `Remove ${last.server.account} on ${serverAddress(last.server.baseUrl)}?`,
-            description: 'Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.',
+            description: 'Servera deletes its webhooks there. Services from its private repositories cannot be built until you add it again; what runs keeps running.',
             label: 'Remove',
           }
         : {
             title: `Remove ${last.registry.username} on ${registryName(last.registry.registry)}?`,
             description: last.registry.usedBy
-              ? `${pluralize(last.registry.usedBy, 'service pulls its image', 'services pull their images')} with it. What runs keeps running, but cannot pull its image again, on a deploy or a move to another server.`
+              ? `${pluralize(last.registry.usedBy, 'service pulls its image', 'services pull their images')} with it. ${last.registry.usedBy === 1 ? 'It keeps' : 'They keep'} running, but a deploy or a move to another server fails.`
               : 'No service uses it now.',
             label: 'Remove',
           }

@@ -47,7 +47,7 @@ export function UpgradeQuestion({ title, description, label, run, open, onOpenCh
 export function NewsDialog({ version, releases, open, onOpenChange }: Open & { version: string; releases: Release[] }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" title={`What’s new in ${plain(version)}`}>
+      <DialogContent size="lg" title={`What’s New in ${plain(version)}`}>
         <NewsList releases={releases} />
       </DialogContent>
     </DialogRoot>
@@ -73,7 +73,7 @@ export function Commands({ v, own, others }: { v: VersionInfo; own: boolean; oth
 export function TerminalDialog({ open, onOpenChange, ...commands }: Open & { v: VersionInfo; own: boolean; others: number }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" title="Upgrade from a terminal" description="It does the same as the button, with the backup first.">
+      <DialogContent size="lg" title="Upgrade from a Terminal" description="It does the same as the button, with the backup first.">
         <Commands {...commands} />
       </DialogContent>
     </DialogRoot>
@@ -83,7 +83,7 @@ export function TerminalDialog({ open, onOpenChange, ...commands }: Open & { v: 
 export function LastUpgradeDialog({ u, open, onOpenChange }: Open & { u: UpgradeInfo }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" title="Last upgrade" description={lastUpgrade(u)}>
+      <DialogContent size="lg" title="Last Upgrade" description={lastUpgrade(u)}>
         {u.status?.log.trim() && <Log text={u.status.log} />}
       </DialogContent>
     </DialogRoot>
@@ -95,7 +95,7 @@ export function AutoUpdateDialog({ v, u, open, onOpenChange }: Open & { v: Versi
   const [major, minor] = series(v.current).split('.')
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Update automatically" description={`Servera installs ${major}.${minor}.x by itself, with a backup first. ${major}.${Number(minor) + 1} waits for you.`}>
+      <DialogContent title="Update Automatically" description={`Servera installs ${major}.${minor}.x by itself, with a backup first. ${major}.${Number(minor) + 1} waits for you.`}>
         <AutoUpdateForm u={u} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </DialogRoot>

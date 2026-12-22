@@ -7,7 +7,7 @@ export function SmtpDialog({ open, onOpenChange, smtp }: { open: boolean; onOpen
   const close = () => onOpenChange(false)
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Email server">
+      <DialogContent title="Email Server">
         <SmtpForm smtp={smtp} backLabel="Cancel" onBack={close} onSaved={close} />
       </DialogContent>
     </DialogRoot>

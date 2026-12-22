@@ -1,3 +1,4 @@
+import { sentence } from '@/lib/sentence'
 import type { DomainsState } from '@/lib/types'
 
 export type DomainMove = NonNullable<DomainsState['move']>
@@ -54,8 +55,7 @@ export function standing(check: Check | undefined): Standing {
   if (found.startsWith('points here')) return { is: 'waiting', says: 'Waiting for certificate' }
   if (found.startsWith('does not answer')) return { is: 'wrong', says: 'Does not answer', fix: 'Compare the record, and check that a firewall leaves ports 80 and 443 open.' }
   if (found.startsWith('answers')) return { is: 'wrong', says: 'Points elsewhere', fix: 'Another server answers there. Change the record to the value above.' }
-  const text = found.replace(/^:\s*/, '')
-  return { is: 'wrong', says: 'Could not be checked', fix: text.charAt(0).toUpperCase() + text.slice(1) }
+  return { is: 'wrong', says: 'Could not be checked', fix: sentence(found.replace(/^:\s*/, '')) }
 }
 
 export interface NewName {

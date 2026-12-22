@@ -48,7 +48,7 @@ export function NewToken({ token, onToken, lookup }: { token: string; onToken: (
 
 function TokenField({ token, onToken, saved, error, onAsked }: { token: string; onToken: (v: string) => void; saved?: boolean; error?: string; onAsked: () => void }) {
   return (
-    <Field label="Bot Token" htmlFor="channel-bot" error={error}>
+    <Field label="Bot token" htmlFor="channel-bot" error={error}>
       <Input
         id="channel-bot"
         type="password"
@@ -83,7 +83,7 @@ export function Chats({ label, lookup, choice, current }: { /** Shown over the l
     return (
       <div className="flex flex-col gap-3">
         {unlisted && <p className="text-body text-fg-muted">{d?.problem ? inOneLine(d.problem) : 'Another program reads this bot’s messages, so its chats cannot be listed.'}</p>}
-        <Field label="Chat ID" htmlFor="channel-chat" hint="A number such as -1001234567890, or a public channel’s @name">
+        <Field label="Chat ID" htmlFor="channel-chat" hint="A number such as -1001234567890, or a public channel’s @name.">
           <Input
             id="channel-chat"
             spellCheck={false}
@@ -95,7 +95,7 @@ export function Chats({ label, lookup, choice, current }: { /** Shown over the l
         </Field>
         {!unlisted && (
           <button type="button" className={`self-start text-body ${link}`} onClick={() => type(null)}>
-            Choose from the List
+            Choose from List
           </button>
         )}
       </div>

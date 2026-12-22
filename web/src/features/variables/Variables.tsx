@@ -298,7 +298,7 @@ export function Variables({
                     problem={wrong[key]}
                     cell={cell?.key === key ? cell : null}
                     fresh={fresh.has(key)}
-                    busy={busy.has(key)}
+                    busy={busy.has(key) || returning.has(key)}
                     saved={saved.has(key)}
                     onOpen={(c) => setCell({ key, ...c })}
                     onClose={() => close(key)}

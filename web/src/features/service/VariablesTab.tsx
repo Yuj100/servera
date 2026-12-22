@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Page } from '@/components/Page'
 import { useDiscardSome, usePatchVariables, useServiceChanges, useVariables } from '@/lib/queries'
 import type { VariablesPatch } from '@/lib/types'
@@ -16,22 +16,20 @@ export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
   const { mutateAsync: discard } = useDiscardSome(projectId, environment.id)
   const deployed = !!changes.data?.deploymentId
 
+  // One that is put back comes into the list and leaves the changes in two answers: its row stays until both are here.
+  const deleted = useMemo(() => (changes.data?.variables ?? []).filter((c) => c.change === 'removed'), [changes.data])
+  const [kept, setKept] = useState(deleted)
+  if (kept !== deleted && !q.isFetching && !changes.isFetching) setKept(deleted)
+
   // Both at once, so that nothing is added to the list after it is shown.
   const known = !changes.isPending
-  const list = useMemo<VariableList | undefined>(
-    () =>
-      q.data && known
-        ? {
-            variables: q.data.variables,
-            resolved: q.data.resolved,
-            unreadable: q.data.sealed,
-            provided: q.data.provided,
-            warnings: q.data.warnings,
-            changes: Object.fromEntries((changes.data?.variables ?? []).map((c) => [c.key, c])),
-          }
-        : undefined,
-    [q.data, changes.data, known],
-  )
+  const list = useMemo<VariableList | undefined>(() => {
+    if (!q.data || !known) return undefined
+    const { variables, resolved, sealed, provided, warnings } = q.data
+    const here = new Set(variables.map((v) => v.key))
+    const waiting = [...kept, ...(changes.data?.variables ?? [])].filter((c) => c.change !== 'removed' || !here.has(c.key))
+    return { variables, resolved, unreadable: sealed, provided, warnings, changes: Object.fromEntries(waiting.map((c) => [c.key, c])) }
+  }, [q.data, changes.data, known, kept])
 
   const { refetch } = q
   const { refetch: refetchChanges } = changes

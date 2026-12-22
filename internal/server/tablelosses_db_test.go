@@ -740,6 +740,24 @@ func TestLossAPI(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action IN ('database.reopen', 'database.loss_dismissed')`); n != 2 {
 		t.Errorf("%d lines in the activity, want 2", n)
 	}
+	// Long after, the copy that is still there says what it was made for; without it nobody asks any more.
+	listed := func() int {
+		t.Helper()
+		_, _, body := call("viewer", "GET", "/projects/"+f.project.ID.String()+"/losses")
+		var all []DataLoss
+		if err := json.Unmarshal([]byte(body), &all); err != nil {
+			t.Fatalf("%v: %s", err, body)
+		}
+		return len(all)
+	}
+	f.exec(t, `UPDATE data_losses SET noticed_at = now() - interval '40 days' WHERE id=$1`, l.ID)
+	if n := listed(); n != 1 {
+		t.Errorf("with its copy: %d losses", n)
+	}
+	f.exec(t, `UPDATE services SET deleted_at=now() WHERE id=$1`, cp)
+	if n := listed(); n != 0 {
+		t.Errorf("without its copy: %d losses", n)
+	}
 	// The database is deleted: with it its losses.
 	f.exec(t, `UPDATE services SET deleted_at=now() WHERE id=$1`, f.service.ID)
 	if code, _, _ := call("viewer", "GET", path); code != 404 {

@@ -875,7 +875,7 @@ type listLossesRequest struct {
 
 var lossRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/losses", Access: accessViewer,
-		Description: "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107).",
+		Description: "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107).",
 		Request:     listLossesRequest{}, Response: []DataLoss{}, Handler: (*Server).listLosses},
 	{Method: http.MethodGet, Path: "/losses/{lossID}", Access: accessSignedIn,
 		Request: lossParams{}, Response: DataLoss{}, Handler: (*Server).getLoss},
@@ -902,7 +902,8 @@ func (s *Server) listLosses(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	all, err := s.store.losses(r.Context(), "s.project_id=$1 AND (l.state='open' OR l.noticed_at > now() - make_interval(secs => $2))", project, lossRemembered.Seconds())
+	// A copy that is still there needs to say what it was made for: whether its tables are back.
+	all, err := s.store.losses(r.Context(), "s.project_id=$1 AND (l.state='open' OR c.id IS NOT NULL OR l.noticed_at > now() - make_interval(secs => $2))", project, lossRemembered.Seconds())
 	if err != nil {
 		s.fail(w, err)
 		return

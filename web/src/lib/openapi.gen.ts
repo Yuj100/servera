@@ -1956,7 +1956,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107). */
+        /** @description Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107). */
         get: operations["listLosses"];
         put?: never;
         post?: never;

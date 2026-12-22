@@ -127,15 +127,15 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return Backup{}, errors.New("the database is not running")
 	}
+	env, err := s.store.DeploymentEnv(ctx, dep.ID)
+	if err != nil {
+		return Backup{}, err
+	}
 	b, err := s.store.CreateBackup(ctx, serviceID, envID, kind, trigger)
 	if err != nil {
 		return b, err
 	}
 	_ = s.store.SetBackupRunning(ctx, b.ID, *dep.NodeID)
-	env, err := s.store.DeploymentEnv(ctx, dep.ID)
-	if err != nil {
-		return b, err
-	}
 	ext := map[string]string{"postgres": "dump", "postgres-base": "base.tar.gz", "mysql": "sql.gz", "mongo": "archive.gz", "redis": "rdb"}[engine]
 	// The full backup id makes the name unique; a time prefix alone is not (UUIDv7 prefixes are timestamps).
 	target := fmt.Sprintf("%s/%s/%s-%s.%s", envID, serviceID, time.Now().UTC().Format("20060102T150405Z"), b.ID, ext)

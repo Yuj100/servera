@@ -370,9 +370,21 @@ async function main() {
     return publicKey.rpId
   })()`)
   check('its challenge is for its own name', crossed === 'servera.localhost', crossed)
-  // An answer made at one name, sent to the other.
-  const strange = await page.api('POST', '/auth/passkey/login', used)
-  check('an answer from the other name is refused', strange.status === 401, strange)
+  // The other name's challenge, answered at this one with this one's passkey: only the host is wrong. The
+  // pages in between are bare answers of the API, so nothing asks for another challenge.
+  const bare = async (origin) => {
+    await page.send('Page.navigate', { url: `${origin}/api/v1/setup` })
+    await until(origin, () => page.run(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`))
+  }
+  const answer = (publicKey) =>
+    page.run(`navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(${JSON.stringify(publicKey)}) }).then((c) => JSON.stringify({ credential: c.toJSON() }))`)
+  await bare(elsewhere)
+  const theirs = JSON.parse((await page.api('POST', '/auth/passkey/options')).text).publicKey
+  await bare(HERE)
+  const made = await answer({ ...theirs, rpId: 'localhost' })
+  await bare(elsewhere)
+  const strange = await page.api('POST', '/auth/passkey/login', made)
+  check('a fresh answer made at another host is refused', strange.status === 401 && !strange.text.includes('expired'), strange)
   await page.go(`http://127.0.0.1:${PORT}/login`)
   await until('the sign-in page', () => page.has('Sign In'))
   await sleep(300)

@@ -156,6 +156,15 @@ func neverClosed(sql string, at int) error {
 	return validationError{fmt.Errorf("the %s that begins at %s is never closed", what, words.Cut(part, 30))}
 }
 
+// ended closes a statement of a script. After a comment that runs to the end of its last line the
+// semicolon stands on the next: in the comment, it would leave the statement open for what follows.
+func ended(st string) string {
+	if last := st[strings.LastIndexByte(st, '\n')+1:]; strings.Contains(last, "--") || strings.Contains(last, "#") {
+		return st + "\n;\n"
+	}
+	return st + ";\n"
+}
+
 // skipBlockComment returns the index just past a PostgreSQL block comment starting at start,
 // honouring nested /* ... */ comments, and whether it is closed: if not, the index is len(s).
 func skipBlockComment(s string, start int) (int, bool) {

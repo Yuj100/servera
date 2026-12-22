@@ -425,10 +425,10 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		var b strings.Builder
 		fmt.Fprintf(&b, "\\pset format csv\n\\pset null '%s'\n\\o /dev/null\n%s\n", pgNull, begin)
 		for _, st := range stmts[:len(stmts)-1] {
-			b.WriteString(st + ";\n")
+			b.WriteString(ended(st))
 		}
 		b.WriteString("\\o\n\\set QUIET off\n")
-		b.WriteString(stmts[len(stmts)-1] + ";\n")
+		b.WriteString(ended(stmts[len(stmts)-1]))
 		b.WriteString("\\set QUIET on\n\\o /dev/null\n" + commit + "\n")
 		return s.pgRun(ctx, t, b.String(), 30*time.Second)
 	}

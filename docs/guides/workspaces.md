@@ -25,7 +25,7 @@ name stands alone. Any image the browser can open works: it is cropped to its ce
 256×256 PNG. The API takes a square PNG or JPEG of at most 256 KiB (`PUT
 /api/v1/workspaces/{id}/logo`), never SVG, which can carry script.
 
-A **project** can have a picture the same way: Project → Settings → General → **Picture**, for its
+A **project** can have an icon the same way: Project → Settings → General → **Icon**, for its
 admins and owners (`PUT /api/v1/projects/{id}/logo`). It is shown next to the project's name
 everywhere: on Projects, in the bar and in search. Without one, the name stands alone.
 

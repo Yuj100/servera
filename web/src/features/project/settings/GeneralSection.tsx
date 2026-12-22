@@ -34,13 +34,12 @@ export function GeneralSection({ project }: { project: Project }) {
         {admin ? (
           <LogoPicker
             logo={project.logo}
-            label={project.name}
             upload={(png) => api.setProjectLogo(project.id, png).then(refresh)}
             remove={() => api.deleteProjectLogo(project.id).then(refresh)}
           />
         ) : (
           project.logo && (
-            <Row title="Picture">
+            <Row title="Icon">
               <ProjectLogo logo={project.logo} size="lg" />
             </Row>
           )

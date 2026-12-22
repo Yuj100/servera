@@ -237,7 +237,7 @@ Its server, replicas, image and past deployments are in Settings and Deployments
 **Deployments** is one list, newest first: what was deployed (the commit's subject, the image, or what
 was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
 flight is amber with its running time; a failed one says its reason, in red until a newer one is live.
-Every row has the same menu: Redeploy, Put This One Back, Cancel. Opening one comes a step closer: what
+A row's menu has the one thing to do with it, Redeploy, Put This One Back or Cancel, and Copy. Opening one comes a step closer: what
 was deployed, its steps with their duration, and its log. Who deployed it and how long each part took
 are only there.
 
@@ -251,7 +251,7 @@ shows where it leads: the mark and name of the service it comes from, or the glo
 ones. **Add Variable** stands at its end, with the menu for all of them (editing as text, copying,
 showing). The ones Servera provides are one folded row.
 
-**Settings** has the form of all settings (below). A field that was changed raises the pill of what
+**Settings** is one page of rows (below). A field that was changed raises the pill of what
 waits for a deploy.
 
 **Terminal** opens from the service's menu and from ⌘K, a step closer over the page. Every key is the
@@ -307,12 +307,15 @@ Servera's own has seven, in this order. The first is open.
 | **Updates** | The version, what is new, when it may update itself |
 
 A person without administrator rights sees the panes they can use. A project's settings have the same
-form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments** (with
-previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**, **Source**,
-**Networking**, **Running** (commands, health check, restarts), **Scale** (with its server and its
-volume), **Alerts**. What most services leave alone is folded under **Advanced** at the end of its pane;
-a value that differs from its default always shows. A database has so few that they are one page, without
-the list of panes.
+form: **General** (name, icon, Delete Project), **Variables** (shared ones), **Environments** (with
+previews), **Tokens** (the project's), **Webhooks**.
+
+A service's settings are one page: they are few, and which word holds the port is nothing to guess. Its
+name and icon come first, then its parts under their names: **Source**, **Networking**, **Running**
+(commands, health check, restarts), **Scale** (with its server and its volume), **Alerts**; Delete is
+last. An address leads to a part or a row (`?section=networking`). What most services leave alone is
+folded under **Advanced** at the end of its part; a value that differs from its default always shows. A
+database's page is made the same way.
 
 **Agents and Tokens** is one list because an agent is a token with a name: each with when it was last
 used, and at its end **New agent**, whose **Copy Prompt** sets one up, and **Create Token**.

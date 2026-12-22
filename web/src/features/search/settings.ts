@@ -115,7 +115,7 @@ export const PROJECT_PLACES = {
 export const PROJECT: Record<ProjectPane, Entry[]> = {
   general: [
     e('Project name', 'rename project', { is: 'name', needs: 'admin' }),
-    e('Project picture', 'logo icon image', { needs: 'admin' }),
+    e('Project icon', 'logo picture image', { needs: 'admin' }),
     e('Move to workspace', 'transfer project', { needs: 'admin' }),
     e('Delete Project…', 'remove project danger', { is: 'delete', needs: 'admin' }),
   ],

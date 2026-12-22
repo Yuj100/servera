@@ -47,7 +47,7 @@ export function Bar({
     <>
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-20 bg-linear-to-b from-bg from-65% to-transparent" />
-        <div className="flex h-14 items-center gap-3 px-3 *:pointer-events-auto sm:px-4 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div className="flex h-14 items-center gap-1 px-3 *:pointer-events-auto sm:px-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:gap-3">
           <div className="flex min-w-0 flex-1 items-center">
             {nearest ? (
               <button type="button" aria-label="Back" data-way={roomy} onClick={nearest} className={cn(backLink, small)}>

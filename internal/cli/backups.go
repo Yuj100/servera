@@ -214,7 +214,7 @@ func testRestore(ctx context.Context, tg *target) (map[string]any, error) {
 			}
 		}
 		if seen {
-			return true, &APIError{Status: http.StatusConflict, Message: "Servera restarted during the test restore: test it again"}
+			return true, &APIError{Status: http.StatusConflict, Message: "The test restore was broken off: test it again"}
 		}
 		return false, nil
 	})

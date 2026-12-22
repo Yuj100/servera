@@ -165,6 +165,9 @@ you, and a way back for a week from every delete.
   its server dropped or Servera restarted meanwhile, the database stayed read-only for good and was said to run
   as before. It takes writes again as soon as it can be reached, and until then it says that it does not.
   ([guide](docs/guides/databases.md#rebuilds-another-image-major-or-sorting))
+- **A test restore that was broken off said that the backup could not be restored.** When the connection to its
+  server dropped or the agent restarted, a good backup was called broken, and the next test came a week later.
+  Nothing is said of it now, and it is tried again within the hour.
 - **A service that stayed down after a move broke off.** When its server was away for more than five minutes,
   nothing started it again, and the move said that it ran. It starts now as soon as that server is back. The
   same goes for what was stopped for a deployment that failed.

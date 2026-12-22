@@ -694,6 +694,9 @@ func (h *Hub) Request(ctx context.Context, nodeID uuid.UUID, kind string, payloa
 	ac.mu.Unlock()
 	if err := ac.conn.Send(ctx, protocol.TypeRequest, id, protocol.Request{Kind: kind, Payload: raw}); err != nil {
 		ac.take(id)
+		if ctx.Err() == nil {
+			return protocol.Result{}, ErrNodeOffline // its connection is gone, and it was not asked
+		}
 		return protocol.Result{}, err
 	}
 	select {

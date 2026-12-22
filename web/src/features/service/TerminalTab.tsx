@@ -90,7 +90,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
         <Off ctx={ctx} />
       ) : (
         <div ref={screen} className="relative h-full" data-escape={state === 'live' || undefined}>
-          <div className={cn('h-full pl-4 max-md:pb-(--foot) sm:pl-15', end ? 'pb-(--foot)' : 'md:pb-3')}>
+          <div className={cn('h-full pl-4 sm:pl-15', end ? 'pb-(--foot)' : 'max-md:pb-(--foot) md:pb-3', !end && 'pointer-coarse:has-[textarea:focus]:pb-1')}>
             <Loaded>
               <Suspense>
                 <TerminalView
@@ -109,6 +109,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
                     setEnd({ why, blank })
                   }}
                   onAgain={again}
+                  onLeave={onClose}
                 />
               </Suspense>
             </Loaded>

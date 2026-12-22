@@ -1,8 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCovered } from '@/lib/useCovered'
+import { KeyRow } from './KeyRow'
 import { execURL, fromBase64, toBase64, whyRefused, type End, type ExecMessage, type TerminalMode } from './terminalProtocol'
+import { sequence, withCtrl } from './terminalKeys'
 import { terminalTheme } from './terminalTheme'
 
 const SHOW_CURSOR = '\x1b[?25h'
@@ -33,6 +36,7 @@ export default function TerminalView({
   onLive,
   onEnd,
   onAgain,
+  onLeave,
 }: {
   serviceId: string
   environmentId: string
@@ -45,16 +49,26 @@ export default function TerminalView({
   onEnd: (end: End, blank: boolean) => void
   /** Enter was pressed after the end. */
   onAgain: () => void
+  /** The one way out that a program cannot take for itself. */
+  onLeave: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal | null>(null)
   const live = useRef(false)
   const target = useRef('')
   const written = useRef(false)
-  const calls = useRef({ onLive, onEnd, onAgain })
+  const calls = useRef({ onLive, onEnd, onAgain, onLeave })
   useLayoutEffect(() => {
-    calls.current = { onLive, onEnd, onAgain }
+    calls.current = { onLive, onEnd, onAgain, onLeave }
   })
+  // Pressed on the row of keys, and meant for what is typed next.
+  const [ctrl, setCtrl] = useState(false)
+  const held = useRef(false)
+  const hold = (down: boolean) => {
+    held.current = down
+    setCtrl(down)
+  }
+  const covered = useCovered()
 
   useEffect(() => {
     const el = box.current
@@ -68,16 +82,23 @@ export default function TerminalView({
       theme: themeFromPage(),
       // A program that picks its own colours (a prompt, ls, htop) stays readable on either background.
       minimumContrastRatio: 4.5,
+      // Without it a screen reader finds a field and none of what is written.
+      screenReaderMode: true,
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
+    term.textarea?.setAttribute('aria-description', 'Control, Shift and Escape leave the terminal')
     fit.fit()
 
     // After the end the keys are the page's again, and Enter starts over: not the Enter of a line that
     // was still being typed for the shell that is gone.
     let typed = 0
     term.attachCustomKeyEventHandler((e) => {
+      if (e.key === 'Escape' && e.ctrlKey && e.shiftKey) {
+        if (e.type === 'keydown') calls.current.onLeave()
+        return false
+      }
       const rested = e.timeStamp - typed > 1000
       if (e.type === 'keydown') typed = e.timeStamp
       if (live.current) return true
@@ -168,7 +189,8 @@ export default function TerminalView({
     }
     const typing = term.onData((d) => {
       used = true
-      send({ type: 'stdin', data: toBase64(d) })
+      send({ type: 'stdin', data: toBase64(held.current ? withCtrl(d) : d) })
+      hold(false)
     })
     const resizing = term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
     return () => {
@@ -184,5 +206,17 @@ export default function TerminalView({
 
   // letter-spacing: the page's slight negative tracking (for Inter) made xterm measure a cell
   // narrower than the glyphs it then draws, which cut the last column off.
-  return <div ref={box} aria-label="Terminal" className="h-full [letter-spacing:normal]" />
+  return (
+    <div className="flex h-full flex-col" style={{ paddingBottom: covered || undefined }}>
+      <div ref={box} role="group" aria-label="Terminal" className="min-h-0 flex-1 [letter-spacing:normal]" />
+      <KeyRow
+        ctrl={ctrl}
+        onCtrl={() => hold(!ctrl)}
+        onKey={(key) => {
+          const term = terminal.current
+          term?.input(sequence(key, { ctrl, application: term.modes.applicationCursorKeysMode }))
+        }}
+      />
+    </div>
+  )
 }

@@ -13,6 +13,8 @@ const shortcuts: Array<{ keys: string[]; does: string }> = [
   { keys: [SHIFT, ENTER], does: 'Deploy changes' },
   { keys: ['/'], does: 'Filter logs or variables' },
   { keys: [modKey, ENTER], does: 'Run a query' },
+  { keys: ['Esc', 'Tab'], does: 'Leave an editor' },
+  { keys: [isMac ? '⌃' : 'Ctrl', SHIFT, 'Esc'], does: 'Leave the terminal' },
   { keys: ['?'], does: 'Show these shortcuts' },
 ]
 

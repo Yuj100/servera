@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Eye, EyeOff, Plus, Search, TextCursorInput, X } from 'lucide-react'
+import { Copy, Ellipsis, Eye, EyeOff, FileText, Plus, Search, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group } from '@/components/Pane'
@@ -24,7 +24,7 @@ import { useEdits, useMarked, useRowsLastTime } from './useEdits'
 import { useReferences, type VariableScope } from './useReferences'
 import { DeletedRow, VariableRow, type Cell } from './VariableRow'
 
-/** With more than this a list has a field to find one in. */
+/** With more than this a list has a search field. */
 const MANY = 12
 
 /** Asked before what nobody can take back. */
@@ -82,7 +82,7 @@ export function Variables({
   const [before, setBefore] = useState<Record<string, string>>({})
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
-  const findField = useRef<HTMLInputElement>(null)
+  const searchField = useRef<HTMLInputElement>(null)
   const adder = useRef<HTMLDivElement>(null)
   const pageMenu = useRef<HTMLDivElement>(null)
 
@@ -232,9 +232,9 @@ export function Variables({
     paste(env)
   })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !findField.current) return
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !searchField.current) return
     e.preventDefault()
-    findField.current.focus()
+    searchField.current.focus()
   })
   useEffect(() => {
     window.addEventListener('paste', onPaste)
@@ -268,7 +268,7 @@ export function Variables({
   return (
     <>
       <div className="mb-4 flex h-9 items-center justify-end gap-2">
-        {ready && (rows.length > MANY || find) && <FindField ref={findField} value={find} onChange={setFind} />}
+        {ready && (rows.length > MANY || find) && <SearchField ref={searchField} value={find} onChange={setFind} />}
         <div ref={pageMenu} className="flex">
           <PageMenu disabled={!ready} empty={names.size === 0} shown={shown} onText={() => setText({ from: list!, text: asText(list!) })} onCopy={() => void copyAll(list!)} onShow={() => setShown((s) => !s)} />
         </div>
@@ -395,7 +395,7 @@ async function copyAll(list: VariableList) {
   await copyText(text, pluralize(count, 'variable'), left > 0 ? { next: `${left} sealed ${left === 1 ? 'one is' : 'ones are'} left out` } : {})
 }
 
-function FindField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement | null>; value: string; onChange: (value: string) => void }) {
+function SearchField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement | null>; value: string; onChange: (value: string) => void }) {
   return (
     <div className="relative min-w-0 flex-1">
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-subtle" />
@@ -410,8 +410,8 @@ function FindField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement |
           if (value) onChange('')
           else e.currentTarget.blur()
         }}
-        aria-label="Find a variable"
-        placeholder="Find a variable"
+        aria-label="Search variables"
+        placeholder="Search"
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"
@@ -444,7 +444,7 @@ function PageMenu({ disabled, empty, shown, onText, onCopy, onShow }: { disabled
         </IconButton>
       </MenuTrigger>
       <MenuContent onCloseAutoFocus={onCloseAutoFocus}>
-        <MenuItem icon={<TextCursorInput />} onSelect={() => then(onText)}>
+        <MenuItem icon={<FileText />} onSelect={() => then(onText)}>
           Edit as Text
         </MenuItem>
         <MenuItem icon={<Copy />} disabled={empty} onSelect={onCopy}>

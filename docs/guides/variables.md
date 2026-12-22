@@ -21,7 +21,7 @@ field, saves it, Shift+Enter starts a new line, and Escape keeps the value it ha
   service's list says so.
 - **The page's menu** has **Edit as Text**, the whole list as a `.env` file where a line you take out
   deletes its variable; **Copy All**, with every reference followed; and **Show Values**.
-- A list of more than twelve has a field that finds one by its name or by what it references (`/`
+- A list of more than twelve has a search field, for a variable's name or what it references (`/`
   goes to it).
 
 What waits for a deploy is marked in blue: **Added**, **Edited** or **Deleted**. **Put Back** gives a

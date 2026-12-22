@@ -44,7 +44,7 @@ browser or on a paired phone. **API tokens are not asked for a code**: a token i
 limited to the projects and role you chose, and revocable under **Agents and Tokens**
 ([API tokens](api-tokens.md)). A token cannot change how the account signs in.
 
-An administrator with neither this nor a passkey is reminded once there is a project
+An administrator with neither this nor a [passkey](#passkeys) is reminded once there is a project
 ([Is everything fine?](needs.md)).
 
 ## Passkeys
@@ -61,8 +61,9 @@ On the sign-in page the browser suggests it in the email field. **Use a Passkey*
 that is not suggested, for example on a phone nearby or a security key. No code is asked after it: a
 passkey is both steps. A security key without a PIN or a fingerprint is refused.
 
-**Your password stays**, and signs you in wherever the passkey is not. Changing the password leaves the
-passkeys as they are; look through the list if somebody else knew it.
+**Your password stays**, and alone still opens the account: a passkey only means that you no longer type it.
+To close that too, turn on two-step sign-in beside it. Changing the password or turning on two-step sign-in
+leaves the passkeys as they are; if somebody else knew the password, remove those that are not yours.
 
 **A passkey belongs to one address**, the dashboard's name on the day it was made:
 
@@ -70,19 +71,21 @@ passkeys as they are; look through the list if somebody else knew it.
   a new one and remove the old. The list says where each was made ([Moving domains](moving-domains.md)).
 - Where the dashboard has only an IP address there are no passkeys, and the row is not there.
 - On [your own computer](your-own-computer.md) they work in the browser at `http://localhost` and at the
-  dashboard's name under `.localhost`, each with its own.
+  dashboard's name under `.localhost`, each with its own. Browsers do not tell the programs of one computer
+  apart there, so confirm a passkey only on a page you opened yourself.
 
 **A device was lost or stolen:** sign in elsewhere with your password and remove its passkey. That signs out
 the browsers that came in with it. Sign out the device itself too, under **Where you are signed in**, if
-it had signed in with the password.
+it had signed in with the password. If you used `servera login` or an agent on it, remove its token under
+**Agents and Tokens**: it keeps working otherwise.
 
 **"This passkey may have been copied"**: some security keys count how often they were used, and this one
 came with a number that was used already. It is refused, and the Activity Log says so. Sign in with your
 password, remove it, and add the key again if you still have it.
 
-The Activity Log has each passkey that was added or removed, and says of a sign-in that it was with one.
-`servera login` works as always: it is approved in the browser you signed in to. An API token can neither
-add nor remove a passkey.
+The Activity Log has each passkey that was added, renamed or removed, and says of a sign-in that it was
+with one. `servera login` works as always: it is approved in the browser you signed in to. An API token
+can neither add nor remove a passkey.
 
 ## Password
 

@@ -69,15 +69,16 @@ function corners({ sx, sy, sp, tx, ty }: Anchors, mid: Point): Point[] {
 /**
  * Where a line from one card to another runs, corner by corner. It is the direct one unless that would
  * run behind a card it has nothing to do with: a line that comes out from under a card reads as that
- * card's. Then it goes around, through the lanes between the cards.
+ * card's. Then it goes around, through the lanes between the cards, on a track of its own: those to one
+ * card (`track`, its number among the cards that are used) run as one, and beside those to another.
  */
-export function route(s: Box, t: Box, others: Box[], gap = GAP): { points: Point[]; end: Side; direct: boolean } {
+export function route(s: Box, t: Box, others: Box[], track: number, gap = GAP): { points: Point[]; end: Side; direct: boolean } {
   const a = anchors(s, t, gap)
   const sides = anchors(s, t, 0)
   const points = corners(a, { x: (sides.sx + sides.tx) / 2, y: (sides.sy + sides.ty) / 2 })
   const direct = { points, end: a.tp, direct: true }
   if (!points.some((p, i) => i > 0 && others.some((b) => crosses(points[i - 1], p, b)))) return direct
-  const around = detour(s, t, others, gap)
+  const around = detour(s, t, others, TRACKS[track % TRACKS.length], gap)
   return around ? { ...around, direct: false } : direct
 }
 
@@ -91,10 +92,17 @@ function crosses(a: Point, b: Point, box: Box, clear = CLEAR) {
   )
 }
 
-/** The middle of every lane between the edges of the cards, and one on the outside of them all. */
-function lanes(edges: number[]) {
+/** How far from the middle of a lane its tracks are. The middle is the direct lines'. */
+const TRACKS = [-8, 8, -16, 16]
+
+/** A track in every lane between the edges of the cards, as far as the lane has room, and in one on the outside of them all. */
+function lanes(edges: number[], off: number) {
   const at = [...new Set(edges)].sort((a, b) => a - b)
-  return [at[0] - 24, ...at.flatMap((e, i) => (i > 0 && e - at[i - 1] > 2 * CLEAR ? [(e + at[i - 1]) / 2] : [])), at.at(-1)! + 24]
+  const within = at.flatMap((e, i) => {
+    const room = i > 0 ? (e - at[i - 1]) / 2 - CLEAR : 0
+    return room > 0 ? [(e + at[i - 1]) / 2 + Math.max(-room, Math.min(room, off))] : []
+  })
+  return [at[0] - 28 + off, ...within, at.at(-1)! + 28 + off]
 }
 
 /** How much further a line goes rather than turn once more. */
@@ -103,12 +111,12 @@ const TURN = 80
 const OUT: Record<Side, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } }
 
 /** The shortest way with the fewest turns from a side of one card to a side of the other, between all the rest. */
-function detour(s: Box, t: Box, others: Box[], gap: number): { points: Point[]; end: Side } | undefined {
+function detour(s: Box, t: Box, others: Box[], off: number, gap: number): { points: Point[]; end: Side } | undefined {
   const cards = [s, t, ...others]
   const middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
   const [from, to] = [middle(s), middle(t)]
-  const xs = [...new Set([...lanes(cards.flatMap((b) => [b.x, b.x + b.w])), from.x, to.x])].sort((a, b) => a - b)
-  const ys = [...new Set([...lanes(cards.flatMap((b) => [b.y, b.y + b.h])), from.y, to.y])].sort((a, b) => a - b)
+  const xs = [...new Set([...lanes(cards.flatMap((b) => [b.x, b.x + b.w]), off), from.x, to.x])].sort((a, b) => a - b)
+  const ys = [...new Set([...lanes(cards.flatMap((b) => [b.y, b.y + b.h]), off), from.y, to.y])].sort((a, b) => a - b)
   /** Where the lanes are first met on the way straight out of a card's side. */
   const doors = (b: Box, off: number) => {
     const m = middle(b)

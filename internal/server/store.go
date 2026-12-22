@@ -2559,6 +2559,11 @@ func (s *Store) CreateBackup(ctx context.Context, serviceID, envID uuid.UUID, ki
 func (s *Store) SetBackupOffsite(ctx context.Context, id uuid.UUID, place, key, status, detail string) error {
 	return s.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
 		if !still {
+			if status == "uploaded" {
+				if _, err := tx.Exec(ctx, `INSERT INTO left_copies (place, key, backup_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, place, key, id); err != nil {
+					return err
+				}
+			}
 			_, err := tx.Exec(ctx, `UPDATE backups SET offsite_status='pending' WHERE id=$1 AND offsite_status='none' AND status='succeeded'`, id)
 			return err
 		}

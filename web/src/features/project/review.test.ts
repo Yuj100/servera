@@ -69,6 +69,7 @@ describe('what waits for a deploy', () => {
     expect(at('${{postgresql.DATABASE_URL}}', '${{postgresql.POOL_URL}}')).toMatchObject({ now: 'PostgreSQL DATABASE_URL', next: 'PostgreSQL POOL_URL' })
     expect(at('${{shared.DSN}}', '${{gone.DSN}}')).toMatchObject({ now: 'Shared', next: 'gone' })
     expect(at('', '')).toBeUndefined()
+    expect(at('${{PostgreSQL.DATABASE_URL}}', '${{ postgresql.DATABASE_URL }}')).toBeUndefined()
   })
 
   it('keeps variables of a deployment that did not keep its own', () => {

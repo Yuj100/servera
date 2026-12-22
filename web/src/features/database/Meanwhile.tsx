@@ -14,7 +14,7 @@ export function Meanwhile({ met, onTheirs, onMine, className }: { met: Met[]; on
   const several = met.length > 1
   return (
     <div role="alert" className={cn('flex flex-col gap-3', className)}>
-      <p className="font-semibold">{values.length > 0 ? 'Changed by somebody else meanwhile' : gone.length === 1 ? 'This row was deleted meanwhile' : `${pluralize(gone.length, 'row')} were deleted meanwhile`}</p>
+      <p className="font-semibold">{values.length > 0 ? 'Changed meanwhile' : gone.length === 1 ? 'This row was deleted meanwhile' : `${pluralize(gone.length, 'row')} were deleted meanwhile`}</p>
       {values.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {values.slice(0, SHOWN).map((v) => (

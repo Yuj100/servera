@@ -659,9 +659,9 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		b.WriteString("SET SESSION TRANSACTION READ ONLY;\nSTART TRANSACTION READ ONLY;\n")
 	}
 	for _, st := range stmts[:len(stmts)-1] {
-		b.WriteString(st + ";\n")
+		b.WriteString(ended(st))
 	}
-	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%s;\nSELECT ROW_COUNT() AS %s;\n", mysqlMark, stmts[len(stmts)-1], mysqlAffected)
+	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%sSELECT ROW_COUNT() AS %s;\n", mysqlMark, ended(stmts[len(stmts)-1]), mysqlAffected)
 	if write {
 		b.WriteString("COMMIT;\n")
 	} else {

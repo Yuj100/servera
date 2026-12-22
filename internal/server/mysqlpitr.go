@@ -23,6 +23,9 @@ func binlogArchive(serviceID, envID uuid.UUID) string {
 	return fmt.Sprintf("binlog/%s/%s", envID, serviceID)
 }
 
+// binlogKeySQL is where the copy of a row f of binlog_files is, under binlogArchive.
+const binlogKeySQL = `'binlog/' || f.environment_id || '/' || f.service_id || '/' || f.name || '.age'`
+
 func binlogNumber(name string) int64 {
 	n, _ := strconv.ParseInt(name[strings.LastIndexByte(name, '.')+1:], 10, 64)
 	return n

@@ -53,11 +53,12 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
     const byId = new Map(boxes.map((b) => [b.s.id, b]))
     const px = (x: number) => Math.round(dx + (x - left) * scale) + 0.5
     const py = (y: number) => Math.round(dy + (y - top) * scale) + 0.5
+    const used = [...new Set(connections.map((c) => c.to))]
     const lines = connections.flatMap((c) => {
       const from = byId.get(c.from)
       const to = byId.get(c.to)
       if (!from || !to) return []
-      const { points } = route(from, to, boxes.filter((b) => b !== from && b !== to), 0)
+      const { points } = route(from, to, boxes.filter((b) => b !== from && b !== to), used.indexOf(c.to), 0)
       return [roundedPath(points.map((p) => ({ x: px(p.x), y: py(p.y) })), 4)]
     })
     // Every card has its name, or none has: one name among many marks would look like the one that matters.

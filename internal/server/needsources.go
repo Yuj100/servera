@@ -769,9 +769,13 @@ func (s *Server) attentionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		if !ok || dirty[id] || sc.now.Sub(have.at) > attentionEvery {
 			fresh, err := s.readAttention(ctx, sc, p)
 			if err != nil {
-				// What was true before still stands, and it is read again the next time.
+				// What was true before still stands for as long as it would have, and it is read again the
+				// next time.
 				s.log.Warn("needs: read a project's settings", "project", id, "err", err)
 				s.needs.touch(id)
+				if !ok || sc.now.Sub(have.at) > attentionEvery {
+					snap.unread = append(snap.unread, id)
+				}
 			} else {
 				have = fresh
 				s.needs.mu.Lock()

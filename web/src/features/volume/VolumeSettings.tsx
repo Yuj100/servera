@@ -13,7 +13,7 @@ import { moveProgress } from '@/lib/status'
 import type { CanvasService, ClusterNode, NodeSummary, Volume } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 
-/** Where a volume is mounted and on which server it stands; moving it, and deleting it. */
+/** Where a volume is mounted and on which server it stands; moving it, and deleting it. A database's has no such page: the two are moved and deleted together, in the database's own Settings. */
 export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOpenService }: { projectId: string; envId: string; node: CanvasService; volume: Volume; onDeleted: () => void; onOpenService: () => void }) {
   const { service, deployment } = node
   const admin = useIsProjectAdmin(projectId)
@@ -52,8 +52,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
           )}
         </Row>
       </Group>
-      {/* A database keeps its data on it: the two are deleted together, in its own Settings. */}
-      {admin && service.kind !== 'database' && (
+      {admin && (
         <Group>
           {running && volume.nodeId ? (
             <Row title={<span className="text-fg-muted">Delete Volume…</span>} value={`Stop ${service.name} first`} />
@@ -130,7 +129,7 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
             </Select>
           </Field>
           <p className="mt-4 text-body leading-relaxed text-fg-muted">
-            {service.name} stops while its {service.kind === 'database' ? 'data is backed up, copied and checked' : 'volume is copied and checked'}, then starts on <Name>{target?.name}</Name>. The old copy stays on <Name>{from ?? 'its server'}</Name>.
+            {service.name} stops while its volume is copied and checked, then starts on <Name>{target?.name}</Name>. The old copy stays on <Name>{from ?? 'its server'}</Name>.
             {target && !target.public && ` While ${target.name} is off, ${service.name} is down.`}
           </p>
           <DialogFooter>

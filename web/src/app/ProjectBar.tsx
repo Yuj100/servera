@@ -29,10 +29,10 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const node = place === 'map' ? services.find((s) => (search.volume ? s.volumes.some((v) => v.id === search.volume) : s.service.id === search.service)) : undefined
   const volume = node?.volumes.find((v) => v.id === search.volume)
   const open = volume?.name ?? node?.service.name
-  // Variables hold secrets: whoever only looks is not shown them.
   const deploys = useCanDeploy(projectId)
-  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code').filter((p) => p.id !== 'variables' || deploys) : []
-  const current = node ? openPlace(places, search.tab) : undefined
+  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code', deploys) : []
+  // An address may ask for one that is not offered: the page says why, and no other one is marked.
+  const current = volume ? openPlace(places, search.tab) : node ? openPlace(servicePlaces(node.service, node.config.source.type === 'code'), search.tab) : undefined
   usePageTitle(open ?? (place === 'map' ? name : name && PLACES[place]), open || place !== 'map' ? name : undefined)
 
   // The environment is part of the address only when it is not the one a project opens on.
@@ -93,6 +93,8 @@ export function ProjectBar({ projectId }: { projectId: string }) {
       }
       places={
         node ? (
+          // The one place there is needs no word.
+          places.length > 1 &&
           places.map((p) => (
             <Link
               key={p.id}

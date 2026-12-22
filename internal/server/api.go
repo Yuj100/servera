@@ -1938,7 +1938,7 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 
 type redeployRequest struct {
 	deploymentParams
-	Rollback bool `query:"rollback" json:"-" description:"Restore the old deployment's settings too, instead of applying the current ones."`
+	Rollback bool `query:"rollback" json:"-" description:"Put the old deployment back whole: its settings, and an app's own variables, become the saved ones again. Without it the current ones apply."`
 }
 
 // redeploy deploys the exact same commit/image and config again (also used for rollback).
@@ -1952,8 +1952,13 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	d := Deployment{ServiceID: old.ServiceID, EnvironmentID: old.EnvironmentID, Trigger: "redeploy", TriggeredBy: &uid,
 		Config: old.Config, Source: repeatSource(old)}
 	if r.URL.Query().Get("rollback") == "true" {
-		// A rollback restores the old deployment exactly, configuration included.
-		d.Trigger = "rollback"
+		// A rollback restores the old deployment exactly. What it takes back is taken back in the
+		// settings too: left there, the next deploy would bring it again.
+		if err := s.putBackDeployment(r, sv, old); err != nil {
+			s.fail(w, err)
+			return
+		}
+		d.Trigger, d.Source.PutBack = "rollback", old.ID.String()
 	} else if inst, err := s.store.GetInstance(r.Context(), old.ServiceID, old.EnvironmentID); err == nil {
 		// A redeploy keeps the code of the old deployment but applies the current settings
 		// (replicas, start command, healthcheck…); variables are always resolved fresh.
@@ -1964,6 +1969,9 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if d.Trigger == "rollback" {
+		_ = s.store.SetDeploymentSettings(r.Context(), d.ID, old.Settings)
 	}
 	s.deployer.kick()
 	s.audit(r, &sv.ProjectID, "deployment."+d.Trigger, "deployment", &d.ID, map[string]string{"from": old.ID.String()})

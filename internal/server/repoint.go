@@ -43,12 +43,13 @@ func (s *Store) PointVariables(ctx context.Context, envID uuid.UUID, from, to Se
 			kept[sv.ID] = true
 		}
 	}
-	vars, err := s.ListVariables(ctx, envID, nil, true)
-	if err != nil {
-		return nil, nil, err
-	}
 	services, shared = []uuid.UUID{}, []string{}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
+		// Held until they are written: what somebody saves at that moment is not undone.
+		vars, err := s.listVariables(ctx, tx, `WHERE environment_id=$1 ORDER BY id FOR UPDATE`, envID)
+		if err != nil {
+			return err
+		}
 		for _, v := range vars {
 			if v.ServiceID != nil && kept[*v.ServiceID] {
 				continue

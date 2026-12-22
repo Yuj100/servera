@@ -5305,6 +5305,8 @@ export interface components {
             digest?: string;
             image?: string;
             message?: string;
+            /** @description The older deployment this one puts back. */
+            putBack?: string;
             repo?: string;
             reuseOf?: string;
             runtime?: string;
@@ -9012,7 +9014,7 @@ export interface operations {
     redeploy: {
         parameters: {
             query?: {
-                /** @description Restore the old deployment's settings too, instead of applying the current ones. */
+                /** @description Put the old deployment back whole: its settings, and an app's own variables, become the saved ones again. Without it the current ones apply. */
                 rollback?: boolean;
             };
             header?: never;

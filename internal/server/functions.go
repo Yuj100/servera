@@ -378,7 +378,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 				d.logf(dep.ID, "build", "%s", l.Line)
 			}
 		}, &insp); err != nil {
-		if ctx.Err() == nil {
+		if !d.brokeOff(ctx, *dep, "build", tooLong) {
 			d.fail(*dep, fmt.Errorf("pull the %s runtime: %w", src.Runtime, err))
 		}
 		return false
@@ -388,7 +388,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		dep.Image = pinImage(image, insp.Digest)
 	}
 	rt, _ := functionRuntime(src.Runtime)
-	dep.Source = DeploymentSource{Runtime: src.Runtime, RuntimeVersion: src.RuntimeVersion, Bundle: src.Bundle,
+	dep.Source = DeploymentSource{Runtime: src.Runtime, RuntimeVersion: src.RuntimeVersion, Bundle: src.Bundle, PutBack: dep.Source.PutBack,
 		Message: firstNonEmpty(dep.Source.Message, "Function code")}
 	if fromRepo != nil {
 		dep.Source.Repo, dep.Source.Branch, dep.Source.Commit = src.Repo, src.Branch, fromRepo.Commit
@@ -415,8 +415,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
 	}, &res)
 	if err != nil {
-		if ctx.Err() != nil {
-			d.logf(dep.ID, "build", "Cancelled")
+		if d.brokeOff(ctx, *dep, "build", tooLong) {
 			return false
 		}
 		d.fail(*dep, prepareFailure(err, printed))
@@ -773,7 +772,7 @@ func (d *deployer) fetchFunctionFiles(ctx context.Context, dep *Deployment, src 
 		}
 	}, &res)
 	if err != nil {
-		if ctx.Err() == nil {
+		if !d.brokeOff(ctx, *dep, "build", tooLong) {
 			d.fail(*dep, err)
 		}
 		return nil, false

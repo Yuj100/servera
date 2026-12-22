@@ -443,6 +443,22 @@ func (d *deployer) fail(dep Deployment, err error) {
 	d.srv.hub.PushAll(context.Background())
 }
 
+const tooLong = "it was not ready to start within an hour"
+
+// brokeOff says whether a deployment's time is over. A cancelled or overtaken one has its end already;
+// one whose hour ran out has none yet, and fails with late: it would be building for ever.
+func (d *deployer) brokeOff(ctx context.Context, dep Deployment, stream, late string) bool {
+	switch {
+	case ctx.Err() == nil:
+		return false
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		d.fail(dep, errors.New(late))
+	default:
+		d.logf(dep.ID, stream, "Cancelled")
+	}
+	return true
+}
+
 // process takes a deployment from the queue to live or failed. slot is its place among the builds,
 // which it gives back once its image is there.
 func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSlot) {
@@ -524,7 +540,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	}
 	// Not held any more after waiting for a server, and not yet by an image that has to be built again.
 	if slices.Contains(buildingSources, sourceType) && !slot.take(ctx) {
-		d.logf(dep.ID, "build", "Build cancelled")
+		d.brokeOff(ctx, dep, "build", "no build place became free within an hour")
 		return
 	}
 	switch sourceType {
@@ -549,8 +565,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
 		}, &res)
 		if err != nil {
-			if ctx.Err() != nil {
-				d.logf(dep.ID, "build", "Build cancelled")
+			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return
 			}
 			d.fail(dep, err)
@@ -589,8 +604,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
 		}, &res)
 		if err != nil {
-			if ctx.Err() != nil {
-				d.logf(dep.ID, "build", "Build cancelled")
+			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return
 			}
 			d.fail(dep, err)
@@ -630,8 +644,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 					d.logf(dep.ID, "build", "%s", l.Line)
 				}
 			}, &insp); err != nil {
-			if ctx.Err() != nil {
-				d.logf(dep.ID, "build", "Cancelled")
+			if d.brokeOff(ctx, dep, "build", "the image could not be pulled within an hour") {
 				return // superseded or cancelled: not the image's fault
 			}
 			d.fail(dep, fmt.Errorf("pull image: %w", err))
@@ -674,8 +687,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		func() error { return d.checkMySQLImage(ctx, &dep, &cfg, sv, nodeID) },
 	} {
 		if err := check(); err != nil {
-			if ctx.Err() != nil {
-				d.logf(dep.ID, "build", "Cancelled")
+			if d.brokeOff(ctx, dep, "build", tooLong) {
 				return
 			}
 			d.fail(dep, err)
@@ -701,7 +713,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 
 	// Replicas of a stateless service go to different nodes when there are several (ADR 0031).
 	if err := d.spreadReplicas(ctx, &dep, cfg, sv, nodeID); err != nil {
-		if ctx.Err() != nil {
+		if d.brokeOff(ctx, dep, "deploy", tooLong) {
 			return
 		}
 		d.logf(dep.ID, "deploy", "warning: replicas stay on this server: %v", err)
@@ -751,8 +763,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 
 	// A database's standby moves to a new image or settings before the database (ADR 0032).
 	if err := d.standbyFirst(ctx, dep, sv, nodeID); err != nil {
-		if ctx.Err() != nil {
-			d.logf(dep.ID, "deploy", "Cancelled")
+		if d.brokeOff(ctx, dep, "deploy", tooLong) {
 			return
 		}
 		d.fail(dep, err)
@@ -1288,16 +1299,22 @@ func (s *Server) runScheduler(ctx context.Context) {
 			s.log.Error("scheduler", "err", err)
 			continue
 		}
+		due := func(expr string) bool {
+			sch, err := parser.Parse(expr)
+			return err == nil && !sch.Next(prev).After(now)
+		}
 		for _, si := range insts {
-			due := func(expr string) bool {
-				sch, err := parser.Parse(expr)
-				return err == nil && !sch.Next(prev).After(now)
-			}
 			if si.Config.Backup.Schedule != "" && due(si.Config.Backup.Schedule) {
 				go s.scheduledBackup(context.Background(), si)
 			}
-			if si.Config.Deploy.CronSchedule != "" && due(si.Config.Deploy.CronSchedule) {
-				go s.runCron(context.Background(), si, cronBySchedule, nil)
+		}
+		crons, err := s.store.ActiveCrons(ctx)
+		if err != nil {
+			s.log.Error("scheduler", "err", err)
+		}
+		for _, d := range crons {
+			if due(d.Config.Deploy.CronSchedule) {
+				go s.runCron(context.Background(), d.ServiceID, d.EnvironmentID, cronBySchedule, nil)
 			}
 		}
 		go s.pruneBackups(context.Background())
@@ -1315,9 +1332,9 @@ func (s *Server) runScheduler(ctx context.Context) {
 // image's own command when there is none; with the service's volumes; and never twice at once (a
 // run that comes due while the last one still runs is skipped, not started over it). Each run is
 // recorded with how it ended and the end of its output (ADR 0055); a failed one is an alert.
-func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string, by *uuid.UUID) {
-	key := cronKey(si.ServiceID, si.EnvironmentID)
-	dep, err := s.store.ActiveDeployment(ctx, si.ServiceID, si.EnvironmentID)
+func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID) {
+	key := cronKey(serviceID, envID)
+	dep, err := s.store.ActiveDeployment(ctx, serviceID, envID)
 	if err != nil || dep.NodeID == nil {
 		return
 	}
@@ -1326,12 +1343,12 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	defer stop(nil)
 	if _, busy := s.cronRunning.LoadOrStore(key, &cronJob{out: out, stop: stop}); busy {
 		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run skipped: the previous run is still running"}})
-		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
+		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: serviceID, EnvironmentID: envID, DeploymentID: &dep.ID,
 			Trigger: trigger, TriggeredBy: by, Status: cronSkipped, Detail: "the previous run was still running"})
 		return
 	}
 	defer s.cronRunning.Delete(key)
-	run, err := s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
+	run, err := s.store.StartCronRun(ctx, CronRun{ServiceID: serviceID, EnvironmentID: envID, DeploymentID: &dep.ID,
 		Trigger: trigger, TriggeredBy: by, Status: cronRunning})
 	if err != nil {
 		s.log.Error("record cron run", "err", err)
@@ -1359,7 +1376,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 		cmd = []string{cfg.Deploy.StartCommand}
 	}
 	var mounts []protocol.Mount
-	if vols, err := s.store.ServiceVolumes(ctx, si.ServiceID, si.EnvironmentID); err == nil {
+	if vols, err := s.store.ServiceVolumes(ctx, serviceID, envID); err == nil {
 		for _, v := range vols {
 			mounts = append(mounts, protocol.Mount{Volume: v.DockerName(), Path: v.MountPath})
 		}

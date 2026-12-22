@@ -599,13 +599,10 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 			return fmt.Errorf("could not move the WAL archive aside: %v %s", err, resStderr(res))
 		}
 	}
-	inst, err := s.store.GetInstance(ctx, t.sv.ID, t.env.ID)
-	if err != nil {
-		return err
-	}
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
-	if err := s.store.UpdateInstanceConfig(ctx, t.sv.ID, t.env.ID, cfg); err != nil {
+	if _, err := s.store.ChangeInstanceConfig(ctx, t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
+		return nil
+	}); err != nil {
 		return err
 	}
 	set := map[string]string{"PGDATA": pgdata}
@@ -792,14 +789,10 @@ func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{errors.New("the database runs the current image")})
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), t.sv.ID, t.env.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: info.UpdateImage}
-	if err := s.store.UpdateInstanceConfig(r.Context(), t.sv.ID, t.env.ID, cfg); err != nil {
+	if _, err := s.store.ChangeInstanceConfig(r.Context(), t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: info.UpdateImage}
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}

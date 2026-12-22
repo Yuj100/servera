@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -69,17 +69,12 @@ func standbyLags(standby, db Deployment) string {
 // deployment db: a later deployment of the standby (a restart elsewhere, a restore) starts from them.
 // Only a standby that runs them gets them, so a follow that failed leaves nothing half-changed.
 func (s *Server) syncStandbyConfig(ctx context.Context, sb Service, envID uuid.UUID, db Deployment) {
-	inst, err := s.store.GetInstance(ctx, sb.ID, envID)
-	if err != nil {
-		return
-	}
-	want := standbyConfigOf(db.Config)
-	have, _ := json.Marshal(inst.Config)
-	next, _ := json.Marshal(want)
-	if string(have) != string(next) {
-		if err := s.store.UpdateInstanceConfig(ctx, sb.ID, envID, want); err != nil {
-			s.log.Warn("standby: could not record its settings", "standby", sb.Name, "err", err)
-		}
+	// All of a standby's settings are its database's: nobody else changes them.
+	if _, err := s.store.ChangeInstanceConfig(ctx, sb.ID, envID, func(cfg *model.ServiceConfig) error {
+		*cfg = standbyConfigOf(db.Config)
+		return nil
+	}); err != nil && !errors.Is(err, ErrNotFound) {
+		s.log.Warn("standby: could not record its settings", "standby", sb.Name, "err", err)
 	}
 }
 

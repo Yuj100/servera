@@ -117,8 +117,9 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 
 - **On the left, where you are**, as a path of names. The logo leads to all projects and an earlier
   name back to its thing. The last name is a menu of what else is here: other projects, the other
-  services. A workspace's name stands first once there is a second workspace or another person; the
-  environment stands after the project once there is a second one.
+  services. Outside a project the path is the workspace's name, once there is a second workspace or
+  another person; in a project it begins with the project, and the environment stands after it once
+  there is a second one.
 - **In the middle, the places** of what is open, as words. A soft ground lies under the current one
   and travels to the next. 1 to 9 choose them by the order they stand in.
 - **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state

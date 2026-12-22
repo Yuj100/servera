@@ -38,7 +38,7 @@ export function Provided({ names, values, find, shown }: { names: string[]; valu
 function ProvidedRow({ name, value, shown }: { name: string; value: string; shown: boolean }) {
   const [seen, setSeen] = useState(false)
   const secret = !isFact(name) && !shown && value !== ''
-  const written = value === '' ? <Word>Empty</Word> : <Plain>{value}</Plain>
+  const written = value === '' ? <Word>Empty</Word> : <Plain followed>{value}</Plain>
   return (
     <Line
       name={<NameText quiet>{name}</NameText>}

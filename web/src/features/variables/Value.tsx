@@ -4,7 +4,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 import { missing, scopeService, splitReferences, type Reference } from '@/lib/references'
 import type { References, Variable } from '@/lib/types'
-import { Name } from './Line'
+import { Followed, Name } from './Line'
 import { hushed, veiled, type VariableList } from './model'
 import { ReferenceMark } from './ReferenceMark'
 
@@ -24,7 +24,7 @@ export function Value({ v, list, refs, selfId, shown }: { v: Variable; list: Var
     return (
       <span className="flex gap-1.5">
         {parts.length === 1 && <Mark r={parts[0].ref!} refs={refs} selfId={selfId} className="mt-px" />}
-        {resolved === '' ? <Word>Empty</Word> : <Plain>{resolved}</Plain>}
+        {resolved === '' ? <Word>Empty</Word> : <Plain followed>{resolved}</Plain>}
       </span>
     )
   }
@@ -47,7 +47,12 @@ export function Value({ v, list, refs, selfId, shown }: { v: Variable; list: Var
   )
   if (list.unreadable.includes(v.key)) return <Tooltip content="Sealed">{value}</Tooltip>
   if (!resolved || broken) return value
-  return <Tooltip content={<span className="font-mono break-all">{hushed(resolved)}</span>}>{value}</Tooltip>
+  const now = (
+    <span className="font-mono wrap-anywhere">
+      <Followed>{hushed(resolved)}</Followed>
+    </span>
+  )
+  return <Tooltip content={now}>{value}</Tooltip>
 }
 
 /** A reference: whose variable, and which. The part that is not there is amber. */
@@ -87,8 +92,13 @@ export function Dots() {
   )
 }
 
-export function Plain({ children }: { children: ReactNode }) {
-  return <span className="line-clamp-4 break-all whitespace-pre-wrap text-fg-muted">{children}</span>
+/** Text as it is. A value breaks where the field that opens in its place breaks it. */
+export function Plain({ followed, children }: { followed?: boolean; children: string }) {
+  return (
+    <span className={cn('line-clamp-4 whitespace-pre-wrap text-fg-muted', followed ? 'wrap-anywhere' : 'break-all')}>
+      {followed ? <Followed>{children}</Followed> : children}
+    </span>
+  )
 }
 
 /** What stands for a value that is none. */

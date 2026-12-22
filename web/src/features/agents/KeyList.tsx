@@ -133,7 +133,7 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
         title={asked?.signIn ? `Sign Out ${asked.name}?` : `Revoke ${asked?.name}?`}
         description={asked?.signIn ? 'It loses access until it signs in again.' : 'Whatever uses it loses access at once.'}
         confirmLabel={asked?.signIn ? 'Sign Out' : 'Revoke'}
-        danger
+        danger={!asked?.signIn}
         loading={end.isPending}
         onConfirm={() => ending && end.mutate(ending)}
       />

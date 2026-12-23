@@ -69,20 +69,24 @@ func (s *Server) homeAddress(ctx context.Context) *HomeAddress {
 func (s *Server) ownTunnel() bool { return s.tunnelEnabled() && !s.freeDoor() }
 
 func (s *Server) runHomeAddress(ctx context.Context) {
+	failed := 0 // in a row
 	for {
 		wait := 15 * time.Second
 		if s.addressMoves() && !s.homeMoving(ctx) {
 			err := s.moveAddress(ctx)
+			wait = 5 * time.Second
 			said := ""
-			if err != nil {
-				said = err.Error()
+			if err == nil {
+				failed = 0
+			} else {
+				failed++
+				wait = addressRetry(failed)
+				if failed > addressQuietTries {
+					said = err.Error()
+				}
 			}
 			if was := s.addressProblem.Swap(&said); said != "" && (was == nil || *was != said) {
 				s.log.Warn("the installation's address cannot move to its new home yet", "err", err)
-			}
-			wait = time.Minute
-			if err == nil {
-				wait = 5 * time.Second
 			}
 		}
 		select {
@@ -91,6 +95,17 @@ func (s *Server) runHomeAddress(ctx context.Context) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// addressQuietTries is how often it may fail before that is called a problem: a certificate takes from
+// seconds to a minute or two to arrive, and nothing is wrong meanwhile.
+const addressQuietTries = 8
+
+func addressRetry(failed int) time.Duration {
+	if failed <= addressQuietTries {
+		return 15 * time.Second
+	}
+	return time.Minute
 }
 
 // moveAddress does the next thing; each is kept before the one after it, and can be asked again.

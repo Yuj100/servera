@@ -119,6 +119,7 @@ function WaysToUse({ token }: { token: string }) {
   return (
     <CodeBlock
       code={ways[way]}
+      lang={way === 'shell' ? 'shell' : way === 'agent' ? 'json' : 'text'}
       wrap={way === 'token'}
       tabs={
         <CodeTabs

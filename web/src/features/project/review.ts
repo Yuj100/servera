@@ -1,5 +1,6 @@
-import { changeCount, settingIsCode, settingLabel, settingValues, unsetValue } from '@/lib/changes'
+import { changeCount, settingIsCode, settingLabel, settingLang, settingValues, unsetValue } from '@/lib/changes'
 import { serviceOf, wholeReference } from '@/lib/references'
+import type { Lang } from '@/lib/syntax'
 import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
 
 /** One change that waits for a deploy, as Review shows it. */
@@ -10,7 +11,7 @@ export interface ReviewRow {
   variable?: boolean
   word?: string
   /** A setting, or what a reference leads to: what runs now, and what will. Null is left alone, which comes to `unset`. */
-  values?: { now: string | null; next: string | null; unset?: string; code: boolean }
+  values?: { now: string | null; next: string | null; unset?: string; code: boolean; lang?: Lang }
   by?: string
   at?: string
   /** What takes it back. Without it, only another edit does. */
@@ -55,7 +56,7 @@ function ledTo({ from, to }: VariableChange, services: Named[]): ReviewRow['valu
 /** What a setting is now and what it will be, as a row shows the two. */
 export function valuesOf(path: string, from: unknown, to: unknown) {
   const [now, next] = settingValues(path, from, to)
-  return { now, next, unset: unsetValue(path), code: settingIsCode(path) }
+  return { now, next, unset: unsetValue(path), code: settingIsCode(path), lang: settingLang(path) }
 }
 
 /** `services` are those of the environment, whose names a reference is said with. */

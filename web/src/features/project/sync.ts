@@ -1,4 +1,5 @@
 import { settingLabel } from '@/lib/changes'
+import type { Lang } from '@/lib/syntax'
 import type { EnvComparison, EnvSyncRequest, Environment } from '@/lib/types'
 import { valuesOf } from './review'
 
@@ -12,7 +13,7 @@ export interface Difference {
   /** What copying does, where there are no values to show: variables are secrets. */
   word?: string
   /** A setting: what this environment has, and what it would get. Null is left alone, which comes to `unset`. */
-  values?: { now: string | null; next: string | null; unset: string; code: boolean }
+  values?: { now: string | null; next: string | null; unset: string; code: boolean; lang?: Lang }
   /** Its value cannot be read, so it cannot be copied either. */
   sealed?: boolean
   /** Copied unless it is left out. */

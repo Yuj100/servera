@@ -1,3 +1,4 @@
+import type { Lang } from './syntax'
 import { megabytes } from './format'
 
 /**
@@ -94,6 +95,20 @@ const code = new Set([
   'deploy.healthcheckCommand',
   'deploy.cronSchedule',
 ])
+
+// What the code is written in, where it is more than a word or a path.
+const langs: Record<string, Lang> = {
+  'source.request.url': 'value',
+  'source.request.headers': 'header-list',
+  'source.request.body': 'value',
+  'build.buildCommand': 'shell',
+  'deploy.startCommand': 'shell',
+  'deploy.preDeployCommand': 'shell',
+  'deploy.healthcheckCommand': 'shell',
+}
+
+/** The language a setting is coloured in, if it has one. */
+export const settingLang = (path: string): Lang | undefined => langs[path]
 
 /** Whether a setting's value is written as code. */
 export const settingIsCode = (path: string) => code.has(path)

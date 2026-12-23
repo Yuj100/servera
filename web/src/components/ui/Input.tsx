@@ -1,5 +1,6 @@
-import { createContext, forwardRef, useContext, type AriaAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
+import { Line, useLine } from './line'
 import { useWants } from './wants'
 
 const field =
@@ -11,14 +12,6 @@ const field =
   'autofill:shadow-[inset_0_0_0_40px_var(--field)] autofill:[-webkit-text-fill-color:var(--fg)] autofill:caret-fg ' +
   'autofill:focus:shadow-[inset_0_0_0_1.5px_var(--fg),inset_0_0_0_40px_var(--bg)] ' +
   'autofill:aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger),inset_0_0_0_40px_var(--field)]'
-
-/** The line under a field, by the field it is about: read out with it. */
-const Line = createContext<{ of: string; id: string; wrong: boolean } | undefined>(undefined)
-function useLine(rest: { id?: string; 'aria-invalid'?: AriaAttributes['aria-invalid'] }) {
-  const line = useContext(Line)
-  const mine = line && line.of === rest.id ? line : undefined
-  return { 'aria-describedby': mine?.id, 'aria-invalid': rest['aria-invalid'] || mine?.wrong || undefined }
-}
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },

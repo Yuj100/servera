@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, type AriaRole, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, type AriaRole, type MouseEvent, type ReactNode } from 'react'
+import { Code, Part } from '@/components/code/Code'
 import { cn } from '@/lib/cn'
+import { placed } from '@/lib/syntax'
 import { show, unfold } from './rowElement'
 
 /**
@@ -95,7 +97,15 @@ const parted = (text: string, at: RegExp) =>
 export const Name = ({ children }: { children: string }) => parted(children, /(?<=_)(?=[^_])/)
 
 /** What a reference leads to, mostly an address: it breaks between its parts, and within one only where that is longer than a line. */
-export const Followed = ({ children }: { children: string }) => (children.length > 1000 ? children : parted(children, /(?<=[/@:?&=,])(?=[^/@:?&=,])/))
+export function Followed({ children }: { children: string }) {
+  if (children.length > 1000) return <Code lang="value">{children}</Code>
+  return placed(children, 'value').map((t) => (
+    <Fragment key={t.at}>
+      {/^[^/@:?&=,]/.test(t.text) && /[/@:?&=,]$/.test(children.slice(0, t.at)) && <wbr />}
+      <Part token={t}>{parted(t.text, /(?<=[/@:?&=,])(?=[^/@:?&=,])/)}</Part>
+    </Fragment>
+  ))
+}
 
 /**
  * A button at the end of a value that shows while the mouse rests on the line; until then the value has

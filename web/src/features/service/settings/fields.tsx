@@ -1,6 +1,7 @@
 import { ChevronDown, Ellipsis, Minus, Plus } from 'lucide-react'
 import { Children, useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type HTMLInputTypeAttribute, type KeyboardEvent, type ReactNode } from 'react'
 import { Dot, Row } from '@/components/Pane'
+import { Code } from '@/components/code/Code'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { FieldButton } from '@/components/ui/FieldButton'
@@ -11,9 +12,10 @@ import { Spinner } from '@/components/ui/Spinner'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useUnsaved } from '@/features/variables/useUnsaved'
 import { errorMessage } from '@/lib/api'
-import { settingLabel } from '@/lib/changes'
+import { settingLabel, settingLang } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
+import type { Lang } from '@/lib/syntax'
 import { isOn, isSet, valueAt, withValue, type SettingPath, type SettingValue } from './config'
 import { wholeNumber, type Check } from './checks'
 import { CommandInput } from './CommandInput'
@@ -174,6 +176,8 @@ interface FieldProps {
   unit?: string
   /** What is typed into a shell or read by a machine. */
   mono?: boolean
+  /** What a long one is written in; a command unless said. */
+  lang?: Lang
   type?: HTMLInputTypeAttribute
   inputMode?: 'text' | 'numeric'
   maxLength?: number
@@ -208,6 +212,7 @@ export function FieldRow({
   check,
   unit,
   mono,
+  lang = 'shell',
   type = 'text',
   inputMode,
   maxLength,
@@ -299,7 +304,7 @@ export function FieldRow({
               {...(lines && value && { tabIndex: 0, role: 'group', 'aria-label': title })}
               className={cn('min-w-0', mono && value && 'font-mono text-caption', lines && value && 'max-h-95 overflow-y-auto text-left whitespace-pre-wrap')}
             >
-              {unit && /^\d+$/.test(value || placeholder || '') ? `${value || placeholder} ${unit}` : value || placeholder}
+              {value && (long || lines) ? <Code lang={lang}>{value}</Code> : unit && /^\d+$/.test(value || placeholder || '') ? `${value || placeholder} ${unit}` : value || placeholder}
             </span>
           </span>
         }
@@ -349,7 +354,7 @@ export function FieldRow({
       }
     },
   }
-  const input = long || lines ? <CommandInput lines={lines} {...control} /> : <Input type={type} inputMode={inputMode} {...control} {...(suggestions && comboboxProps(suggest))} />
+  const input = long || lines ? <CommandInput lang={lang} lines={lines} {...control} /> : <Input type={type} inputMode={inputMode} {...control} {...(suggestions && comboboxProps(suggest))} />
   const state = saving !== null ? <Spinner className="size-3.5 animate-appear" label="Saving" /> : saved && <Saved />
   return (
     <SettingRow id={id} title={title} hint={hint} waiting={waiting} problem={problem} htmlFor={field} wide tall={long || lines}>
@@ -403,6 +408,7 @@ export function TextRow({ path, title, hint, read = (text) => text, ...field }: 
       id={path}
       title={title ?? settingLabel(path)}
       hint={hint}
+      lang={settingLang(path)}
       waiting={useWaiting([path])}
       value={(valueAt(config, path) as string | undefined) ?? ''}
       onSave={(text) => save.mutateAsync((c) => withValue(c, path, (read(text) || undefined) as never))}

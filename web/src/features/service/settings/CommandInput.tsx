@@ -1,20 +1,18 @@
-import { forwardRef, type TextareaHTMLAttributes } from 'react'
-import { Textarea } from '@/components/ui/Input'
+import { forwardRef, type ComponentProps } from 'react'
+import { CodeField } from '@/components/code/CodeField'
 import { cn } from '@/lib/cn'
+import type { Lang } from '@/lib/syntax'
 
 /**
  * A field for a command, which is often longer than a field is wide: it wraps, and the field grows with
  * it. With `lines` it holds a text of several, and Enter begins one.
  */
-export const CommandInput = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { lines?: boolean }>(function CommandInput({ className, lines, onKeyDown, ...rest }, ref) {
+export const CommandInput = forwardRef<HTMLTextAreaElement, Omit<ComponentProps<typeof CodeField>, 'lang' | 'ref'> & { lang?: Lang; lines?: boolean }>(function CommandInput({ lang = 'shell', box, lines, onKeyDown, ...rest }, ref) {
   return (
-    <Textarea
+    <CodeField
       ref={ref}
-      rows={1}
-      spellCheck={false}
-      autoComplete="off"
-      autoCapitalize="none"
-      className={cn('block max-h-95 min-h-10 resize-none leading-5! wrap-anywhere [field-sizing:content]', className)}
+      lang={lang}
+      box={cn('max-h-95 min-h-10', box)}
       onKeyDown={(e) => {
         onKeyDown?.(e)
         // Enter saves, as in any field; a command of several lines is pasted, or typed with Shift.

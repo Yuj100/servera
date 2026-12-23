@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { CodeWords } from '@/components/code/Code'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { useCopy } from '@/lib/clipboard'
 import { AuthLayout, QuietButton } from './AuthLayout'
@@ -16,13 +16,7 @@ export function LockedOut({ lost, email, onBack }: { lost: keyof typeof LOST; em
   return (
     <AuthLayout {...LOST[lost]}>
       <code className="block rounded-card bg-[var(--field)] px-4 py-3.5 text-caption leading-relaxed [overflow-wrap:anywhere] select-all">
-        {/* Broken between its words, not at the hyphens in them. */}
-        {command.split(' ').map((word, i) => (
-          <Fragment key={i}>
-            {i > 0 && ' '}
-            <span className="inline-block max-w-full">{word}</span>
-          </Fragment>
-        ))}
+        <CodeWords lang="shell">{command}</CodeWords>
       </code>
       <DoneButton variant="primary" size="lg" className="mt-5 w-full" done={copied} doneLabel="Copied" onClick={copy}>
         Copy Command

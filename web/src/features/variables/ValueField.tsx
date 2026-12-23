@@ -1,9 +1,12 @@
 import * as RP from '@radix-ui/react-popover'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { Braces } from 'lucide-react'
+import { Part, Reference } from '@/components/code/Code'
+import { useFollowsEnd } from '@/components/code/useFollowsEnd'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
 import { insertReference, missing, rankCandidates, referenceAtCaret, referenceCandidates, splitReferences, type Candidate } from '@/lib/references'
+import { placed, type Lang } from '@/lib/syntax'
 import type { References } from '@/lib/types'
 import { ReferenceMark } from './ReferenceMark'
 import { usePressed } from './usePressed'
@@ -25,6 +28,7 @@ export function ValueField({
   label,
   placeholder,
   lines = false,
+  lang = 'value',
   invalid,
   replace,
   onReplaced,
@@ -45,6 +49,7 @@ export function ValueField({
   placeholder?: string
   /** A text of many lines, as high as its page lets it be. */
   lines?: boolean
+  lang?: Lang
   invalid?: boolean
   /** Opens with the list, to put another reference in the place of the one that stands there; typing looks for it. */
   replace?: [number, number]
@@ -75,6 +80,8 @@ export function ValueField({
   const offers = !lines && candidates.length > 0
   const open = focused && !!typing && closed !== typing.start && matches.length > 0
   const current = Math.min(active, matches.length - 1)
+
+  useFollowsEnd(box, value)
 
   // React wrote the new value; the caret stands behind what was put in.
   useLayoutEffect(() => {
@@ -156,7 +163,7 @@ export function ValueField({
       >
         <div className="relative min-h-full">
           <div aria-hidden className={cn(line, 'min-h-9 text-fg', offers && 'pointer-coarse:pr-12')}>
-            <Written value={value} refs={refs} selfId={selfId} at={typing?.start} mark={mark} />
+            <Written value={value} lang={lang} refs={refs} selfId={selfId} at={typing?.start} mark={mark} />
           </div>
           <textarea
             ref={(el) => {
@@ -240,10 +247,10 @@ export function ValueField({
 }
 
 /**
- * The value as it is written, under the field's own invisible text: the braces of a reference step
- * back, and one that leads nowhere is amber. `at` is where the list belongs.
+ * The value in its colours, under the field's own invisible text; a reference that leads nowhere is
+ * underlined. `at` is where the list belongs.
  */
-function Written({ value, refs, selfId, at, mark }: { value: string; refs: References | undefined; selfId?: string; at?: number; mark: Ref<HTMLSpanElement> }) {
+function Written({ value, lang, refs, selfId, at, mark }: { value: string; lang: Lang; refs: References | undefined; selfId?: string; at?: number; mark: Ref<HTMLSpanElement> }) {
   const marked = (text: string, start: number): ReactNode =>
     at !== undefined && at >= start && at < start + text.length ? (
       <>
@@ -254,18 +261,13 @@ function Written({ value, refs, selfId, at, mark }: { value: string; refs: Refer
     ) : (
       text
     )
+  const parts = useMemo(() => placed(value, lang), [value, lang])
   return (
     <>
-      {splitReferences(value).map((p, i) => {
-        if (!p.ref) return <span key={i}>{marked(p.text, p.at)}</span>
-        const [, open, path, close] = /^(\$\{\{\s*)([\s\S]*?)(\s*\}\})$/.exec(p.text)!
-        return (
-          <span key={i} className="text-fg-subtle">
-            {marked(open, p.at)}
-            <span className={refs && missing(refs, selfId, p.ref) ? 'text-warning' : 'text-fg'}>{path}</span>
-            {close}
-          </span>
-        )
+      {parts.map((t, i) => {
+        if (t.kind !== 'reference') return <Part key={i} token={t}>{marked(t.text, t.at)}</Part>
+        const { ref } = splitReferences(t.text)[0]
+        return <Reference key={i} text={t.text} broken={!!refs && !!ref && !!missing(refs, selfId, ref)} open={(text) => marked(text, t.at)} />
       })}
       {'​'}
     </>

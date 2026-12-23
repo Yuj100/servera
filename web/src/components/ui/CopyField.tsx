@@ -1,6 +1,8 @@
 import { type ReactNode } from 'react'
+import { Code, CodeWords } from '@/components/code/Code'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
+import type { Lang } from '@/lib/syntax'
 
 /** The copy control that sits inside a field or block, as part of it rather than beside it. */
 export function CopyInline({ value, label = 'Copy' }: { value: string; label?: string }) {
@@ -50,12 +52,14 @@ export function CopyField({
 export function CodeBlock({
   title,
   code,
+  lang = 'shell',
   tabs,
   copyValue,
   wrap,
 }: {
   title?: string
   code: string
+  lang?: Lang
   tabs?: ReactNode
   /** What Copy puts on the clipboard when it differs from what is shown (e.g. masked secrets). */
   copyValue?: string
@@ -69,8 +73,7 @@ export function CodeBlock({
         <CopyInline value={copyValue ?? code} label={`Copy ${title ?? 'snippet'}`} />
       </div>
       <pre className={cn('px-5 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'whitespace-pre-wrap' : 'overflow-x-auto')}>
-        {/* A command goes on at a space, not after the hyphens of "--version". */}
-        {wrap ? code.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="inline-block max-w-full break-all">{w}</span> : w)) : code}
+        {wrap ? <CodeWords lang={lang}>{code}</CodeWords> : <Code lang={lang}>{code}</Code>}
       </pre>
     </div>
   )

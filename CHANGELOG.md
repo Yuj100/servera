@@ -41,6 +41,10 @@ How to write an entry:
 
 ### Changed
 
+- **Code is coloured wherever you write or read it.** Commands, headers, request bodies, SAML metadata and
+  Mongo filters have the colours of the Compose editor, and so do variable values, the output of cron
+  runs, the changes before a deploy and the commands to copy. A reference stands out in a value, and
+  one that leads nowhere is underlined. **Edit as Text** for variables has its colours back.
 - **`servera config apply` deploys a new kind of source.** When a file turned an image into a repository,
   or the other way round, the old one was deployed again. The new one is now.
 - **A function an agent starts as a cron job runs in one environment.** `create-function` with the `cron`

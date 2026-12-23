@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -165,7 +166,7 @@ function Printed({ run: r, mine, part }: { run: CronRun; mine: boolean; part: bo
           }}
           className="mt-1 max-h-80 overflow-y-auto overscroll-contain pr-2 font-mono text-caption leading-5 break-words whitespace-pre-wrap focus-visible:-outline-offset-2"
         >
-          {text}
+          <Code lang="output">{text}</Code>
         </pre>
       ) : (
         <p className="mt-1 text-body text-fg-muted">{r.status === 'running' ? 'Nothing printed yet' : 'It printed nothing'}</p>

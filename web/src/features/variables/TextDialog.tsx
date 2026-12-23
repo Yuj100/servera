@@ -63,6 +63,7 @@ export function TextDialog({
           <ValueField
             ref={field}
             lines
+            lang="env"
             value={text}
             onChange={(t) => {
               setText(t)

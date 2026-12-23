@@ -61,6 +61,7 @@ function HeadersRow() {
       example="Authorization: Bearer ${{TOKEN}}"
       check={(text) => checkHeaders(lines(text)) ?? checkRequestSize({ ...config.source.request, headers: lines(text) })}
       mono
+      lang="headers"
       lines
     />
   )

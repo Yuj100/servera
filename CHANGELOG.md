@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.46 (2026-12-23)
+
 ### Security
 
 Update soon if people you do not fully trust have an account on your Servera. All five weaknesses were

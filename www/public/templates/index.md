@@ -1,6 +1,6 @@
 # Servera templates
 
-82 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+86 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
 dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
 
 - [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
@@ -30,10 +30,12 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [GlitchTip](https://servera.build/templates/glitchtip/) (`glitchtip`, Monitoring): Error tracking that works with Sentry's SDKs, with uptime monitoring, on Postgres and Redis.
 - [Gotify](https://servera.build/templates/gotify/) (`gotify`, Communication): A simple server for sending and receiving push messages in real time.
 - [Grafana](https://servera.build/templates/grafana/) (`grafana`, Monitoring): Dashboards and alerts for your metrics, logs and traces, with its data in SQLite.
+- [Hasura](https://servera.build/templates/hasura/) (`hasura`, Developer tools): Instant GraphQL and REST APIs over your Postgres database, with fine-grained permissions, event triggers and a web console.
 - [Healthchecks](https://servera.build/templates/healthchecks/) (`healthchecks`, Monitoring): Cron job and background task monitoring that alerts you when a ping is late, on Postgres.
 - [HedgeDoc](https://servera.build/templates/hedgedoc/) (`hedgedoc`, Productivity): Collaborative Markdown notes, edited together in real time, on Postgres.
 - [Immich](https://servera.build/templates/immich/) (`immich`, Media): Photo and video library with backup from your phone, albums, sharing, faces, places and smart search, on Postgres with pgvector and Redis; needs about 6 GB of memory.
 - [Infisical](https://servera.build/templates/infisical/) (`infisical`, Security): Secrets management for teams and their apps, with environments, versioning, rotation and machine identities, on Postgres and Redis.
+- [IT-Tools](https://servera.build/templates/it-tools/) (`it-tools`, Developer tools): Encoders, converters, generators and other tools for developers; they run in your browser, and nothing you type leaves it.
 - [Joplin Server](https://servera.build/templates/joplin-server/) (`joplin-server`, Productivity): Sync server for the Joplin notes apps, with sharing and multiple users, on Postgres.
 - [Kanboard](https://servera.build/templates/kanboard/) (`kanboard`, Productivity): A simple Kanban board for projects and tasks, with swimlanes, subtasks and automatic actions, on Postgres.
 - [Karakeep](https://servera.build/templates/karakeep/) (`karakeep`, Productivity): Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
@@ -62,6 +64,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [ntfy](https://servera.build/templates/ntfy/) (`ntfy`, Monitoring): Push notifications to your phone and desktop over HTTP.
 - [Odoo](https://servera.build/templates/odoo/) (`odoo`, Business): Open-source business apps (CRM, sales, invoicing, inventory, projects, website) in one suite, on Postgres.
 - [Open WebUI](https://servera.build/templates/open-webui/) (`open-webui`, AI): Chat with AI models that Ollama runs on your server's CPU, where small models suit best.
+- [OpenList](https://servera.build/templates/openlist/) (`openlist`, Productivity): A file list and WebDAV server over your cloud drives (S3, Google Drive, OneDrive and many more); it can mount a Servera bucket as one of them.
 - [Outline](https://servera.build/templates/outline/) (`outline`, Productivity): Team wiki and knowledge base with real-time collaborative editing, signing in through your OpenID Connect provider or emailed links, on Postgres and Redis; files live in a bucket on the control plane's disk.
 - [Paperless-ngx](https://servera.build/templates/paperless-ngx/) (`paperless-ngx`, Productivity): Scan, OCR, tag and search your paper documents, on Postgres and Redis.
 - [Penpot](https://servera.build/templates/penpot/) (`penpot`, Design): Open-source design and prototyping for teams, a Figma alternative, on Postgres and Valkey; needs about 3-4 GB of memory (a JVM backend and a Chromium exporter), and files live in a bucket on the control plane's disk.
@@ -71,6 +74,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Pocket ID](https://servera.build/templates/pocket-id/) (`pocket-id`, Security): Lightweight, passkey-only OpenID Connect provider for single sign-on, on Postgres.
 - [Qdrant](https://servera.build/templates/qdrant/) (`qdrant`, AI): Vector database and similarity search for embeddings, with a REST API and a web dashboard.
 - [Redmine](https://servera.build/templates/redmine/) (`redmine`, Developer tools): Project management with issue tracking, Gantt charts, time tracking, wikis and forums, on Postgres.
+- [RSSHub](https://servera.build/templates/rsshub/) (`rsshub`, Content): RSS feeds for thousands of sites that do not offer one, to read in Miniflux, FreshRSS or any other feed reader; needs about 1 GB of memory.
 - [SearXNG](https://servera.build/templates/searxng/) (`searxng`, AI): A private metasearch engine that queries dozens of search engines without tracking you, and the web search for your AI apps.
 - [Shlink](https://servera.build/templates/shlink/) (`shlink`, Marketing): A URL shortener with visit stats, custom slugs and a REST API, on Postgres.
 - [Snipe-IT](https://servera.build/templates/snipe-it/) (`snipe-it`, Productivity): IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.

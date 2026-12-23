@@ -1,0 +1,76 @@
+# Huginn with its Postgres. A Servera template (templates/README.md); `docker compose up` runs it too
+# (set the variables without a default).
+# Huginn makes its admin on the first start: sign in as HUGINN_ADMIN_USER with the generated
+# HUGINN_ADMIN_PASSWORD. Its sign-up page asks for an invitation code, which is generated too.
+x-servera:
+  name: Huginn
+  description: Agents that watch websites, feeds and APIs and act on what they find, like an IFTTT of your own, on Postgres.
+  category: Automation
+  website: https://github.com/huginn/huginn
+  license: MIT
+  signIn: { userVariable: SEED_USERNAME, passwordVariable: SEED_PASSWORD }
+  icon: { full: true }
+
+services:
+  huginn:
+    image: ghcr.io/huginn/huginn:v2026.12.21
+    x-servera: { name: Huginn }
+    ports: ["3000:3000"]
+    environment:
+      PORT: "3000"
+      DOMAIN: ${SERVERA_PUBLIC_DOMAIN:-localhost:3000}
+      TIMEZONE: ${TIMEZONE:-UTC}
+      # Signs the sessions.
+      APP_SECRET_TOKEN: ${HUGINN_APP_SECRET}
+      # Read only while Huginn has no user.
+      SEED_USERNAME: ${HUGINN_ADMIN_USER:-admin}
+      SEED_EMAIL: ${HUGINN_ADMIN_EMAIL:-admin@example.com}
+      SEED_PASSWORD: ${HUGINN_ADMIN_PASSWORD}
+      INVITATION_CODE: ${HUGINN_INVITATION_TOKEN}
+      DATABASE_ADAPTER: postgresql
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: huginn
+      DATABASE_USERNAME: huginn
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      DO_NOT_CREATE_DATABASE: "true"
+    # An empty invitation code would become the published "try-huginn", so Huginn does not start then.
+    # The image runs Huginn under supervisord, which stays up when Huginn itself has stopped. This
+    # runs the image's own two steps without it (its settings; then migrate, make the admin, and
+    # start the web app and the workers), after Postgres answers. When a part of Huginn dies, the rest
+    # stops too, but as if all went well: this ends with an error then, so that it starts again.
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        for name in APP_SECRET_TOKEN SEED_PASSWORD INVITATION_CODE; do
+          if [ -z "$${!name}" ]; then echo "$$name is empty: Huginn does not start without it" >&2; exit 1; fi
+        done
+        tries=0
+        until (exec 3<>"/dev/tcp/$$DATABASE_HOST/$$DATABASE_PORT") 2>/dev/null; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Postgres did not answer in time" >&2; exit 1; fi
+          sleep 2
+        done
+        source /scripts/setup_env
+        /scripts/foreman.sh &
+        huginn=$$!
+        trap 'kill -TERM "$$huginn" || true; wait "$$huginn" || true; exit 0' TERM INT
+        wait "$$huginn" || true
+        echo "Huginn stopped" >&2
+        exit 1
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: huginn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: huginn
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  postgres:

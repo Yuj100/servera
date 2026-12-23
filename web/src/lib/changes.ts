@@ -44,6 +44,12 @@ const labels: Record<string, string> = {
   'source.runtimeVersion': 'Runtime version',
   'source.mode': 'Runs',
   'source.bundle': 'Code',
+  'source.request.url': 'URL',
+  'source.request.method': 'Method',
+  'source.request.headers': 'Headers',
+  'source.request.body': 'Body',
+  'source.request.retries': 'Retries',
+  'source.request.timeoutSeconds': 'Timeout',
   'deploy.scale.minInstances': 'Scale to zero',
   'deploy.scale.maxInstances': 'At most',
   'deploy.scale.concurrency': 'Requests per instance',
@@ -53,6 +59,7 @@ const labels: Record<string, string> = {
 }
 
 const units: Record<string, string> = {
+  'source.request.timeoutSeconds': ' s',
   'deploy.shmSizeMB': ' MB',
   'deploy.healthcheckTimeout': ' s',
   'deploy.drainSeconds': ' s',
@@ -74,6 +81,9 @@ const code = new Set([
   'source.rootDir',
   'source.watchPaths',
   'source.image',
+  'source.request.url',
+  'source.request.headers',
+  'source.request.body',
   'build.dockerfilePath',
   'build.buildCommand',
   'build.staticDir',
@@ -93,7 +103,7 @@ const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFal
 
 // Choices, as the Settings tab names them. Where leaving one unset is a choice too, that has a name.
 const choices: Record<string, Record<string, string>> = {
-  'source.type': { repo: 'Repository', image: 'Image', code: 'Code' },
+  'source.type': { repo: 'Repository', image: 'Image', code: 'Code', http: 'Request' },
   'source.mode': { '': 'On requests', http: 'On requests', worker: 'Always' },
   'build.builder': { '': 'Automatic', railpack: 'Railpack', dockerfile: 'Dockerfile', static: 'Static files' },
   'deploy.restartPolicy': { 'on-failure': 'On failure', always: 'Always', never: 'Never' },
@@ -120,6 +130,11 @@ export function settingValue(path: string, value: unknown): string | null {
 const leftAlone: Record<string, string> = {
   'source.branch': 'Default branch',
   'source.rootDir': '/',
+  'source.request.method': 'GET',
+  'source.request.headers': 'None',
+  'source.request.body': 'None',
+  'source.request.retries': '0',
+  'source.request.timeoutSeconds': '30 s',
   'build.builder': 'Automatic',
   'build.dockerfilePath': 'Dockerfile',
   'build.buildCommand': 'Automatic',

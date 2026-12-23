@@ -1,6 +1,9 @@
 import { clockTime, dayInWords } from './format'
 
 /** Common schedules, offered wherever a cron schedule is set. Schedules are in UTC. */
+/** What a cron job that is a request can do (RequestMethods in internal/model/config.go). */
+export const REQUEST_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
+
 export const CRON_PRESETS = [
   ['Every 15 minutes', '*/15 * * * *'],
   ['Hourly', '0 * * * *'],

@@ -672,14 +672,22 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}
-	case model.SourceImage:
+	case model.SourceImage, model.SourceHTTP:
+		image := cfg.Source.Image
+		if sourceType == model.SourceHTTP {
+			image = requestImage
+			if _, err := requestCommand(cfg.Source.Request, env); err != nil {
+				d.fail(dep, err)
+				return
+			}
+		}
 		// Whatever wrote the config (the API, an import, servera.ts), another service's build never
 		// runs here (ADR 0042).
-		if othersBuiltImage(cfg.Source.Image, dep.ServiceID) {
+		if othersBuiltImage(image, dep.ServiceID) {
 			d.fail(dep, errOthersImage)
 			return
 		}
-		ref, pull := d.imageToRun(ctx, dep, sv, cfg.Source.Image)
+		ref, pull := d.imageToRun(ctx, dep, sv, image)
 		auth, cred := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), ref)
 		if cred != nil {
 			d.logf(dep.ID, "build", "Signing in to %s as %s", cred.Registry, cred.Username)
@@ -698,19 +706,19 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			return
 		}
 		// One exact image for every node, restart and move of this deployment (ADR 0029).
-		dep.Image = pinImage(cfg.Source.Image, insp.Digest)
+		dep.Image = pinImage(image, insp.Digest)
 		if insp.Digest == "" || d.srv.localImage(ref) {
 			dep.Image = ref
 		}
 		_, digest := splitImage(dep.Image)
-		dep.Source = DeploymentSource{Image: cfg.Source.Image, Digest: digest}
+		dep.Source = DeploymentSource{Image: image, Digest: digest}
 		switch {
 		case digest == "":
-			d.logf(dep.ID, "build", "Using image %s", cfg.Source.Image)
+			d.logf(dep.ID, "build", "Using image %s", image)
 		case pull:
-			d.logf(dep.ID, "build", "Using image %s, now %s", cfg.Source.Image, shortDigest(digest))
+			d.logf(dep.ID, "build", "Using image %s, now %s", image, shortDigest(digest))
 		default:
-			d.logf(dep.ID, "build", "Using image %s at %s, as before", cfg.Source.Image, shortDigest(digest))
+			d.logf(dep.ID, "build", "Using image %s at %s, as before", image, shortDigest(digest))
 		}
 		// Without a configured port or PORT variable, use the port the image exposes.
 		if portDefaulted && len(insp.ExposedPorts) > 0 {
@@ -1516,6 +1524,14 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	var cmd []string // empty: the image's entrypoint and command
 	if cfg.Deploy.StartCommand != "" {
 		cmd = []string{cfg.Deploy.StartCommand}
+	}
+	if cfg.Source.Type == model.SourceHTTP && dep.Source.Upload == "" {
+		send, err := requestCommand(cfg.Source.Request, env)
+		if err != nil {
+			finish(cronFailed, nil, err.Error())
+			return
+		}
+		cmd = []string{send}
 	}
 	var mounts []protocol.Mount
 	if vols, err := s.store.ServiceVolumes(ctx, serviceID, envID); err == nil {

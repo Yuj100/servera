@@ -119,6 +119,7 @@ record supersedes an earlier one.
 | [0111](0111-passkeys.md) | Passkeys | Accepted |
 | [0112](0112-a-release-waits-for-the-checks.md) | A release waits for the checks, and does not repeat them | Accepted |
 | [0113](0113-publishing-a-private-installation.md) | Publishing a private installation | Accepted |
+| [0115](0115-cron-jobs-that-send-a-request.md) | Cron jobs that send a request | Accepted |
 
 ## Template
 

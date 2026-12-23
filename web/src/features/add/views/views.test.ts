@@ -3,7 +3,7 @@ import type { ComposePlan, ComposePreview, FunctionRuntime, GitHubRepo, GitHubSt
 import type { Step, View } from '../steps'
 import type { World } from '../world'
 import { databaseView, imageView, templateView } from './catalogue'
-import { commandView, cronView, languageView, promptView, starterView, whenView } from './code'
+import { commandView, cronView, languageView, methodView, promptView, starterView, urlView, whenView } from './code'
 import { composeView } from './compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './git'
 import { promptItem, startView } from './start'
@@ -233,8 +233,8 @@ describe('functions and cron jobs', () => {
   })
   it('asks what runs, then when', () => {
     const w = world()
-    expect(rows(cronView('', w))).toEqual(['A New Function…', 'acme/shop', 'acme/api'])
-    expect(rows(cronView('', world({ repos: { data: [], pending: false } })))).toEqual(['A New Function…', 'A Git Repository…'])
+    expect(rows(cronView('', w))).toEqual(['A New Function…', 'A Request to a URL…', 'acme/shop', 'acme/api'])
+    expect(rows(cronView('', world({ repos: { data: [], pending: false } })))).toEqual(['A New Function…', 'A Request to a URL…', 'A Git Repository…'])
     expect(rows(cronView('busybox:1.37', w))).toEqual(['busybox:1.37'])
     expect(rows(cronView('busybox', w))).toEqual(['busybox'])
     expect(rows(cronView('shop', w))).toEqual(['acme/shop'])
@@ -246,6 +246,18 @@ describe('functions and cron jobs', () => {
     expect(rows(whenView('', at, w))).toHaveLength(4)
     expect(rows(whenView('weekdays at 8', at, w))).toEqual(['Weekdays at 08:00'])
     expect(whenView('soon', at, w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
+  })
+  it('takes a URL to call, then its method', () => {
+    const w = world()
+    const url = 'https://api.example.com/jobs/daily'
+    expect(rows(cronView(url, w))[0]).toBe(`Call ${url}`)
+    expect(rows(cronView('https://github.com/acme/shop', w))[0]).not.toMatch(/^Call/)
+    expect(rows(urlView('api.example.com/jobs', w))).toEqual(['Call https://api.example.com/jobs'])
+    expect(urlView('not a url', w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
+    void press(urlView(url, w), url)
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'method', url })
+    void press(methodView('po', { at: 'method', url }, w), 'POST')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'request', url, method: 'POST' } })
   })
   it('asks an image’s command, and takes its own', () => {
     const w = world()

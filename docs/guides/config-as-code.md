@@ -54,7 +54,7 @@ export default defineConfig(({ environment }) => {
 | SDK | Meaning |
 |---|---|
 | `defineConfig(config)` or `defineConfig(({ environment }) => config)` | the default export; the function form gets the environment being planned/applied |
-| `service(name, options)` | an app: `source` (`{ repo, branch?, rootDir?, watchPaths?, autoDeploy? }` or `{ image }`), `build` (`{ builder?: "railpack" \| "dockerfile" \| "static", buildCommand?, dockerfilePath?, staticDir?, spaFallback? }`, see [builds](builds.md)), `deploy`, `networking`, `variables`, `domains`, `volumes`, `tcpProxies` |
+| `service(name, options)` | an app: `source` (`{ repo, branch?, rootDir?, watchPaths?, autoDeploy? }`, `{ image }` or, for a cron job that only calls a URL, `{ request: { url, method?, headers?, body?, retries?, timeoutSeconds? } }`, see [cron jobs](cron-jobs.md#requests)), `build` (`{ builder?: "railpack" \| "dockerfile" \| "static", buildCommand?, dockerfilePath?, staticDir?, spaFallback? }`, see [builds](builds.md)), `deploy`, `networking`, `variables`, `domains`, `volumes`, `tcpProxies` |
 | `postgres()`, `mysql()`, `mariadb()`, `redis()`, `mongo()` (optional name and options) | databases from templates; options `deploy`, `backup`, `variables`, `volumes`, `tcpProxy: true`; Postgres also `version` (`"16"`, `"17"`, `"18"`, for a new database) and `extensions` (`["vector", "postgis", "pg_cron"]`, see [databases](databases.md#extensions)); Redis also `version` (`"9"`, `"8"`); MySQL `version` (`"9.7"`, `"8.4"`); `mariadb()` with `version` (`"12.3"`, `"11.8"`, `"11.4"`, `"10.11"`) |
 | `svc.ref("VAR")`, `svc.privateDomain` | references resolved by Servera at deploy time |
 | `shared("VAR")` | a shared variable of the environment |
@@ -108,7 +108,7 @@ that come from the file are not shown as unsaved changes of the service: they be
 ### Cron services
 
 A service with a cron schedule (`deploy.cronSchedule`, Settings → Running, or **+ → Cron Job**, which
-sets up a repository, an image or a new function with its schedule) behaves as on Railway:
+sets up a repository, an image, a new function or a request to a URL with its schedule) behaves as on Railway:
 
 - no container runs between runs; each run starts a fresh one and ends when the command exits (at
   most 24 hours);

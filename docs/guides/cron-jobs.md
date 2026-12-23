@@ -6,11 +6,36 @@ that comes due while the last one still runs is skipped, never started over it. 
 Overview runs it at once. Like every setting, a schedule applies with the next deploy: until then the
 service keeps the one it was deployed with, and Run Now runs what is deployed.
 
-**+ → Cron Job** makes one: a new function, a repository or an image, for an image the command it
-runs, and when. Say when in words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in
+**+ → Cron Job** makes one: a new function, a repository, an image or a [request to a URL](#requests),
+for an image the command it runs, and when. Say when in words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in
 cron's own five fields. An hour in words is your own; Servera keeps it as the UTC it is today, so where
 clocks change it moves by an hour with them. An hour in cron's fields is UTC, and so is one in words
 with `utc` after it.
+
+## Requests
+
+A job that only has to call a URL needs no code: **+ → Cron Job → A Request to a URL**, or paste the
+URL there, then pick the method and when. The rest is in Settings → Source, and like every setting
+applies with the next deploy:
+
+| Setting | |
+|---|---|
+| **URL**, **Method** | an `http` or `https` address; `GET`, `POST`, `PUT`, `PATCH` or `DELETE` |
+| **Headers** | one on each line, as `Name: value` |
+| **Body** | sent as `application/json` when it is JSON and as `text/plain` otherwise, unless a `Content-Type` header says what it is |
+| **Retries** | how often a request that failed is sent again (0–10, none by default): after 1 second, then 2, 4 and so on |
+| **Timeout** | how long each try may take (30 seconds by default, an hour at most) |
+
+Write `${{NAME}}` in the URL, a header or the body for a variable of the service, and keep tokens there:
+`Authorization: Bearer ${{CRON_TOKEN}}`. For another service's value, add a variable that refers to it.
+
+The request is sent from the environment's private network, so it reaches other services without a
+public address: `http://api.servera.internal:8080/jobs/daily`. The run shows the answer and its status.
+It fails on a status of 400 or more, when no answer comes in time, and on a redirect, which is not
+followed: use the address it leads to ([ADR 0115](../adr/0115-cron-jobs-that-send-a-request.md)).
+
+Through the API, it is a service with `source: {"type": "http", "request": {"url": "…"}}` and a
+`cronSchedule`; in `servera.ts`, `source: { request: { url: "…" } }` with `deploy.cronSchedule`.
 
 ## Runs
 

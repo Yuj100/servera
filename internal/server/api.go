@@ -1385,6 +1385,8 @@ func defaultServiceName(src model.SourceConfig) string {
 		return name
 	case model.SourceCode:
 		return "function"
+	case model.SourceHTTP:
+		return "request"
 	}
 	return "service"
 }

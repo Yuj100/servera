@@ -1,4 +1,4 @@
-import { Archive, Box, Braces, Database } from 'lucide-react'
+import { Archive, Box, Braces, Database, Globe } from 'lucide-react'
 import adminer from '@/assets/logos/adminer.svg'
 import docker from '@/assets/logos/docker.svg'
 import mariadb from '@/assets/logos/mariadb.svg'
@@ -90,6 +90,8 @@ export function ServiceIcon({
     content = <LogoMark logo={{ src: docker }} className={logoSize} />
   } else if (source?.type === 'code') {
     content = <Braces className={glyph} />
+  } else if (source?.type === 'http') {
+    content = <Globe className={glyph} />
   } else {
     content = <Box className={glyph} />
   }

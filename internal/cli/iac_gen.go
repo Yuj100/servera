@@ -152,7 +152,7 @@ func generateServeraTS(doc iacDoc) string {
 			if src["autoDeploy"] == true {
 				delete(src, "autoDeploy") // the default
 			}
-			if src["repo"] == nil && src["image"] == nil {
+			if src["repo"] == nil && src["image"] == nil && src["request"] == nil {
 				delete(opts, "source") // no configured source (e.g. deployed with servera up)
 			}
 		}

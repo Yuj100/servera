@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Cron jobs that call a URL.** + → Cron Job takes a URL: pick the method and when, and Servera sends
+  the request, without a function or an image. Headers, a body, retries and a timeout are in the
+  service's settings, and tokens can stay in its variables. Each run shows the answer
+  ([guide](docs/guides/cron-jobs.md#requests)).
+
 ## v0.1.0-rc.44 (2026-12-23)
 
 Connecting GitHub works again on new installations.

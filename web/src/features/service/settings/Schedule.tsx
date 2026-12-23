@@ -53,7 +53,8 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
     <DialogForm
       onDone={onDone}
       onSubmit={() => set(expr.trim())}
-      removal={stored ? { label: 'Remove Schedule', run: () => set('') } : undefined}
+      // A request is nothing without its schedule.
+      removal={stored && config.source.type !== 'http' ? { label: 'Remove Schedule', run: () => set('') } : undefined}
     >
       <Field label="Runs" htmlFor="schedule-preset" hint={!custom && nextRuns(expr, opened)}>
         <Select

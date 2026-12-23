@@ -104,7 +104,9 @@ func TestGenerateServeraTSRoundTrip(t *testing.T) {
 				"deploy": map[string]any{"replicas": float64(2)}},
 				Variables: map[string]string{"DATABASE_URL": "${{Postgres.DATABASE_URL}}", "LOG": "${{shared.LOG_LEVEL}}", "MIXED": "x-${{Postgres.PGHOST}}", "Q": `a"b`},
 				Domains:   []iacDomain{{Generated: true}, {Hostname: "api.example.com", Port: 8080}}},
-			"class":    {Config: map[string]any{"source": map[string]any{"type": "image", "image": "nginx:1.27"}}},
+			"class": {Config: map[string]any{"source": map[string]any{"type": "image", "image": "nginx:1.27"}}},
+			"ping": {Config: map[string]any{"source": map[string]any{"type": "http", "request": map[string]any{"url": "https://example.com/${{PATH_KEY}}", "headers": []any{"X-Key: a"}, "retries": float64(3)}},
+				"deploy": map[string]any{"cronSchedule": "0 * * * *"}}},
 			"uploaded": {Config: map[string]any{"deploy": map[string]any{"replicas": float64(1)}}},
 		}}
 	src := generateServeraTS(doc)

@@ -24,6 +24,23 @@ declare module "servera/config" {
     image: string;
   }
 
+  /** An HTTP request sent on deploy.cronSchedule, instead of code that runs. */
+  interface RequestSource {
+    /** The URL, the headers and the body may hold "${{KEY}}": one of the service's variables. */
+    request: {
+      url: string;
+      /** Default: GET. */
+      method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+      /** Each as "Name: value". */
+      headers?: string[];
+      body?: string;
+      /** How often a request that failed is sent again (0–10, default 0). */
+      retries?: number;
+      /** Seconds each try may take (default 30). */
+      timeoutSeconds?: number;
+    };
+  }
+
   interface BuildOptions {
     /**
      * Default: the Dockerfile at the root if there is one, otherwise Railpack. "static" serves a
@@ -84,7 +101,7 @@ declare module "servera/config" {
   }
 
   interface ServiceOptions {
-    source?: RepoSource | ImageSource;
+    source?: RepoSource | ImageSource | RequestSource;
     build?: BuildOptions;
     deploy?: DeployOptions;
     networking?: { port?: number };

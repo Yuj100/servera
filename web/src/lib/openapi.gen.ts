@@ -8223,6 +8223,23 @@ export interface components {
             /** @description The shared variables that do. */
             shared: string[];
         };
+        RequestConfig: {
+            /** @description Sent as application/json when it is JSON and as text/plain otherwise, unless a Content-Type header says what it is. */
+            body?: string;
+            /** @description Each as Name: value. */
+            headers?: string[];
+            /**
+             * @description GET when not set.
+             * @enum {string}
+             */
+            method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "";
+            /** @description How often a request that failed is sent again, after 1 second, then 2, 4 and so on. */
+            retries?: number;
+            /** @description How long each try may take. 30 when not set. */
+            timeoutSeconds?: number;
+            /** @description An http or https address. The URL, the headers and the body may hold ${{KEY}}: one of the service's variables. */
+            url: string;
+        };
         ResetBucketCredentialsResponse: {
             accessKeyId: string;
             redeployed: string[] | null;
@@ -8754,12 +8771,13 @@ export interface components {
             /** @enum {string} */
             mode?: "http" | "worker" | "";
             repo?: string;
+            request?: components["schemas"]["RequestConfig"];
             rootDir?: string;
             /** @enum {string} */
             runtime?: "bun" | "node" | "python" | "deno" | "go" | "php" | "";
             runtimeVersion?: string;
             /** @enum {string} */
-            type: "repo" | "image" | "code" | "";
+            type: "repo" | "image" | "code" | "http" | "";
             waitForCI?: boolean;
             watchPaths?: string[];
         };

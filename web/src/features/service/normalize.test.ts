@@ -37,6 +37,12 @@ describe('what belongs to a source stays with it', () => {
     expect(c.build).toMatchObject({ builder: 'static', staticDir: 'dist' })
   })
 
+  test('a request stays with a request, and goes with another source', () => {
+    const request = { url: 'https://example.com', headers: ['X-Key: a'] }
+    expect(normalize(config({ source: { type: 'http', request, autoDeploy: false } })).source.request).toEqual(request)
+    expect(normalize(config({ source: { type: 'image', image: 'nginx', request, autoDeploy: false } })).source.request).toBeUndefined()
+  })
+
   test('an image has nothing of a repository', () => {
     const c = normalize(config({ source: { type: 'image', image: 'ghcr.io/acme/api:1', ...repo }, build: { builder: 'dockerfile' } }))
     expect(c.source).toEqual({ type: 'image', image: 'ghcr.io/acme/api:1', autoDeploy: false })

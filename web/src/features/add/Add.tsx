@@ -18,7 +18,7 @@ import { useMayAdd } from './useMayAdd'
 import { useTrail } from './useTrail'
 import { useWorld } from './useWorld'
 import { databaseView, imageView, templateView } from './views/catalogue'
-import { commandView, cronView, languageView, promptView, starterView, whenView } from './views/code'
+import { commandView, methodView, urlView, cronView, languageView, promptView, starterView, whenView } from './views/code'
 import { composeView } from './views/compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './views/git'
 import { promptItem, startView } from './views/start'
@@ -328,6 +328,10 @@ function viewOf(step: Step, text: string, w: World): View {
       return cronView(text, w)
     case 'command':
       return commandView(text, step, w)
+    case 'url':
+      return urlView(text, w)
+    case 'method':
+      return methodView(text, step, w)
     case 'when':
       return whenView(text, step, w)
     case 'compose':

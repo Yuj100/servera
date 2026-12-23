@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/wire"
 )
@@ -87,6 +88,39 @@ func TestCronRunSkippedWhileALostOneWorks(t *testing.T) {
 	}
 	if old, got := run(nil, protocol.ExecResult{}); old.Name != "srv-cron-"+compactID(f.new.ID) || got.Status != cronSucceeded {
 		t.Errorf("an older agent is asked for %s; the run is %s", old.Name, got.Status)
+	}
+}
+
+// A cron job that is a request (ADR 0115) runs as any other, with the command that sends it.
+func TestCronRunSendsARequest(t *testing.T) {
+	f := newVisitFixture(t)
+	cfg := f.old.Config
+	cfg.Deploy.CronSchedule = "0 * * * *"
+	cfg.Source = model.SourceConfig{Type: model.SourceHTTP, Request: &model.RequestConfig{URL: "https://example.com/${{JOB}}"}}
+	raw, _ := json.Marshal(cfg)
+	f.exec(t, `UPDATE deployments SET config=$2 WHERE id=$1`, f.old.ID, raw)
+	asked := oneOffAgent(t, f, []string{protocol.FeatureExecWaits}, protocol.ExecResult{ExitCode: 22})
+	last := func() CronRun {
+		t.Helper()
+		f.s.runCron(t.Context(), f.service.ID, f.env.ID, cronBySchedule, nil)
+		runs, err := f.s.store.CronRuns(t.Context(), f.service.ID, f.env.ID, 1)
+		if err != nil || len(runs) != 1 {
+			t.Fatalf("%d runs on record (%v)", len(runs), err)
+		}
+		return runs[0]
+	}
+	if got := last(); got.Status != cronFailed || !strings.Contains(got.Detail, "${{JOB}}") || len(asked) != 0 {
+		t.Errorf("without its variable the run is %s (%q), asked %d times", got.Status, got.Detail, len(asked))
+	}
+	if err := f.s.store.SetDeploymentEnv(t.Context(), f.old.ID, map[string]string{"JOB": "daily"}); err != nil {
+		t.Fatal(err)
+	}
+	got := last()
+	if got.Status != cronFailed || got.ExitCode == nil || *got.ExitCode != 22 {
+		t.Errorf("a refused request is %s (%q)", got.Status, got.Detail)
+	}
+	if req := <-asked; len(req.Command) != 1 || !strings.Contains(req.Command[0], "'https://example.com/daily'") {
+		t.Errorf("asked for %q", req.Command)
 	}
 }
 

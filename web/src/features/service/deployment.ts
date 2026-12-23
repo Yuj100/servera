@@ -383,7 +383,7 @@ export function stepsOf(d: Deployment, lines: DeploymentLogLine[]): Step[] {
   const built = at(next) ?? (started !== undefined || live !== undefined ? time(d.buildFinishedAt) : undefined)
 
   const job = !!d.config.deploy.cronSchedule
-  const image = d.config.source.type === 'image'
+  const image = d.config.source.type === 'image' || d.config.source.type === 'http'
   const steps: Array<Omit<Step, 'state' | 'took'> & { from?: number; to?: number }> = [
     ...(d.trigger === 'move' && d.status === 'moving' ? [{ id: 'move' as const, label: 'Move', from: time(d.createdAt) }] : []),
     { id: 'build', label: image ? 'Pull' : 'Build', from: began, to: built, seq: lines[0]?.seq },
@@ -455,6 +455,12 @@ function named({ source, build, deploy, networking }: ServiceConfig): Record<str
     'source.rootDir': source.rootDir,
     'source.watchPaths': source.watchPaths?.join(', '),
     'source.runtime': [source.runtime, source.runtimeVersion].filter(Boolean).join(' '),
+    'source.request.url': source.request?.url,
+    'source.request.method': source.request?.method,
+    'source.request.headers': source.request?.headers?.join(', '),
+    'source.request.body': source.request?.body,
+    'source.request.retries': source.request?.retries,
+    'source.request.timeoutSeconds': source.request?.timeoutSeconds && `${source.request.timeoutSeconds} s`,
     'build.builder': builders[build.builder ?? ''],
     'build.dockerfilePath': build.dockerfilePath,
     'build.staticDir': build.staticDir,

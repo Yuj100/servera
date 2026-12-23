@@ -141,6 +141,10 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
       image: (image: string) => run(imageName(image), [fromImage(image)]),
       job: (job: Job, schedule: string) => {
         if (job.is === 'function') return run(randomName(), [fromStarter(job.runtime, 'cron', schedule)], 'code')
+        if (job.is === 'request') {
+          const { url, method } = job
+          return run(randomName(), [{ name: new URL(url).hostname, source: { type: 'http', request: { url, method }, autoDeploy: false }, cronSchedule: schedule }], 'settings')
+        }
         const thing = job.is === 'repo' ? fromRepo(job.code, schedule) : fromImage(job.image, schedule, job.command)
         return run(thing.name, [thing])
       },

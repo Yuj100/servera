@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/robfig/cron/v3"
 )
@@ -69,6 +70,8 @@ const (
 	// SourceCode is a function's files, written in the dashboard or pushed by the CLI, run on a
 	// runtime image without a build (ADR 0067).
 	SourceCode = "code"
+	// SourceHTTP is no code at all: an HTTP request, sent on the service's cron schedule (ADR 0115).
+	SourceHTTP = "http"
 )
 
 // Function runtimes (ADR 0067).
@@ -90,7 +93,7 @@ var (
 )
 
 type SourceConfig struct {
-	Type string `json:"type" enum:"repo,image,code,"` // repo | image | code; empty: no source yet
+	Type string `json:"type" enum:"repo,image,code,http,"` // repo | image | code | http; empty: no source yet
 	// Repo source.
 	Repo       string   `json:"repo,omitempty"`       // https clone URL or owner/name for GitHub
 	Branch     string   `json:"branch,omitempty"`     // default: repository default branch
@@ -111,6 +114,68 @@ type SourceConfig struct {
 	// Mode, for a function: http (the default) answers requests, worker keeps running. A function
 	// with a cron schedule runs once per tick.
 	Mode string `json:"mode,omitempty" enum:"http,worker,"`
+	// Request is what a source of type http sends on its schedule (ADR 0115).
+	Request *RequestConfig `json:"request,omitempty"`
+}
+
+// RequestConfig is an HTTP request a cron job sends. Its URL, headers and body may hold ${{KEY}}, one
+// of the service's variables.
+type RequestConfig struct {
+	URL            string   `json:"url" description:"An http or https address. The URL, the headers and the body may hold ${{KEY}}: one of the service's variables."`
+	Method         string   `json:"method,omitempty" enum:"GET,POST,PUT,PATCH,DELETE," description:"GET when not set."`
+	Headers        []string `json:"headers,omitempty" description:"Each as Name: value."`
+	Body           string   `json:"body,omitempty" description:"Sent as application/json when it is JSON and as text/plain otherwise, unless a Content-Type header says what it is."`
+	Retries        int      `json:"retries,omitempty" minimum:"0" maximum:"10" description:"How often a request that failed is sent again, after 1 second, then 2, 4 and so on."`
+	TimeoutSeconds int      `json:"timeoutSeconds,omitempty" minimum:"0" maximum:"3600" description:"How long each try may take. 30 when not set."`
+}
+
+// RequestMethods are the methods a cron job's request can have.
+var RequestMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
+
+var requestHeaderRe = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+:[ \\t]*[^\\s\\x00][^\\r\\n\\x00]*$")
+
+// CheckRequestURL says what keeps a request from being sent to an address.
+func CheckRequestURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || strings.ContainsFunc(raw, unicode.IsSpace) {
+		return errors.New("source.request.url must be an http:// or https:// address")
+	}
+	return nil
+}
+
+func (r *RequestConfig) validate() (errs []error) {
+	if r == nil || r.URL == "" {
+		return []error{errors.New("source.request.url is required")}
+	}
+	if !strings.Contains(r.URL, "${{") { // otherwise it is known when its variables are
+		if err := CheckRequestURL(r.URL); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if r.Method != "" && !slices.Contains(RequestMethods, r.Method) {
+		errs = append(errs, fmt.Errorf("source.request.method must be one of %s", strings.Join(RequestMethods, ", ")))
+	}
+	size := len(r.URL) + len(r.Body)
+	for _, h := range r.Headers {
+		size += len(h)
+		if !requestHeaderRe.MatchString(h) {
+			errs = append(errs, fmt.Errorf("source.request.headers: %q must be written as Name: value", h))
+		}
+	}
+	// All of it goes to the job as one argument, which Linux limits to 128 KiB.
+	if size > 64<<10 {
+		errs = append(errs, errors.New("source.request: the URL, the headers and the body may be 64 KiB together"))
+	}
+	if strings.ContainsRune(r.URL+r.Body, 0) {
+		errs = append(errs, errors.New("source.request must not contain a null character"))
+	}
+	if r.Retries < 0 || r.Retries > 10 {
+		errs = append(errs, errors.New("source.request.retries must be between 0 and 10"))
+	}
+	if r.TimeoutSeconds < 0 || r.TimeoutSeconds > 3600 {
+		errs = append(errs, errors.New("source.request.timeoutSeconds must be between 1 and 3600"))
+	}
+	return errs
 }
 
 // FromRepo reports whether the source follows a repository: a repository's own build, or a
@@ -464,6 +529,11 @@ func (c ServiceConfig) Validate() error {
 				sc.PauseAfterSeconds < -1 || sc.StopAfterSeconds < 0:
 				errs = append(errs, errors.New("deploy.scale has a value out of range"))
 			}
+		}
+	case SourceHTTP:
+		errs = append(errs, c.Source.Request.validate()...)
+		if c.Deploy.CronSchedule == "" {
+			errs = append(errs, errors.New("deploy.cronSchedule is required: a request is sent on a schedule"))
 		}
 	case "":
 		// A service without a source yet (e.g. created empty) is valid but cannot deploy.

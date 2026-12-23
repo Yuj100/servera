@@ -19,6 +19,7 @@ import { Advanced, Anchor, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, 
 import { FunctionSource } from './FunctionSource'
 import { ImageSource } from './ImageSource'
 import { cleanRoot, folderSuggestions } from './pathSuggestions'
+import { RequestSource } from './RequestSource'
 import { useRepoTree } from './useRepoTree'
 import { useSave, useSettings, useWaiting } from './useSettings'
 import { WatchPathsRow } from './WatchPaths'
@@ -29,6 +30,7 @@ export function Source() {
   const [asked, ask] = useState<Asked | null>(null)
   const { type } = config.source
   if (type === 'code') return <FunctionSource />
+  if (type === 'http') return <RequestSource />
   return (
     <>
       {type === 'repo' ? <RepoSource ask={ask} /> : type === 'image' ? <ImageSource ask={ask} /> : <NoSource ask={ask} />}

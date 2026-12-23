@@ -28663,6 +28663,53 @@
         ],
         "type": "object"
       },
+      "RequestConfig": {
+        "properties": {
+          "body": {
+            "description": "Sent as application/json when it is JSON and as text/plain otherwise, unless a Content-Type header says what it is.",
+            "type": "string"
+          },
+          "headers": {
+            "description": "Each as Name: value.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "method": {
+            "description": "GET when not set.",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              ""
+            ],
+            "type": "string"
+          },
+          "retries": {
+            "description": "How often a request that failed is sent again, after 1 second, then 2, 4 and so on.",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timeoutSeconds": {
+            "description": "How long each try may take. 30 when not set.",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "description": "An http or https address. The URL, the headers and the body may hold ${{KEY}}: one of the service's variables.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "ResetBucketCredentialsResponse": {
         "properties": {
           "accessKeyId": {
@@ -30458,6 +30505,9 @@
           "repo": {
             "type": "string"
           },
+          "request": {
+            "$ref": "#/components/schemas/RequestConfig"
+          },
           "rootDir": {
             "type": "string"
           },
@@ -30481,6 +30531,7 @@
               "repo",
               "image",
               "code",
+              "http",
               ""
             ],
             "type": "string"

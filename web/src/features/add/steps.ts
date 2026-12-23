@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { REQUEST_METHODS } from '@/lib/cron'
 import type { FunctionRuntime } from '@/lib/types'
 import type { FoundRepo } from './find'
 
@@ -13,7 +14,7 @@ export interface Code {
 export type Use = { for: 'app' } | { for: 'cron' } | { for: 'function'; runtime: FunctionRuntime }
 
 /** What a schedule is asked for. */
-export type Job = { is: 'repo'; code: Code } | { is: 'image'; image: string; command?: string } | { is: 'function'; runtime: FunctionRuntime }
+export type Job = { is: 'repo'; code: Code } | { is: 'image'; image: string; command?: string } | { is: 'function'; runtime: FunctionRuntime } | { is: 'request'; url: string; method: (typeof REQUEST_METHODS)[number] }
 
 export type GitServer = 'gitlab' | 'gitea'
 
@@ -35,6 +36,8 @@ export type Step =
   | { at: 'starter'; runtime: FunctionRuntime }
   | { at: 'cron' }
   | { at: 'command'; image: string }
+  | { at: 'url' }
+  | { at: 'method'; url: string }
   | { at: 'when'; job: Job }
   | { at: 'compose' }
   | { at: 'prompt' }

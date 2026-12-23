@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **PhotoPrism template.** A photo library with search, faces and places in one step, for the photos
+  you upload from the browser or over WebDAV, on a MariaDB of its own. Its admin gets a generated
+  password.
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

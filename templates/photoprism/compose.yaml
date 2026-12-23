@@ -1,0 +1,56 @@
+# PhotoPrism with its MariaDB. A Servera template (templates/README.md); `docker compose up` runs it
+# too (set the variables without a default).
+# PhotoPrism makes its admin on the first start: sign in as PHOTOPRISM_ADMIN_USER with the generated
+# PHOTOPRISM_ADMIN_PASSWORD.
+x-servera:
+  name: PhotoPrism
+  description: A photo library with search, faces and places for the photos you upload from the browser or over WebDAV, on MariaDB; needs about 3 GB of memory.
+  category: Media
+  website: https://www.photoprism.app
+  license: AGPL-3.0
+  signIn: { userVariable: PHOTOPRISM_ADMIN_USER, passwordVariable: PHOTOPRISM_ADMIN_PASSWORD }
+  icon: { color: "#8e6cc9" }
+
+services:
+  photoprism:
+    image: photoprism/photoprism:261223
+    x-servera: { name: PhotoPrism }
+    ports: ["2342:2342"]
+    environment:
+      PHOTOPRISM_SITE_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}/
+      # Servera's proxy does HTTPS.
+      PHOTOPRISM_DISABLE_TLS: "true"
+      # Trust the visitor's address it passes on. Otherwise all visitors look like one, and a
+      # stranger's wrong passwords lock everyone out.
+      PHOTOPRISM_TRUSTED_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      PHOTOPRISM_AUTH_MODE: password
+      # Read only while the admin has no password.
+      PHOTOPRISM_ADMIN_USER: ${PHOTOPRISM_ADMIN_USER:-admin}
+      PHOTOPRISM_ADMIN_PASSWORD: ${PHOTOPRISM_ADMIN_PASSWORD}
+      PHOTOPRISM_DATABASE_DRIVER: mysql
+      PHOTOPRISM_DATABASE_SERVER: mariadb:3306
+      PHOTOPRISM_DATABASE_NAME: photoprism
+      # A user of its own, not root.
+      PHOTOPRISM_DATABASE_USER: photoprism
+      PHOTOPRISM_DATABASE_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      # The photos, and what PhotoPrism makes of them (thumbnails, sidecar files, backups).
+      - originals:/photoprism/originals
+      - storage:/photoprism/storage
+    depends_on: [mariadb]
+
+  mariadb:
+    image: mariadb:11.8
+    x-servera: { name: MariaDB }
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: photoprism
+      MYSQL_USER: photoprism
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mariadb:/var/lib/mysql
+
+volumes:
+  originals:
+  storage:
+  mariadb:

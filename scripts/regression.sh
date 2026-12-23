@@ -27,6 +27,7 @@ trap 'node3 true' EXIT
 ALL=(
   smoke-test cli-test security-test two-step-test import-test db-browser-test compose-import-test
   redis-image-test volume-gc-test address-taken-test put-back-test previews-test git-providers-test tcp-tls-test
+  cron-test cron-request-test
   workspaces-test:signin invitations-test:signin roles-test:signin
   multinode-test:one replica-spread-test:one node-loss-test:one image-copy-test:one standby-test:one
   takeover-test:three client-matrix-test

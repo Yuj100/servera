@@ -9,7 +9,10 @@
 #   4. an answer of one long line keeps its end and its status;
 #   5. a variable that spoils the request fails the deployment, and is named without its value;
 #   6. a redeploy sends the request as it is now, not as it was;
-#   7. `servera add --url` runs in one environment of two.
+#   7. `servera add --url` runs in one environment of two;
+#   8. on another server than the one it calls, a pre-deploy command finds it too.
+#
+# With several servers, the job and the server it calls are on different ones (ADR 0028).
 #
 # Usage: make build-cli && scripts/cron-request-test.sh
 set -euo pipefail
@@ -84,6 +87,9 @@ P=$(api POST /projects "{\"name\":\"$NAME\"}")
 PID=$(json 'd["project"]["id"]' <<<"$P")
 ENV=$(json 'd["environment"]["id"]' <<<"$P")
 
+# Two servers to put them on, or the only one twice.
+read -r HERE THERE < <(api GET /nodes | json '" ".join((lambda n: [n[0], n[-1]])([x["id"] for x in d if x.get("online") and x.get("schedulable", True)]))')
+
 cat >"$WORK/target.py" <<'PY'
 import http.server, json, time
 hits = {}
@@ -108,7 +114,7 @@ class H(http.server.BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = any
 http.server.ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
 PY
-TARGET=$(api POST "/projects/$PID/services" '{"name":"target","source":{"type":"image","image":"python:3.13-alpine"},"startCommand":"exec python -u -c \"$TARGET_CODE\""}' | json 'd["id"]')
+TARGET=$(api POST "/projects/$PID/services" '{"name":"target","nodeId":"'"$HERE"'","source":{"type":"image","image":"python:3.13-alpine"},"startCommand":"exec python -u -c \"$TARGET_CODE\""}' | json 'd["id"]')
 api PATCH "/services/$TARGET/variables?environment=$ENV" "$(python3 -c '
 import json, sys
 print(json.dumps({"set": {"TARGET_CODE": open(sys.argv[1]).read()}}))' "$WORK/target.py")" >/dev/null
@@ -116,7 +122,7 @@ deploy "$TARGET"
 AT=http://target.servera.internal:8080
 
 # 1. What arrives.
-JOB=$(api POST "/projects/$PID/services" "{\"name\":\"job\",\"source\":{\"type\":\"http\",\"request\":{\"url\":\"$AT/echo\"}},\"cronSchedule\":\"0 0 1 1 *\"}" | json 'd["id"]')
+JOB=$(api POST "/projects/$PID/services" "{\"name\":\"job\",\"nodeId\":\"$THERE\",\"source\":{\"type\":\"http\",\"request\":{\"url\":\"$AT/echo\"}},\"cronSchedule\":\"0 0 1 1 *\"}" | json 'd["id"]')
 api PATCH "/services/$JOB/variables?environment=$ENV" '{"set":{"TOKEN":"it'"'"'s $(id) `id` \"secret\"","PART":"a&b=1","SPOILT":"x y\n"}}' >/dev/null
 configure "$JOB" "{\"url\":\"$AT/echo?q=\${{PART}}\",\"method\":\"POST\",\"headers\":[\"Authorization: Bearer \${{TOKEN}}\",\"X-Two: a: b\"],\"body\":\"{\\\"it's\\\": \\\"\$(id) \\\\\\\\ é\\\"}\"}"
 deploy "$JOB"
@@ -177,8 +183,15 @@ export SERVERA_CONFIG=$WORK/config.json NO_COLOR=1 SERVERA_URL=$URL
 SERVERA_TOKEN=$(json 'd["token"]' <<<"$TOKEN")
 export SERVERA_TOKEN
 (cd "$WORK" && "$CLI" add --url "$AT/echo" --cron "0 0 1 1 *" -s once -p "$PID" -e staging) >"$WORK/add.log" 2>&1 || fail "servera add: $(cat "$WORK/add.log")"
-ONCE=$(api GET "/projects/$PID" | json 'next(s["id"] for s in d["services"] if s["name"] == "once")')
+ONCE=$(api GET "/projects/$PID/canvas?environment=$STAGING" | json 'next(s["service"]["id"] for s in d["services"] if s["service"]["name"] == "once")')
 [ "$(api GET "/services/$ONCE/deployments?environment=$STAGING" | json 'len(d)')" = 1 ] || fail "it was not deployed in staging: $(cat "$WORK/add.log")"
 [ "$(api GET "/services/$ONCE/deployments?environment=$ENV" | json 'len(d)')" = 0 ] || fail "it was deployed in production too"
 ok "servera add --url runs in the one environment it was asked for"
+
+# 8. Before anything else of the project runs on a server.
+BEFORE=$(api POST "/projects/$PID/services" "{\"name\":\"before\",\"nodeId\":\"$THERE\",\"source\":{\"type\":\"image\",\"image\":\"alpine:3.22\"}}" | json 'd["id"]')
+api DELETE "/services/$JOB" '{"confirmName":"job"}' >/dev/null
+api PUT "/services/$BEFORE/config?environment=$ENV" "{\"source\":{\"type\":\"image\",\"image\":\"alpine:3.22\"},\"build\":{},\"networking\":{},\"backup\":{},\"deploy\":{\"preDeployCommand\":\"wget -T 5 -qO- $AT/echo\",\"startCommand\":\"sleep 3600\"}}" >/dev/null
+deploy "$BEFORE"
+ok "a pre-deploy command reaches a service on another server"
 echo "cron request test passed"

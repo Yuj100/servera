@@ -90,6 +90,14 @@ describe('what waits for a deploy', () => {
     expect(valueAt(putBack(withValue(config(), 'deploy.maxRestarts', 3), written), 'deploy.maxRestarts')).toBe(3)
   })
 
+  it('is no request where there was none, and none that goes back to GET', () => {
+    expect(putBack(config(), config()).source).toEqual(config().source)
+    const request = (method?: 'GET' | 'POST') => config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', method } } })
+    expect(anyWaiting(putBack(request('GET'), request()), request())).toBe(false)
+    expect(isWaiting(request('GET'), request(), 'source.request.method')).toBe(false)
+    expect(isWaiting(request('POST'), request(), 'source.request.method')).toBe(true)
+  })
+
   it('leaves out the update window, which applies when it is saved', () => {
     const window = withValue(config(), 'source.autoUpdate', { startHour: 2, endHour: 5 })
     expect(anyWaiting(window, config())).toBe(false)

@@ -1,6 +1,5 @@
 import { ArrowRight, Clock, Globe, GitBranch, Webhook } from 'lucide-react'
 import { LanguageMark } from '@/components/LanguageMark'
-import { REQUEST_METHODS } from '@/lib/cron'
 import { repoProvider } from '@/lib/github'
 import type { FunctionRuntime } from '@/lib/types'
 import { findRepos } from '../find'
@@ -48,22 +47,18 @@ export function starterView(text: string, { runtime }: At<'starter'>, w: World):
   return { ask: 'What should it do?', items: found.length ? found : [promptItem(`a ${runtime.name} function: ${text.trim()}`, w)] }
 }
 
-/** A whole address, or one whose https:// was left out. */
+/** A whole address, or one whose https:// was left out. The private network has no certificates. */
 function readURL(text: string): string | undefined {
-  const url = /^https?:\/\//i.test(text.trim()) ? text.trim() : `https://${text.trim()}`
+  const typed = text.trim()
+  const url = /^https?:\/\//i.test(typed) ? typed : `${/^[\w.-]+\.internal(?:[:/]|$)/i.test(typed) ? 'http' : 'https'}://${typed}`
   return /^https?:\/\/[^\s/]+[.:][^\s]+$/i.test(url) && URL.canParse(url) ? url : undefined
 }
 
-const requestItem = (url: string, w: World): Item => ({ id: 'request', mark: <Glyph of={Globe} />, verb: 'Call', name: url, act: () => w.go({ at: 'method', url }) })
+const requestItem = (url: string, w: World): Item => ({ id: 'request', mark: <Glyph of={Globe} />, verb: 'Call', name: url, act: () => w.go({ at: 'when', job: { is: 'request', url, method: w.method } }) })
 
 export function urlView(text: string, w: World): View {
   const url = readURL(text)
-  return { ask: 'Which URL?', items: url ? [requestItem(url, w)] : [], note: url || !text.trim() ? undefined : { text: 'Write a whole address: https://api.example.com/jobs' } }
-}
-
-export function methodView(text: string, { url }: At<'method'>, w: World): View {
-  const items = REQUEST_METHODS.map((method) => ({ id: method, mark: <Glyph of={Globe} />, name: method, act: () => w.go({ at: 'when', job: { is: 'request', url, method } }) }))
-  return { ask: 'Which method?', ...listed(items.filter((i) => i.name.includes(text.trim().toUpperCase())), w, text) }
+  return { ask: 'Which URL?', call: true, items: url ? [requestItem(url, w)] : [], note: url || !text.trim() ? undefined : { text: 'Write a whole address: https://api.example.com/jobs' } }
 }
 
 export function cronView(text: string, w: World): View {
@@ -96,7 +91,7 @@ export function cronView(text: string, w: World): View {
     ...(image && (isImage(image) || !(found.length || pending)) ? [{ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'command', image }) }] : []),
     ...found.map((r) => repoItem(r, use, w)),
   ]
-  return { ask, items, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
+  return { ask, items, call: !!call, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
 }
 
 /** An image that does one thing has it as its own command; most need to be told. */

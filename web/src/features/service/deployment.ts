@@ -1,9 +1,9 @@
-import { settingLabel, settingValue, unsetValue } from '@/lib/changes'
+import { brief, settingLabel, settingValue, unsetValue } from '@/lib/changes'
 import { capital, cores, dayTime, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
 import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
-import type { CanvasService, Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
+import type { CanvasService, Deployment, DeploymentLogLine, Environment, ServiceConfig } from '@/lib/types'
 import { serviceWords, type Word } from '@/lib/words'
 
 /*
@@ -207,6 +207,7 @@ const rules: Rule[] = [
   [/^pre-deploy command [\s\S]*exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i, () => ({ title: 'This image has no shell, so it cannot run a pre-deploy command', fix: PREPARE })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? PREPARE })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
+  [/^the (?:request|header \S+) (?:uses|is empty|has no valid name)\b/, ({ input }) => ({ title: 'The request cannot be sent', detail: sentence(input), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
   [/^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The function could not be prepared', detail: line ? undefined : exit(code), line, fix: { label: 'Edit Code', tab: 'code' } })],
@@ -262,6 +263,8 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
     if (config.deploy.startCommand) return { ...p, fix: START }
     return config.source.type === 'image' ? { ...p, detail: 'Nothing in this image keeps running.' } : p
   }
+  // Its image is Servera's own: there is none to change.
+  if (config.source.type === 'http' && p.fix === SOURCE) return { ...p, fix: undefined }
   if (!p.fix || !('section' in p.fix) || p.fix.section !== 'build' || config.source.type === 'repo') return p
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
@@ -310,9 +313,12 @@ const BY_HAND = 'stopped by user'
 /** Stopped by a person, and nothing took its place since: it is still the service's own, `current`. */
 export const isStopped = (d: Deployment, current: Pick<Deployment, 'id'> | null | undefined) => d.status === 'removed' && d.statusDetail === BY_HAND && d.id === current?.id
 
+/** Its image is fetched, not built: it names one, or is a request, which Servera has one for (ADR 0116). */
+const isFetched = (d: Deployment) => (d.config.source.type === 'image' || d.config.source.type === 'http') && !d.source.upload
+
 /** Its word: "Live", "Building", "Failed"; "Stopped" while the service is stopped with it. An image is not built. */
 export const wordOf = (d: Deployment, current?: Pick<Deployment, 'id'> | null): Word =>
-  isStopped(d, current) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && d.config.source.type === 'image' && !d.source.commit && !d.source.upload ? 'deploying' : d.status)
+  isStopped(d, current) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && isFetched(d) && !d.source.commit ? 'deploying' : d.status)
 
 /** What else its word leaves open: "Cancelled for a newer one", "Removed, live for 20 hr", or when it crashed. */
 export function asideOf(d: Deployment, now = Date.now()): string {
@@ -383,10 +389,9 @@ export function stepsOf(d: Deployment, lines: DeploymentLogLine[]): Step[] {
   const built = at(next) ?? (started !== undefined || live !== undefined ? time(d.buildFinishedAt) : undefined)
 
   const job = !!d.config.deploy.cronSchedule
-  const image = d.config.source.type === 'image' || d.config.source.type === 'http'
   const steps: Array<Omit<Step, 'state' | 'took'> & { from?: number; to?: number }> = [
     ...(d.trigger === 'move' && d.status === 'moving' ? [{ id: 'move' as const, label: 'Move', from: time(d.createdAt) }] : []),
-    { id: 'build', label: image ? 'Pull' : 'Build', from: began, to: built, seq: lines[0]?.seq },
+    { id: 'build', label: isFetched(d) ? 'Pull' : 'Build', from: began, to: built, seq: lines[0]?.seq },
     ...(d.config.deploy.preDeployCommand && !(over !== undefined && !prepare) ? [{ id: 'prepare' as const, label: 'Pre-Deploy', from: at(prepare), to: at(start) ?? started, seq: prepare?.seq }] : []),
     ...(job
       ? []
@@ -423,6 +428,17 @@ export function reachOf(steps: Step[]): number {
 /** The settings a service runs with; before its first deployment, those it will. A schedule that is only saved starts nothing yet. */
 export const runsWith = ({ config, deployment: d }: Pick<CanvasService, 'config' | 'deployment'>): ServiceConfig => (d && d.status !== 'removed' ? d.config : config)
 
+type Runs = Pick<CanvasService, 'config' | 'deployment'>
+
+/** Whether its runs send a request (ADR 0116): a directory deployed over it runs instead. */
+export const sendsRequest = (node: Runs): boolean => runsWith(node).source.type === 'http' && !node.deployment?.source.upload
+
+/** Whether its schedule starts nothing: a preview would send the request its production sends (onlyByHandSQL in internal/server/store.go). */
+export const onlyByHand = (node: Runs, { preview }: Pick<Environment, 'preview'>): boolean => !!preview && sendsRequest(node)
+
+/** Said where its schedule would be. */
+export const ONLY_BY_HAND = 'Only with Run Now in a preview'
+
 /** Whether it served once: only such a one can be put back. */
 export const wasLive = (d: Deployment) => !!d.liveAt || (d.status === 'removed' && !!d.startedAt)
 
@@ -442,8 +458,8 @@ export function settingsOf(then: ServiceConfig, now: ServiceConfig): Setting[] {
   const today = named(now)
   return Object.entries(named(then)).flatMap(([path, value]) => {
     const [name, other] = [settingLabel(path), today[path]]
-    if (value === other) return value ? [{ name, value }] : []
-    return [{ name, value: value || unsetValue(path), now: other || lower(unsetValue(path)) }]
+    if (value === other) return value ? [{ name, value: brief(value) }] : []
+    return [{ name, value: brief(value) || unsetValue(path), now: brief(other) || lower(unsetValue(path)) }]
   })
 }
 

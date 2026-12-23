@@ -5676,7 +5676,10 @@ export interface components {
             triggeredByName?: string;
         };
         CronRunsResponse: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand.
+             */
             nextRunAt?: string;
             runs: components["schemas"]["CronRun"][];
         };
@@ -8480,7 +8483,7 @@ export interface components {
              * @enum {string}
              */
             method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "";
-            /** @description How often a request that failed is sent again, after 1 second, then 2, 4 and so on. */
+            /** @description How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when. */
             retries?: number;
             /** @description How long each try may take. 30 when not set. */
             timeoutSeconds?: number;

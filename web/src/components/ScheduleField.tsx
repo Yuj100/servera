@@ -5,11 +5,11 @@ import { Field, Input } from './ui/Input'
 const FORM = 'Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5.'
 
 /** A schedule as cron writes it, with the next times it means. What is wrong with it shows once it is left. */
-export function ScheduleField({ id, value, onChange }: { id: string; value: string; onChange: (expr: string) => void }) {
+export function ScheduleField({ id, value, onChange, never }: { id: string; value: string; onChange: (expr: string) => void; /** Why nothing runs at these times, in their place. */ never?: string | false }) {
   const [now] = useState(() => Date.now())
   const [left, setLeft] = useState(false)
   const wrong = left && !!value.trim() && !isSchedule(value)
-  const next = nextRuns(value, now)
+  const next = never ? `${never}.` : nextRuns(value, now)
   return (
     <Field
       label="Cron expression"

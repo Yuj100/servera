@@ -8,6 +8,7 @@ import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
 import { staying } from './arrive'
 import { runLine } from './dockerRun'
+import { MethodMenu } from './MethodMenu'
 import { OnlyLooking } from './OnlyLooking'
 import { Rows } from './Rows'
 import { rowId, type Item, type Step, type View } from './steps'
@@ -18,14 +19,14 @@ import { useMayAdd } from './useMayAdd'
 import { useTrail } from './useTrail'
 import { useWorld } from './useWorld'
 import { databaseView, imageView, templateView } from './views/catalogue'
-import { commandView, methodView, urlView, cronView, languageView, promptView, starterView, whenView } from './views/code'
+import { commandView, cronView, languageView, promptView, starterView, urlView, whenView } from './views/code'
 import { composeView } from './views/compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './views/git'
 import { promptItem, startView } from './views/start'
 import type { World } from './world'
 
 /** Steps that begin with writing: on a touch screen the keyboard comes with them. */
-const WRITTEN: Array<Step['at']> = ['organization', 'token', 'command', 'prompt']
+const WRITTEN: Array<Step['at']> = ['organization', 'token', 'command', 'url', 'prompt']
 
 export interface AddHandle {
   /** What Escape does here; false when there is nothing left to go back from. */
@@ -252,6 +253,7 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
             className="relative h-full w-full bg-transparent text-title outline-none max-sm:text-subtitle"
           />
         </span>
+        {view.call && <MethodMenu value={world.method} onChange={world.setMethod} onClosed={() => !touch && field.current?.focus()} />}
       </label>
       <div className="h-[536px] max-h-(--room)">
         <div key={`${trail.length}-${frame.step.at}`} className={cn('flex h-full flex-col', way === 'in' && 'animate-closer', way === 'out' && 'animate-farther')}>
@@ -330,8 +332,6 @@ function viewOf(step: Step, text: string, w: World): View {
       return commandView(text, step, w)
     case 'url':
       return urlView(text, w)
-    case 'method':
-      return methodView(text, step, w)
     case 'when':
       return whenView(text, step, w)
     case 'compose':

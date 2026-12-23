@@ -1,11 +1,15 @@
 package server
 
 import (
+	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/servera-build/servera/internal/model"
@@ -18,10 +22,13 @@ func TestRequestCommand(t *testing.T) {
 			t.Skip("needs " + tool)
 		}
 	}
+	var mu sync.Mutex // held while the server answers
 	var got *http.Request
 	var body string
 	tries, status := 0, http.StatusOK
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		raw, _ := io.ReadAll(r.Body)
 		got, body = r, string(raw)
 		tries++
@@ -43,8 +50,12 @@ func TestRequestCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		mu.Lock()
 		tries = 0
+		mu.Unlock()
 		out, err := exec.Command("sh", "-c", cmd).CombinedOutput()
+		mu.Lock()
+		defer mu.Unlock()
 		return string(out), err
 	}
 
@@ -68,6 +79,145 @@ func TestRequestCommand(t *testing.T) {
 		if cmd, err := requestCommand(&model.RequestConfig{URL: url}, env); err == nil {
 			t.Errorf("%s became %s", url, cmd)
 		}
+	}
+}
+
+// What goes over the wire when there is no body: some servers answer 411 to a POST that does not say so.
+func TestRequestWithoutABody(t *testing.T) {
+	for _, tool := range []string{"sh", "curl"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs " + tool)
+		}
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	heads := make(chan string, 1)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			var head strings.Builder
+			for r := bufio.NewReader(c); !strings.HasSuffix(head.String(), "\r\n\r\n"); {
+				line, err := r.ReadString('\n')
+				head.WriteString(line)
+				if err != nil {
+					break
+				}
+			}
+			_, _ = io.WriteString(c, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+			c.Close()
+			heads <- strings.ToLower(head.String())
+		}
+	}()
+	for _, tc := range []struct {
+		method        string
+		headers       []string
+		body          string
+		length, typed string // empty: not sent
+	}{
+		{method: "POST", length: "0"},
+		{method: "PUT", length: "0"},
+		{method: "PATCH", length: "0", headers: []string{"X-Key: a"}},
+		{method: "POST", length: "0", body: "${{EMPTY}}"},
+		{method: "POST", length: "0", headers: []string{"content-type: application/xml"}, typed: "application/xml"},
+		{method: "GET"},
+		{method: "DELETE"},
+		{method: "POST", length: "2", body: "{}", typed: "application/json"},
+	} {
+		cmd, err := requestCommand(&model.RequestConfig{URL: "http://" + ln.Addr().String(), Method: tc.method, Headers: tc.headers, Body: tc.body}, map[string]string{"EMPTY": ""})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("sh", "-c", cmd).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", tc.method, err, out)
+		}
+		head := <-heads
+		for name, want := range map[string]string{"content-length": tc.length, "content-type": tc.typed} {
+			_, got, _ := strings.Cut(head, "\r\n"+name+": ")
+			if got, _, _ = strings.Cut(got, "\r\n"); got != want {
+				t.Errorf("%s %v %q: %s is %q, want %q", tc.method, tc.headers, tc.body, name, got, want)
+			}
+		}
+	}
+}
+
+// A variable's value can make a header what the settings would refuse. The run says which, not the value.
+func TestRequestHeadersOnceFilledIn(t *testing.T) {
+	env := map[string]string{"OK": "s3cret", "LINES": "s3cret\nX-Admin: yes", "CR": "s3cret\r", "EMPTY": "", "BLANK": " \t"}
+	for _, tc := range []struct{ header, says string }{
+		{"Authorization: Bearer ${{OK}}", ""},
+		{"Authorization: Bearer ${{EMPTY}}", ""},
+		{"Authorization: Bearer ${{ LINES }}", "the header Authorization uses ${{ LINES }}, which has a line break in it"},
+		{"X-Key: ${{CR}}", "the header X-Key uses ${{CR}}"},
+		{"X-Key: ${{EMPTY}}", "the header X-Key is empty"},
+		{"X-Key: ${{BLANK}}", "the header X-Key is empty"},
+		{"${{EMPTY}}: a", "the header ${{EMPTY}} has no valid name"},
+		{"X-Key: ${{NOPE}}", "uses ${{NOPE}}, which is not a variable"},
+	} {
+		cmd, err := requestCommand(&model.RequestConfig{URL: "https://example.com", Headers: []string{tc.header}}, env)
+		switch {
+		case tc.says == "" && err != nil:
+			t.Errorf("%s: %v", tc.header, err)
+		case tc.says != "" && err == nil:
+			t.Errorf("%s became %s", tc.header, cmd)
+		case err != nil && (!strings.Contains(err.Error(), tc.says) || strings.Contains(err.Error(), "s3cret")):
+			t.Errorf("%s: %v", tc.header, err)
+		}
+	}
+}
+
+func TestAnswerLog(t *testing.T) {
+	run := func(batches ...[]string) []string {
+		a := &answerLog{left: 20}
+		var out []LogLine
+		for _, b := range batches {
+			ls := make([]LogLine, len(b))
+			for i, l := range b {
+				ls[i].Line = l
+			}
+			out = append(out, a.keep(ls)...)
+		}
+		var lines []string
+		for _, l := range append(out, a.end()...) {
+			lines = append(lines, l.Line)
+		}
+		return lines
+	}
+	const rest, ok = "The rest of the answer is left out: the log keeps 64 KiB of each run", "HTTP 200 in 0.1 s"
+	const failed, status = "curl: (22) The requested URL returned error: 500", "HTTP 500 in 1.25 s"
+	for name, tc := range map[string]struct {
+		got, want []string
+	}{
+		"short":                 {run([]string{"a"}, []string{ok}), []string{"a", ok}},
+		"many lines":            {run([]string{"0123456789", "0123456789", "x"}, []string{"y"}, []string{ok}), []string{"0123456789", "012345678", rest, ok}},
+		"one long line":         {run([]string{strings.Repeat("é", 50), ok}), []string{strings.Repeat("é", 10), rest, ok}},
+		"half a character":      {run([]string{"a" + strings.Repeat("é", 50)}), []string{"a" + strings.Repeat("é", 9), rest}},
+		"only the end too much": {run([]string{"0123456789"}, []string{ok}), []string{"0123456789", ok}},
+		"failed, tried again": {run([]string{"0123456789", failed, "HTTP 200 in 9 s", "0123456789"}, []string{failed, "0123456789", status}),
+			[]string{"0123456789", rest, failed, status}},
+	} {
+		if !slices.Equal(tc.got, tc.want) {
+			t.Errorf("%s: %q, want %q", name, tc.got, tc.want)
+		}
+	}
+}
+
+// What a request sends is a setting: while its image is not there yet, a deployment has no other code.
+func TestRequestDeploymentChanges(t *testing.T) {
+	request := Deployment{Config: model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceHTTP}}}
+	before := request
+	before.Source.Digest = "sha256:a"
+	if deploymentChanges(request, before).Code {
+		t.Error("a request not deployed yet has other code than the one before")
+	}
+	before.Config.Source = model.SourceConfig{Type: model.SourceImage, Image: "nginx"}
+	if !deploymentChanges(request, before).Code {
+		t.Error("a request in place of an image has the same code")
 	}
 }
 

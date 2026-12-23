@@ -2,8 +2,11 @@ import { forwardRef, type TextareaHTMLAttributes } from 'react'
 import { Textarea } from '@/components/ui/Input'
 import { cn } from '@/lib/cn'
 
-/** A field for a command, which is often longer than a field is wide: it wraps, and the field grows with it. */
-export const CommandInput = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function CommandInput({ className, onKeyDown, ...rest }, ref) {
+/**
+ * A field for a command, which is often longer than a field is wide: it wraps, and the field grows with
+ * it. With `lines` it holds a text of several, and Enter begins one.
+ */
+export const CommandInput = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { lines?: boolean }>(function CommandInput({ className, lines, onKeyDown, ...rest }, ref) {
   return (
     <Textarea
       ref={ref}
@@ -15,7 +18,7 @@ export const CommandInput = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribut
       onKeyDown={(e) => {
         onKeyDown?.(e)
         // Enter saves, as in any field; a command of several lines is pasted, or typed with Shift.
-        if (e.key === 'Enter' && !e.shiftKey && !e.defaultPrevented) {
+        if (!lines && e.key === 'Enter' && !e.shiftKey && !e.defaultPrevented) {
           e.preventDefault()
           e.currentTarget.form?.requestSubmit()
         }

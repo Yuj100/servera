@@ -72,9 +72,8 @@ type CronRun struct {
 }
 
 type cronRunsResponse struct {
-	Runs []CronRun `json:"runs" nullable:"false"`
-	// NextRunAt is when the deployed schedule next runs it; absent without one.
-	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
+	Runs      []CronRun  `json:"runs" nullable:"false"`
+	NextRunAt *time.Time `json:"nextRunAt,omitempty" description:"When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand."`
 }
 
 func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +95,12 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	out := cronRunsResponse{Runs: runs}
 	if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil && dep.Config.Deploy.CronSchedule != "" {
 		parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-		if sch, err := parser.Parse(dep.Config.Deploy.CronSchedule); err == nil {
+		byHand, err := s.store.RunsOnlyByHand(r.Context(), dep.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if sch, err := parser.Parse(dep.Config.Deploy.CronSchedule); err == nil && !byHand {
 			next := sch.Next(time.Now().UTC())
 			out.NextRunAt = &next
 		}

@@ -252,18 +252,30 @@ func linkService(cmd *cobra.Command, t targetFlags, ref string) error {
 
 func addCmd() *cobra.Command {
 	var t targetFlags
-	var database, name, repo, branch, image, stack, server string
+	var database, name, repo, branch, image, address, method, schedule, stack, server string
 	var vars []string
 	var asJSON bool
-	c := &cobra.Command{Use: "add", Short: "Add a service: a database (-d), a repository (-r), an image (-i) or a template's services (-t)", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "add", Short: "Add a service: a database (-d), a repository (-r), an image (-i), a template's services (-t) or a cron job that calls a URL (--url)", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
 			return err
+		}
+		if address != "" && schedule == "" {
+			return errors.New("say when to call the URL with --cron, such as --cron \"0 6 * * *\" (UTC)")
+		}
+		if schedule != "" && repo == "" && image == "" && address == "" {
+			return errors.New("--cron goes with --url, --repo or --image")
+		}
+		if method != "" && address == "" {
+			return errors.New("--method goes with --url")
 		}
 		if stack != "" {
 			return addStack(cmd.Context(), tg, stack, server, asJSON)
 		}
 		body := map[string]any{"name": name}
+		if schedule != "" {
+			body["cronSchedule"] = schedule
+		}
 		if err := serverBody(cmd.Context(), tg.client, server, body); err != nil {
 			return err
 		}
@@ -278,6 +290,9 @@ func addCmd() *cobra.Command {
 			body["deploy"] = true
 		case image != "":
 			body["source"] = map[string]any{"type": "image", "image": image}
+			body["deploy"] = true
+		case address != "":
+			body["source"] = requestSource(address, method)
 			body["deploy"] = true
 		default:
 			body["source"] = nil // an empty service; connect a source later
@@ -309,11 +324,23 @@ func addCmd() *cobra.Command {
 	c.Flags().StringVarP(&repo, "repo", "r", "", "Repository to deploy: GitHub owner/name, or the clone URL of any Git server")
 	c.Flags().StringVar(&branch, "branch", "", "Branch of the repository")
 	c.Flags().StringVarP(&image, "image", "i", "", "Docker image to deploy")
+	c.Flags().StringVar(&address, "url", "", "URL to call on the --cron schedule; ${{NAME}} in it is one of the service's variables")
+	c.Flags().StringVar(&method, "method", "", "Method the URL is called with: GET (the default), POST, PUT, PATCH or DELETE")
+	c.Flags().StringVar(&schedule, "cron", "", "Run on this schedule (UTC, cron's five fields) instead of all the time")
 	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami… (servera add -t list)")
 	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable)")
 	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera server list)")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
+}
+
+// requestSource is the source of a cron job that only calls a URL (ADR 0116).
+func requestSource(address, method string) map[string]any {
+	req := map[string]any{"url": address}
+	if method != "" {
+		req["method"] = strings.ToUpper(method)
+	}
+	return map[string]any{"type": "http", "request": req}
 }
 
 // addStack creates a template's services (an app with its databases) in the project; "list" lists
@@ -388,7 +415,7 @@ func deploymentCmd() *cobra.Command {
 				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
 			state := d.Status
-			if state == "building" && d.Config != nil && d.Config.Source.Type == "image" && d.Source.Upload == "" {
+			if state == "building" && d.Config != nil && (d.Config.Source.Type == "image" || d.Config.Source.Type == "http") && d.Source.Upload == "" {
 				state = "deploying" // it is fetched, not built
 			}
 			status := stateWord(state)

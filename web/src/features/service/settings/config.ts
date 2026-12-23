@@ -40,6 +40,8 @@ const defaults: Partial<Record<SettingPath, unknown>> = {
   'deploy.pageCheck': true,
   'backup.retentionDays': 14,
   'source.mode': 'http',
+  'source.request.method': 'GET',
+  'source.request.timeoutSeconds': 30,
 }
 
 // As the server reads it (changesets.go, isUnsetAt), but for an overlap of 0 seconds, which is a value.
@@ -79,7 +81,7 @@ export function isWaiting(config: ServiceConfig, deployed: ServiceConfig | undef
 export function putBack(config: ServiceConfig, deployed: ServiceConfig | undefined): ServiceConfig {
   if (!deployed) return config
   return (Object.keys(defaults) as SettingPath[]).reduce(
-    (c, path) => (same(c, deployed, path) && (defaults[path] !== true || valueAt(c, path) == null) ? withValue(c, path, valueAt(deployed, path)) : c),
+    (c, path) => (same(c, deployed, path) && valueAt(c, path) !== valueAt(deployed, path) && (defaults[path] !== true || valueAt(c, path) == null) ? withValue(c, path, valueAt(deployed, path)) : c),
     config,
   )
 }

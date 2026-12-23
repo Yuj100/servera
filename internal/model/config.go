@@ -125,7 +125,7 @@ type RequestConfig struct {
 	Method         string   `json:"method,omitempty" enum:"GET,POST,PUT,PATCH,DELETE," description:"GET when not set."`
 	Headers        []string `json:"headers,omitempty" description:"Each as Name: value."`
 	Body           string   `json:"body,omitempty" description:"Sent as application/json when it is JSON and as text/plain otherwise, unless a Content-Type header says what it is."`
-	Retries        int      `json:"retries,omitempty" minimum:"0" maximum:"10" description:"How often a request that failed is sent again, after 1 second, then 2, 4 and so on."`
+	Retries        int      `json:"retries,omitempty" minimum:"0" maximum:"10" description:"How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when."`
 	TimeoutSeconds int      `json:"timeoutSeconds,omitempty" minimum:"0" maximum:"3600" description:"How long each try may take. 30 when not set."`
 }
 
@@ -133,6 +133,9 @@ type RequestConfig struct {
 var RequestMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 
 var requestHeaderRe = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+:[ \\t]*[^\\s\\x00][^\\r\\n\\x00]*$")
+
+// IsRequestHeader says whether a header is written as Name: value, in one line.
+func IsRequestHeader(h string) bool { return requestHeaderRe.MatchString(h) }
 
 // CheckRequestURL says what keeps a request from being sent to an address.
 func CheckRequestURL(raw string) error {
@@ -158,7 +161,7 @@ func (r *RequestConfig) validate() (errs []error) {
 	size := len(r.URL) + len(r.Body)
 	for _, h := range r.Headers {
 		size += len(h)
-		if !requestHeaderRe.MatchString(h) {
+		if !IsRequestHeader(h) {
 			errs = append(errs, fmt.Errorf("source.request.headers: %q must be written as Name: value", h))
 		}
 	}

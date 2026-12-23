@@ -824,6 +824,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			}
 			return // cancelled or overtaken: its schedule is not active
 		}
+		if byHand, err := d.srv.store.RunsOnlyByHand(ctx, dep.ID); err == nil && byHand {
+			d.logf(dep.ID, "deploy", "In a preview the request is not sent on its schedule, only with Run Now")
+			return
+		}
 		d.logf(dep.ID, "deploy", "Cron schedule %q is active", cfg.Deploy.CronSchedule)
 		return
 	}
@@ -1542,7 +1546,9 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	if cfg.Deploy.StartCommand != "" {
 		cmd = []string{cfg.Deploy.StartCommand}
 	}
-	if cfg.Source.Type == model.SourceHTTP && dep.Source.Upload == "" {
+	var answer *answerLog // nil: the log has all that the run prints
+	if dep.sendsRequest() {
+		answer = &answerLog{left: cronOutputMax}
 		send, err := requestCommand(cfg.Source.Request, env)
 		if err != nil {
 			finish(cronFailed, nil, err.Error())
@@ -1579,8 +1585,14 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 			ls[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
 			out.WriteLine(l.Line)
 		}
+		if answer != nil {
+			ls = answer.keep(ls)
+		}
 		_ = s.store.AppendLogs(context.Background(), dep.ID, "deploy", ls)
 	}, &res)
+	if answer != nil {
+		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", answer.end())
+	}
 	msg := fmt.Sprintf("Cron run finished with exit code %d", res.ExitCode)
 	switch {
 	case err != nil && errors.Is(context.Cause(job), errCronStopped):

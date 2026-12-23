@@ -19,8 +19,9 @@ How to write an entry:
 
 - **Cron jobs that call a URL.** + → Cron Job takes a URL: pick the method and when, and Servera sends
   the request, without a function or an image. Headers, a body, retries and a timeout are in the
-  service's settings, and tokens can stay in its variables. Each run shows the answer
-  ([guide](docs/guides/cron-jobs.md#requests)).
+  service's settings, and tokens can stay in its variables. Each run shows the answer. In a pull
+  request preview it is sent only with Run Now. `servera add --url … --cron …` and the MCP tool
+  `create-service` make one too ([guide](docs/guides/cron-jobs.md#requests)).
 
 ### Fixed
 

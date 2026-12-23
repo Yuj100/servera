@@ -62,7 +62,9 @@ a link to it in the menu of its name), copied from the base environment:
   [start them from a backup](#starting-databases-from-a-backup);
 - a service with a domain in the base environment gets a generated one,
   `<service>-<project>-pr-42.<apps domain>`; custom domains are not copied;
-- cron services run too, against the preview's own databases.
+- cron services run too, against the preview's own databases. One that
+  [sends a request](cron-jobs.md#requests) does not: its URL is the base environment's, which sends
+  it already. **Run Now** sends it from the preview.
 
 When the pull request is closed or merged, its preview is deleted with its data (no final backup;
 the volumes' data is removed a day later). Deleting a preview's environment by hand keeps that pull

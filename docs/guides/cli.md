@@ -153,6 +153,7 @@ with the copy's progress on screen, and goes back where it was if it does not st
 servera add -d postgres                  # postgres | mysql | redis | mongo
 servera add -r owner/repo --branch main  # from GitHub (private repos need the GitHub App)
 servera add -i nginx:1.27 -s proxy       # from an image
+servera add --url https://example.com/daily --method POST --cron "0 6 * * *"   # a cron job that only calls a URL
 servera add -t n8n                       # a template: the app with its databases (-t list lists them)
 servera add -s web                       # empty; deploy it with `servera up`
 servera add -d postgres --server mac-studio   # on that server from the start (servera server list)

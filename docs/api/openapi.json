@@ -19694,6 +19694,7 @@
       "CronRunsResponse": {
         "properties": {
           "nextRunAt": {
+            "description": "When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand.",
             "format": "date-time",
             "type": "string"
           },
@@ -29400,7 +29401,7 @@
             "type": "string"
           },
           "retries": {
-            "description": "How often a request that failed is sent again, after 1 second, then 2, 4 and so on.",
+            "description": "How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when.",
             "maximum": 10,
             "minimum": 0,
             "type": "integer"

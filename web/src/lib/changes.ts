@@ -109,6 +109,9 @@ const choices: Record<string, Record<string, string>> = {
   'deploy.restartPolicy': { 'on-failure': 'On failure', always: 'Always', never: 'Never' },
 }
 
+/** The body of a request can be a file of its own: a list shows how it begins. */
+export const brief = (value: string): string => (value.length > 300 ? `${value.slice(0, 300)}…` : value)
+
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
   if (path === 'deploy.pageCheck') return value === false ? 'off' : 'on' // on when it is not set (ADR 0105)
@@ -121,8 +124,8 @@ export function settingValue(path: string, value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'on' : 'off'
   if (typeof value === 'number') return `${value}${units[path] ?? ''}`
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map(String).join(', ') || null
+  if (typeof value === 'string') return brief(value)
+  if (Array.isArray(value)) return brief(value.map(String).join(', ')) || null
   return JSON.stringify(value)
 }
 

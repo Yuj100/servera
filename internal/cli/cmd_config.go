@@ -247,7 +247,12 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				}
 			} else if src, ok := want.Config["source"].(map[string]any); ok {
 				body["source"] = src
-				detail = fmt.Sprintf("%v source %v", src["type"], firstNonEmpty(fmt.Sprint(src["repo"]), fmt.Sprint(src["image"])))
+				detail = sourceDetail(src)
+				if src["type"] == "http" {
+					// The server makes no request without its schedule: that one cannot follow with the settings.
+					deploy, _ := want.Config["deploy"].(map[string]any)
+					body["cronSchedule"] = deploy["cronSchedule"]
+				}
 			}
 			n := name
 			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
@@ -378,6 +383,18 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 		}
 	}
 	return actions
+}
+
+// sourceDetail is what a plan says a new service comes from.
+func sourceDetail(src map[string]any) string {
+	from, _ := src["repo"].(string)
+	if from == "" {
+		from, _ = src["image"].(string)
+	}
+	if req, ok := src["request"].(map[string]any); ok && src["type"] == "http" {
+		return fmt.Sprintf("request to %v", req["url"])
+	}
+	return strings.TrimSpace(fmt.Sprintf("%v source %s", src["type"], from))
 }
 
 // varDiff is what turns cur into want. A sealed variable is left as it is either way: its value

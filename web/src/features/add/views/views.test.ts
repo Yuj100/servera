@@ -3,7 +3,7 @@ import type { ComposePlan, ComposePreview, FunctionRuntime, GitHubRepo, GitHubSt
 import type { Step, View } from '../steps'
 import type { World } from '../world'
 import { databaseView, imageView, templateView } from './catalogue'
-import { commandView, cronView, languageView, methodView, promptView, starterView, urlView, whenView } from './code'
+import { commandView, cronView, languageView, promptView, starterView, urlView, whenView } from './code'
 import { composeView } from './compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './git'
 import { promptItem, startView } from './start'
@@ -35,6 +35,8 @@ function world(more: Partial<World> = {}): World {
     github: { data: { configured: false } as GitHubStatus, pending: false },
     compose: { pending: false },
     copied: false,
+    method: 'GET',
+    setMethod: vi.fn(),
     create: { bucket: nothing, empty: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
     go: vi.fn(),
     pick: vi.fn(),
@@ -247,7 +249,7 @@ describe('functions and cron jobs', () => {
     expect(rows(whenView('weekdays at 8', at, w))).toEqual(['Weekdays at 08:00'])
     expect(whenView('soon', at, w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
   })
-  it('takes a URL to call, then its method', () => {
+  it('takes a URL to call, with its method beside it', () => {
     const w = world()
     const url = 'https://api.example.com/jobs/daily'
     expect(rows(cronView(url, w))[0]).toBe(`Call ${url}`)
@@ -255,9 +257,15 @@ describe('functions and cron jobs', () => {
     expect(rows(urlView('api.example.com/jobs', w))).toEqual(['Call https://api.example.com/jobs'])
     expect(urlView('not a url', w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
     void press(urlView(url, w), url)
-    expect(w.go).toHaveBeenLastCalledWith({ at: 'method', url })
-    void press(methodView('po', { at: 'method', url }, w), 'POST')
-    expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'request', url, method: 'POST' } })
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'request', url, method: 'GET' } })
+    const post = world({ method: 'POST' })
+    void press(cronView(url, post), url)
+    expect(post.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'request', url, method: 'POST' } })
+    expect([urlView('', w), cronView(url, w), cronView('', w), cronView('shop', w)].map((v) => !!v.call)).toEqual([true, true, false, false])
+  })
+  it('reaches the private network without a certificate', () => {
+    expect(rows(urlView('api.servera.internal:8080/jobs', world()))).toEqual(['Call http://api.servera.internal:8080/jobs'])
+    expect(rows(urlView('internal.example.com/jobs', world()))).toEqual(['Call https://internal.example.com/jobs'])
   })
   it('asks an image’s command, and takes its own', () => {
     const w = world()

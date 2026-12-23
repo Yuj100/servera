@@ -23,18 +23,24 @@ applies with the next deploy:
 | **URL**, **Method** | an `http` or `https` address; `GET`, `POST`, `PUT`, `PATCH` or `DELETE` |
 | **Headers** | one on each line, as `Name: value` |
 | **Body** | sent as `application/json` when it is JSON and as `text/plain` otherwise, unless a `Content-Type` header says what it is |
-| **Retries** | how often a request that failed is sent again (0–10, none by default): after 1 second, then 2, 4 and so on |
+| **Retries** | how often a request that failed is sent again (0–10, none by default): after 1 second, then 2, 4 and so on, or when the `Retry-After` of a busy server's answer (429, 503 and the like) says |
 | **Timeout** | how long each try may take (30 seconds by default, an hour at most) |
 
 Write `${{NAME}}` in the URL, a header or the body for a variable of the service, and keep tokens there:
 `Authorization: Bearer ${{CRON_TOKEN}}`. For another service's value, add a variable that refers to it.
+A header is one line: when a variable in it has a line break, often one pasted along with a token, or
+leaves it empty, the deployment or the run fails and says which.
 
 The request is sent from the environment's private network, so it reaches other services without a
 public address: `http://api.servera.internal:8080/jobs/daily`. The run shows the answer and its status.
 It fails on a status of 400 or more, when no answer comes in time, and on a redirect, which is not
 followed: use the address it leads to ([ADR 0116](../adr/0116-cron-jobs-that-send-a-request.md)).
 
-Through the API, it is a service with `source: {"type": "http", "request": {"url": "…"}}` and a
+In a [pull request preview](previews.md) the request is not sent on its schedule: every open pull
+request would send the one your production sends. **Run Now** sends it there.
+
+From a terminal: `servera add --url https://… --cron "0 6 * * *"`, with `--method POST` for another
+method. Through the API, it is a service with `source: {"type": "http", "request": {"url": "…"}}` and a
 `cronSchedule`; in `servera.ts`, `source: { request: { url: "…" } }` with `deploy.cronSchedule`.
 
 ## Runs
@@ -48,7 +54,9 @@ ran.
 Click a run for what it printed, who started it when a person did, and its exit code. One that is
 running goes on printing there, and the one you start with **Run Now** opens by itself. While a job
 runs, that button is **Stop Run**: the job is asked to end (`SIGTERM`) and has ten seconds for that. The
-schedule goes on. A run keeps the last 64 KiB of its output; **Show All** leads to the deployment's log, which has all of it.
+schedule goes on. A run keeps the last 64 KiB of its output; **Show All** leads to the deployment's
+log, which has all of it. Of a [request](#requests) the log keeps the first 64 KiB of the answer, and
+the status.
 
 The last 100 runs are kept per service and environment. A run that Servera was restarted during is
 marked failed, as its end was never heard. The job itself goes on, and what comes due before it has ended is

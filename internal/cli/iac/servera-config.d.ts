@@ -34,7 +34,7 @@ declare module "servera/config" {
       /** Each as "Name: value". */
       headers?: string[];
       body?: string;
-      /** How often a request that failed is sent again (0–10, default 0). */
+      /** How often a request that failed is sent again (0–10, default 0): after 1 second, then 2, 4…, unless a busy server's Retry-After says when. */
       retries?: number;
       /** Seconds each try may take (default 30). */
       timeoutSeconds?: number;

@@ -4,6 +4,7 @@ import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
 import { CRON_PRESETS, describeSchedule, nextRuns } from '@/lib/cron'
 import { capital } from '@/lib/format'
+import { ONLY_BY_HAND, onlyByHand } from '../deployment'
 import { withValue } from './config'
 import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
@@ -15,7 +16,7 @@ const presetOf = (expr: string) => CRON_PRESETS.find(([, e]) => e === expr.trim(
 
 /** A service that starts, works and exits at its times instead of staying up (ADR 0055). */
 export function ScheduleRow() {
-  const { config, canEdit } = useSettings()
+  const { ctx, config, canEdit } = useSettings()
   const [open, setOpen] = useState(false)
   const expr = config.deploy.cronSchedule ?? ''
   const preset = presetOf(expr)
@@ -29,7 +30,7 @@ export function ScheduleRow() {
         title="Cron schedule"
         waiting={useWaiting(['deploy.cronSchedule'])}
         value={!expr ? 'None' : said ? words : <span className="font-mono text-caption">{expr}</span>}
-        note={said && !!expr && !preset && <span className="font-mono">{expr}</span>}
+        note={onlyByHand(ctx.node, ctx.environment) ? ONLY_BY_HAND : said && !!expr && !preset && <span className="font-mono">{expr}</span>}
         onPress={canEdit ? () => setOpen(true) : undefined}
       />
       <DialogRoot open={open} onOpenChange={setOpen}>
@@ -42,7 +43,8 @@ export function ScheduleRow() {
 }
 
 function ScheduleForm({ onDone }: { onDone: () => void }) {
-  const { config } = useSettings()
+  const { ctx, config } = useSettings()
+  const byHand = onlyByHand(ctx.node, ctx.environment)
   const save = useSave()
   const stored = config.deploy.cronSchedule ?? ''
   const [expr, setExpr] = useState(stored || CRON_PRESETS[2][1])
@@ -56,7 +58,7 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
       // A request is nothing without its schedule.
       removal={stored && config.source.type !== 'http' ? { label: 'Remove Schedule', run: () => set('') } : undefined}
     >
-      <Field label="Runs" htmlFor="schedule-preset" hint={!custom && nextRuns(expr, opened)}>
+      <Field label="Runs" htmlFor="schedule-preset" hint={!custom && (byHand ? ONLY_BY_HAND : nextRuns(expr, opened))}>
         <Select
           id="schedule-preset"
           value={custom ? 'custom' : expr.trim()}
@@ -73,7 +75,7 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
           <option value="custom">Custom</option>
         </Select>
       </Field>
-      {custom && <ScheduleField id="schedule-expression" value={expr} onChange={setExpr} />}
+      {custom && <ScheduleField id="schedule-expression" value={expr} onChange={setExpr} never={byHand && ONLY_BY_HAND} />}
     </DialogForm>
   )
 }

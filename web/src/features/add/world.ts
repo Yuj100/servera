@@ -1,3 +1,4 @@
+import type { RequestMethod } from '@/lib/cron'
 import type { ComposePreview, GitHubRepo, GitHubStatus } from '@/lib/types'
 import type { Catalogue, FoundRepo } from './find'
 import type { Code, GitServer, Step, Use } from './steps'
@@ -45,6 +46,9 @@ export interface World {
   trip?: string
   /** The prompt was copied a moment ago. */
   copied: boolean
+  /** How a URL is called, until another way is chosen beside it. */
+  method: RequestMethod
+  setMethod: (method: RequestMethod) => void
 
   create: Create
   go: (step: Step) => void

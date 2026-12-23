@@ -184,6 +184,7 @@ belong to their owners and only name the app a template deploys.
 | Immich | Simple Icons 16.40.0 |
 | AFFiNE | Simple Icons 16.40.0 |
 | Twenty | Simple Icons 16.40.0 |
+| OpenList | a generic file tree mark, Lucide's [folder-tree](https://lucide.dev/icons/folder-tree) (ISC): OpenList's own logo is [CC BY-NC-SA 4.0](https://github.com/OpenListTeam/Logo), which does not allow commercial use |
 
 ## Adding a template
 

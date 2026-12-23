@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **OpenList template.** Your cloud drives in one file list and over WebDAV: S3, Google Drive,
+  OneDrive and many more, a Servera bucket among them. Its admin is created with a generated
+  password before it serves, so its setup page is never open to strangers.
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

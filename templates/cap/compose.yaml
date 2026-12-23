@@ -1,0 +1,42 @@
+# Cap (its server, capd) with Valkey. A Servera template (templates/README.md); `docker compose up`
+# runs it too (set ADMIN_KEY, at least 12 characters).
+# Sign in to the dashboard with the generated ADMIN_KEY (the app's variables); Cap does not start
+# without one.
+x-servera:
+  name: Cap
+  description: A privacy-friendly CAPTCHA for your sites that checks visitors with a proof of work instead of pictures, with a dashboard for site keys, traffic and rules.
+  category: Security
+  website: https://trycap.dev
+  license: Apache-2.0
+  signIn: { passwordVariable: ADMIN_KEY }
+  icon: { color: "#009dff" }
+
+services:
+  cap:
+    image: tiago2/cap:4
+    x-servera: { name: Cap }
+    ports: ["3000:3000"]
+    environment:
+      # Cap also encrypts the secrets it stores with it.
+      ADMIN_KEY: ${ADMIN_KEY}
+      VALKEY_URL: redis://valkey:6379
+      # Cap limits requests per visitor, so it has to know the visitor's address from Servera's proxy;
+      # without this, all visitors share one limit. Cap copies it into its settings on the first start
+      # and calls the variable deprecated, but the settings file that replaces it would undo changes
+      # made in the dashboard at every start.
+      RATELIMIT_IP_HEADER: X-Forwarded-For
+      # Off: once a day Cap would ask its project for updates, and send anonymous usage counts and
+      # crash reports with it. Servera offers updates of the image itself.
+      CAP_UPDATE_CHECK: "0"
+    # The events behind the dashboard's charts (DuckDB) and the IP databases. Site keys and settings
+    # are in Valkey.
+    volumes:
+      - data:/usr/src/app/data
+    depends_on: [valkey]
+
+  valkey:
+    image: valkey/valkey:9
+    x-servera: { name: Valkey }
+
+volumes:
+  data:

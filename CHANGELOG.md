@@ -28,6 +28,8 @@ How to write an entry:
 - **PhotoPrism template.** A photo library with search, faces and places in one step, for the photos
   you upload from the browser or over WebDAV, on a MariaDB of its own. Its admin gets a generated
   password.
+- **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
+  pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
 
 ### Fixed
 

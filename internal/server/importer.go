@@ -609,7 +609,11 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 	// "acmeapi" for "@acme/api"); keep it as an alias so apps that call the service by it
 	// still reach it.
 	if ep := strings.ToLower(rs.Networking.PrivateNetworkEndpoint); ep != "" && ep != model.Slugify(name) {
-		sp.Config.Networking.Aliases = append(sp.Config.Networking.Aliases, ep)
+		if model.ReservedName(ep) {
+			sp.Warnings = append(sp.Warnings, "Its private name "+ep+" is one Servera itself uses: update what calls it by that name")
+		} else {
+			sp.Config.Networking.Aliases = append(sp.Config.Networking.Aliases, ep)
+		}
 	}
 	for k := range sp.vars {
 		sp.Variables = append(sp.Variables, k)

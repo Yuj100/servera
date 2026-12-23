@@ -20,7 +20,7 @@ func TestEdgeRender(t *testing.T) {
 	for _, want := range []string{
 		`"listen":"unix//run/servera-edge/admin.sock"`,
 		`"on_demand":true`,
-		`"endpoint":"http://servera-agent:9090/ask"`,
+		`"endpoint":"http://servera-agent.servera-system:9090/ask"`,
 		`"dial":"srv-app-x-0:8080"`,
 		`"dial":"srv-web-y-0:3000"`,
 		`"read_header_timeout":"15s"`,
@@ -91,7 +91,7 @@ func TestEdgeForwardAuth(t *testing.T) {
 		`"dial":"panel.example.com:443"`,
 		`"server_name":"panel.example.com"`,
 		`"Host":["panel.example.com"]`,
-		`"dial":"servera-server:8080"`,
+		`"dial":"servera-server.servera-system:8080"`,
 		`"uri":"/api/edge/check"`,
 		`"X-Servera-Host":["{http.request.hostport}"]`,
 		`"handle_response":[{"match":{"status_code":[2]},"routes":[]}]`,

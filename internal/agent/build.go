@@ -3,6 +3,7 @@ package agent
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -45,12 +46,13 @@ type Builder struct {
 	BuildKitAddr string // e.g. unix:///run/buildkit/buildkitd.sock
 	WorkDir      string // scratch space for checkouts
 	Docker       *client.Client
-	// ServerHTTP and NodeToken let the builder download uploaded source archives. ServerURL, when
+	// ServerHTTP, Client and Bearer let the builder download uploaded source archives. ServerURL, when
 	// set, gives the control plane's address at the moment of a download: the one the agent is
 	// connected through, which can move (ADR 0095).
 	ServerHTTP string
 	ServerURL  func() string
-	NodeToken  string
+	Client     *http.Client  // http.DefaultClient if nil
+	Bearer     func() string // what it shows; nothing if nil
 }
 
 func (b *Builder) serverBase() string {
@@ -394,6 +396,11 @@ func gitCheckout(ctx context.Context, dir string, req protocol.BuildRequest, log
 		return "", "", gitAuthor{}, err
 	}
 	ref := firstNonEmpty(req.Commit, req.Branch, "HEAD")
+	for _, name := range []string{req.Commit, req.Branch} {
+		if strings.HasPrefix(name, "-") { // git would read it as an option
+			return "", "", gitAuthor{}, fmt.Errorf("%q is not a branch, tag or commit", name)
+		}
+	}
 	_, err := run("fetch", "-q", "--depth", "1", "origin", ref)
 	if err != nil && req.Commit != "" && req.Branch != "" {
 		// A server that gives no commit by its id: fetch the branch (a fork's pull request ref,
@@ -515,8 +522,10 @@ func (b *Builder) fetchArchive(ctx context.Context, id, wantSHA, dir string) (in
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+b.NodeToken)
-	resp, err := http.DefaultClient.Do(req)
+	if b.Bearer != nil {
+		req.Header.Set("Authorization", "Bearer "+b.Bearer())
+	}
+	resp, err := cmp.Or(b.Client, http.DefaultClient).Do(req)
 	if err != nil {
 		return 0, err
 	}

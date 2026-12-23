@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/moby/moby/api/types/container"
@@ -43,10 +45,51 @@ func (r *Runtime) installDir(ctx context.Context) (string, error) {
 	return "", errors.New("this server's agent was not started by Servera's installer (no compose project directory): update it with upgrade.sh")
 }
 
+// officialImages is the prefix of the images Servera releases.
+const officialImages = "ghcr.io/servera-build/servera"
+
+var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// ownImages refuses an upgrade to anything but Servera's own images from where this server has them
+// already, from Servera's registry, or from the one its operator named (ADR 0117): the upgrader has
+// the whole server.
+func (r *Runtime) ownImages(req protocol.StartUpgradeRequest) error {
+	from := []string{officialImages}
+	if p := strings.TrimSuffix(r.upgradeRegistry, "/"); p != "" {
+		from = append(from, p)
+	}
+	if p, ok := strings.CutSuffix(imageRepository(r.agentImage), "/servera-agent"); ok {
+		from = append(from, p+"/servera")
+	}
+	check := func(image, what string) error {
+		repo, digest, _ := strings.Cut(image, "@")
+		if imageDigest.MatchString(digest) && slices.ContainsFunc(from, func(p string) bool { return repo == p+"-"+what }) {
+			return nil
+		}
+		return fmt.Errorf("%s is not Servera's %s image from a registry this server uses (%s). To move to a mirror, set SERVERA_UPGRADE_REGISTRY in this server's .env, or run upgrade.sh here once with --registry", image, what, strings.Join(from, ", "))
+	}
+	if err := check(req.AgentImage, "agent"); err != nil || req.AgentOnly {
+		return err
+	}
+	return check(req.ServerImage, "server")
+}
+
+// imageRepository is an image reference without its tag and digest.
+func imageRepository(ref string) string {
+	ref, _, _ = strings.Cut(ref, "@")
+	if i := strings.LastIndexByte(ref, ':'); i > strings.LastIndexByte(ref, '/') {
+		ref = ref[:i]
+	}
+	return ref
+}
+
 // StartUpgrade starts the upgrader, unless one is running.
 func (r *Runtime) StartUpgrade(ctx context.Context, req protocol.StartUpgradeRequest) error {
 	if req.Version == "" || !strings.Contains(req.AgentImage, "@sha256:") || (!req.AgentOnly && !strings.Contains(req.ServerImage, "@sha256:")) {
 		return errors.New("an upgrade needs a version and images pinned by digest")
+	}
+	if err := r.ownImages(req); err != nil {
+		return err
 	}
 	dir, err := r.installDir(ctx)
 	if err != nil {

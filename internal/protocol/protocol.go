@@ -50,6 +50,9 @@ type Envelope struct {
 
 // Hello is the agent's first frame.
 type Hello struct {
+	// Token is the node's token, on a connection both sides proved themselves on and sealed
+	// (wire.Handshake, ADR 0117). Otherwise it came in the request's Authorization header.
+	Token           string   `json:"token,omitempty"`
 	ProtocolVersion string   `json:"protocolVersion"`
 	AgentVersion    string   `json:"agentVersion"`
 	Hostname        string   `json:"hostname"`

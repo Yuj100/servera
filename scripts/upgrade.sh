@@ -8,8 +8,9 @@
 #   3. backs up the control-plane database (pg_dump, verified), the current images and stack files;
 #      when the new version's database is a newer PostgreSQL major, moves the data to it once Servera
 #      has stopped, every table's rows counted on both sides (ADR 0071)
-#   4. installs the new stack files, switches the images in .env and restarts the stack. Running apps
-#      keep serving; when the edge's own definition changes it restarts too, which is said first
+#   4. installs the new stack files, switches the images in .env and restarts the stack, this server's
+#      agent before the control plane stops (ADR 0117). Running apps keep serving; when the edge's own
+#      definition changes it restarts too, which is said first
 #   5. waits until the control plane is healthy and reports the expected version, and the agent
 #      has reconnected
 #   6. if that does not happen in time, rolls back: restores the database from the backup (the new
@@ -336,6 +337,50 @@ rejoin_edge() {
   done
 }
 
+# ---- Servera's names (ADR 0117) -----------------------------------------------------------------
+
+# Up to v0.1.0-rc.45 the agent and the edge found Servera's containers by names that a service could
+# have too.
+
+# warn_own_names names the containers of services that are called like one of Servera's own.
+warn_own_names() {
+  local ids found
+  ids=$(docker ps -aq 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086 # one word for each id
+  found=$(docker inspect -f '{{.Name}}{{range $n, $e := .NetworkSettings.Networks}}{{range $e.Aliases}} {{$n}}/{{.}}{{end}}{{end}}' $ids 2>/dev/null |
+    awk '$1 !~ /^\/servera-/ { for (i = 2; i <= NF; i++) if ($i ~ /^servera-env-[^\/]*\/servera-(server|agent|edge|storage)$/) { print substr($1, 2); next } }' | tr '\n' ' ') || true
+  [ -z "$found" ] || warn "a service on this server has a name of Servera's own containers (${found% }). If nobody you know chose that name, read \"A service with one of Servera's names\" in docs/guides/upgrading.md"
+}
+
+# edge_uses_bare_names tells whether the edge's configuration still has such a name. Caddy keeps the
+# one it runs in this file.
+edge_uses_bare_names() {
+  docker exec servera-edge grep -qE '["/]servera-(server|agent|storage):[0-9]' /config/caddy/autosave.json 2>/dev/null
+}
+
+# agent_first replaces this server's agent while the control plane still runs, and waits until it has
+# given the edge its new configuration: from then on neither takes another container for the control
+# plane while that is stopped.
+agent_first() {
+  log "Updating this server's agent"
+  env_set SERVERA_AGENT_IMAGE "$NEW_AGENT"
+  up --no-deps servera-agent
+  # Without a control plane there is nobody to give the agent what the edge serves.
+  [ "$(docker inspect -f '{{.State.Running}}' servera-server 2>/dev/null)" = true ] || return 0
+  local deadline=$((SECONDS + 60))
+  while edge_uses_bare_names; do
+    if [ $SECONDS -ge $deadline ]; then
+      warn "the edge has not taken its new configuration within a minute; going on"
+      return 0
+    fi
+    sleep 1
+  done
+}
+
+# server_run identifies the control plane's container and its start.
+server_run() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' servera-server 2>/dev/null || true; }
+
 # ---- agent-only (worker nodes) ------------------------------------------------------------------
 
 STARTED=0 # the new control plane ran, so it may have written to the database
@@ -375,6 +420,8 @@ roll_back() {
   up --remove-orphans
   wait_healthy "" "$at"
 }
+
+warn_own_names
 
 if [ "$AGENT_ONLY" -eq 1 ]; then
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -486,15 +533,19 @@ fi
 if [ -n "$OLD_PG" ] && [ -n "$NEW_PG" ] && [ "$NEW_PG" -lt "$OLD_PG" ]; then
   die "this version's database is PostgreSQL $NEW_PG, older than the running $OLD_PG: it cannot open the data"
 fi
+agent_first
+was=$(server_run)
 if [ -n "$OLD_PG" ] && [ -n "$NEW_PG" ] && [ "$NEW_PG" -gt "$OLD_PG" ]; then
   move_database || die "moving the database to PostgreSQL $NEW_PG failed"
 fi
 move_registry
 announce_edge
 env_set SERVERA_SERVER_IMAGE "$NEW_SERVER"
-env_set SERVERA_AGENT_IMAGE "$NEW_AGENT"
 STARTED=1
+at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 up --remove-orphans
+# The agent has connected to the previous control plane since then: only the new one counts.
+[ "$(server_run)" = "$was" ] || since=$at
 
 # ---- 5. verify ------------------------------------------------------------------------------------
 

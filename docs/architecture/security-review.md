@@ -22,7 +22,7 @@ workspaces and projects.
 | Control plane: API, dashboard, scheduler, sign-in | `servera-server` container | `cmd/servera-server`, `internal/server`, `web/` |
 | Agent: one per server, the only part with the Docker socket | `servera-agent` container | `cmd/servera-agent`, `internal/agent` |
 | Edge: public HTTP/TLS, a Caddy build | `servera-edge` container | config written by `internal/agent/edge.go` |
-| Agent ↔ control plane protocol | WebSocket, per-node token | `internal/protocol`, `internal/wire`, `internal/server/hub.go` |
+| Agent ↔ control plane protocol | WebSocket, per-node token, both sides proven and sealed | `internal/protocol`, `internal/wire`, `internal/agent/controlplane.go`, `internal/server/hub.go` |
 | Mesh between servers | WireGuard plus firewall rules | `internal/agent/mesh.go`, `internal/server/planner.go` |
 | Builds | BuildKit behind the agent | `internal/agent/build.go`, `internal/agent/buildsafety.go` |
 | Automatic database takeover | register, guard, voters | `internal/takeover`, `docs/formal` (TLA+) |
@@ -62,7 +62,9 @@ In this order; each with the question that matters most.
    `saml.go`, `scim.go`, `groups.go`, `account.go`, `cli.go`. Can someone sign in as someone else,
    keep access after being removed, or skip two-step sign-in?
 3. **The agent and its node token.** What can a stolen node token, or a malicious agent, do to the
-   control plane or to other servers' work? `internal/server/hub.go` (what a report may change).
+   control plane or to other servers' work? `internal/server/hub.go` (what a report may change). Can
+   anything but its control plane make an agent act, and what can a request name?
+   `internal/agent/controlplane.go`, `internal/agent/limits.go`, `internal/wire/secure.go`.
 4. **Code that users control running on the server.** Builds (Dockerfiles, Railpack, repository
    content, symlinks), functions and their preparation, pre-deploy commands, cron runs, the data
    browser and database commands: `internal/agent/build*.go`, `internal/agent/ops.go`,

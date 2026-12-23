@@ -618,6 +618,7 @@ var latinFold = strings.NewReplacer(
 	"ź", "z", "ż", "z", "ć", "c", "ń", "n",
 )
 
+// Slugify makes a name one for the private network, never one Servera itself uses (ReservedName).
 func Slugify(name string) string {
 	// Lower-case first: "İ" lower-cases to "i̇", whose dot then becomes a hyphen; map it directly.
 	lower := strings.ToLower(strings.ReplaceAll(name, "İ", "i"))
@@ -628,6 +629,9 @@ func Slugify(name string) string {
 	}
 	if s == "" {
 		s = "service"
+	}
+	if ReservedName(s) {
+		s += "-app"
 	}
 	return s
 }

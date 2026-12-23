@@ -349,10 +349,10 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, d)
 }
 
-// agentDownloadUpload serves an upload to a node agent (node-token authenticated).
+// agentDownloadUpload serves an upload to a node agent (its download token, or its own).
 func (s *Server) agentDownloadUpload(w http.ResponseWriter, r *http.Request) {
 	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	node, err := s.store.NodeByToken(r.Context(), hashToken(tok))
+	node, err := s.store.NodeByDownload(r.Context(), tok)
 	if err != nil || tok == "" {
 		http.Error(w, "invalid node token", http.StatusUnauthorized)
 		return

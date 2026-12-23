@@ -243,7 +243,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 	for _, r := range sorted {
 		ups := make([]obj, 0, len(r.Upstreams))
 		for _, u := range r.Upstreams {
-			ups = append(ups, obj{"dial": u})
+			ups = append(ups, obj{"dial": onSystemNetwork(u)})
 		}
 		if r.Asleep {
 			// A service that sleeps is woken by the agent, which sends the client back (ADR 0066).
@@ -506,7 +506,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 	if len(policies) > 0 {
 		tlsApp := obj{"automation": obj{"policies": policies}}
 		if e.AskURL != "" {
-			tlsApp["automation"].(obj)["on_demand"] = obj{"permission": obj{"module": "http", "endpoint": e.AskURL}}
+			tlsApp["automation"].(obj)["on_demand"] = obj{"permission": obj{"module": "http", "endpoint": e.askEndpoint()}}
 		}
 		if len(automate) > 0 {
 			tlsApp["certificates"] = obj{"automate": automate}
@@ -559,6 +559,16 @@ func (e *Edge) checkRoute(hosts []string) obj {
 	}
 }
 
+// askEndpoint is AskURL as the edge calls it.
+func (e *Edge) askEndpoint() string {
+	u, err := url.Parse(e.AskURL)
+	if err != nil {
+		return e.AskURL
+	}
+	u.Host = onSystemNetwork(u.Host)
+	return u.String()
+}
+
 // wakeUpstream is the agent's own endpoint, which wakes sleeping services: the host of AskURL.
 func (e *Edge) wakeUpstream() (string, bool) {
 	u, err := url.Parse(e.AskURL)
@@ -566,9 +576,9 @@ func (e *Edge) wakeUpstream() (string, bool) {
 		return "", false
 	}
 	if u.Port() == "" {
-		return u.Host + ":80", true
+		return onSystemNetwork(u.Host + ":80"), true
 	}
-	return u.Host, true
+	return onSystemNetwork(u.Host), true
 }
 
 // route0 is a plain reverse proxy to ups, long enough to wait for a service that wakes.
@@ -606,7 +616,7 @@ func forwardAuth(authURL, scheme string) (obj, bool) {
 	}
 	return obj{
 		"handler":   "reverse_proxy",
-		"upstreams": []obj{{"dial": dial}},
+		"upstreams": []obj{{"dial": onSystemNetwork(dial)}},
 		"transport": transport,
 		"rewrite":   obj{"method": "GET", "uri": path},
 		"headers": obj{"request": obj{"set": obj{

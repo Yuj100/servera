@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -198,7 +199,7 @@ func (a *Agent) followControlPlane(ctx context.Context, cp *protocol.ControlPlan
 		u.following = false
 		u.mu.Unlock()
 	}()
-	if err := checkServerURL(ctx, cp.URL, a.cfg.Token, nodeID); err != nil {
+	if err := a.cp.check(ctx, cp.URL, nodeID); err != nil {
 		a.log.Warn("the dashboard moved, but its new address does not answer from here yet", "url", cp.URL, "err", err)
 		u.mu.Lock()
 		u.checkedBad = time.Now()
@@ -234,18 +235,29 @@ func (a *Agent) saveURLs() {
 	}
 }
 
-// checkServerURL asks the control plane at url who this node is: the answer proves the address
-// reaches this installation over valid TLS, without opening a second session (which would replace
-// the live one).
-func checkServerURL(ctx context.Context, url, token, nodeID string) error {
+// check asks the control plane at url to prove itself, or one of an earlier release who this node is:
+// the answer proves the address reaches this installation, without opening a second session (which
+// would replace the live one).
+func (c *controlPlane) check(ctx context.Context, url, nodeID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	conn, err := c.dial(ctx, url)
+	if err == nil {
+		_ = conn.Close("only looking")
+		return nil
+	}
+	if !errors.Is(err, errOldControlPlane) {
+		return err
+	}
+	if err := c.mayTrustOld(url); err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP(url)+"/api/agent/whoami", nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
 	}

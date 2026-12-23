@@ -143,6 +143,18 @@ func generateServeraTS(doc iacDoc) string {
 			opts[k] = v
 		}
 		if src, ok := opts["source"].(map[string]any); ok {
+			// Only what belongs to its type: servera.ts tells the type by these.
+			switch src["type"] {
+			case "http":
+				src = map[string]any{"request": src["request"]}
+				opts["source"] = src
+			case "image":
+				delete(src, "repo")
+				delete(src, "request")
+			case "repo":
+				delete(src, "image")
+				delete(src, "request")
+			}
 			delete(src, "type")
 			for k, v := range src {
 				if v == "" || v == nil {

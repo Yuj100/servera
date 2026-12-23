@@ -8483,7 +8483,7 @@ export interface components {
              * @enum {string}
              */
             method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "";
-            /** @description How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when. */
+            /** @description How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when. Once 10 minutes have passed no other is planned, and a Retry-After beyond them is not waited for. */
             retries?: number;
             /** @description How long each try may take. 30 when not set. */
             timeoutSeconds?: number;

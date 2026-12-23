@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -10,7 +11,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/servera-build/servera/internal/model"
 )
@@ -171,6 +174,98 @@ func TestRequestHeadersOnceFilledIn(t *testing.T) {
 	}
 }
 
+// A variable can spoil the URL too: what is said names it, and not what it holds.
+func TestRequestURLOnceFilledIn(t *testing.T) {
+	env := map[string]string{"KEY": "s3cret\n", "SPACE": "s3 cret", "BASE": "s3cret.example.com", "OK": "fine"}
+	for url, says := range map[string]string{
+		"https://example.com/${{OK}}":                        "",
+		"https://example.com/run?key=${{KEY}}&a=${{OK}}":     "the request uses ${{KEY}} in its URL, with a space or a line break in the value: a URL has none",
+		"https://example.com/${{ SPACE }}/${{KEY}}/${{KEY}}": "the request uses ${{ SPACE }} and ${{KEY}} in its URL, with a space",
+		"${{BASE}}/jobs/${{OK}}":                             "the request uses ${{BASE}} and ${{OK}} in its URL, which is no http:// or https:// address once filled in",
+	} {
+		cmd, err := requestCommand(&model.RequestConfig{URL: url}, env)
+		switch {
+		case says == "" && err != nil:
+			t.Errorf("%s: %v", url, err)
+		case says != "" && err == nil:
+			t.Errorf("%s became %s", url, cmd)
+		case err != nil && (!strings.HasPrefix(err.Error(), says) || strings.Contains(err.Error(), "cret")):
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+}
+
+// What no variable can be called would go to the other server as it is written.
+func TestRequestNamesNoVariable(t *testing.T) {
+	env := map[string]string{"OK": "fine", "TEXT": "${{NOT-A-NAME}}"}
+	for _, tc := range []struct {
+		r   model.RequestConfig
+		ref string
+	}{
+		{model.RequestConfig{URL: "https://x.dev", Headers: []string{"Authorization: Bearer ${{CRON-TOKEN}}"}}, "${{CRON-TOKEN}}"},
+		{model.RequestConfig{URL: "https://x.dev", Method: "POST", Body: `{"a":"${{A-B}}"}`}, "${{A-B}}"},
+		{model.RequestConfig{URL: "https://x.dev/${{API-KEY}}"}, "${{API-KEY}}"},
+		{model.RequestConfig{URL: "https://x.dev/${{ api-key }}"}, "${{ api-key }}"},
+		{model.RequestConfig{URL: "https://x.dev/${{OK}"}, "${{OK}"},
+		{model.RequestConfig{URL: "https://x.dev/${{OK}}", Method: "POST", Body: "${{TEXT}} $ {{OK}} ${OK}"}, ""}, // a value is sent as it is
+	} {
+		cmd, err := requestCommand(&tc.r, env)
+		if tc.ref == "" && err != nil || tc.ref != "" && (err == nil || !strings.HasPrefix(err.Error(), "the request uses "+tc.ref+", which is not the name of a variable")) {
+			t.Errorf("%+v: %v, %s", tc.r, err, cmd)
+		}
+	}
+}
+
+// The settings allow 64 KiB, but variables and quotes can make more of it than one argument may be.
+func TestRequestTooLongForACommand(t *testing.T) {
+	env := map[string]string{"A": strings.Repeat("a", 70_000), "HALF": strings.Repeat("a", 60_000)}
+	for body, says := range map[string]string{
+		"${{A}}":                    "",
+		"${{HALF}}${{HALF}}":        "",
+		"${{A}}${{A}}":              "the request is too long once its variables are filled in: 138 KiB, and at most 127 KiB can be sent",
+		strings.Repeat("'", 60_000): "the request is too long",
+	} {
+		cmd, err := requestCommand(&model.RequestConfig{URL: "https://example.com", Method: "POST", Body: body}, env)
+		switch {
+		case says == "" && (err != nil || len(cmd) > 127<<10):
+			t.Errorf("%.20s: %d bytes, %v", body, len(cmd), err)
+		case says != "" && (err == nil || !strings.HasPrefix(err.Error(), says)):
+			t.Errorf("%.20s: %d bytes, %v", body, len(cmd), err)
+		}
+	}
+}
+
+// The server that is called may say when to ask again, but not hold the job for hours.
+func TestRequestRetryAfter(t *testing.T) {
+	for _, tool := range []string{"sh", "curl"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs " + tool)
+		}
+	}
+	for after, want := range map[string]int32{"1": 2, "3600": 1} {
+		var tries atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			tries.Add(1)
+			w.Header().Set("Retry-After", after)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		cmd, err := requestCommand(&model.RequestConfig{URL: srv.URL, Retries: 1, TimeoutSeconds: 3600}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(cmd, "'--retry-max-time' '600'") || !strings.Contains(cmd, "'--max-time' '3600'") {
+			t.Errorf("the command: %s", cmd)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		out, err := exec.CommandContext(ctx, "sh", "-c", cmd).CombinedOutput()
+		if ctx.Err() != nil || err == nil || tries.Load() != want || !strings.Contains(string(out), "HTTP 503 in ") {
+			t.Errorf("Retry-After: %s was asked %d times, want %d: %v, %s", after, tries.Load(), want, err, out)
+		}
+		cancel()
+		srv.Close()
+	}
+}
+
 func TestAnswerLog(t *testing.T) {
 	run := func(batches ...[]string) []string {
 		a := &answerLog{left: 20}
@@ -228,6 +323,9 @@ func TestRequestConfig(t *testing.T) {
 		return c.Validate()
 	}
 	const hourly = "0 * * * *"
+	if err := check(hourly, &model.RequestConfig{URL: "https://example.com/${{ A }}/${{B}}"}); err != nil {
+		t.Error(err)
+	}
 	if err := check(hourly, &model.RequestConfig{URL: "https://example.com", Method: "PUT", Headers: []string{"X-Key: a b", "X-Other:c"}, Retries: 10}); err != nil {
 		t.Error(err)
 	}
@@ -235,7 +333,7 @@ func TestRequestConfig(t *testing.T) {
 		t.Error("no schedule or no request is fine")
 	}
 	for _, r := range []model.RequestConfig{
-		{}, {URL: "ftp://example.com"}, {URL: "https://"}, {URL: "https://example.com/a b"},
+		{}, {URL: "https://example.com/a b/${{OK}}"}, {URL: "ftp://example.com"}, {URL: "https://"}, {URL: "https://example.com/a b"},
 		{URL: "https://example.com", Method: "HEAD"}, {URL: "https://example.com", Retries: 11}, {URL: "https://example.com", TimeoutSeconds: -1},
 		{URL: "https://example.com", Headers: []string{"@/etc/passwd"}}, {URL: "https://example.com", Headers: []string{"X: a\nY: b"}}, {URL: "https://example.com", Headers: []string{"X:"}},
 		{URL: "https://example.com", Body: strings.Repeat("a", 65<<10)},

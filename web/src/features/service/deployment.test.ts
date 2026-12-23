@@ -376,12 +376,26 @@ test('a request that cannot be sent leads to its variables, and not to an image 
     detail: 'The header Authorization uses ${{TOKEN}}, which has a line break in it: a header is one line.',
     fix: { label: 'Edit Variables', tab: 'variables' },
   })
+  // The sentences of requestCommand and wrongURL (internal/server/cronrequest.go).
+  for (const why of [
+    'the request uses ${{NOPE}}, which is not a variable of this service: add one under Variables and write ${{NAME}}',
+    'the request uses ${{KEY}} in its URL, with a space or a line break in the value: a URL has none',
+    'the request uses ${{BASE}} and ${{PATH}} in its URL, which is no http:// or https:// address once filled in',
+    'the request is too long once its variables are filled in: 140 KiB, and at most 127 KiB can be sent (each \' in it counts as four characters)',
+    'the header X-Key is empty once its variables are filled in',
+  ])
+    expect(problemOf(failed(why, http))).toMatchObject({ title: 'The request cannot be sent', fix: { label: 'Edit Variables', tab: 'variables' } })
   expect(problemOf(failed('pull image: curlimages/curl:8 is private or does not exist', http))?.fix).toBeUndefined()
 })
 
 test('a body as long as a file is not listed whole', () => {
   const body = config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', body: 'x'.repeat(5000) } } })
   expect(settingsOf(body, body).find((s) => s.name === 'Body')?.value).toHaveLength(301)
+  const longer = config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', body: `${'x'.repeat(5000)}y` } } })
+  expect(settingsOf(longer, body).find((s) => s.name === 'Body')).toEqual({ name: 'Body', value: `…${'x'.repeat(20)}y`, now: `…${'x'.repeat(20)}` })
+  const command = 'echo a && '.repeat(50)
+  const started = config({ deploy: { resources: {}, startCommand: command } })
+  expect(settingsOf(started, started).find((s) => s.name === 'Start command')?.value).toBe(command)
 })
 
 test('its settings, and where today differs', () => {

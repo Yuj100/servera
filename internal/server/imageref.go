@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"time"
 
-	"context"
 	"github.com/servera-build/servera/internal/catalog"
-	"strings"
+	"github.com/servera-build/servera/internal/model"
 )
 
 // Image references (ADR 0029): a deployment of an image runs it by digest, recorded as
@@ -103,6 +105,20 @@ func repeatSource(old Deployment) DeploymentSource {
 		src.Image, src.Digest = name, digest
 	}
 	return src
+}
+
+// repeatConfig is what a deployment that repeats old runs with: the code of old and the settings of today.
+// What a request sends is a setting, not code (ADR 0118).
+func repeatConfig(old Deployment, saved model.ServiceConfig) (model.ServiceConfig, error) {
+	cfg := saved
+	if !old.sendsRequest() || saved.Source.Type != model.SourceHTTP {
+		cfg.Source = old.Config.Source
+	}
+	if old.sendsRequest() && cfg.Deploy.CronSchedule == "" {
+		// The image that sends it would be started to stay up, with nothing to do.
+		return cfg, conflictError{errors.New("this deployment sends a request on a schedule, and the service has no schedule any more: deploy the service as it is set now, or put this deployment back")}
+	}
+	return cfg, nil
 }
 
 // supportOf is how long a running release is supported, or nil when the catalog does not know it.

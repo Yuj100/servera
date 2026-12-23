@@ -172,8 +172,9 @@ The file looks like this:
 - `pull` leaves variable values out unless `--with-variables` is given. Prefer references
   (`${{Service.VAR}}`, `${{shared.VAR}}`) in committed files and keep secrets in Servera.
 - After applying, services whose settings, variables or volumes changed are redeployed with their
-  current code (`--no-deploy` to skip). A newly created service without a source is left for
-  `servera up`.
+  current code (`--no-deploy` to skip). One whose source became another kind (a repository, an image, a
+  request), or whose request changed, is deployed from that source. A newly created service without a
+  source is left for `servera up`.
 
 ### In CI
 

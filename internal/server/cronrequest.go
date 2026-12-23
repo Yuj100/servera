@@ -9,12 +9,27 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/servera-build/servera/internal/model"
 )
 
 // requestImage sends the request of a cron job that is one (ADR 0118).
 const requestImage = "curlimages/curl:8.24.0"
+
+const (
+	// requestRetryMax is how many seconds after the first try another may still be planned. The server that
+	// is called says in Retry-After how long to wait, and every run that comes due meanwhile is skipped.
+	// curl does not wait for a time beyond it, and it never cuts a try that is under way: that is --max-time.
+	requestRetryMax = 600
+	// requestCommandMax is how long the command may be: it is one argument of a shell, which Linux limits
+	// to 128 KiB with the byte that ends it. The variables and the quoting can make it longer than what
+	// the settings allow.
+	requestCommandMax = 127 << 10
+)
+
+// brokenRefRe is a ${{ that no variable's name follows, as in ${{API-KEY}}: refRe leaves it as it is written.
+var brokenRefRe = regexp.MustCompile(`\$\{\{[^{}\r\n]{0,40}\}{0,2}`)
 
 // sendsRequest says whether a deployment's runs send its request: a directory deployed over it runs instead.
 func (d Deployment) sendsRequest() bool {
@@ -34,6 +49,9 @@ func requestCommand(r *model.RequestConfig, env map[string]string) (string, erro
 		}
 	}
 	fill := func(s string) string {
+		if ref := brokenRefRe.FindString(refRe.ReplaceAllString(s, " ")); ref != "" {
+			refuse("the request uses %s, which is not the name of a variable: write ${{NAME}}, with letters, digits and _", ref)
+		}
 		return refRe.ReplaceAllStringFunc(s, func(ref string) string {
 			m := refRe.FindStringSubmatch(ref)
 			v, ok := env[m[2]]
@@ -95,18 +113,44 @@ func requestCommand(r *model.RequestConfig, env map[string]string) (string, erro
 		args = append(args, "--data-raw", "")
 	}
 	if r.Retries > 0 {
-		args = append(args, "--retry", strconv.Itoa(r.Retries), "--retry-all-errors")
+		args = append(args, "--retry", strconv.Itoa(r.Retries), "--retry-all-errors", "--retry-max-time", strconv.Itoa(requestRetryMax))
 	}
 	if wrong != nil {
 		return "", wrong
 	}
 	if err := model.CheckRequestURL(address); err != nil {
-		return "", err
+		return "", wrongURL(r.URL, env, err)
 	}
 	for i, a := range args {
 		args[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 	}
-	return "exec curl " + strings.Join(args, " "), nil
+	command := "exec curl " + strings.Join(args, " ")
+	if len(command) > requestCommandMax {
+		return "", fmt.Errorf("the request is too long once its variables are filled in: %d KiB, and at most %d KiB can be sent (each ' in it counts as four characters)",
+			(len(command)+1023)>>10, requestCommandMax>>10)
+	}
+	return command, nil
+}
+
+// wrongURL says what is wrong with a URL once its variables are filled in: which of them it uses, never
+// what they hold.
+func wrongURL(raw string, env map[string]string, err error) error {
+	var used, spaced []string
+	for _, ref := range refRe.FindAllStringSubmatch(raw, -1) {
+		if !slices.Contains(used, ref[0]) {
+			used = append(used, ref[0])
+			if strings.ContainsFunc(env[ref[2]], unicode.IsSpace) {
+				spaced = append(spaced, ref[0])
+			}
+		}
+	}
+	switch {
+	case len(spaced) > 0:
+		return fmt.Errorf("the request uses %s in its URL, with a space or a line break in the value: a URL has none", strings.Join(spaced, " and "))
+	case len(used) > 0:
+		return fmt.Errorf("the request uses %s in its URL, which is no http:// or https:// address once filled in", strings.Join(used, " and "))
+	}
+	return err
 }
 
 // requestEndRe are the lines curl ends with: the status that --write-out has it say, or why it failed.

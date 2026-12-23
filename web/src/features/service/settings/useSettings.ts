@@ -2,7 +2,7 @@ import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-q
 import { createContext, use, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { api, errorMessage } from '@/lib/api'
-import { settingValue } from '@/lib/changes'
+import { settingValues } from '@/lib/changes'
 import { keys } from '@/lib/queries'
 import { saving } from '@/lib/saving'
 import type { Canvas, CanvasService, ServiceConfig } from '@/lib/types'
@@ -104,7 +104,8 @@ export function useWaiting(paths: SettingPath[]): string | undefined {
   const { config, deployed } = useSettings()
   const waiting = paths.filter((p) => isWaiting(config, deployed, p))
   if (!deployed || waiting.length === 0) return undefined
-  return notDeployed(waiting.length === 1 ? settingValue(waiting[0], valueAt(deployed, waiting[0])) : null)
+  const [path] = waiting
+  return notDeployed(waiting.length === 1 ? settingValues(path, valueAt(deployed, path), valueAt(config, path))[0] : null)
 }
 
 /** What the mark of a change says, with what runs now where that is one value. */

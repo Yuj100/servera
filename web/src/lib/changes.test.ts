@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeCount, settingLabel, settingValue, unsetValue } from './changes'
+import { changeCount, settingLabel, settingValue, settingValues, unsetValue } from './changes'
 
 describe('settings in words', () => {
   it('names a setting, and falls back to its path', () => {
@@ -34,6 +34,27 @@ describe('settings in words', () => {
     expect(settingValue('deploy.scale.minInstances', null)).toBe('off')
     expect(settingValue('deploy.scale.minInstances', 0)).toBe('on')
     expect(settingValue('deploy.scale.minInstances', 2)).toBe('2 always running')
+  })
+
+  it('shows how a long request begins, and every other setting whole', () => {
+    const long = 'x'.repeat(5000)
+    expect(settingValue('source.request.body', long)).toBe(`${'x'.repeat(300)}…`)
+    expect(settingValue('source.request.headers', ['X-Key: 1', long])).toHaveLength(301)
+    expect(settingValue('deploy.startCommand', long)).toBe(long)
+    expect(settingValues('deploy.startCommand', long, `${long}y`)).toEqual([long, `${long}y`])
+  })
+
+  it('cuts two long values where they part', () => {
+    const body = (n: number) => `${'x'.repeat(500)}${n}${'y'.repeat(500)}`
+    const lead = `…${'x'.repeat(20)}`
+    expect(settingValues('source.request.body', body(1), body(2))).toEqual([`${lead}1${'y'.repeat(279)}…`, `${lead}2${'y'.repeat(279)}…`])
+    // One that only goes on where the other ends.
+    expect(settingValues('source.request.body', 'x'.repeat(280), 'x'.repeat(400))).toEqual([lead, `…${'x'.repeat(140)}`])
+    // They part early, or there is only one: from the beginning.
+    expect(settingValues('source.request.body', `1${body(1)}`, `2${body(1)}`).map((v) => v?.slice(0, 2))).toEqual(['1x', '2x'])
+    expect(settingValues('source.request.body', null, body(1))).toEqual([null, `${'x'.repeat(300)}…`])
+    // An emoji is not cut in half.
+    expect(settingValue('source.request.body', `${'x'.repeat(299)}😀${'x'.repeat(9)}`)).toBe(`${'x'.repeat(299)}…`)
   })
 
   it('counts each change once', () => {

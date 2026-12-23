@@ -7,16 +7,24 @@ Overview runs it at once. Like every setting, a schedule applies with the next d
 service keeps the one it was deployed with, and Run Now runs what is deployed.
 
 **+ → Cron Job** makes one: a new function, a repository, an image or a [request to a URL](#requests),
-for an image the command it runs, and when. Say when in words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in
-cron's own five fields. An hour in words is your own; Servera keeps it as the UTC it is today, so where
-clocks change it moves by an hour with them. An hour in cron's fields is UTC, and so is one in words
-with `utc` after it.
+for an image the command it runs, and when. Say when in words (`weekdays at 8`, `every 15 minutes`,
+`on the 1st at 6:30`) or in cron's own five fields. An hour in words is your own; Servera keeps it as
+the UTC it is today, so where clocks change it moves by an hour with them. An hour in cron's fields is
+UTC, and so is one in words with `utc` after it.
+
+A new job is deployed only in the environment it was made in, so that a project with a staging does not
+do the work twice. Deploy it in another one to have it run there too.
+
+From a terminal, `--cron` puts a new repository or image on a schedule:
+`servera add -i ghcr.io/acme/report --cron "0 6 * * *"`. It runs in the linked environment, or the one
+of `-e`. A push still deploys a repository's job in every environment that follows its branch, as it
+does any service: turn off **Deploy on push** (Settings → Source) where it should not run.
 
 ## Requests
 
 A job that only has to call a URL needs no code: **+ → Cron Job → A Request to a URL**, or paste the
-URL there, then pick the method and when. The rest is in Settings → Source, and like every setting
-applies with the next deploy:
+URL there, then say when. It is sent with `GET`; the menu beside the URL has the other methods. The rest
+is in Settings → Source, and like every setting applies with the next deploy:
 
 | Setting | |
 |---|---|
@@ -29,7 +37,13 @@ applies with the next deploy:
 Write `${{NAME}}` in the URL, a header or the body for a variable of the service, and keep tokens there:
 `Authorization: Bearer ${{CRON_TOKEN}}`. For another service's value, add a variable that refers to it.
 A header is one line: when a variable in it has a line break, often one pasted along with a token, or
-leaves it empty, the deployment or the run fails and says which.
+leaves it empty, the deployment or the run fails and says which. It does the same when a variable puts a
+space or a line break in the URL, when what is between the braces is no variable's name (`${{API-KEY}}`),
+and when the variables make the request too long to send (about 127 KiB in all).
+
+Once ten minutes have passed since the first try, no other is planned, and a `Retry-After` that asks for
+a wait beyond them is not followed: the run fails then. A timeout may be longer, but a try that took more
+than ten minutes is the last. While a run waits, the ones that come due are skipped.
 
 The request is sent from the environment's private network, so it reaches other services without a
 public address: `http://api.servera.internal:8080/jobs/daily`. The run shows the answer and its status.
@@ -40,8 +54,11 @@ In a [pull request preview](previews.md) the request is not sent on its schedule
 request would send the one your production sends. **Run Now** sends it there.
 
 From a terminal: `servera add --url https://… --cron "0 6 * * *"`, with `--method POST` for another
-method. Through the API, it is a service with `source: {"type": "http", "request": {"url": "…"}}` and a
-`cronSchedule`; in `servera.ts`, `source: { request: { url: "…" } }` with `deploy.cronSchedule`.
+method and `-e staging` for another environment than the linked one. Through the API, it is a service
+with `source: {"type": "http", "request": {"url": "…"}}` and a `cronSchedule`; `deploy: true` there
+deploys it in every environment, so leave it out and deploy the service in one
+(`POST /services/{id}/deployments?environment=…`). In `servera.ts`, it is
+`source: { request: { url: "…" } }` with `deploy.cronSchedule`.
 
 ## Runs
 
@@ -55,8 +72,9 @@ Click a run for what it printed, who started it when a person did, and its exit 
 running goes on printing there, and the one you start with **Run Now** opens by itself. While a job
 runs, that button is **Stop Run**: the job is asked to end (`SIGTERM`) and has ten seconds for that. The
 schedule goes on. A run keeps the last 64 KiB of its output; **Show All** leads to the deployment's
-log, which has all of it. Of a [request](#requests) the log keeps the first 64 KiB of the answer, and
-the status.
+log, which has all of it. For a [request](#requests) the button is **View Log**: the log keeps the first
+64 KiB of the answer, and the status. A line of more than 1 MiB comes in pieces; an older server
+agent shows nothing from such a line on, not even the status ([upgrade it](upgrading.md)).
 
 The last 100 runs are kept per service and environment. A run that Servera was restarted during is
 marked failed, as its end was never heard. The job itself goes on, and what comes due before it has ended is

@@ -125,6 +125,9 @@ var failures = []failureRule{
 	said(`(?i)^pre-deploy command (?s:.*)`+noShell, always("This image has no shell, so it cannot run a pre-deploy command", "")),
 	said(`^pre-deploy command exited with code (\d+)`+printed, ended("The pre-deploy command failed")),
 	said(`^resolve variables: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "A variable cannot be resolved", Detail: why(m[1])} }),
+	// A cron job's request (requestCommand in internal/server/cronrequest.go). The sentence names what is wrong
+	// in full, with no value in it.
+	said(`^the (?:request|header \S+) (?s:.*)$`, func(m []string) Failure { return Failure{Title: "The request cannot be sent", Detail: full(m[0])} }),
 	said(`^the service has no source`, always("There is nothing to deploy yet", "Connect a repository or an image.")),
 	said(`^the function has no files yet`, always("The function has no code yet", "")),
 	said(`^preparing the function failed \(exit code (\d+)\)`+printed, ended("The function could not be prepared")),

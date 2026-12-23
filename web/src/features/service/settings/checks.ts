@@ -29,7 +29,7 @@ export const checkAbsolute = matches(/^\/.{0,254}$/, 'Start with a slash: /app.'
 export const checkHTTPPath = matches(/^\//, 'Start with a slash: /health.')
 /** Where a request goes; with a variable in it, only the server knows. */
 export const checkRequestURL: Check = (text) => {
-  if (text.includes('${{')) return undefined
+  if (text.includes('${{')) return /\s/.test(text.replace(/\$\{\{[^{}]*\}\}/g, '')) ? 'A URL has no spaces.' : undefined
   return /^https?:\/\/[^\s/]/i.test(text) && !/\s/.test(text) && URL.canParse(text) ? undefined : 'Use a whole address: https://api.example.com/jobs.'
 }
 /** Headers, a line each. */

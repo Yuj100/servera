@@ -35,6 +35,8 @@ What the ⋯ menu offers depends on the deployment:
 | **Deploy Anyway**, for one that was [held back](first-visitor.md#deploy-it-anyway) | this deployment's | its settings, today's variables |
 | **Deploy Latest Commit**, where a push does not deploy by itself | the newest of the branch | today's |
 
+What a [request](cron-jobs.md#requests) sends counts as a setting: **Redeploy** sends the one of today.
+
 **Put This One Back** takes the service back whole: its settings and its own variables are the saved
 ones again, so the next deploy does not undo it. Changes that wait for a deploy are lost, so it asks
 first when there are any. Shared variables and those of other services stay as they are. The new

@@ -109,11 +109,38 @@ const choices: Record<string, Record<string, string>> = {
   'deploy.restartPolicy': { 'on-failure': 'On failure', always: 'Always', never: 'Never' },
 }
 
-/** The body of a request can be a file of its own: a list shows how it begins. */
-export const brief = (value: string): string => (value.length > 300 ? `${value.slice(0, 300)}…` : value)
+/** As much of a request's setting as a list shows. */
+const MOST = 300
+/** How much of what two long values share stands before what tells them apart: a row may show no more than its first 30 letters. */
+const LEAD = 20
+
+/**
+ * The body of a request can be a file of its own: a list shows how it begins or, beside `other`, where the
+ * two part. Every other setting is shown whole.
+ */
+export function brief(path: string, value: string, other = ''): string {
+  if (!path.startsWith('source.request.') || Math.max(value.length, other.length) <= MOST) return value
+  let at = 0
+  if (value && other && value !== other) while (value[at] === other[at]) at++
+  const from = at < MOST / 2 ? 0 : at - LEAD
+  // Half of an emoji at either end is no letter.
+  const part = value.slice(from, from + MOST).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '')
+  return `${from > 0 ? '…' : ''}${part}${from + MOST < value.length ? '…' : ''}`
+}
 
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
+  const said = inWords(path, value)
+  return said && brief(path, said)
+}
+
+/** What a setting was and what it is, in words that show what changed. */
+export function settingValues(path: string, from: unknown, to: unknown): [was: string | null, is: string | null] {
+  const [was, is] = [inWords(path, from), inWords(path, to)]
+  return [was && brief(path, was, is ?? ''), is && brief(path, is, was ?? '')]
+}
+
+function inWords(path: string, value: unknown): string | null {
   if (path === 'deploy.pageCheck') return value === false ? 'off' : 'on' // on when it is not set (ADR 0105)
   const choice = choices[path]?.[typeof value === 'string' ? value : '']
   if (choice) return choice
@@ -124,8 +151,8 @@ export function settingValue(path: string, value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'on' : 'off'
   if (typeof value === 'number') return `${value}${units[path] ?? ''}`
-  if (typeof value === 'string') return brief(value)
-  if (Array.isArray(value)) return brief(value.map(String).join(', ')) || null
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map(String).join(', ') || null
   return JSON.stringify(value)
 }
 

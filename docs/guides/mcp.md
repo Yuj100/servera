@@ -93,7 +93,9 @@ Notes on a few of them:
 - **`create-service`** with `url` and `cronSchedule` makes a cron job that only
   [calls a URL](cron-jobs.md#requests), with `method` for another than `GET`. Headers, a body and
   retries go through `update-service`, in `source.request`. `cronSchedule` also puts a repository or an
-  image on a schedule.
+  image on a schedule. A service with a schedule, and a function that `create-function` starts as `cron`,
+  is deployed only in `environment`, or else the linked one, and not in every environment as others are;
+  `deployedOnlyIn` in the answer names it when the project has several.
 - **`deploy-directory`** is `servera up` for agents: it uploads a local directory, Git-ignored
   files skipped. With `new: true` it makes everything the directory needs: apps, databases, secrets,
   addresses; files with secrets stay here, then and with every version after it. A value only the

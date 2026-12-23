@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -233,13 +234,15 @@ func (s *Server) emitCronFailed(run CronRun) {
 	}()
 }
 
-// tailBuffer keeps the last max bytes of a run's output, whole lines.
+// tailBuffer keeps the last max bytes of a run's output: whole lines, but of one so long that little would
+// be left without it, its end.
 type tailBuffer struct {
 	mu    sync.Mutex
 	max   int
 	size  int
 	lines []string
 	cut   bool
+	begun bool // the first line has lost its beginning
 }
 
 func newTailBuffer(max int) *tailBuffer { return &tailBuffer{max: max} }
@@ -247,15 +250,25 @@ func newTailBuffer(max int) *tailBuffer { return &tailBuffer{max: max} }
 func (t *tailBuffer) WriteLine(line string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(line) > t.max {
-		line = line[len(line)-t.max:]
-	}
 	t.lines = append(t.lines, line)
 	t.size += len(line) + 1
-	for t.size > t.max && len(t.lines) > 1 {
-		t.size -= len(t.lines[0]) + 1
-		t.lines = t.lines[1:]
+	for t.size > t.max {
+		first := t.lines[0]
+		rest := t.size - len(first) - 1
 		t.cut = true
+		if rest >= t.max/2 {
+			t.size, t.lines, t.begun = rest, t.lines[1:], false
+			continue
+		}
+		// An answer is often one long line, and the status that comes after it must not push all of it out.
+		end := first[len(first)-(t.max-rest-1):]
+		for i := 0; i < utf8.UTFMax-1 && end != "" && !utf8.RuneStart(end[0]); i++ {
+			end = end[1:] // the rest of a character that was cut in two
+		}
+		if len(first) > t.max {
+			end = strings.Clone(end) // or all of the line stays in memory with its end
+		}
+		t.size, t.lines[0], t.begun = rest+len(end)+1, end, true
 	}
 }
 
@@ -270,8 +283,11 @@ func (t *tailBuffer) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := strings.Join(t.lines, "\n")
-	if t.cut {
-		out = "…\n" + out
+	switch {
+	case t.begun:
+		return "…" + out
+	case t.cut:
+		return "…\n" + out
 	}
 	return out
 }

@@ -1,5 +1,6 @@
-import { settingIsCode, settingLabel, settingValue, unsetValue } from '@/lib/changes'
+import { settingLabel } from '@/lib/changes'
 import type { EnvComparison, EnvSyncRequest, Environment } from '@/lib/types'
+import { valuesOf } from './review'
 
 /** Something two environments have differently, as Sync lists it. */
 export interface Difference {
@@ -41,7 +42,7 @@ export function partsOf({ services, shared }: EnvComparison): Part[] {
           name: settingLabel(d.path),
           path: d.path,
           // A function's code is known here by its fingerprint only.
-          ...(d.path === 'source.bundle' ? { word: words.changed } : { values: { now: settingValue(d.path, d.to), next: settingValue(d.path, d.from), unset: unsetValue(d.path), code: settingIsCode(d.path) } }),
+          ...(d.path === 'source.bundle' ? { word: words.changed } : { values: valuesOf(d.path, d.to, d.from) }),
           suggested: d.suggested,
         })),
         ...variables(s.serviceId, s.variables),

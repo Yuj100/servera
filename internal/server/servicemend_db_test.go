@@ -231,3 +231,83 @@ func TestFunctionCodeKeepsTheirs(t *testing.T) {
 		t.Errorf("a write without a base: %d", code)
 	}
 }
+
+// What a request sends is a setting: a redeploy sends the one of today, and settings that become a request
+// or stop being one keep nothing of what was there before (ADR 0118).
+func TestRedeployARequest(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	sv, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "ping", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(body string) model.ServiceConfig {
+		t.Helper()
+		var cfg model.ServiceConfig
+		rec := f.ask(t, http.MethodPut, "/services/"+sv.ID.String()+"/config?environment="+f.env.ID.String(), body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+		inst, err := f.store.GetInstance(ctx, sv.ID, f.env.ID)
+		if err != nil || json.Unmarshal(rec.Body.Bytes(), &cfg) != nil {
+			t.Fatal(err)
+		}
+		if a, b := cfg.Source, inst.Config.Source; a.Image != b.Image || (a.Request == nil) != (b.Request == nil) {
+			t.Errorf("answered %+v, saved %+v", a, b)
+		}
+		return inst.Config
+	}
+	deployed := func(cfg model.ServiceConfig) Deployment {
+		t.Helper()
+		d := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual", Config: cfg}
+		if err := f.store.CreateDeployment(ctx, &d); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.ActivateDeployment(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	again := func(old Deployment, query string) (d Deployment, code int, said string) {
+		t.Helper()
+		rec := f.ask(t, http.MethodPost, "/deployments/"+old.ID.String()+"/redeploy"+query, ``)
+		if rec.Code < 300 {
+			if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return d, rec.Code, rec.Body.String()
+	}
+	const scheduled = `"deploy":{"cronSchedule":"0 6 * * *"}}`
+	cfg := save(`{"source":{"type":"http","image":"nginx:1.27","repo":"acme/shop","branch":"main","autoDeploy":true,"request":{"url":"https://example.com/old"}},` + scheduled)
+	if s := cfg.Source; s.Image != "" || s.Repo != "" || s.Branch != "" || s.AutoDeploy || s.Request == nil {
+		t.Errorf("a request keeps what was there before: %+v", s)
+	}
+	old := deployed(cfg)
+	save(`{"source":{"type":"http","request":{"url":"https://example.com/new"}},` + scheduled)
+	if d, code, said := again(old, ""); code >= 300 || d.Config.Source.Request == nil || d.Config.Source.Request.URL != "https://example.com/new" {
+		t.Errorf("redeployed: %d %s", code, said)
+	}
+	if err := f.s.redeployActive(ctx, sv.ID, f.env.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if ds, err := f.store.DeploymentsBefore(ctx, sv.ID, f.env.ID, nil, 1); err != nil || len(ds) != 1 || ds[0].Trigger != "test" || ds[0].Config.Source.Request.URL != "https://example.com/new" {
+		t.Errorf("deployed again by Servera: %+v, %v", ds, err)
+	}
+	// Another source is other code, which a redeploy does not bring.
+	cfg = save(`{"source":{"type":"image","image":"nginx:1.27","request":{"url":"https://example.com","headers":["Authorization: s3cret"]}},` + scheduled)
+	if cfg.Source.Request != nil || cfg.Source.Image != "nginx:1.27" {
+		t.Errorf("an image keeps the request: %+v", cfg.Source)
+	}
+	if d, code, said := again(old, ""); code >= 300 || d.Config.Source.Type != model.SourceHTTP || d.Config.Source.Request.URL != "https://example.com/old" {
+		t.Errorf("with an image saved: %d %s", code, said)
+	}
+	save(`{"source":{"type":"image","image":"nginx:1.27"}}`)
+	if _, code, said := again(old, ""); code != http.StatusConflict || !strings.Contains(said, "no schedule any more") {
+		t.Errorf("without a schedule: %d %s", code, said)
+	}
+	if d, code, said := again(old, "?rollback=true"); code >= 300 || d.Config.Deploy.CronSchedule == "" || d.Config.Source.Request.URL != "https://example.com/old" {
+		t.Errorf("put back: %d %s", code, said)
+	}
+}

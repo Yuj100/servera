@@ -23,13 +23,18 @@ request it every morning. In Servera that took a function with a few lines of co
 3. **A run fails on an answer of 400 or more, on no answer in time, and on a redirect.** Followed, a
    redirect could take the headers to another host; ignored, a job that does nothing would look like one
    that works. Every failure is tried again, after 1 second, then 2, 4 and so on; when a busy server
-   (408, 429, 500, 502, 503, 504) says when in `Retry-After`, curl waits for that instead.
+   (408, 429, 500, 502, 503, 504) says when in `Retry-After`, curl waits for that instead. No try
+   is planned once ten minutes have passed since the first, nor a wait beyond them (`--retry-max-time
+   600`): otherwise the server that is called could hold the job for hours, with every run that comes
+   due skipped and no alert. The limit does not cut a try that is under way, so a longer timeout still
+   works.
 4. **`${{NAME}}` is one of the service's own variables**, so a token stays out of the settings, which
    everyone who sees the service can read. Another service's value goes through a variable that refers to
    it: renaming, connections and sealed values then work as they do everywhere. An unknown name fails
-   the deployment, and so does a value that breaks its header: one with a line break would add a header
-   of its own, and curl leaves out an empty one without a word. The message names the variable or the
-   header, never the value.
+   the deployment, and so does one that no variable can have (`${{API-KEY}}`), which would otherwise be
+   sent as it is written. So does a value that breaks its header: one with a line break would add a
+   header of its own, and curl leaves out an empty one without a word. A value that leaves no usable URL
+   fails it too. The message names the variable or the header, never the value.
 5. **In a preview the schedule does not send it.** A preview copies every service (ADR 0041), and a
    cron job there works on the preview's own databases. A request works on whatever its URL names,
    mostly production, which would get it once more for every open pull request. The scheduler leaves
@@ -38,6 +43,14 @@ request it every morning. In Servera that took a function with a few lines of co
 6. **The deployment's log keeps the first 64 KiB of each answer** and the status, as much as the run's
    record. Other jobs choose what they print; an answer is as long as the other side makes it, and the
    log would have it again with every run.
+7. **The CLI and the MCP server deploy a new cron job in one environment**, the one asked for or else
+   the linked one, as the dashboard does. `deploy: true` in the API deploys a new service in every
+   environment, and a request would be sent once from each. This holds for every service they create
+   with a schedule, not only for requests, and for a function that starts as a cron job.
+8. **What it sends is a setting, not code.** A redeploy repeats the code of a deployment with the
+   settings of today, so it sends the request as it is saved now. Where the service has no schedule any
+   more, an old request is not deployed again. A source keeps nothing of the one before it: saved
+   settings with an image beside a request would leave open which of them runs.
 
 ## Alternatives considered
 
@@ -51,4 +64,6 @@ request it every morning. In Servera that took a function with a few lines of co
 
 - A server needs to be able to pull `curlimages/curl` once.
 - A run starts a container, about a second, and shows the answer in its output.
-- The URL, the headers and the body are together at most 64 KiB.
+- The URL, the headers and the body are together at most 64 KiB. Variables and quoting can make more of
+  them: the finished command is one argument, which Linux limits to 128 KiB, so one over 127 KiB fails
+  the deployment instead of every run.

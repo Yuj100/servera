@@ -295,7 +295,8 @@ export function FieldRow({
           <span className="flex items-center gap-2 sm:justify-end">
             {icon}
             <span
-              tabIndex={lines && value ? 0 : undefined}
+              // It scrolls, so the keyboard has to reach it, and hear what it is.
+              {...(lines && value && { tabIndex: 0, role: 'group', 'aria-label': title })}
               className={cn('min-w-0', mono && value && 'font-mono text-caption', lines && value && 'max-h-95 overflow-y-auto text-left whitespace-pre-wrap')}
             >
               {unit && /^\d+$/.test(value || placeholder || '') ? `${value || placeholder} ${unit}` : value || placeholder}

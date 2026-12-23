@@ -42,8 +42,8 @@ describe('what a field takes', () => {
   })
 
   it('takes a request as the server does', () => {
-    for (const url of ['https://api.example.com/jobs', 'http://api.servera.internal:8080', '${{URL}}/jobs']) expect(checkRequestURL(url)).toBeUndefined()
-    for (const wrong of ['', 'api.example.com', 'ftp://a.dev', 'https://', 'https://a.dev/a b']) expect(checkRequestURL(wrong)).toBeDefined()
+    for (const url of ['https://api.example.com/jobs', 'http://api.servera.internal:8080', '${{URL}}/jobs', 'https://a.dev/${{ KEY }}']) expect(checkRequestURL(url)).toBeUndefined()
+    for (const wrong of ['', 'api.example.com', 'ftp://a.dev', 'https://', 'https://a.dev/a b', 'https://a.dev/a b/${{KEY}}']) expect(checkRequestURL(wrong)).toBeDefined()
     expect(checkHeaders([])).toBeUndefined()
     expect(checkHeaders(['Authorization: Bearer ${{TOKEN}}', 'X-Key:1'])).toBeUndefined()
     expect(checkHeaders(['X-Key: 1', 'Bearer abc'])).toBe('Write “Bearer abc” as Name: value.')

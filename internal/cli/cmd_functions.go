@@ -381,7 +381,7 @@ func registerFunctionTools(s *mcp.Server) {
 		projectIn
 		Name    string            `json:"name" jsonschema:"The function's service name"`
 		Runtime string            `json:"runtime,omitempty" jsonschema:"bun (default), node, python, deno, go or php"`
-		Starter string            `json:"starter,omitempty" jsonschema:"Without files: http (default), webhook or cron"`
+		Starter string            `json:"starter,omitempty" jsonschema:"Without files: http (default), webhook or cron. One that starts as cron is deployed only in the environment asked for, or else the linked one"`
 		Files   []codebundle.File `json:"files,omitempty" jsonschema:"The function's files; without them, the runtime's starter."`
 		Repo    string            `json:"repo,omitempty" jsonschema:"Instead of files: a repository (owner/name or URL) whose folder holds them; a push deploys it again"`
 		Branch  string            `json:"branch,omitempty" jsonschema:"With repo: its branch (default: the repository's)"`
@@ -392,13 +392,12 @@ func registerFunctionTools(s *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		var sv Service
 		src := map[string]any{"type": "code", "runtime": firstNonEmpty(in.Runtime, "bun")}
 		if in.Repo != "" {
 			src["repo"], src["branch"], src["rootDir"], src["autoDeploy"] = in.Repo, in.Branch, in.RootDir, true
 		}
 		body := map[string]any{"name": in.Name, "source": src, "starter": in.Starter, "files": in.Files, "deploy": true}
-		return sv, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services", body, &sv)
+		return createService(ctx, tg, body)
 	})
 
 	tool(s, "get-function-source-code", "A function's files in an environment, with its runtime.", func(ctx context.Context, in serviceIn) (any, error) {

@@ -125,7 +125,7 @@ type RequestConfig struct {
 	Method         string   `json:"method,omitempty" enum:"GET,POST,PUT,PATCH,DELETE," description:"GET when not set."`
 	Headers        []string `json:"headers,omitempty" description:"Each as Name: value."`
 	Body           string   `json:"body,omitempty" description:"Sent as application/json when it is JSON and as text/plain otherwise, unless a Content-Type header says what it is."`
-	Retries        int      `json:"retries,omitempty" minimum:"0" maximum:"10" description:"How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when."`
+	Retries        int      `json:"retries,omitempty" minimum:"0" maximum:"10" description:"How often a request that failed is sent again, after 1 second, then 2, 4 and so on, unless a busy server's Retry-After says when. Once 10 minutes have passed no other is planned, and a Retry-After beyond them is not waited for."`
 	TimeoutSeconds int      `json:"timeoutSeconds,omitempty" minimum:"0" maximum:"3600" description:"How long each try may take. 30 when not set."`
 }
 
@@ -146,14 +146,20 @@ func CheckRequestURL(raw string) error {
 	return nil
 }
 
+// requestRefRe is a ${{NAME}} in a request, whatever is written in it.
+var requestRefRe = regexp.MustCompile(`\$\{\{[^{}]*\}\}`)
+
 func (r *RequestConfig) validate() (errs []error) {
 	if r == nil || r.URL == "" {
 		return []error{errors.New("source.request.url is required")}
 	}
-	if !strings.Contains(r.URL, "${{") { // otherwise it is known when its variables are
+	if !strings.Contains(r.URL, "${{") {
 		if err := CheckRequestURL(r.URL); err != nil {
 			errs = append(errs, err)
 		}
+	} else if strings.ContainsFunc(requestRefRe.ReplaceAllString(r.URL, ""), unicode.IsSpace) {
+		// The rest is known when its variables are, and would then be blamed on them.
+		errs = append(errs, errors.New("source.request.url has a space or a line break in it: a URL has none"))
 	}
 	if r.Method != "" && !slices.Contains(RequestMethods, r.Method) {
 		errs = append(errs, fmt.Errorf("source.request.method must be one of %s", strings.Join(RequestMethods, ", ")))
@@ -165,7 +171,8 @@ func (r *RequestConfig) validate() (errs []error) {
 			errs = append(errs, fmt.Errorf("source.request.headers: %q must be written as Name: value", h))
 		}
 	}
-	// All of it goes to the job as one argument, which Linux limits to 128 KiB.
+	// All of it goes to the job as one argument, which Linux limits to 128 KiB. What the variables add is
+	// known when it is deployed.
 	if size > 64<<10 {
 		errs = append(errs, errors.New("source.request: the URL, the headers and the body may be 64 KiB together"))
 	}
@@ -179,6 +186,21 @@ func (r *RequestConfig) validate() (errs []error) {
 		errs = append(errs, errors.New("source.request.timeoutSeconds must be between 1 and 3600"))
 	}
 	return errs
+}
+
+// DropFormer clears what a source of another type left behind. Settings are often changed by a merge patch,
+// which keeps what it does not name: an image beside a request, or a request's headers beside an image. RootDir
+// stays, as a directory deployed over any source is built from it.
+func (s *SourceConfig) DropFormer() {
+	// The window belongs to the image: the next one does not update by itself because the last one did.
+	if s.Type != SourceImage {
+		s.AutoUpdate = nil
+	}
+	if s.Type != SourceHTTP {
+		s.Request = nil
+		return
+	}
+	s.Image, s.Repo, s.Branch, s.WatchPaths, s.AutoDeploy, s.WaitForCI = "", "", "", nil, false, false
 }
 
 // FromRepo reports whether the source follows a repository: a repository's own build, or a

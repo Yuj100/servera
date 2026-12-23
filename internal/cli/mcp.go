@@ -414,7 +414,7 @@ func NewMCPServer() *mcp.Server {
 		Image     string            `json:"image,omitempty" jsonschema:"Docker image, e.g. nginx:1.27"`
 		URL       string            `json:"url,omitempty" jsonschema:"A cron job that only sends a request to this http(s) URL, on cronSchedule: no code. ${{NAME}} in it is one of the service's variables. Headers, body, retries and timeout: update-service, source.request"`
 		Method    string            `json:"method,omitempty" jsonschema:"With url: GET (default), POST, PUT, PATCH or DELETE"`
-		Cron      string            `json:"cronSchedule,omitempty" jsonschema:"Run on this schedule (UTC, cron's five fields) instead of all the time. Required with url"`
+		Cron      string            `json:"cronSchedule,omitempty" jsonschema:"Run on this schedule (UTC, cron's five fields) instead of all the time. Required with url. Such a service is deployed only in the environment asked for, or else the linked one"`
 		Template  string            `json:"template,omitempty" jsonschema:"Database template: postgres, mysql, mariadb, redis, mongo (see search-templates)"`
 		Variables map[string]string `json:"variables,omitempty"`
 		Deploy    *bool             `json:"deploy,omitempty" jsonschema:"Deploy right away (default true)"`
@@ -442,8 +442,7 @@ func NewMCPServer() *mcp.Server {
 		if in.Cron != "" {
 			body["cronSchedule"] = in.Cron
 		}
-		var sv Service
-		return sv, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services"+tg.envQ(), body, &sv)
+		return createService(ctx, tg, body)
 	})
 
 	type connectIn struct {
@@ -458,9 +457,9 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		src := map[string]any{"type": "image", "image": in.Image, "repo": nil, "branch": nil, "rootDir": nil}
+		src := map[string]any{"type": "image", "image": in.Image, "repo": nil, "branch": nil, "rootDir": nil, "request": nil}
 		if in.Repo != "" {
-			src = map[string]any{"type": "repo", "repo": in.Repo, "branch": in.Branch, "rootDir": in.RootDir, "autoDeploy": true, "image": nil}
+			src = map[string]any{"type": "repo", "repo": in.Repo, "branch": in.Branch, "rootDir": in.RootDir, "autoDeploy": true, "image": nil, "request": nil}
 		} else if in.Image == "" {
 			return nil, errors.New("pass repo or image")
 		}

@@ -207,7 +207,7 @@ const rules: Rule[] = [
   [/^pre-deploy command [\s\S]*exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i, () => ({ title: 'This image has no shell, so it cannot run a pre-deploy command', fix: PREPARE })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? PREPARE })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
-  [/^the (?:request|header \S+) (?:uses|is empty|has no valid name)\b/, ({ input }) => ({ title: 'The request cannot be sent', detail: sentence(input), fix: VARIABLES })],
+  [/^the (?:request|header \S+) /, ({ input }) => ({ title: 'The request cannot be sent', detail: sentence(input), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
   [/^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The function could not be prepared', detail: line ? undefined : exit(code), line, fix: { label: 'Edit Code', tab: 'code' } })],
@@ -458,8 +458,8 @@ export function settingsOf(then: ServiceConfig, now: ServiceConfig): Setting[] {
   const today = named(now)
   return Object.entries(named(then)).flatMap(([path, value]) => {
     const [name, other] = [settingLabel(path), today[path]]
-    if (value === other) return value ? [{ name, value: brief(value) }] : []
-    return [{ name, value: brief(value) || unsetValue(path), now: brief(other) || lower(unsetValue(path)) }]
+    if (value === other) return value ? [{ name, value: brief(path, value) }] : []
+    return [{ name, value: brief(path, value, other) || unsetValue(path), now: brief(path, other, value) || lower(unsetValue(path)) }]
   })
 }
 

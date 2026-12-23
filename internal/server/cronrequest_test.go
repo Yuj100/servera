@@ -258,7 +258,10 @@ func TestRequestRetryAfter(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		out, err := exec.CommandContext(ctx, "sh", "-c", cmd).CombinedOutput()
-		if ctx.Err() != nil || err == nil || tries.Load() != want || !strings.Contains(string(out), "HTTP 503 in ") {
+		// The status curl ends with is asked only where it waited: some versions, 8.18 among them, end with 0
+		// when they give up on a Retry-After. The one of requestImage does not, and cron-request-test.sh
+		// checks that with the image itself.
+		if ctx.Err() != nil || err == nil && want > 1 || tries.Load() != want || !strings.Contains(string(out), "HTTP 503 in ") {
 			t.Errorf("Retry-After: %s was asked %d times, want %d: %v, %s", after, tries.Load(), want, err, out)
 		}
 		cancel()

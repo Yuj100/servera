@@ -92,8 +92,8 @@ services:
         const env = process.env;
         const email = env.TWENTY_ADMIN_EMAIL.trim().toLowerCase();
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        const workspaces = (where) =>
-          Number(execFileSync("psql", [env.PG_DATABASE_URL, "-tAc", "SELECT count(*) FROM core.workspace WHERE " + where]).toString().trim());
+        const sql = (query) => execFileSync("psql", [env.PG_DATABASE_URL, "-tAc", query]).toString().trim();
+        const workspaces = (where) => Number(sql("SELECT count(*) FROM core.workspace WHERE " + where));
         const base = "http://127.0.0.1:3001";
         async function call(step, query, variables, token) {
           const res = await fetch(base + "/metadata", {
@@ -106,7 +106,8 @@ services:
           return body.data[Object.keys(body.data)[0]];
         }
         // Signs the admin up, or in if a start that stopped half-way signed it up, creates its
-        // workspace unless that start did, activates it and turns its invite link off.
+        // workspace unless that start did, turns its invite link off and activates it. Activation
+        // comes last: a start that finds an active workspace does none of this again.
         async function setUp() {
           const credentials = { email, password: env.TWENTY_ADMIN_PASSWORD };
           const fields = "{ tokens { accessOrWorkspaceAgnosticToken { token } } availableWorkspaces { availableWorkspacesForSignIn { id loginToken } } }";
@@ -125,10 +126,11 @@ services:
           }
           const token = (await call("session", "mutation ($$t: String!, $$o: String!) { getAuthTokensFromLoginToken(loginToken: $$t, origin: $$o) { tokens { accessOrWorkspaceAgnosticToken { token } } } }",
             { t: loginToken, o: env.SERVER_URL })).tokens.accessOrWorkspaceAgnosticToken.token;
-          await call("activation", "mutation ($$name: String) { activateWorkspace(data: { displayName: $$name }) { id } }", { name }, token);
           // The invite link lets anyone who has it join; it stays off until the admin turns it on.
-          const link = await call("invite link", "mutation { updateWorkspace(data: { isPublicInviteLinkEnabled: false }) { isPublicInviteLinkEnabled } }", {}, token);
-          if (link.isPublicInviteLinkEnabled !== false) throw new Error("invite link: still on");
+          // Twenty's API changes it only once the workspace is active, so it is turned off in the
+          // database, where a start that stops right after the activation cannot leave it on.
+          sql(`UPDATE core.workspace SET "isPublicInviteLinkEnabled" = false WHERE "activationStatus" NOT IN ('ACTIVE', 'CREATED')`);
+          await call("activation", "mutation ($$name: String) { activateWorkspace(data: { displayName: $$name }) { id } }", { name }, token);
           if (workspaces(`"activationStatus" IN ('ACTIVE', 'CREATED')`) === 0) throw new Error("no workspace is active");
         }
         (async () => {

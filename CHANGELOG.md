@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **Twenty template: the invite link is off however the first start ends.** When the container
+  stopped at one moment of its first start, the workspace's public invite link stayed on, and anyone
+  who had the link could join. The link is now turned off before the workspace becomes active. For a
+  Twenty you already have, look under Settings → Members: the link should be on only if you turned
+  it on.
+
 ## v0.1.0-rc.45 (2026-12-23)
 
 Servera can move to another server, and from your own computer to one, with its address.

@@ -230,7 +230,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 	switch builder {
 	case model.BuilderDockerfile:
 		logf("system", "Building with Dockerfile "+dockerfile)
-		dfDir, err := b.prepareDockerfile(appDir, dockerfile, cacheScope(req), logf)
+		dfDir, err := b.prepareDockerfile(appDir, dockerfile, logf)
 		if err != nil {
 			close(statusCh)
 			return nil, err
@@ -243,16 +243,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		}
 		solve.LocalMounts["dockerfile"] = dfFS
 		solve.Frontend = "dockerfile.v0"
-		solve.FrontendAttrs = map[string]string{
-			"filename": filepath.Base(dockerfile),
-			"platform": platforms.Format(platform),
-			// Setting cmdline stops the built-in frontend from handing the build to the image a
-			// "# syntax=" line names: such a frontend could use any cache mount on the builder.
-			"cmdline": "servera",
-		}
-		for k, v := range req.Env {
-			solve.FrontendAttrs["build-arg:"+k] = v
-		}
+		solve.FrontendAttrs = dockerfileAttrs(filepath.Base(dockerfile), platforms.Format(platform), cacheScope(req), req.Env)
 		_, err = bkc.Solve(ctx, nil, solve, statusCh)
 		<-progressDone
 		if err != nil {
@@ -324,6 +315,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 			close(statusCh)
 			return nil, fmt.Errorf("railpack: %w", err)
 		}
+		image.Config.Labels = map[string]string{buildLabel: cacheScope(req)}
 		imageJSON, err := json.Marshal(image)
 		if err != nil {
 			close(statusCh)
@@ -332,6 +324,10 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		solve.Exports[0].Attrs["containerimage.config"] = string(imageJSON)
 		def, err := state.Marshal(ctx, platformConstraint(platform))
 		if err != nil {
+			close(statusCh)
+			return nil, err
+		}
+		if err := scopeSteps(def, cacheScope(req)); err != nil {
 			close(statusCh)
 			return nil, err
 		}

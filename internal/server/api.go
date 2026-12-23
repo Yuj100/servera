@@ -253,6 +253,8 @@ func (s *Server) routes() http.Handler {
 	r.Get("/api/edge/check", s.edgeCheck)
 	r.Get("/api/edge/signin", s.edgeSignin)
 	r.Get("/api/agent/whoami", s.agentWhoami)
+	r.Get("/api/home", s.getHome)
+	r.Post("/api/home/move", s.homeMoverReport)
 	r.Get("/api/agent/uploads/{uploadID}", s.agentDownloadUpload)
 	r.Get("/api/agent/bundles/{hash}", s.agentDownloadBundle)
 	r.Get("/install.sh", func(w http.ResponseWriter, r *http.Request) {

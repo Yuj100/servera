@@ -305,6 +305,11 @@ func (s *Server) edgeAuthURL(ctx context.Context, nodeID uuid.UUID) string {
 	if s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
 		return "http://" + s.cfg.PanelUpstream + "/api/edge/check"
 	}
+	if s.home().Term > 0 {
+		if door := s.homeDoor(ctx); door != "" {
+			return "http://" + door + "/api/edge/check"
+		}
+	}
 	if s.panelDomain() == "" && s.cfg.PublicURL == "" {
 		return ""
 	}

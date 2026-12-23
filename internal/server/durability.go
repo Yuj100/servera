@@ -1261,6 +1261,9 @@ func (s *Server) beginOwnBackup(ctx context.Context) (func() (*controlPlaneBacku
 	if !ok {
 		return nil, errors.New("no server is online")
 	}
+	if s.held() {
+		return nil, errors.New(errHeldText)
+	}
 	now := time.Now().UTC()
 	if !s.ownBackup.CompareAndSwap(nil, &now) {
 		return nil, errOwnBackupRuns

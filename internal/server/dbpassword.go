@@ -52,6 +52,19 @@ type rotations struct {
 
 var dbRotations = &rotations{last: map[string]*passwordRotation{}}
 
+// running are the databases whose password is being changed.
+func (r *rotations) running() []uuid.UUID {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []uuid.UUID
+	for _, p := range r.last {
+		if p.Status == "running" {
+			out = append(out, p.ServiceID)
+		}
+	}
+	return out
+}
+
 func (r *rotations) snapshot(key string) (passwordRotation, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

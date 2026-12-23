@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/servera-build/servera/internal/db"
 	"github.com/servera-build/servera/internal/env"
+	"github.com/servera-build/servera/internal/home"
 	"github.com/servera-build/servera/internal/secretbox"
 	"github.com/servera-build/servera/internal/server"
 	"github.com/servera-build/servera/web"
@@ -33,7 +35,23 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "home" {
+		if err := homeCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if len(os.Args) > 1 && os.Args[1] == "door" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := server.RunDoor(ctx, dataDir(), log); err != nil {
+			log.Error("fatal", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -56,6 +74,23 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	secret, err := base64.StdEncoding.DecodeString(strings.TrimSpace(key))
+	if err != nil {
+		return err
+	}
+	// Before the database is touched: only the installation's home goes on from here (ADR 0115).
+	gate := &server.Gate{DataDir: dataDir(), Log: log,
+		Listen: []string{env.String("SERVERA_LISTEN", ":8080"), env.String("SERVERA_STORAGE_GATEWAY_LISTEN", ":8081")},
+		Ready: func(ctx context.Context) error {
+			return server.ReadyAsHome(ctx, dbURL, box, env.String("SERVERA_BOOTSTRAP_NODE_NAME", ""))
+		}}
+	lock, err := gate.Pass(ctx)
+	if errors.Is(err, context.Canceled) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer lock.Close()
 	pool, err := db.Open(ctx, dbURL, 2*time.Minute)
 	if err != nil {
 		return err
@@ -68,7 +103,8 @@ func run(log *slog.Logger) error {
 	cfg := server.Config{
 		Version:                  version,
 		Listen:                   env.String("SERVERA_LISTEN", ":8080"),
-		DataDir:                  env.String("SERVERA_DATA_DIR", "/var/lib/servera-server"),
+		DataDir:                  dataDir(),
+		HomeKey:                  home.Key(secret),
 		TCPProxyDomain:           env.String("SERVERA_TCP_PROXY_DOMAIN", ""),
 		TCPProxyPorts:            env.String("SERVERA_TCP_PROXY_PORTS", "20000-29999"),
 		PublicIPs:                env.List("SERVERA_PUBLIC_IPS", nil),
@@ -111,6 +147,38 @@ func run(log *slog.Logger) error {
 		ControlPlaneDBContainer:  env.String("SERVERA_CONTROL_PLANE_DB_CONTAINER", "servera-db"),
 	}
 	return server.New(cfg, pool, box, web.Handler(), log).Run(ctx)
+}
+
+func dataDir() string { return env.String("SERVERA_DATA_DIR", "/var/lib/servera-server") }
+
+// homeCommand: this copy of Servera becomes the installation's home on purpose (ADR 0115).
+//
+//	servera-server home take
+func homeCommand(args []string) error {
+	if len(args) != 1 || args[0] != "take" {
+		return errors.New("usage: servera-server home take")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	dbURL, err := env.Required("SERVERA_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	box, err := secretbox.FromBase64(os.Getenv("SERVERA_SECRET_KEY"))
+	if err != nil {
+		return errors.New("SERVERA_SECRET_KEY is missing or not valid: run this inside the servera-server container")
+	}
+	pool, err := db.Open(ctx, dbURL, 30*time.Second)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	term, err := server.TakeHome(ctx, server.NewStore(pool, box), dataDir())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("This is the installation's home now (term %d). It starts by itself, and the other servers follow it.\n", term)
+	return nil
 }
 
 // updateCheck is on unless SERVERA_UPDATE_CHECK says off (off, false, 0 or no).

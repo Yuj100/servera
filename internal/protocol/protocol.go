@@ -74,6 +74,10 @@ type Hello struct {
 	// NoPublicAddress: the server is behind a router (ADR 0085). It reports no mesh endpoint;
 	// the others learn its address from its packets.
 	NoPublicAddress bool `json:"noPublicAddress,omitempty"`
+	// HomeTerm and HomeProof are the highest term this server has seen and that home's signature
+	// under it (ADR 0115): a control plane that is told of a newer home stops.
+	HomeTerm  int64  `json:"homeTerm,omitempty"`
+	HomeProof string `json:"homeProof,omitempty"`
 }
 
 // FeatureAddresses: the agent runs address holders (ADR 0028).
@@ -135,6 +139,11 @@ type Welcome struct {
 	// EdgeBaseDomain is the suffix for generated domains, e.g. "servera.localhost".
 	EdgeBaseDomain string `json:"edgeBaseDomain"`
 	MeshIndex      int    `json:"meshIndex"`
+	// HomeTerm counts the moves of the installation's home (ADR 0115). An agent keeps the highest it
+	// has seen and leaves a control plane that says a lower one: a copy of a home that moved on.
+	HomeTerm int64 `json:"homeTerm,omitempty"`
+	// HomeProof is the home's signature under its term. The agent keeps it and shows it in Hello.
+	HomeProof string `json:"homeProof,omitempty"`
 }
 
 // DesiredState is the complete set of workloads that must run on the node.
@@ -168,6 +177,9 @@ type DesiredState struct {
 	// challenges at an acme-dns server (ADR 0094): sent to the edge the name points at, the control
 	// plane's, by agents with FeatureWildcardCert; nil otherwise.
 	Wildcard *WildcardCert `json:"wildcard,omitempty"`
+	// HomeDoor is the home's door on the mesh, for a server that was the home once: it keeps a door of
+	// its own that leads there (ADR 0115).
+	HomeDoor string `json:"homeDoor,omitempty"`
 	// EdgeAliases are names the edge also answers to inside every environment network: a private
 	// installation's storage host, which no DNS knows (ADR 0099).
 	EdgeAliases []string `json:"edgeAliases,omitempty"`
@@ -693,6 +705,12 @@ const (
 	// RequestPrepareFunction fetches a function's files and prepares them (ADR 0067).
 	RequestPrepareFunction = "prepare_function"
 	RequestInvoke          = "invoke" // one HTTP request to a function's container
+	// RequestStartHomeMove starts the program that moves the home away from this server, and
+	// RequestStartHomeReceiver the one on the server that becomes it (ADR 0115).
+	RequestStartHomeMove     = "start_home_move"
+	RequestStartHomeReceiver = "start_home_receiver"
+	// RequestHomeCopy says what an old home still keeps on this server; with Delete it is deleted.
+	RequestHomeCopy = "home_copy"
 	// RequestFetchFiles checks out a commit and returns a folder's files: a function's code from
 	// a repository (ADR 0067).
 	RequestFetchFiles = "fetch_files"
@@ -708,6 +726,64 @@ func Durable(kind string) bool {
 		return true
 	}
 	return Transfer(kind)
+}
+
+// StartHomeMoveRequest is all the mover needs: it goes on by itself while the control plane is away.
+type StartHomeMoveRequest struct {
+	Attempt string `json:"attempt"`
+	Token   string `json:"token"` // for the receiver and for both control planes
+	Term    int64  `json:"term"`  // the new home's
+	// The new home: its name in the installation and its address on the mesh.
+	ToName string `json:"toName"`
+	ToMesh string `json:"toMesh"`
+	// The old one, this server.
+	FromID     string `json:"fromId"`
+	FromPublic bool   `json:"fromPublic"` // it has an address the others can dial
+	Version    string `json:"version"`
+}
+
+// StartHomeReceiverRequest starts the receiving end.
+type StartHomeReceiverRequest struct {
+	Attempt string `json:"attempt"`
+	Token   string `json:"token"`
+	Listen  string `json:"listen"`
+	Name    string `json:"name"` // this server's name in the installation
+}
+
+// HomeReceiverPort is where the receiver listens on the mesh while a move runs.
+const HomeReceiverPort = 51881
+
+// HomeCopyRequest asks about an old home's copy on a server.
+type HomeCopyRequest struct {
+	Delete bool `json:"delete,omitempty"`
+}
+
+// HomeCopy is what an old home left on a server when it moved away.
+type HomeCopy struct {
+	Present bool  `json:"present"`
+	Bytes   int64 `json:"bytes"`
+}
+
+// HomeMoverReport is what the mover tells a control plane, the old one or the new one.
+type HomeMoverReport struct {
+	Attempt string `json:"attempt"`
+	Step    string `json:"step"` // check, prepare, hold, switch, start, follow, done
+	Detail  string `json:"detail,omitempty"`
+	Percent int    `json:"percent,omitempty"`
+	// Hold asks that nothing long starts any more; it lapses when it is not asked again.
+	Hold            bool   `json:"hold,omitempty"`
+	ExpectedSeconds int    `json:"expectedSeconds,omitempty"`
+	Error           string `json:"error,omitempty"` // the move ended here, and the old home goes on
+}
+
+// HomeMoverAnswer is the control plane's answer.
+type HomeMoverAnswer struct {
+	Cancelled bool     `json:"cancelled,omitempty"`
+	Held      bool     `json:"held,omitempty"`
+	WaitsFor  []string `json:"waitsFor,omitempty"` // work under way that a stop would break
+	// FromConnected: the old home's agent has reached the new one.
+	FromConnected bool  `json:"fromConnected,omitempty"`
+	Term          int64 `json:"term"`
 }
 
 // Transfer reports whether a request is one end of a copy between two servers. The bytes go over
@@ -1405,6 +1481,13 @@ const FeatureJobs = "jobs"
 
 // FeatureExecWaits: the agent never starts a one-off command over one of the same name that runs.
 const FeatureExecWaits = "exec-waits"
+
+// FeatureHome: the agent keeps the home's term and its last mesh, runs the home's door on the mesh,
+// and moves the home or takes it in (ADR 0115).
+const FeatureHome = "home"
+
+// HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
+const HomeDoorPort = 51880
 
 // WildcardCert is one certificate for Domain and *.Domain, its DNS challenge answered at an acme-dns
 // server: the free name's service (ADR 0094).

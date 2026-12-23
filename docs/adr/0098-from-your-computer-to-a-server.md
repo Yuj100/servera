@@ -1,6 +1,6 @@
 # 0098. From your own computer to a server
 
-- **Status:** Accepted; the moves of single services and the installation on a Mac ([ADR 0099](0099-a-private-installation-on-your-mac.md)) are built, the rest is planned
+- **Status:** Accepted; the moves of single services and the installation on a Mac ([ADR 0099](0099-a-private-installation-on-your-mac.md)) are built; points 1 to 3 are superseded by [ADR 0115](0115-moving-the-home.md)
 - **Date:** 2026-12-21
 - **Refines:** [0088 A Mac as a server, in one click](0088-a-mac-as-a-server-in-one-click.md), [0089 Moves that cannot fail halfway](0089-moves-that-cannot-fail-halfway.md), [0090 A move shows its steps](0090-a-move-shows-its-steps.md), [0095 Moving the installation's domains](0095-moving-the-installations-domains.md)
 

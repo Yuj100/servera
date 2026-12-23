@@ -9,8 +9,11 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/agent"
 	"github.com/servera-build/servera/internal/env"
@@ -88,6 +91,22 @@ func subcommand(ctx context.Context, log *slog.Logger, name string, args []strin
 		socket := fs.String("socket", "", "the agent's voter socket")
 		_ = fs.Parse(args)
 		return agent.RunVoterRelay(ctx, *listen, *socket, netip.MustParsePrefix(agent.MeshRange), log)
+	case "home-move", "home-receive": // the two ends of a move of the home (ADR 0115)
+		docker, err := client.New(client.FromEnv)
+		if err != nil {
+			return err
+		}
+		defer docker.Close()
+		rt := agent.NewRuntime(docker, log, nil)
+		if name == "home-move" {
+			return agent.HomeMoveMain(ctx, rt, log)
+		}
+		return agent.HomeReceiveMain(ctx, rt, version, log)
+	case "home-door":
+		listen := fs.String("listen", "", "addresses to listen on, separated by commas")
+		target := fs.String("target", "", "the home's door on the mesh")
+		_ = fs.Parse(args)
+		return agent.RunFormerDoor(ctx, strings.Split(*listen, ","), *target, log)
 	case "volume-receive":
 		listen := fs.String("listen", "", "mesh address to listen on")
 		token := fs.String("token", "", "one-time transfer token")

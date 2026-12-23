@@ -268,6 +268,10 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "the server Servera runs on cannot be removed")
 		return
 	}
+	if s.homeMoving(r.Context()) {
+		writeError(w, http.StatusConflict, "Servera is moving to another server; try again when it has finished")
+		return
+	}
 	if err := s.store.DeleteNode(r.Context(), n.ID); err != nil {
 		s.fail(w, err)
 		return

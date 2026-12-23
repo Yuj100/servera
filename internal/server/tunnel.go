@@ -381,9 +381,9 @@ func (s *Server) tunnelHostStatus(host string) (tunnelHost, bool) {
 	return h, ok
 }
 
-// tunnelDesired is the connector for the control plane's server's desired state; nil elsewhere.
+// tunnelDesired is the connector for the desired state of the server visitors come in at; nil elsewhere.
 func (s *Server) tunnelDesired(ctx context.Context, nodeID uuid.UUID) *protocol.Tunnel {
-	if s.tunnel == nil || !s.tunnelEnabled() || !s.isControlPlaneNode(ctx, nodeID) {
+	if s.tunnel == nil || !s.tunnelEnabled() || !s.isDoorNode(ctx, nodeID) {
 		return nil
 	}
 	s.tunnel.mu.Lock()

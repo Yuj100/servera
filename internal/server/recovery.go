@@ -104,7 +104,7 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 			// Domains served only from it answer at once that its server is offline.
 			s.hub.PushAll(ctx)
 		}
-		if off < s.cfg.NodeLostAfter || time.Since(s.hub.started) < s.cfg.NodeLostAfter || n.Status == "disabled" || s.nodeUpgrading(n.Name) {
+		if off < s.cfg.NodeLostAfter || time.Since(s.hub.started) < s.cfg.NodeLostAfter || n.Status == "disabled" || s.nodeUpgrading(n.Name) || s.unheardSinceMove(n) {
 			continue
 		}
 		s.recoverNode(ctx, rc, n)

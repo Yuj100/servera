@@ -1,0 +1,518 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/protocol"
+)
+
+// Moving the home to another server of the installation (ADR 0115), as its control plane sees it: it
+// says whether a server can become the home, starts the two programs that do the work, keeps what they
+// report, and starts nothing long while they are about to stop it.
+
+const (
+	settingHomeMove = "homeMove"
+
+	homeMoveRunning   = "running"
+	homeMoveDone      = "done"
+	homeMoveFailed    = "failed"
+	homeMoveCancelled = "cancelled"
+)
+
+// HomeMove is the last move, or the one under way.
+type HomeMove struct {
+	Attempt  string    `json:"attempt"`
+	FromID   uuid.UUID `json:"fromId"`
+	FromName string    `json:"fromName"`
+	ToID     uuid.UUID `json:"toId"`
+	ToName   string    `json:"toName"`
+	State    string    `json:"state" enum:"running,done,failed,cancelled"`
+	Step     string    `json:"step" enum:"check,prepare,hold,switch,start,follow,done"`
+	Detail   string    `json:"detail,omitempty"`
+	Percent  int       `json:"percent,omitempty"`
+	// WaitsFor is the work under way that ends before Servera steps aside.
+	WaitsFor []string `json:"waitsFor,omitempty"`
+	// ExpectedSeconds is how long the dashboard is away, measured with the trial copy.
+	ExpectedSeconds int        `json:"expectedSeconds,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	StartedAt       time.Time  `json:"startedAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	EndedAt         *time.Time `json:"endedAt,omitempty"`
+}
+
+// homeMoveRecord is what is stored: the move and the sum of the token its programs carry.
+type homeMoveRecord struct {
+	HomeMove
+	Token string `json:"token"`
+	Term  int64  `json:"term"`
+}
+
+// HomeInfo is where Servera runs.
+type HomeInfo struct {
+	NodeID  uuid.UUID  `json:"nodeId"`
+	Name    string     `json:"name"`
+	MovedAt *time.Time `json:"movedAt,omitempty"`
+	// CopyOn is the server that still keeps the copy from before the move.
+	CopyOn     *uuid.UUID `json:"copyOn,omitempty"`
+	CopyOnName string     `json:"copyOnName,omitempty"`
+	Move       *HomeMove  `json:"move,omitempty"`
+}
+
+// HomeCheck says whether a server can become the home now.
+type HomeCheck struct {
+	// Problems stop the move from starting.
+	Problems []string `json:"problems"`
+	// WaitsFor is work under way; the move starts, and waits for it before Servera steps aside.
+	WaitsFor []string `json:"waitsFor"`
+	// CopyThere: the server still keeps an old copy of Servera, which has to be deleted first.
+	CopyThere bool `json:"copyThere,omitempty"`
+}
+
+type homeMoveTarget struct {
+	NodeID uuid.UUID `json:"nodeId"`
+}
+
+type startHomeMoveRequest struct {
+	NodeID   uuid.UUID `json:"nodeId"`
+	Password string    `json:"password,omitempty"`
+	Code     string    `json:"code,omitempty"`
+}
+
+func (s *Server) homeMove(ctx context.Context) (homeMoveRecord, bool, error) {
+	var m homeMoveRecord
+	err := s.store.GetSetting(ctx, settingHomeMove, &m)
+	if errors.Is(err, ErrNotFound) {
+		return m, false, nil
+	}
+	return m, err == nil, err
+}
+
+// homeMoving: a move is under way. An update does not start beside it.
+func (s *Server) homeMoving(ctx context.Context) bool {
+	m, there, err := s.homeMove(ctx)
+	return err != nil || there && m.State == homeMoveRunning
+}
+
+func (s *Server) homeNode(ctx context.Context) (Node, error) {
+	return s.store.NodeByName(ctx, s.cfg.BootstrapNodeName)
+}
+
+func (s *Server) getHomeInfo(w http.ResponseWriter, r *http.Request) {
+	n, err := s.homeNode(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	h := s.home()
+	out := HomeInfo{NodeID: n.ID, Name: n.Name, MovedAt: h.MovedAt}
+	if h.Copy != nil {
+		if old, err := s.store.GetNode(r.Context(), *h.Copy); err == nil {
+			out.CopyOn, out.CopyOnName = h.Copy, old.Name
+		}
+	}
+	if m, there, err := s.homeMove(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	} else if there {
+		out.Move = &m.HomeMove
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// homeCheck looks for what would stop the move, so that a person hears it before it starts.
+func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) {
+	c := HomeCheck{Problems: []string{}, WaitsFor: []string{}}
+	add := func(format string, args ...any) { c.Problems = append(c.Problems, fmt.Sprintf(format, args...)) }
+	here, err := s.homeNode(ctx)
+	if err != nil {
+		return c, err
+	}
+	if target.ID == here.ID {
+		add("Servera runs on %s already.", target.Name)
+		return c, nil
+	}
+	if s.homeMoving(ctx) {
+		add("A move is already under way.")
+		return c, nil
+	}
+	if s.upgradeUnderWay(ctx) {
+		add("An update is running. Try again when it has finished.")
+	}
+	for _, n := range []Node{here, target} {
+		switch {
+		case !s.hub.Online(n.ID):
+			add("%s is offline.", n.Name)
+		case !s.hub.hasFeature(n.ID, protocol.FeatureHome):
+			add("%s needs an update first.", n.Name)
+		case strings.TrimPrefix(n.Version, "v") != strings.TrimPrefix(s.cfg.Version, "v"):
+			add("%s runs version %s and Servera %s. Update it first.", n.Name, n.Version, s.cfg.Version)
+		}
+	}
+	if target.MeshIndex == nil || here.MeshIndex == nil || target.WGPublicKey == "" {
+		add("%s is not connected to this installation's private network yet.", target.Name)
+	}
+	if !target.Public {
+		add("%s has no public address. Servera moves to a server the others can reach.", target.Name)
+	}
+	if n := target.memory(); n > 0 && n < 900<<20 {
+		add("%s has less than 1 GB of memory.", target.Name)
+	}
+	if h := s.home(); h.Copy != nil && *h.Copy == target.ID {
+		c.CopyThere = true
+		add("%s still keeps a copy of Servera from before. Delete it first.", target.Name)
+	}
+	waits, err := s.wouldBreak(ctx)
+	c.WaitsFor = append(c.WaitsFor, waits...)
+	return c, err
+}
+
+// memory is what the server reported, 0 before its first report.
+func (n Node) memory() uint64 {
+	var c nodeCapacitySchema
+	if n.Capacity == nil || json.Unmarshal(n.Capacity.RawMessage, &c) != nil {
+		return 0
+	}
+	return c.MemoryBytes
+}
+
+func (s *Server) checkHomeMove(w http.ResponseWriter, r *http.Request) {
+	var in homeMoveTarget
+	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	target, err := s.store.GetNode(r.Context(), in.NodeID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	c, err := s.homeCheck(r.Context(), target)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) startHomeMove(w http.ResponseWriter, r *http.Request) {
+	if !s.requireOwner(w, r) {
+		return
+	}
+	var in startHomeMoveRequest
+	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	target, err := s.store.GetNode(r.Context(), in.NodeID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+		return
+	}
+	s.autoUp.Lock() // no update starts between the check and the record
+	defer s.autoUp.Unlock()
+	c, err := s.homeCheck(r.Context(), target)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if len(c.Problems) > 0 {
+		writeError(w, http.StatusConflict, c.Problems[0])
+		return
+	}
+	here, err := s.homeNode(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var tokens [2][32]byte
+	_, _ = rand.Read(tokens[0][:])
+	_, _ = rand.Read(tokens[1][:])
+	token, now := hex.EncodeToString(tokens[0][:]), time.Now().UTC()
+	m := homeMoveRecord{HomeMove: HomeMove{Attempt: hex.EncodeToString(tokens[1][:8]), FromID: here.ID, FromName: here.Name, ToID: target.ID, ToName: target.Name,
+		State: homeMoveRunning, Step: "check", StartedAt: now, UpdatedAt: now}, Token: tokenSum(token), Term: s.home().Term + 1}
+	// What the new home opens to know that it has the right secret key (ReadyAsHome).
+	err = s.store.SetSetting(r.Context(), settingHomeProbe, s.store.box.Seal([]byte("servera"), []byte(settingHomeProbe)))
+	if err == nil {
+		err = s.store.SetSetting(r.Context(), settingHomeMove, m)
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, nil, "home.move", "node", &target.ID, map[string]string{"from": here.Name, "to": target.Name})
+	ctx := context.WithoutCancel(r.Context())
+	mesh := fmt.Sprintf("10.127.0.%d", *target.MeshIndex)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+		err := s.hub.RequestOK(ctx, target.ID, protocol.RequestStartHomeReceiver, protocol.StartHomeReceiverRequest{
+			Attempt: m.Attempt, Token: token, Name: target.Name, Listen: fmt.Sprintf("%s:%d", mesh, protocol.HomeReceiverPort)}, nil, nil)
+		if err == nil {
+			err = s.hub.RequestOK(ctx, here.ID, protocol.RequestStartHomeMove, protocol.StartHomeMoveRequest{
+				Attempt: m.Attempt, Token: token, Term: m.Term, ToName: target.Name, ToMesh: mesh, FromID: here.ID.String(), FromPublic: here.MeshEndpoint != "", Version: s.cfg.Version}, nil, nil)
+		}
+		if err != nil {
+			s.log.Error("start the move of the home", "err", err)
+			s.endHomeMove(context.WithoutCancel(ctx), m.Attempt, homeMoveFailed, err.Error())
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, m.HomeMove)
+}
+
+func tokenSum(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// changeHomeMove changes the stored move of an attempt under a lock of its own.
+func (s *Server) changeHomeMove(ctx context.Context, attempt string, change func(*homeMoveRecord)) (homeMoveRecord, error) {
+	s.homeMoveMu.Lock()
+	defer s.homeMoveMu.Unlock()
+	m, there, err := s.homeMove(ctx)
+	if err != nil {
+		return m, err
+	}
+	if !there || m.Attempt != attempt {
+		return m, ErrNotFound
+	}
+	change(&m)
+	m.UpdatedAt = time.Now().UTC()
+	return m, s.store.SetSetting(ctx, settingHomeMove, m)
+}
+
+func (s *Server) endHomeMove(ctx context.Context, attempt, state, why string) {
+	s.holdUntil.Store(0)
+	if _, err := s.changeHomeMove(ctx, attempt, func(m *homeMoveRecord) {
+		now := time.Now().UTC()
+		m.State, m.Error, m.EndedAt, m.WaitsFor, m.Detail, m.Percent = state, why, &now, nil, "", 0
+		if state == homeMoveDone {
+			m.Step = "done"
+		}
+	}); err != nil {
+		s.log.Error("end the move of the home", "err", err)
+	}
+	s.deployer.kick()
+}
+
+func (s *Server) cancelHomeMove(w http.ResponseWriter, r *http.Request) {
+	m, there, err := s.homeMove(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !there || m.State != homeMoveRunning || !slices.Contains([]string{"check", "prepare", "hold"}, m.Step) {
+		writeError(w, http.StatusConflict, "there is no move that can be cancelled now")
+		return
+	}
+	s.audit(r, nil, "home.move.cancel", "node", &m.ToID, nil)
+	s.endHomeMove(r.Context(), m.Attempt, homeMoveCancelled, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// homeMoverReport takes what the mover says: on the old home until it steps aside, on the new one after.
+func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	m, there, err := s.homeMove(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !there || subtle.ConstantTimeCompare([]byte(tokenSum(token)), []byte(m.Token)) != 1 {
+		writeError(w, http.StatusGone, "no such move")
+		return
+	}
+	var in protocol.HomeMoverReport
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "not a report")
+		return
+	}
+	out := protocol.HomeMoverAnswer{Term: s.home().Term}
+	switch {
+	case in.Attempt != m.Attempt:
+		writeError(w, http.StatusGone, "another move has begun since")
+		return
+	case m.State == homeMoveCancelled || m.State == homeMoveFailed:
+		out.Cancelled = true
+	case in.Error != "":
+		s.endHomeMove(r.Context(), m.Attempt, homeMoveFailed, in.Error)
+	case in.Step == "done":
+		s.endHomeMove(r.Context(), m.Attempt, homeMoveDone, "")
+	default:
+		var waits []string
+		if in.Hold {
+			// Asked again every two seconds; without the mover the old home takes work again.
+			s.holdUntil.Store(time.Now().Add(30 * time.Second).UnixNano())
+			if waits, err = s.wouldBreak(r.Context()); err != nil {
+				s.fail(w, err)
+				return
+			}
+			out.Held, out.WaitsFor = true, waits
+		}
+		if in.Step == "follow" {
+			out.FromConnected = s.hub.upToDate(m.FromID)
+		}
+		if _, err := s.changeHomeMove(r.Context(), m.Attempt, func(m *homeMoveRecord) {
+			if m.State != homeMoveRunning {
+				return
+			}
+			m.Step, m.WaitsFor = in.Step, waits
+			if in.Detail != "" {
+				m.Detail, m.Percent = in.Detail, max(in.Percent, m.Percent)
+			}
+			if in.Step != "prepare" {
+				m.Detail, m.Percent = "", 0
+			}
+			if in.ExpectedSeconds > 0 {
+				m.ExpectedSeconds = in.ExpectedSeconds
+			}
+		}); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// deleteHomeCopy deletes what the old home left on its server. Until then that server cannot become
+// the home again, and the copy could be made the home by hand if everything else were lost.
+func (s *Server) deleteHomeCopy(w http.ResponseWriter, r *http.Request) {
+	if !s.requireOwner(w, r) {
+		return
+	}
+	h := s.home()
+	if h.Copy == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if s.homeMoving(r.Context()) {
+		writeError(w, http.StatusConflict, "the move has not finished yet")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	if err := s.hub.RequestOK(ctx, *h.Copy, protocol.RequestHomeCopy, protocol.HomeCopyRequest{Delete: true}, nil, nil); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	s.audit(r, nil, "home.copy.delete", "node", h.Copy, nil)
+	if err := s.forgetHomeCopy(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) forgetHomeCopy(ctx context.Context) error {
+	h := s.home()
+	h.Copy = nil
+	if err := s.store.SetSetting(ctx, settingHome, h); err != nil {
+		return err
+	}
+	s.homeNow.Store(&h)
+	return nil
+}
+
+// ---- nothing long starts --------------------------------------------------------------------
+
+// held: Servera is about to step aside, and starts nothing that its stop would break.
+func (s *Server) held() bool { return time.Now().UnixNano() < s.holdUntil.Load() }
+
+// wouldBreak names the work under way that must end before the home moves: what a restart breaks off
+// too, and deployments, whose builds end with the old home's agent.
+func (s *Server) wouldBreak(ctx context.Context) ([]string, error) {
+	out, err := s.brokenOff(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT DISTINCT 'the deployment of ' || sv.name FROM deployments d JOIN services sv ON sv.id = d.service_id
+		WHERE d.status IN ('building', 'deploying') ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	deps, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, deps...)
+	for _, id := range dbRotations.running() {
+		name := "a database"
+		if sv, err := s.store.GetService(ctx, id); err == nil {
+			name = sv.Name
+		}
+		out = append(out, "the new password of "+name)
+	}
+	if n := s.longRequests.Load(); n > 0 {
+		out = append(out, "a change somebody just asked for")
+	}
+	return out, nil
+}
+
+// longWork are the routes that start what a stop of Servera would break: they answer 409 while the
+// home is about to move, for the minute or so that it takes. Everything else goes on as always: what
+// is changed before the stop is in the copy.
+var longWork = map[string]bool{
+	"POST /services/{serviceID}/backups":                   true,
+	"POST /services/{serviceID}/base-backups":              true,
+	"POST /services/{serviceID}/backups/drills":            true,
+	"POST /services/{serviceID}/import-data":               true,
+	"POST /services/{serviceID}/move":                      true,
+	"POST /services/{serviceID}/cron/run":                  true,
+	"POST /services/{serviceID}/standby":                   true,
+	"POST /services/{serviceID}/standby/promote":           true,
+	"POST /services/{serviceID}/standby/takeover":          true,
+	"POST /services/{serviceID}/database/reset-password":   true,
+	"POST /services/{serviceID}/bucket/restore":            true,
+	"POST /services/{serviceID}/database/extensions":       true,
+	"POST /services/{serviceID}/database/rebuild":          true,
+	"POST /services/{serviceID}/database/rebuild/rollback": true,
+	"POST /services/{serviceID}/database/rebuild/finish":   true,
+	"POST /backups/{backupID}/restore":                     true,
+	"POST /import/railway":                                 true,
+	"POST /projects/{projectID}/migration/cutover":         true,
+	"POST /projects/{projectID}/migration/move-back":       true,
+	"POST /projects/{projectID}/migration/copy":            true,
+	"POST /settings/control-plane-backups":                 true,
+	"POST /settings/domains/move":                          true,
+	"POST /settings/domains/move/commit":                   true,
+	"POST /settings/domains/move-back":                     true,
+	"POST /system/upgrade":                                 true,
+	"POST /system/upgrade/nodes":                           true,
+	"POST /nodes/{nodeID}/drain":                           true,
+	"POST /nodes/{nodeID}/token":                           true,
+	"DELETE /nodes/{nodeID}":                               true,
+}
+
+const errHeldText = "Servera is about to move to another server. Try again in a few minutes."
+
+// beginLong counts a request that starts long work, or answers that none starts now.
+func (s *Server) beginLong(w http.ResponseWriter, rt route) (end func(), ok bool) {
+	if !longWork[rt.Method+" "+rt.Path] {
+		return func() {}, true
+	}
+	s.longRequests.Add(1)
+	if s.held() {
+		s.longRequests.Add(-1)
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusConflict, errHeldText)
+		return nil, false
+	}
+	return func() { s.longRequests.Add(-1) }, true
+}

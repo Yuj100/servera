@@ -159,6 +159,9 @@ func (d *deployer) run(ctx context.Context) {
 // startNext takes the oldest deployment off the queue that can go on now: any while fewer builds are
 // under way than may be, otherwise one that builds nothing. False when there is none.
 func (d *deployer) startNext(ctx context.Context) bool {
+	if d.srv.held() {
+		return false // the home is about to move: what waits in the queue moves with it
+	}
 	slot := &buildSlot{d: d}
 	slot.tryTake()
 	dep, err := d.srv.store.ClaimQueuedDeployment(ctx, slot.held)
@@ -1419,8 +1422,8 @@ func (s *Server) runScheduler(ctx context.Context) {
 		case <-t.C:
 		}
 		now := time.Now().UTC().Truncate(time.Minute)
-		if !now.After(last) {
-			continue
+		if !now.After(last) || s.held() {
+			continue // what comes due while the home is about to move runs right after, if it stays
 		}
 		prev := last
 		last = now

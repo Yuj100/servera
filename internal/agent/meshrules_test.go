@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 // servera-system's subnet (10.200.1.0/24) lies inside the container range, and a drop of that range
 // before them closed every real server's edge to the internet. The mesh interface stays filtered.
 func TestMeshRulesLetPublishedPortsThrough(t *testing.T) {
-	rules := meshFilterRules(protocol.Mesh{})
+	rules := meshFilterRules(protocol.Mesh{}, "10.200.1.0/24")
 	index := func(want string) int {
 		for i, r := range rules {
 			if strings.Join(r, " ") == want {
@@ -26,6 +27,19 @@ func TestMeshRulesLetPublishedPortsThrough(t *testing.T) {
 	rangeDrop := index("-d " + ContainerRange + " ! -i br-+ -j DROP")
 	if !(meshDrop < dnat && dnat < rangeDrop) {
 		t.Fatalf("order: mesh drop %d, published ports %d, container range drop %d", meshDrop, dnat, rangeDrop)
+	}
+}
+
+// The servers' own addresses, the home's door among them, are for Servera's own containers: a build
+// step or an app on this server is stopped before the rule that lets everything out over the mesh.
+func TestOnlySystemContainersReachTheServersThemselves(t *testing.T) {
+	var got []string
+	for _, r := range meshFilterRules(protocol.Mesh{}, "10.200.1.0/24") {
+		got = append(got, strings.Join(r, " "))
+	}
+	drop, out := slices.Index(got, "-d "+MeshRange+" ! -s 10.200.1.0/24 -j DROP"), slices.Index(got, "-o "+MeshInterface+" -j ACCEPT")
+	if drop < 0 || out < 0 || drop > out {
+		t.Fatalf("the drop is at %d, the way out at %d: %v", drop, out, got)
 	}
 }
 

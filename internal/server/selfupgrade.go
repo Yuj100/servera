@@ -372,7 +372,7 @@ func (s *Server) upgradeUnderWay(ctx context.Context) bool {
 	running := s.nodeUp.running
 	s.nodeUp.mu.Unlock()
 	var plan UpgradePlan
-	return running || (s.store.GetSetting(ctx, upgradePlanKey, &plan) == nil && (plan.Phase == planServera || plan.Phase == planServers))
+	return running || s.homeMoving(ctx) || (s.store.GetSetting(ctx, upgradePlanKey, &plan) == nil && (plan.Phase == planServera || plan.Phase == planServers))
 }
 
 func (s *Server) savePlan(ctx context.Context, p UpgradePlan) {

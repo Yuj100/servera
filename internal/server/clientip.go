@@ -52,6 +52,9 @@ func (t *trustedProxies) contains(ip netip.Addr) bool {
 // when the request came through the edge (which sets it), else the TCP peer. A client that
 // reaches the control plane directly cannot choose its address by sending the header.
 func (s *Server) clientIP(r *http.Request) string {
+	if throughDoor(r) {
+		return doorClient(r)
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr

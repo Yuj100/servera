@@ -72,7 +72,8 @@ func (s *Server) freeName() string {
 // service would answer the challenge, and the certificate counts against the domain's weekly limit.
 func (s *Server) wildcardDesired(ctx context.Context, nodeID uuid.UUID) *protocol.WildcardCert {
 	fqdn := s.freeName()
-	if s.private() || s.tunnelEnabled() || fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
+	d := s.doorNow.Load()
+	if (s.door() != doorAddress && (d == nil || !d.Opening)) || fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
 		return nil
 	}
 	label, _, _ := strings.Cut(fqdn, ".")

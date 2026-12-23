@@ -129,7 +129,12 @@ func (s *Server) tcpProxyDomain() string {
 // node, the node's public address elsewhere.
 func (s *Server) nodeTCPHost(ctx context.Context, nodeID uuid.UUID) string {
 	def := s.tcpProxyDomain()
-	if s.isControlPlaneNode(ctx, nodeID) {
+	// The name stays with the server it led to when the home moved: its clients still dial it there.
+	if at := s.home().TCPNode; at != nil {
+		if *at == nodeID {
+			return def
+		}
+	} else if s.isControlPlaneNode(ctx, nodeID) {
 		return def
 	}
 	n, err := s.store.GetNode(ctx, nodeID)

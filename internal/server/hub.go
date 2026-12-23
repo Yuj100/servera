@@ -394,6 +394,10 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close("unsupported protocol version")
 		return
 	}
+	if h.srv.newerHome(ctx, hello.HomeTerm, hello.HomeProof, "") {
+		_ = conn.Close("this is an old copy: Servera moved to another server")
+		return
+	}
 	// The host it came in through: after the dashboard moved, whether it follows (ADR 0095).
 	if host := strings.ToLower(r.Host); requestHostRe.MatchString(host) {
 		if h, _, err := net.SplitHostPort(host); err == nil {
@@ -437,7 +441,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 			h.srv.log.Error("node mesh", "err", err)
 		}
 	}
-	if err := conn.Send(ctx, protocol.TypeWelcome, "", protocol.Welcome{NodeID: node.ID.String(), EdgeBaseDomain: h.srv.baseDomain(), MeshIndex: meshIndex}); err != nil {
+	if err := conn.Send(ctx, protocol.TypeWelcome, "", protocol.Welcome{NodeID: node.ID.String(), EdgeBaseDomain: h.srv.baseDomain(), MeshIndex: meshIndex, HomeTerm: h.srv.home().Term, HomeProof: h.srv.homeProof(ctx)}); err != nil {
 		return
 	}
 
@@ -817,6 +821,18 @@ func (h *Hub) pushWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clus
 		ac.lastPushHash = hash
 		ac.hasPushed = true
 	}
+}
+
+// upToDate reports whether a server is connected and has done what it was told last.
+func (h *Hub) upToDate(node uuid.UUID) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	ac := h.agents[node]
+	if ac == nil {
+		return false
+	}
+	p := ac.pushed.Load()
+	return p != nil && h.status[node].Revision >= p.revision
 }
 
 // serves reports whether every connected server that holds an address of a service has done what it was told

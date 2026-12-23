@@ -60,6 +60,9 @@ type Config struct {
 	// Defaults to the panel domain.
 	PublicURL string
 	// BootstrapNode registers a node with this name and token at startup (single-node installs).
+	// HomeKey signs the home's term (ADR 0115), made from the secret key.
+	HomeKey []byte
+
 	BootstrapNodeName  string
 	BootstrapNodeToken string
 	// DataDir holds control-plane files such as source uploads.
@@ -147,7 +150,12 @@ type Server struct {
 	domainMoveKick chan struct{}
 	freeNames      freeNameKeeper // the free name's renewals (ADR 0094)
 	doorNow        atomic.Pointer[doorSetting]
-	publishing     sync.Mutex // one Publish or Stop Publishing at a time (publish.go)
+	homeNow        atomic.Pointer[homeSetting] // which home this is (ADR 0115)
+	homeMoveMu     sync.Mutex                  // one change of the stored move at a time
+	holdUntil      atomic.Int64                // nothing long starts before then (Unix ns)
+	longRequests   atomic.Int64                // requests under way that start long work
+	stop           context.CancelCauseFunc     // ends Run
+	publishing     sync.Mutex                  // one Publish or Stop Publishing at a time (publish.go)
 	// through asks a name through Cloudflare, unless a test, which has none, says how.
 	through func(context.Context, string) error
 	// lookupEdge says where the edge is on the network, as through does (freedoor.go).
@@ -258,12 +266,30 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 
 // Run serves the API and runs background loops until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	s.stop = stop
 	// Both are read before anything is served or planned: an edge told of a public installation
 	// orders certificates at once.
 	if err := s.waitFor(ctx, s.loadDomains); err != nil {
 		return err
 	}
 	if err := s.waitFor(ctx, s.loadDoor); err != nil {
+		return err
+	}
+	if err := s.waitFor(ctx, s.loadHome); err != nil {
+		return err
+	}
+	if err := s.alone(ctx); err != nil {
+		return err
+	}
+	if err := s.waitFor(ctx, func(ctx context.Context) bool {
+		err := s.settleHome(ctx)
+		if err != nil {
+			s.log.Warn("home: settle after the move; trying again", "err", err)
+		}
+		return err == nil
+	}); err != nil {
 		return err
 	}
 	if err := s.initSetupToken(ctx); err != nil {
@@ -341,6 +367,7 @@ func (s *Server) Run(ctx context.Context) error {
 			s.fillCommitAuthors(ctx)
 		}
 	}()
+	go s.runHomeWatch(ctx)
 	go s.runBucketJanitor(ctx)
 	go s.runBucketMirror(ctx)
 	go s.serveStorageGateway(ctx)
@@ -367,9 +394,11 @@ func (s *Server) Run(ctx context.Context) error {
 	// for that stop before it starts the new containers (ADR 0063).
 	base, endRequests := context.WithCancel(context.Background())
 	defer endRequests()
+	routes := s.routes()
+	go s.serveHomeDoor(ctx, routes)
 	srv := &http.Server{
 		Addr:              s.cfg.Listen,
-		Handler:           s.routes(),
+		Handler:           routes,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return base },

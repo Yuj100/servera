@@ -27,6 +27,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/moby/moby/client"
 
+	"github.com/servera-build/servera/internal/home"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/takeover"
 	"github.com/servera-build/servera/internal/wire"
@@ -418,6 +419,12 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if ds.BehindTunnel {
 			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
 		}
+		a.edge.Mark, a.edge.Inside = ds.EdgeMark, nil
+		for _, n := range ds.Networks {
+			if _, err := netip.ParsePrefix(n.Subnet); err == nil {
+				a.edge.Inside = append(a.edge.Inside, n.Subnet)
+			}
+		}
 		a.edge.Wildcard = ds.Wildcard // the free name's certificate, on the edge it points at (ADR 0094)
 		a.access.SetRoutes(ds.Routes)
 		certs := tcpCertHosts(ds.Proxies)
@@ -633,6 +640,11 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 		var p protocol.HomeCopyRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data, err = a.runtime.HomeCopy(ctx, p)
+		}
+	case protocol.RequestCheckEdge:
+		var p protocol.CheckEdgeRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			err = home.CheckEdge(ctx, p)
 		}
 	case protocol.RequestUpgradeStatus:
 		data, err = a.runtime.UpgradeStatus(ctx)

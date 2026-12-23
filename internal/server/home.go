@@ -203,6 +203,9 @@ func (s *Server) runHomeWatch(ctx context.Context) {
 			return
 		case <-t.C:
 			s.askForNewerHome(ctx)
+			if err := s.settleTCPName(ctx); err != nil {
+				s.log.Warn("look where the databases' name leads", "err", err)
+			}
 		}
 	}
 }

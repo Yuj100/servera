@@ -24,6 +24,8 @@
 # Flags:
 #   --join URL            join an existing installation as a worker node (with --node-token)
 #   --node-token TOKEN    node token from the dashboard
+#   --join-code CODE      join an installation that has no public address, on a computer or behind a
+#                         tunnel (ADR 0115): it connects to this server. The dashboard gives the code
 #   --witness             with --join: a server that only votes on automatic takeover (ADR 0033)
 #                         and takes no work; 1 GB of RAM and 10 GB of disk are enough
 #   --no-public-address   with --join: a machine behind a router (at home, an office, a VM on a
@@ -75,6 +77,7 @@ FIREWALL=1
 SSH_KEYS_ONLY=1
 ASSUME_YES=0
 JOIN_URL=""
+JOIN_CODE=""
 WITNESS=0
 NO_PUBLIC=0
 TUNNEL=0
@@ -279,6 +282,7 @@ while [ $# -gt 0 ]; do
     --keep-ssh-passwords) SSH_KEYS_ONLY=0; shift ;;
     --join)         JOIN_URL=${2%/}; shift 2 ;;
     --node-token)   NODE_TOKEN=$2; shift 2 ;;
+    --join-code)    JOIN_CODE=$2; shift 2 ;;
     --witness)      WITNESS=1; shift ;;
     --no-public-address) NO_PUBLIC=1; shift ;;
     --tunnel)       TUNNEL=1; shift ;;
@@ -287,7 +291,7 @@ while [ $# -gt 0 ]; do
     --node-name)    NODE_NAME=$2; shift 2 ;;
     --deep-certificates) DEEP_CERTS=1; shift ;;
     --yes|-y)       ASSUME_YES=1; shift ;;
-    -h|--help)      sed -n '2,64p' "$0"; exit 0 ;;
+    -h|--help)      sed -n '2,66p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -336,6 +340,8 @@ else
   UPGRADE=0
 fi
 
+JOIN_NAME=$JOIN_URL
+[ -z "$JOIN_CODE" ] || JOIN_NAME="your Servera"
 ask() { # var prompt
   local v
   if [ -z "${!1}" ]; then
@@ -345,6 +351,21 @@ ask() { # var prompt
     printf -v "$1" '%s' "$v"
   fi
 }
+if [ -n "$JOIN_CODE" ]; then
+  # The home cannot be dialled: it dials this server. The code has this server's mesh key and place,
+  # and the home's; the agent sets the mesh up from them before it looks for the control plane.
+  [ -z "$JOIN_URL" ] || die "--join-code takes the place of --join"
+  padded=$(tr -d ' \n' <<<"$JOIN_CODE" | tr '_-' '/+')
+  while [ $((${#padded} % 4)) -ne 0 ]; do padded="$padded="; done
+  read -r JOIN_V MESH_KEY MESH_INDEX MESH_OWN HOME_INDEX HOME_KEY HOME_ENDPOINT NODE_TOKEN rest \
+    <<<"$(base64 -d <<<"$padded" 2>/dev/null | tr -d '\0')" || true
+  [[ $JOIN_V = 1 || ! $JOIN_V =~ ^[0-9]+$ ]] || die "this join code is of a newer Servera: use the command as the dashboard shows it"
+  [[ $JOIN_V = 1 && $MESH_KEY =~ ^[A-Za-z0-9+/]{43}=$ && $HOME_KEY =~ ^[A-Za-z0-9+/]{43}=$ && $MESH_INDEX =~ ^[0-9]{1,3}$ && $HOME_INDEX =~ ^[0-9]{1,3}$ &&
+    $NODE_TOKEN =~ ^srvnode_[A-Za-z0-9_-]+$ && $MESH_OWN =~ ^(-|[0-9.]+:[0-9]+)$ && $HOME_ENDPOINT =~ ^(-|[][0-9A-Za-z.:-]+:[0-9]+)$ && -z $rest ]] ||
+    die "the join code is not complete: copy the whole command from the dashboard"
+  JOIN_URL="http://10.127.0.$HOME_INDEX:51880"
+  [ "$MESH_OWN" != - ] || NO_PUBLIC=1
+fi
 [ -z "$NODE_NAME" ] || [[ $NODE_NAME =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "--node-name takes small letters, digits and hyphens"
 [ -z "$NODE_NAME" ] || [ -z "$JOIN_URL" ] || die "--node-name names a first server; one that joins was named in the dashboard"
 if [ "$PRIVATE" -eq 1 ]; then
@@ -444,6 +465,17 @@ if [ "$UPGRADE" -eq 0 ] && [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
 fi
 
 PUBLIC_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)
+if [ -n "$JOIN_CODE" ] && [ "$NO_PUBLIC" -eq 0 ]; then
+  # The address the home dials is the one it was given, whatever this server looks like from outside.
+  given=${MESH_OWN%:*}
+  if [ "$given" != "$PUBLIC_IP" ] && ! grep -qF " $given/" <<<"$(ip -4 -o addr show 2>/dev/null)"; then
+    warn "Servera was told that this server is at $given, but it looks like ${PUBLIC_IP:-another address}. If it does not connect, add the server again with the right address"
+  fi
+  PUBLIC_IP=$given
+  if ! ip link show servera0 >/dev/null 2>&1 && [ -n "$(ss -lunH "sport = :51820")" ]; then
+    die "UDP port 51820 is already in use on this server (another WireGuard?); Servera needs it to connect"
+  fi
+fi
 check_dns() {
   local host=$1 resolved
   resolved=$(getent ahostsv4 "$host" | awk '{print $1; exit}' || true)
@@ -475,7 +507,7 @@ if [ "$UI" -eq 1 ]; then
   images=$( [ "$BUILD" -eq 1 ] && echo "built from $REPO @ $REF" || { [ "$VERSION_TAG" = latest ] && echo "the latest release" || echo "$VERSION_TAG"; } )
   if [ -n "$JOIN_URL" ]; then
     header "${B}Servera${R}" "${D}$images${R}" "" \
-      "Joining ${B}$JOIN_URL${R}" "${D}this server ${R} $(hostname -s), ${PRETTY_NAME:-Ubuntu}, $ARCH" \
+      "Joining ${B}$JOIN_NAME${R}" "${D}this server ${R} $(hostname -s), ${PRETTY_NAME:-Ubuntu}, $ARCH" \
       "${D}reached at  ${R} $( [ "$NO_PUBLIC" -eq 1 ] && echo "nowhere: it connects out to the other servers" || echo "$PUBLIC_IP:51820 (UDP)" )" \
       "${D}runs        ${R} $( [ "$WITNESS" -eq 1 ] && echo "votes on automatic takeover only" || { [ "$NO_PUBLIC" -eq 1 ] && echo "only what is moved to it" || echo "services, as placement decides"; } )"
   else
@@ -497,7 +529,7 @@ else
 if [ -n "$JOIN_URL" ]; then
   cat <<EOF
 
-  Servera node: joining $JOIN_URL
+  Servera node: joining $JOIN_NAME
     mesh endpoint $( [ "$NO_PUBLIC" -eq 1 ] && echo "none: no public address, it connects out to the other servers" || echo "$PUBLIC_IP:51820 (UDP, must be reachable from the other nodes)" )
     images        $( [ "$BUILD" -eq 1 ] && echo "built from $REPO @ $REF" || echo "$REGISTRY-*:$VERSION_TAG" )
 
@@ -739,6 +771,19 @@ if [ -n "$JOIN_URL" ]; then
     [ "$WITNESS" -eq 1 ] && echo "SERVERA_WITNESS=1"
     echo "SERVERA_AGENT_IMAGE="
   } > "$SERVERA_DIR/.env"
+  if [ -n "$JOIN_CODE" ]; then
+    # The agent's own files: its key, and the mesh as it was "last" (internal/agent/home.go).
+    install -d -m 0700 "$DATA_DIR/mesh"
+    printf '%s' "$MESH_KEY" > "$DATA_DIR/mesh/private.key"
+    port=51820 endpoint=""
+    [ "$NO_PUBLIC" -eq 0 ] || port=0
+    [ "$HOME_ENDPOINT" = - ] || endpoint=$HOME_ENDPOINT
+    cat > "$DATA_DIR/mesh/last.json" <<EOF
+{"mesh":{"index":$MESH_INDEX,"address":"10.127.0.$MESH_INDEX/16","listenPort":$port,"peers":[{"index":$HOME_INDEX,"publicKey":"$HOME_KEY","endpoint":"$endpoint","allowedIps":["10.127.0.$HOME_INDEX/32","10.$((128 + HOME_INDEX)).0.0/16"]}],"envRules":[],"publicTargets":[]}}
+EOF
+  fi
+  # A server that belonged to another installation knows a home of that one, not of this.
+  [ ! -f "$DATA_DIR/home-term.json" ] || echo '{"term":0}' > "$DATA_DIR/home-term.json"
   umask 022
 elif [ "$UPGRADE" -eq 0 ]; then
   umask 077
@@ -943,17 +988,31 @@ step "Starting Servera" "Started Servera"
 [ -n "$JOIN_URL" ] || set_image SERVERA_SERVER_IMAGE "$NEW_SERVER"
 set_image SERVERA_AGENT_IMAGE "$NEW_AGENT"
 docker compose --project-directory "$SERVERA_DIR" -f "$SERVERA_DIR/compose.yaml" --env-file "$SERVERA_DIR/.env" up -d --remove-orphans >/dev/null
+if [ -n "$JOIN_CODE" ]; then
+  # First the private network, apart from the rest: what is wrong with it is put right elsewhere.
+  met=0
+  for _ in $(seq 1 60); do
+    if docker exec servera-mesh wg show servera0 latest-handshakes 2>/dev/null | awk -v k="$HOME_KEY" '$1 == k && $2 > 0 {f=1} END {exit !f}'; then met=1; break; fi
+    sleep 2
+  done
+  if [ "$met" -eq 0 ]; then
+    if [ "$NO_PUBLIC" -eq 1 ]; then
+      die "this server did not reach Servera at $HOME_ENDPOINT (UDP). Check that UDP is not blocked here, then run the same command again"
+    fi
+    die "Servera has not connected to this server at $PUBLIC_IP. Open UDP 51820 in your provider's firewall, check that the address is this server's and that the computer Servera runs on is awake, then run the same command again"
+  fi
+fi
 if [ -n "$JOIN_URL" ]; then
   for _ in $(seq 1 60); do
     grep -q '"connected to control plane"' <<<"$(docker logs servera-agent 2>&1)" && break
     sleep 2
   done
   grep -q '"connected to control plane"' <<<"$(docker logs servera-agent 2>&1)" ||
-    die "the agent could not connect to $JOIN_URL; see: docker logs servera-agent"
+    die "the agent could not connect to $JOIN_NAME; see: docker logs servera-agent"
   if [ "$UI" -eq 1 ]; then
-    finish "$(hostname -s) joined $JOIN_URL" "    It appears under Servers in the dashboard." "    \033[2m›\033[0m The log: $LOG"
+    finish "$(hostname -s) joined $JOIN_NAME" "    It appears under Servers in the dashboard." "    \033[2m›\033[0m The log: $LOG"
   else
-    printf '\n  This server joined %s as a node. It appears under Nodes in the dashboard.\n\n' "$JOIN_URL"
+    printf '\n  This server joined %s as a node. It appears under Nodes in the dashboard.\n\n' "$JOIN_NAME"
   fi
   exit 0
 fi

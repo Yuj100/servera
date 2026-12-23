@@ -201,6 +201,9 @@ func (m *mover) before(ctx context.Context) error {
 
 func (m *mover) check(ctx context.Context) (homeFacts, error) {
 	var there homeFacts
+	if oldMacApp(m.env, m.cfg.Dir, "/sys/class/dmi/id/sys_vendor") {
+		return there, errors.New("Servera for Mac on this computer is too old for this: update it, open it once, then try again")
+	}
 	// The receiver has just been started.
 	err := m.again(ctx, 2*time.Minute, func(ctx context.Context) error {
 		return m.call(ctx, http.MethodPost, "/check", nil, &there)
@@ -235,6 +238,18 @@ func (m *mover) check(ctx context.Context) (homeFacts, error) {
 		return there, fmt.Errorf("%s has %.1f GB free, and Servera needs %.1f GB there", m.cfg.ToName, float64(there.Free)/(1<<30), float64(need)/(1<<30))
 	}
 	return there, nil
+}
+
+// oldMacApp: this home is the virtual machine of Servera for Mac, and the app does not know yet that a
+// home can move. It would wait for the control plane at the next start of the Mac, and remove all of
+// it with "Remove from This Mac". One that knows leaves its mark beside the .env.
+func oldMacApp(env, dir, vendorFile string) bool {
+	vendor, _ := os.ReadFile(vendorFile)
+	if envValue(env, "SERVERA_DOOR") != "none" || strings.TrimSpace(string(vendor)) != "Apple Inc." {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, "mac-helper"))
+	return err != nil
 }
 
 // prepare does ahead, while everything runs, what takes long, and tries the copy once.
@@ -669,7 +684,7 @@ func (m *mover) becomeWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	env := workerEnv(m.env, "ws://"+m.door()+"/api/agent/connect", m.cfg.FromPublic)
+	env := workerEnv(m.env, "ws://"+m.door()+"/api/agent/connect", m.cfg.FromID, m.cfg.URL, m.cfg.FromPublic)
 	if err := errors.Join(writeSynced(filepath.Join(dir, ".env"), []byte(env), 0o600), writeSynced(filepath.Join(dir, "compose.yaml"), stack, 0o644)); err != nil {
 		return err
 	}

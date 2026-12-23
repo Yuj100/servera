@@ -794,15 +794,22 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		}
 		// The apps on every server reach the buckets through their own edge while no name leads to
 		// them from outside (storageInside), so this one is served also where nothing else is.
-		if s.storageEnabled() && (served || s.storageInside()) {
-			for _, b := range []string{names.Base, names.PrevBase} {
-				if b != "" {
-					ds.Routes = append(ds.Routes, protocol.Route{Host: "s3." + b, Upstreams: []string{storageUp}, TLS: routeTLS("s3." + b)})
-				}
+		for _, b := range []string{names.Base, names.PrevBase} {
+			if b == "" || !s.storageEnabled() {
+				continue
+			}
+			r := protocol.Route{Host: "s3." + b, Upstreams: []string{storageUp}, TLS: routeTLS("s3." + b)}
+			if served {
+				ds.Routes = append(ds.Routes, r)
+			}
+			// The apps ask over plain HTTP, also at an edge that serves visitors over HTTPS by now.
+			if s.storageInside() && (!served || r.TLS != "none") {
+				r.TLS, r.Inside = "none", true
+				ds.Routes = append(ds.Routes, r)
 			}
 		}
 	}
-	if s.localToo() && s.isDoorNode(ctx, nodeID) {
+	if s.localToo() && s.isLocalNode(ctx, nodeID) {
 		ds.Routes = withLocalRoutes(ds.Routes, names)
 		if p := s.privateNames(); p != nil {
 			ds.Routes = withLocalRoutes(ds.Routes, domainNames{Panel: p.Panel, Base: p.Base})
@@ -885,6 +892,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	// An installation with no public server (ADR 0086): its server runs the tunnel's connector.
 	ds.Tunnel = s.tunnelDesired(ctx, nodeID)
 	ds.Wildcard = s.wildcardDesired(ctx, nodeID)
+	ds.EdgeMark = edgeMark(nodeID)
 	ds.BehindTunnel = s.tunnelEnabled() && s.isDoorNode(ctx, nodeID)
 
 	for _, n := range networks {
@@ -896,7 +904,12 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	sort.Slice(ds.Networks, func(i, j int) bool { return ds.Networks[i].Name < ds.Networks[j].Name })
 	sort.Slice(ds.Volumes, func(i, j int) bool { return ds.Volumes[i].Name < ds.Volumes[j].Name })
 	sort.Slice(ds.Workloads, func(i, j int) bool { return ds.Workloads[i].Name < ds.Workloads[j].Name })
-	sort.Slice(ds.Routes, func(i, j int) bool { return ds.Routes[i].Host < ds.Routes[j].Host })
+	sort.Slice(ds.Routes, func(i, j int) bool {
+		if ds.Routes[i].Host != ds.Routes[j].Host {
+			return ds.Routes[i].Host < ds.Routes[j].Host
+		}
+		return !ds.Routes[i].Inside && ds.Routes[j].Inside
+	})
 	tcp, err := s.planTCPProxies(ctx, plan, nodeID)
 	if err != nil {
 		return ds, err

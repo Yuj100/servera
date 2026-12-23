@@ -310,6 +310,9 @@ func (s *Server) storageInside() bool {
 	if s.private() {
 		return true
 	}
+	if d := s.doorNow.Load(); d != nil && d.Inside {
+		return d.Switched == nil
+	}
 	if d := s.doorNow.Load(); !s.freeDoor() || !d.Redeploy || d.Switched != nil {
 		return false
 	}

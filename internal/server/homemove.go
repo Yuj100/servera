@@ -70,8 +70,16 @@ type HomeInfo struct {
 	Name    string     `json:"name"`
 	MovedAt *time.Time `json:"movedAt,omitempty"`
 	// Copies are the servers that still keep the copy a move left there.
-	Copies []HomeCopy `json:"copies"`
+	Copies []HomeCopy `json:"copies" nullable:"false"`
+	// Former are the servers that were the home and are servers still: names may lead to them.
+	Former []uuid.UUID `json:"former" nullable:"false"`
 	Move   *HomeMove  `json:"move,omitempty"`
+	// URL is the dashboard's public address; Reachable, whether it opens from outside.
+	URL       string `json:"url,omitempty"`
+	Reachable bool   `json:"reachable"`
+	// Address is set while the installation's address still leads through the server that was the home,
+	// and moves to this one.
+	Address *HomeAddress `json:"address,omitempty"`
 }
 
 // HomeCopy is a server that was the home and still has everything of then.
@@ -83,9 +91,9 @@ type HomeCopy struct {
 // HomeCheck says whether a server can become the home now.
 type HomeCheck struct {
 	// Problems stop the move from starting.
-	Problems []string `json:"problems"`
+	Problems []string `json:"problems" nullable:"false"`
 	// WaitsFor is work under way; the move starts, and waits for it before Servera steps aside.
-	WaitsFor []string `json:"waitsFor"`
+	WaitsFor []string `json:"waitsFor" nullable:"false"`
 	// CopyThere: the server still keeps an old copy of Servera, which has to be deleted first.
 	CopyThere bool `json:"copyThere,omitempty"`
 }
@@ -126,7 +134,7 @@ func (s *Server) getHomeInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := s.home()
-	out := HomeInfo{NodeID: n.ID, Name: n.Name, MovedAt: h.MovedAt, Copies: []HomeCopy{}}
+	out := HomeInfo{NodeID: n.ID, Name: n.Name, MovedAt: h.MovedAt, Copies: []HomeCopy{}, Former: append([]uuid.UUID{}, h.Former...), URL: s.publicURL(), Reachable: !s.private(), Address: s.homeAddress(r.Context())}
 	for _, id := range h.Copies { // a server that was removed since is not among them
 		if old, err := s.store.GetNode(r.Context(), id); err == nil {
 			out.Copies = append(out.Copies, HomeCopy{NodeID: id, Name: old.Name})
@@ -175,6 +183,11 @@ func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) 
 	}
 	if !target.Public {
 		add("%s has no public address. Servera moves to a server the others can reach.", target.Name)
+	}
+	if target.Public && s.joinsByCode() {
+		for _, p := range s.addressProblems(ctx, target) {
+			add("%s", p)
+		}
 	}
 	if n := target.memory(); n > 0 && n < 900<<20 {
 		add("%s has less than 1 GB of memory.", target.Name)
@@ -274,7 +287,7 @@ func (s *Server) startHomeMove(w http.ResponseWriter, r *http.Request) {
 			Attempt: m.Attempt, Token: token, Name: target.Name, Listen: fmt.Sprintf("%s:%d", mesh, protocol.HomeReceiverPort)}, nil, nil)
 		if err == nil {
 			err = s.hub.RequestOK(ctx, here.ID, protocol.RequestStartHomeMove, protocol.StartHomeMoveRequest{
-				Attempt: m.Attempt, Token: token, Term: m.Term, ToName: target.Name, ToMesh: mesh, FromID: here.ID.String(), FromPublic: here.MeshEndpoint != "", Version: s.cfg.Version}, nil, nil)
+				Attempt: m.Attempt, Token: token, Term: m.Term, ToName: target.Name, ToMesh: mesh, FromID: here.ID.String(), FromPublic: here.MeshEndpoint != "", URL: s.publicURL(), Version: s.cfg.Version}, nil, nil)
 		}
 		if err != nil {
 			s.log.Error("start the move of the home", "err", err)
@@ -586,6 +599,7 @@ var longWork = map[string]bool{
 	"POST /system/upgrade":                                 true,
 	"POST /system/upgrade/nodes":                           true,
 	"POST /nodes/{nodeID}/drain":                           true,
+	"POST /nodes/{nodeID}/empty":                           true,
 	"POST /nodes/{nodeID}/token":                           true,
 	"DELETE /nodes/{nodeID}":                               true,
 }

@@ -32,6 +32,9 @@ type createNodeRequest struct {
 	// NoPublicAddress: the machine is behind a router (ADR 0085). Its join command carries
 	// --no-public-address; the agent's own hello decides once it connects.
 	NoPublicAddress bool `json:"noPublicAddress,omitempty"`
+	// Address is the server's public IPv4 address. It is asked for where this installation has none of
+	// its own (it is private, or behind a tunnel): Servera then connects to the server.
+	Address string `json:"address,omitempty"`
 }
 
 type updateNodeRequest struct {
@@ -98,14 +101,6 @@ type nodeCapacitySchema struct {
 }
 
 func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
-	if s.tunnelEnabled() {
-		writeError(w, http.StatusConflict, "an installation reached through a Cloudflare tunnel runs on one server for now")
-		return
-	}
-	if s.private() {
-		writeError(w, http.StatusConflict, "this installation is private, on this computer only: other servers cannot join it")
-		return
-	}
 	var in createNodeRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
@@ -116,14 +111,29 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name is required")
 		return
 	}
+	endpoint := ""
+	if s.joinsByCode() {
+		var err error
+		if endpoint, err = s.joinEndpoint(r.Context(), in.Address, in.NoPublicAddress); err != nil {
+			s.failPublish(w, err)
+			return
+		}
+	}
 	tok, hash := newToken("srvnode_")
 	n, err := s.store.CreateNode(r.Context(), name, hash, !in.NoPublicAddress)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	n.MeshEndpoint = endpoint
+	cmd, err := s.joinCommandFor(r.Context(), n, tok)
+	if err != nil { // without its command the server could never join
+		_ = s.store.DeleteNode(context.WithoutCancel(r.Context()), n.ID)
+		s.failPublish(w, err)
+		return
+	}
 	s.audit(r, nil, "node.create", "node", &n.ID, map[string]string{"name": name})
-	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
+	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
 }
 
 // joinCommand is what joins a machine as n: with --no-public-address for one behind a router
@@ -161,8 +171,13 @@ func (s *Server) rotateNodeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.Disconnect(n.ID, "node token rotated")
+	cmd, err := s.joinCommandFor(r.Context(), n, tok)
+	if err != nil {
+		s.failPublish(w, err)
+		return
+	}
 	s.audit(r, nil, "node.token.rotate", "node", &n.ID, nil)
-	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
+	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
 }
 
 func (s *Server) nodeFromURL(r *http.Request) (Node, error) {
@@ -207,13 +222,24 @@ func (s *Server) drainNode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	deps, err := s.store.DeploymentsByStatus(r.Context(), "active", "crashed", "deploying")
+	uid := principal(r.Context()).UserID
+	moved, stateful, err := s.moveWithoutData(r.Context(), n, nil, &uid)
 	if err != nil {
-		s.fail(w, err)
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	moved, stateful := []string{}, []string{}
-	uid := principal(r.Context()).UserID
+	s.audit(r, nil, "node.drain", "node", &n.ID, map[string][]string{"moved": moved, "stateful": stateful})
+	writeJSON(w, http.StatusOK, drainNodeResponse{Moved: moved, NeedsVolumeMove: stateful})
+}
+
+// moveWithoutData moves what keeps no data on n to another server, the one given or the least loaded,
+// and names what does.
+func (s *Server) moveWithoutData(ctx context.Context, n Node, to, by *uuid.UUID) (moved, stateful []string, err error) {
+	moved, stateful = []string{}, []string{}
+	deps, err := s.store.DeploymentsByStatus(ctx, "active", "crashed", "deploying")
+	if err != nil {
+		return nil, nil, err
+	}
 	seen := map[[2]uuid.UUID]bool{} // a service live and deploying at once moves once
 	for _, d := range deps {
 		if d.NodeID == nil || seen[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}] || !slices.Contains(d.Nodes(), n.ID) {
@@ -223,32 +249,32 @@ func (s *Server) drainNode(w http.ResponseWriter, r *http.Request) {
 		if *d.NodeID != n.ID {
 			// Only some of its replicas run on this node: deploy it again where it is, and the
 			// replicas are placed on the nodes that still take work (ADR 0031).
-			if err := s.moveStateless(r.Context(), d.ServiceID, d.EnvironmentID, *d.NodeID, &uid); err != nil {
+			if err := s.moveStateless(ctx, d.ServiceID, d.EnvironmentID, *d.NodeID, by); err != nil {
 				s.log.Warn("drain: re-place replicas", "deployment", d.ID, "err", err)
 			}
 			continue
 		}
-		sv, err := s.store.GetService(r.Context(), d.ServiceID)
+		sv, err := s.store.GetService(ctx, d.ServiceID)
 		if err != nil {
 			continue
 		}
-		if vols, _ := s.store.ServiceVolumes(r.Context(), d.ServiceID, d.EnvironmentID); len(vols) > 0 {
+		if vols, _ := s.store.ServiceVolumes(ctx, d.ServiceID, d.EnvironmentID); len(vols) > 0 {
 			stateful = append(stateful, sv.Name)
 			continue
 		}
-		target, err := s.pickNode(r.Context(), n.ID)
-		if err != nil {
-			writeError(w, http.StatusConflict, err.Error())
-			return
+		target := uuid.Nil
+		if to != nil {
+			target = *to
+		} else if target, err = s.pickNode(ctx, n.ID); err != nil {
+			return nil, nil, err
 		}
-		if err := s.moveStateless(r.Context(), d.ServiceID, d.EnvironmentID, target, &uid); err != nil {
+		if err := s.moveStateless(ctx, d.ServiceID, d.EnvironmentID, target, by); err != nil {
 			s.log.Warn("drain: move", "service", sv.Name, "err", err)
 			continue
 		}
 		moved = append(moved, sv.Name)
 	}
-	s.audit(r, nil, "node.drain", "node", &n.ID, map[string][]string{"moved": moved, "stateful": stateful})
-	writeJSON(w, http.StatusOK, drainNodeResponse{Moved: moved, NeedsVolumeMove: stateful})
+	return moved, stateful, nil
 }
 
 func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {

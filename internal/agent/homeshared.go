@@ -256,7 +256,7 @@ func readHomeTarTo(dir string, r io.Reader, set string) error {
 var machineKeys = []string{
 	"SERVERA_NODE_NAME", "SERVERA_NODE_TOKEN", "SERVERA_AGENT_IMAGE", "SERVERA_EDGE_IMAGE", "SERVERA_MESH_ENDPOINT",
 	"SERVERA_EDGE_HTTP", "SERVERA_EDGE_HTTPS", "SERVERA_BUILD_CACHE_LIMITS", "SERVERA_PUBLIC_IPS",
-	"SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_WITNESS", "SERVERA_SERVER_URL",
+	"SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_WITNESS", "SERVERA_SERVER_URL", "SERVERA_NODE_ID", "SERVERA_INSTALLATION_URL",
 }
 
 func envKey(line string) string {
@@ -305,7 +305,7 @@ func newHomeEnv(old, own, name string) string {
 	}
 	for _, l := range machineLines(own) {
 		switch envKey(l) {
-		case "SERVERA_NODE_NAME", "SERVERA_SERVER_URL", "SERVERA_WITNESS", "SERVERA_NO_PUBLIC_ADDRESS":
+		case "SERVERA_NODE_NAME", "SERVERA_SERVER_URL", "SERVERA_WITNESS", "SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_NODE_ID", "SERVERA_INSTALLATION_URL":
 		default:
 			out = append(out, l)
 		}
@@ -314,7 +314,7 @@ func newHomeEnv(old, own, name string) string {
 }
 
 // workerEnv is what is left of an old home's .env once it is an ordinary server.
-func workerEnv(old, serverURL string, public bool) string {
+func workerEnv(old, serverURL, id, url string, public bool) string {
 	out := []string{"# This server was the installation's home until it moved. Its old settings are in /var/lib/servera/home/kept until the copy is deleted."}
 	for _, l := range machineLines(old) {
 		if k := envKey(l); k != "SERVERA_NODE_NAME" && k != "SERVERA_NO_PUBLIC_ADDRESS" {
@@ -324,7 +324,8 @@ func workerEnv(old, serverURL string, public bool) string {
 	if m := envValue(old, "SERVERA_ACME_EMAIL"); m != "" {
 		out = append(out, "SERVERA_ACME_EMAIL="+m)
 	}
-	out = append(out, "SERVERA_SERVER_URL="+serverURL)
+	// What this server is in the installation, for Servera for Mac where this is its virtual machine.
+	out = append(out, "SERVERA_SERVER_URL="+serverURL, "SERVERA_NODE_ID="+id, "SERVERA_INSTALLATION_URL="+url)
 	if !public {
 		out = append(out, "SERVERA_NO_PUBLIC_ADDRESS=1")
 	}

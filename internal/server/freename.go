@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -226,6 +227,8 @@ func (s *Server) namesSend(ctx context.Context, network, path string, in, out an
 	}
 	req.Header.Set("X-Api-User", label)
 	req.Header.Set("X-Api-Key", s.cfg.FreeNameKey)
+	// The names service refuses a home older than the one it knows (ADR 0115).
+	req.Header.Set("X-Servera-Term", strconv.FormatInt(s.home().Term, 10))
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("the names service at %s: %w", s.cfg.NamesURL, err)

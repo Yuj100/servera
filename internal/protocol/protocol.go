@@ -166,6 +166,8 @@ type DesiredState struct {
 	Takeover *Takeover `json:"takeover,omitempty"`
 	// Tunnel is the Cloudflare Tunnel connector the node runs (ADR 0086); nil: none.
 	Tunnel *Tunnel `json:"tunnel,omitempty"`
+	// EdgeMark tells this server's edge from the others' (EdgeMarkHeader).
+	EdgeMark string `json:"edgeMark,omitempty"`
 	// BehindTunnel: requests reach the edge through the tunnel's connector, on servera-system. The
 	// edge believes that network's forwarded headers and sends HTTP requests on to HTTPS.
 	BehindTunnel bool `json:"behindTunnel,omitempty"`
@@ -540,6 +542,9 @@ type Route struct {
 	// answers 503 at once, saying so, instead of trying the replicas for seconds and failing with
 	// an empty 502. Upstreams are empty. Sent only to agents with FeatureUnavailable.
 	Unavailable bool `json:"unavailable,omitempty"`
+	// Inside: only containers in this server's environment networks are served, never a visitor who
+	// comes in at the server's own address (ADR 0115).
+	Inside bool `json:"inside,omitempty"`
 }
 
 // RateLimit is how many requests one client address may make in a sliding window (ADR 0063).
@@ -711,6 +716,8 @@ const (
 	RequestStartHomeReceiver = "start_home_receiver"
 	// RequestHomeCopy says what an old home still keeps on this server; with Delete it is deleted.
 	RequestHomeCopy = "home_copy"
+	// RequestCheckEdge looks from this server whether another one's edge answers (CheckEdgeRequest).
+	RequestCheckEdge = "check_edge"
 	// RequestFetchFiles checks out a commit and returns a folder's files: a function's code from
 	// a repository (ADR 0067).
 	RequestFetchFiles = "fetch_files"
@@ -739,7 +746,17 @@ type StartHomeMoveRequest struct {
 	// The old one, this server.
 	FromID     string `json:"fromId"`
 	FromPublic bool   `json:"fromPublic"` // it has an address the others can dial
-	Version    string `json:"version"`
+	// URL is the dashboard's address, for what runs beside the agent there (Servera for Mac).
+	URL     string `json:"url,omitempty"`
+	Version string `json:"version"`
+}
+
+// CheckEdgeRequest asks a server to look at another one's edge as a visitor from elsewhere would.
+type CheckEdgeRequest struct {
+	Address string `json:"address"` // ip:port
+	Host    string `json:"host"`
+	// Insecure: the installation makes its own certificates, which nobody outside trusts.
+	Insecure bool `json:"insecure,omitempty"`
 }
 
 // StartHomeReceiverRequest starts the receiving end.
@@ -838,6 +855,9 @@ type HTTPMetricsRequest struct {
 // DomainCheckPath is what the control plane asks a domain for to see whether it leads here through
 // Cloudflare. The edge answers it in the app's place, and it counts as nobody's visit.
 const DomainCheckPath = "/.well-known/servera/check"
+
+// EdgeMarkHeader is where an edge says which server's it is (DesiredState.EdgeMark), on DomainCheckPath.
+const EdgeMarkHeader = "Servera-Edge"
 
 // HTTPLatencyBoundsMS are the upper bounds of the latency histogram buckets; one more
 // bucket counts slower requests. Buckets from several nodes add up.

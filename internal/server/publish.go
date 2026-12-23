@@ -289,6 +289,9 @@ func (s *Server) failPublish(w http.ResponseWriter, err error) {
 func (s *Server) publishUnder(ctx context.Context, target domainPair) error {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	c, err := s.publishClient(ctx)
 	if err != nil {
 		return err
@@ -424,6 +427,9 @@ func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
 func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	c, err := s.publishClient(ctx)
 	if err != nil {
 		return err
@@ -505,6 +511,9 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 func (s *Server) makePrivate(ctx context.Context) error {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	back := s.privateNames()
 	if back == nil {
 		return errPublish{"this installation was not published from here"}
@@ -621,8 +630,8 @@ func (s *Server) settleDoor(ctx context.Context) error {
 	}
 	d := *cur
 	if d.Redeploy {
-		if s.freeDoor() && s.storageEnabled() {
-			if s.storageInside() {
+		if (s.freeDoor() || d.Inside) && s.storageEnabled() {
+			if !d.Inside && s.storageInside() {
 				return nil // not open yet: the apps stay with what works
 			}
 			if d.Switched == nil {
@@ -659,7 +668,7 @@ func (s *Server) redeployDoor(ctx context.Context) error {
 	if later, err := s.redeployForAddresses(ctx, d.Switched); err != nil || later {
 		return err
 	}
-	d.Redeploy, d.Switched = false, nil
+	d.Redeploy, d.Switched, d.Inside = false, nil, false
 	return s.keepDoor(ctx, d)
 }
 

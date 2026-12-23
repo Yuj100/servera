@@ -161,7 +161,9 @@ func publishFreeOf(ctx context.Context, c *cfClient, name string) *publishFree {
 // have another address on the network.
 func (s *Server) edgeHost(ctx context.Context, tunnel string) (string, map[string]any) {
 	lookup := s.lookupEdge
-	if lookup == nil {
+	if s.addressMoves() { // the connector is on another server, whose edge cannot be looked up from here
+		lookup = func(context.Context) (string, error) { return "", nil }
+	} else if lookup == nil {
 		lookup = func(ctx context.Context) (string, error) {
 			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
@@ -353,6 +355,9 @@ func (s *Server) keepFreeDoor(ctx context.Context, st *tunnelState, free freeDoo
 // it comes back after a long time off.
 func (s *Server) pointFreeName(ctx context.Context, st *tunnelState) error {
 	target := st.Free.Subdomain
+	if d := s.doorNow.Load(); d != nil && d.PointedAt != nil {
+		return nil // it leads to the home itself now; this way in is only for those who have the old answer
+	}
 	s.tunnel.mu.Lock()
 	recent := s.tunnel.target == target && time.Since(s.tunnel.free.pointed) < 24*time.Hour
 	s.tunnel.mu.Unlock()

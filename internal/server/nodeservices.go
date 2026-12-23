@@ -79,6 +79,8 @@ type NodeContents struct {
 	Deleted []string `json:"deleted" nullable:"false"`
 	// OnlyBackups is how many backups have no copy anywhere but on this server.
 	OnlyBackups int `json:"onlyBackups"`
+	// Emptying is set once everything on the server was asked to move to another.
+	Emptying *NodeEmptying `json:"emptying,omitempty"`
 	// Reported is false for a server that has not said what runs on it since Servera started.
 	Reported bool `json:"reported"`
 }
@@ -119,6 +121,11 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 		return out, err
 	}
 	out.Volumes = vols
+	if e, err := s.emptying(ctx); err != nil {
+		return out, err
+	} else if e != nil && e.NodeID == nodeID {
+		out.Emptying = &e.NodeEmptying
+	}
 	out.Deleted, out.OnlyBackups, err = s.store.onlyOnNode(ctx, nodeID)
 	return out, err
 }

@@ -22,7 +22,7 @@ func TestTheNewHomesSettings(t *testing.T) {
 			t.Errorf("new home: %s = %q, want %q", key, v, want)
 		}
 	}
-	left := workerEnv(old, "http://10.127.0.2:51880", false)
+	left := workerEnv(old, "http://10.127.0.2:51880", "n1", "https://servera.example.com", false)
 	for key, want := range map[string]string{"SERVERA_SECRET_KEY": "", "SOMETHING_NEW": "", "SERVERA_NODE_TOKEN": "t-old", "SERVERA_SERVER_URL": "http://10.127.0.2:51880",
 		"SERVERA_NO_PUBLIC_ADDRESS": "1", "SERVERA_NODE_NAME": "", "SERVERA_AGENT_IMAGE": "a-old"} {
 		if v := envValue(left, key); v != want {
@@ -91,5 +91,30 @@ func TestDifferentNamesWhatDiffers(t *testing.T) {
 	}
 	if d := different(a, map[string]string{"t": "2", "u": "1"}); !strings.Contains(d, "t") {
 		t.Errorf("does not name the table: %q", d)
+	}
+}
+
+// A Mac whose app does not know that a home can move keeps its home until it is updated.
+func TestAnOldMacAppKeepsItsHome(t *testing.T) {
+	dir := t.TempDir()
+	vendor := func(name string) string {
+		p := filepath.Join(dir, "vendor")
+		if err := os.WriteFile(p, []byte(name+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const mac = "SERVERA_DOOR=none\n"
+	if !oldMacApp(mac, dir, vendor("Apple Inc.")) {
+		t.Error("an old app's virtual machine may be moved away from")
+	}
+	if oldMacApp(mac, dir, vendor("Hetzner")) || oldMacApp("SERVERA_DOOR=\n", dir, vendor("Apple Inc.")) || oldMacApp(mac, dir, filepath.Join(dir, "none")) {
+		t.Error("something else is taken for a Mac")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mac-helper"), []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if oldMacApp(mac, dir, vendor("Apple Inc.")) {
+		t.Error("an app that knows is held up")
 	}
 }

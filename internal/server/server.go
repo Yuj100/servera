@@ -154,11 +154,17 @@ type Server struct {
 	homeMoveMu     sync.Mutex                  // one change of the stored move at a time
 	startedAt      time.Time                   // when this control plane started
 	holdUntil      atomic.Int64                // nothing long starts before then (Unix ns)
+	empty          emptier                     // a server whose services all move away (nodeempty.go)
+	addressProblem atomic.Pointer[string]      // what keeps the installation's address from moving to the home
 	longRequests   atomic.Int64                // requests under way that start long work
 	stop           context.CancelCauseFunc     // ends Run
 	publishing     sync.Mutex                  // one Publish or Stop Publishing at a time (publish.go)
 	// through asks a name through Cloudflare, unless a test, which has none, says how.
 	through func(context.Context, string) error
+	// askMark asks which edge answers for a host, as through does (nodenames.go).
+	askMark func(context.Context, string) (string, error)
+	// lookEdge looks at an edge from here, as through does (joinhome.go).
+	lookEdge func(context.Context, protocol.CheckEdgeRequest) error
 	// lookupEdge says where the edge is on the network, as through does (freedoor.go).
 	lookupEdge func(context.Context) (string, error)
 	// lookupDNS is asked instead of the public resolvers in tests.
@@ -235,6 +241,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	s.monitors = newMonitorTracker()
 	s.platform = newPlatformMonitor()
 	s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
+	s.empty.kick = make(chan struct{}, 1)
 	s.accountLimiter = newLimiter(20, 15*time.Minute)
 	s.passkeyLimiter = newLimiter(60, time.Minute)
 	s.proxies = newTrustedProxies(edgeHost)
@@ -322,6 +329,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runDomainMoves(ctx)
 	go s.runFreeName(ctx)
 	go s.runTunnel(ctx)
+	go s.runHomeAddress(ctx)
 	s.recoverMigrations(ctx)
 	s.recoverMoves(ctx)
 	s.recoverBucketRestores(ctx)
@@ -369,6 +377,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	go s.runHomeWatch(ctx)
+	go s.runEmptying(ctx)
 	go s.runBucketJanitor(ctx)
 	go s.runBucketMirror(ctx)
 	go s.serveStorageGateway(ctx)

@@ -208,3 +208,22 @@ func TestEdgeAnswersDomainChecks(t *testing.T) {
 		t.Error("checks are answered where nothing is served")
 	}
 }
+
+// A route for the apps alone is matched by where the request comes from, beside the one visitors get at
+// the same name; without a network of apps there is none (ADR 0115).
+func TestRenderInsideRoute(t *testing.T) {
+	routes := []protocol.Route{
+		{Host: "s3.example.com", Upstreams: []string{"store:80"}, TLS: "acme"},
+		{Host: "s3.example.com", Upstreams: []string{"store:80"}, TLS: "none", Inside: true},
+	}
+	e := &Edge{Inside: []string{"10.129.3.0/24", "10.129.4.0/24"}}
+	raw, _ := json.Marshal(e.render(routes))
+	want := `{"host":["s3.example.com"],"not":[{"remote_ip":{"ranges":["10.129.3.1/32","10.129.4.1/32"]}}],"remote_ip":{"ranges":["10.129.3.0/24","10.129.4.0/24"]}}`
+	if strings.Count(string(raw), want) != 1 {
+		t.Errorf("no route for the apps:\n%s", raw)
+	}
+	e.Inside = nil
+	if raw, _ := json.Marshal(e.render(routes[1:])); strings.Contains(string(raw), "store:80") {
+		t.Errorf("served to everybody:\n%s", raw)
+	}
+}

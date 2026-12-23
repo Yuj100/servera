@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Huginn template.** Agents that watch websites, feeds and APIs and act on what they find, in one
+  step: Huginn with its workers on a Postgres of its own. Its admin gets a generated password, and
+  its sign-up page asks for a generated invitation code.
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

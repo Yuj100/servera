@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.48 (2026-12-24)
+
 ### Added
 
 - **Cron jobs that call a URL.** + → Cron Job takes a URL: say when, and Servera sends the request,

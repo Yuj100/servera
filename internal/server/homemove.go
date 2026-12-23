@@ -334,6 +334,9 @@ func (s *Server) endHomeMove(ctx context.Context, attempt, state, why string) {
 	s.holdUntil.Store(0)
 	if _, err := s.changeHomeMove(ctx, attempt, func(m *homeMoveRecord) {
 		now := time.Now().UTC()
+		if why != "" && !strings.HasPrefix(why, m.FromName) && !strings.HasPrefix(why, m.ToName) { // a sentence of its own
+			why = strings.ToUpper(why[:1]) + why[1:]
+		}
 		m.State, m.Error, m.EndedAt, m.WaitsFor, m.Detail, m.Percent = state, why, &now, nil, "", 0
 		m.Left = state != homeMoveDone
 		if state == homeMoveDone {

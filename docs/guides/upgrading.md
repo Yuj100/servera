@@ -173,13 +173,16 @@ keeps running and answers to `<name>.servera.internal`. If nobody did:
 
 1. Stop the service, and find in the activity log who made it.
 2. Upgrade every server.
-3. Give the servers it ran on new tokens. For the control plane's server, put a new random
-   `SERVERA_NODE_TOKEN` in `/opt/servera/.env` and run
-   `cd /opt/servera && sudo docker compose --env-file .env up -d`. For another one, take **New Join
-   Command…** from its **⋯** menu under **Servers** and run the command there.
-4. Have everyone who used the dashboard since the service was made sign out everywhere
-   ([account security](account-security.md)), and change the secrets of the services on those servers. Whoever controlled the service may have had the whole server: when the
-   activity log or the server's own logs show anything you cannot explain, install it anew.
+3. On the server Servera runs on, run `sudo /opt/servera/rotate-secrets.sh --sign-out`. It replaces
+   Servera's own secrets and that server's token, and signs everyone out, you too
+   ([what it does](disaster-recovery.md#replacing-the-installations-secrets)). For every other server
+   the service ran on, take **New Join Command…** from its **⋯** menu under **Servers** and run the
+   command there.
+4. Delete the API tokens that were used since the service was made and create new ones
+   ([account security](account-security.md)), and change the secrets of the services on those servers.
+
+Whoever controlled the service may have had the whole server: when the activity log or the server's own
+logs show anything you cannot explain, install it anew.
 
 ## Private images
 
@@ -197,8 +200,8 @@ A server takes upgrades started from the dashboard only from Servera's registry 
 current images came from ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). To move an
 installation to a mirror, name it on every server: add its image prefix to `/opt/servera/.env`, such as
 `SERVERA_UPGRADE_REGISTRY=registry.example.com/servera` for `registry.example.com/servera-agent`, and run
-`cd /opt/servera && sudo docker compose --env-file .env up -d servera-agent`. Or upgrade each server once by hand with
-`upgrade.sh --registry registry.example.com/servera`; from then on it is the current one.
+`cd /opt/servera && sudo docker compose --env-file .env up -d servera-agent`. Or upgrade each server once
+by hand with `upgrade.sh --registry registry.example.com/servera`; from then on it is the current one.
 
 ## Verifying images
 

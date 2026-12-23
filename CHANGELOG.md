@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
+  pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

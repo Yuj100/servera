@@ -52,7 +52,8 @@ func dbShell(template string) ([]string, error) {
 }
 
 func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	needs := "member"
+	sv, env, err := s.serviceCtx(r, needs, true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -60,7 +61,8 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	// A shell in a database is a superuser's: writing to it is an admin's, as in the database
 	// browser (ADR 0042).
 	if sv.Kind == "database" {
-		if err := s.authorizeProject(r, sv.ProjectID, "admin"); err != nil {
+		needs = "admin"
+		if err := s.authorizeProject(r, sv.ProjectID, needs); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -114,28 +116,27 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	defer ws.CloseNow()
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Hour)
 	defer cancel()
-	// A session ends when its token is revoked, and one in a database with its yes: after an hour, or
-	// when a person takes it back (ADR 0108). Only the command does: the connection still says why.
+	// A session ends when its token is revoked or its person signed out, deactivated or without the role,
+	// and one in a database with its yes: after an hour, or when a person takes it back (ADR 0108). Only
+	// the command does: the connection still says why.
 	work, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	yes, asked := approvedBy(r.Context())
-	if p := principal(r.Context()); p.Kind == "token" {
-		go func() {
-			look := time.NewTicker(2 * time.Second)
-			defer look.Stop()
-			for {
-				select {
-				case <-work.Done():
+	go func() {
+		look := time.NewTicker(2 * time.Second)
+		defer look.Stop()
+		for {
+			select {
+			case <-work.Done():
+				return
+			case <-look.C:
+				if why := s.accessOver(r, &sv.ProjectID, needs, yes); why != nil {
+					stop(why)
 					return
-				case <-look.C:
-					if why := s.store.sessionOver(work, p.Scope.TokenID, yes); why != nil {
-						stop(why)
-						return
-					}
 				}
 			}
-		}()
-	}
+		}
+	}()
 
 	out := make(chan execMsg, 256)
 	send, wait, err := s.hub.Interactive(work, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
@@ -238,6 +239,53 @@ func (s *Store) sessionOver(ctx context.Context, token uuid.UUID, yes approval) 
 		return sessionEnd{errors.New("the yes for this was taken back. Do not try another way.")}
 	}
 	return nil
+}
+
+// accessOver tells why the person behind an open session or stream may not go on with it: signed out,
+// deactivated, or without the role it needs on the project (nil: none asked). nil while they may, and
+// while that cannot be read.
+func (s *Server) accessOver(r *http.Request, project *uuid.UUID, min string, yes approval) error {
+	p := principal(r.Context())
+	if p.Kind == "token" {
+		if why := s.store.sessionOver(r.Context(), p.Scope.TokenID, yes); why != nil {
+			return why
+		}
+	} else if stands, err := s.store.sessionStands(r.Context(), p.UserID, currentSessionHash(r), time.Time{}); err == nil && !stands {
+		return sessionEnd{errors.New("you are signed out: sign in again")}
+	}
+	if project == nil {
+		return nil
+	}
+	if err := s.authorizeProject(r, *project, min); errors.Is(err, ErrNotFound) || errors.Is(err, errForbidden) {
+		return sessionEnd{errors.New("you no longer have access to this service")}
+	}
+	return nil
+}
+
+// streamLook is how often an open stream asks again whether its person may read it.
+const streamLook = 5 * time.Second
+
+// whileAllowed is r, cancelled once its person may not go on (accessOver): a stream opened before an
+// account was deactivated ends with the account.
+func (s *Server) whileAllowed(r *http.Request, project *uuid.UUID, min string) (*http.Request, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(r.Context())
+	r = r.WithContext(ctx)
+	go func() {
+		look := time.NewTicker(streamLook)
+		defer look.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-look.C:
+				if s.accessOver(r, project, min, approval{}) != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return r, cancel
 }
 
 // ---- restart, down, environment and volume deletion, cron -----------------------------------------

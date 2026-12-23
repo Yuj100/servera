@@ -163,8 +163,9 @@ authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
 
 - **Users**: a provisioned address that already has an account is linked to it; others get an
   account without a password, which signs in through the provider. Deactivating a user (or deleting
-  it) disables the account: its sessions end, its API tokens stop working, and it cannot sign in
-  until the provider activates it again. Accounts are never deleted: who deployed what stays in the
+  it) disables the account: its sessions end, with the [Team only](domains.md#only-the-team) domains
+  and the shells they opened, its API tokens stop working, and it cannot sign in until the provider
+  activates it again. Accounts are never deleted: who deployed what stays in the
   Activity Log.
 - **Groups**: pushed groups feed the same mapping as sign-in groups, applied as soon as the provider
   sends a change.

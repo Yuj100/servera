@@ -25,6 +25,9 @@ How to write an entry:
 - **Docling Serve template.** PDF, Office and HTML files turned into Markdown or JSON for LLMs in one
   step, for Dify, Langflow, n8n or your own code, with a page to try it on. Every conversion asks for
   a generated key.
+- **PhotoPrism template.** A photo library with search, faces and places in one step, for the photos
+  you upload from the browser or over WebDAV, on a MariaDB of its own. Its admin gets a generated
+  password.
 
 ### Fixed
 

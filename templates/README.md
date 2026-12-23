@@ -171,6 +171,7 @@ belong to their owners and only name the app a template deploys.
 | AnythingLLM | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/anything-llm.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
 | LiteLLM | its bullet-train mark, vectorized by [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/litellm.svg) (CC-BY-4.0), drawn as one shape so it shows as a one-color mark; the mark itself is LiteLLM's |
 | Phoenix | its mark from [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix/blob/main/plugins/claude/arize-phoenix/assets/logo.svg) (Elastic-2.0), drawn as one shape so it shows as a one-color mark |
+| Cap | its logo from [tiagozip/cap](https://github.com/tiagozip/cap/blob/main/docs/public/logo.png) (Apache-2.0), redrawn as a one-color mark |
 | Crawl4AI | its mark from [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/static/assets/logo.png) (Apache-2.0), redrawn as a one-color mark |
 | LightRAG | its logo from [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG/blob/main/lightrag_webui/src/assets/logo.svg) (MIT), drawn as it is |
 | LocalAI | a generic processor mark, Lucide's [cpu](https://lucide.dev/icons/cpu) (ISC): LocalAI's own mark is not licensed for use as an app icon |
@@ -188,6 +189,10 @@ belong to their owners and only name the app a template deploys.
 | Hasura | Simple Icons 16.40.0 |
 | OpenList | a generic file tree mark, Lucide's [folder-tree](https://lucide.dev/icons/folder-tree) (ISC): OpenList's own logo is [CC BY-NC-SA 4.0](https://github.com/OpenListTeam/Logo), which does not allow commercial use |
 | RSSHub | its logo from [DIYgod/RSSHub](https://github.com/DIYgod/RSSHub/blob/master/lib/assets/logo.svg) (AGPL-3.0), drawn as it is |
+| Huginn | its icon from [huginn/huginn](https://github.com/huginn/huginn/blob/master/media/huginn-icon.svg) (MIT), drawn as it is |
+| code-server | its icon from [coder/code-server](https://github.com/coder/code-server/blob/main/src/browser/media/favicon.svg) (MIT) |
+| Docling Serve | its logo from [docling-project/docling-serve](https://github.com/docling-project/docling-serve/blob/main/ui/public/logo.svg) (MIT), without the small bitmap that shades it |
+| PhotoPrism | a generic photos mark, Lucide's [images](https://lucide.dev/icons/images) (ISC): PhotoPrism's [brand guidelines](https://www.photoprism.app/trademark) do not allow its own logo here |
 
 ## Adding a template
 

@@ -25,6 +25,19 @@ How to write an entry:
   too, in the environment you name or are linked to ([guide](docs/guides/cron-jobs.md#requests)).
 - **A schedule from the start, from a terminal too.** `servera add` with `--cron`, and `create-service`
   with `cronSchedule`, put a repository or an image on a schedule, deployed in that one environment.
+- **Huginn template.** Agents that watch websites, feeds and APIs and act on what they find, in one
+  step: Huginn with its workers on a Postgres of its own. Its admin gets a generated password, and
+  its sign-up page asks for a generated invitation code.
+- **code-server template.** VS Code in the browser in one step, with a terminal and a home folder
+  that stays, to write and run code from any machine. It asks for a generated password.
+- **Docling Serve template.** PDF, Office and HTML files turned into Markdown or JSON for LLMs in one
+  step, for Dify, Langflow, n8n or your own code, with a page to try it on. Every conversion asks for
+  a generated key.
+- **PhotoPrism template.** A photo library with search, faces and places in one step, for the photos
+  you upload from the browser or over WebDAV, on a MariaDB of its own. Its admin gets a generated
+  password.
+- **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
+  pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
 
 ### Changed
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,10 +156,23 @@ func (s *Server) joinCommand(n Node, token string) string {
 	if releaseCheckable(s.cfg.Version) {
 		cmd += " --version v" + strings.TrimPrefix(s.cfg.Version, "v")
 	}
+	cmd += s.registryFlag()
 	if !n.Public {
 		cmd += " --no-public-address"
 	}
 	return cmd
+}
+
+var ownServerImage = regexp.MustCompile(`^([a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9_.-]+)*/servera)-server$`)
+
+// registryFlag has a new server install from the mirror this installation runs from: an agent takes
+// upgrades from where its image came from (ADR 0117).
+func (s *Server) registryFlag() string {
+	m := ownServerImage.FindStringSubmatch(imageRepo(s.cfg.Image))
+	if m == nil || m[1] == "ghcr.io/servera-build/servera" || strings.HasPrefix(m[1], "localhost:") {
+		return "" // Servera's own, or one only this server reaches
+	}
+	return " --registry " + m[1]
 }
 
 // rotateNodeToken issues a new token for an existing node (e.g. after reinstalling the

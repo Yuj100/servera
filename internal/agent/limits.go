@@ -4,11 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
-	"strings"
 
-	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
@@ -134,16 +131,12 @@ func needsProof(kind string) bool {
 	return kind == protocol.RequestStartUpgrade || kind == protocol.RequestStartHomeMove || kind == protocol.RequestStartHomeReceiver
 }
 
-var errNeedsProof = errors.New("this server's agent cannot tell that this is its control plane, which has not proven itself and is reached over plain ws://: update Servera on the control plane's server first, or run upgrade.sh here")
+var errNeedsProof = errors.New("this server's agent cannot tell that this is its control plane: it is reached over plain ws://, and this one has not proven itself or an earlier one had not when it got this server's token. Update Servera on the control plane's server first, then give this server a new token (New Join Command… under Servers), or run upgrade.sh here")
 
-// certain reports whether what the agent is connected to at addr is its control plane for sure: it
-// proved itself, or its address says who it is, or Docker does.
-func certain(sealed bool, addr string) bool {
-	if sealed || vouched(addr) {
-		return true
-	}
-	u, err := url.Parse(addr)
-	return err == nil && model.OwnContainer(strings.TrimSuffix(u.Hostname(), "."+systemNetwork))
+// certain reports whether what the agent is connected to at addr is its control plane for sure: its
+// address says who it is, or it proved itself with a token that went to nobody else.
+func (c *controlPlane) certain(sealed bool, addr string) bool {
+	return vouched(addr) || sealed && !c.shown.Load()
 }
 
 // mayAsk says why a request is not carried out, if so.

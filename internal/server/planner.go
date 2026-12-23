@@ -109,6 +109,15 @@ func serviceAliases(slug string, extra []string, railway bool) []string {
 	return out
 }
 
+// privateName is the name a container beside a service finds it by. One of Servera's own is not given
+// in its bare form.
+func privateName(slug string) string {
+	if model.ReservedName(slug) {
+		return slug + ".servera.internal"
+	}
+	return slug
+}
+
 // planDeployment is a running deployment with everything the planner needs.
 type planDeployment struct {
 	Deployment

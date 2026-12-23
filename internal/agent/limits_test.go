@@ -210,7 +210,7 @@ func TestServeraChangesOnlyForACertainControlPlane(t *testing.T) {
 		"ws://servera.example.com/api/agent/connect":                false,
 		"ws://servera-server.example.com:8080/api/agent/connect":    false,
 	} {
-		if certain(false, addr) != want || !certain(true, addr) {
+		if c := (&controlPlane{}); c.certain(false, addr) != want || !c.certain(true, addr) {
 			t.Errorf("%s: certain %v", addr, !want)
 		}
 	}

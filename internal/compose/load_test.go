@@ -178,6 +178,34 @@ services:
 	if err == nil || !strings.Contains(err.Error(), "the service web has no image here: it extends one of common.yml") {
 		t.Errorf("a service that is all in another file: %v", err)
 	}
+
+	// What a service misses through another is said of it too, also where that one is not imported.
+	p, err = Parse(context.Background(), []byte(`
+services:
+  base: {image: x, profiles: [never], extends: {service: logged, file: common.yml}}
+  middle: {extends: base, profiles: !reset []}
+  web: {extends: middle}
+  other: {image: y}
+`), nil, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasNote(service(t, p, "middle"), "extends: common.yml") || !hasNote(service(t, p, "web"), "extends: common.yml") || hasNote(service(t, p, "other"), "extends") {
+		t.Errorf("notes: %+v", p.Services)
+	}
+}
+
+// A config or a secret is called what its author likes.
+func TestAConfigCalledExtends(t *testing.T) {
+	for _, text := range []string{
+		"services: {web: {image: x, configs: [extends]}}\nconfigs: {extends: {file: ./a}}",
+		"services: {web: {image: x, secrets: [extends]}}\nsecrets: {extends: {file: ./a}}",
+		"x-a: &a {extends: {file: ./a}}\nservices: {web: {image: x, configs: [extends], extends: {service: b, file: c.yml}}}\nconfigs: *a",
+	} {
+		if _, err := Parse(t.Context(), []byte(text), nil, opts()); err != nil {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
 }
 
 // TestVariablesAreThePersonsOwn: the environment of the process is nobody's value.

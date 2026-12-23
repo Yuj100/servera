@@ -15,12 +15,43 @@ How to write an entry:
 
 ## Unreleased
 
+### Upgrade notes
+
+- **Team only domains ask for a sign-in as often as the dashboard does.** For people who sign in through
+  an identity provider that is every day instead of every week. Signing out of the dashboard also ends
+  their sign-in on those domains, and the shells they have open.
+- **A service whose image is an image ID needs a name.** With `sha256:…`, or the digits `docker images`
+  prints, as its image it keeps running, but cannot be deployed and none of its settings can be saved
+  until its image is a name such as `nginx:1.29`.
+- **The first build of each service takes longer.** Every cache mount of a Dockerfile starts empty, and
+  every build command runs once more.
+- **Servera's own names are taken.** A new alias such as `servera-server` is refused. If the upgrade says
+  that a service already has such a name and nobody you know chose it, read
+  [A service with one of Servera's names](docs/guides/upgrading.md#a-service-with-one-of-serveras-names).
+- **Moving to a mirror is decided on each server.** Name it in `SERVERA_UPGRADE_REGISTRY` there before you
+  upgrade from the dashboard ([Private images](docs/guides/upgrading.md#private-images)).
+- **Servers that reach Servera over `http://`** should get a new token after the upgrade, unless you trust
+  the network between them ([guide](docs/guides/upgrading.md#upgrade-the-other-servers)).
+
 ### Security
 
+- **A server obeys only its own Servera.** A service could be given the name of one of Servera's own
+  containers and be taken for it while the real one was stopped, which could give its owner the whole
+  server. Those names are refused now, a server finds Servera's containers without going by name, and
+  Servera proves itself to each server before the server says or does anything. An upgrade runs only
+  Servera's own images. ([details](docs/adr/0117-the-agent-knows-its-control-plane.md))
+- **A deactivated account is out at once.** It could still open Team only domains for up to a week, and
+  a shell it had open stayed open. Both end now, also with signing out and with a password reset. A
+  connection a page of such a domain already has open lasts until it is closed.
+- **A build cache belongs to one service.** A Dockerfile could be written so that it used another
+  service's cache mounts, and so changed what that one builds. The layers of build commands are kept
+  apart too.
+- **A service runs no image that another one built.** Naming its ID was enough. An image source is a
+  name now, not an ID.
 - **Importing a Compose file opens no other file.** A Compose file could name files (`label_file`,
   `extends` with a `file`) that Servera then looked for on its own server, and any member could import
   one. These are left out now, and the import says so. A file that grows far beyond its size through
-  aliases, variables or port ranges is refused.
+  aliases, variables or port ranges is refused; its port ranges may name 65,536 ports together.
 - **An upload to a service has to be a `.tar.gz`.** Anything else was kept until its build failed; it
   is refused at once now.
 

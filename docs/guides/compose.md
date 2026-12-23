@@ -18,8 +18,10 @@ logs, domain, scaling and backups. Official database images become managed datab
 Paste the file, choose it, drop it anywhere on the page, or paste only a link to it: it is fetched.
 A GitHub page link (`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file.
 Files are at most 256 KiB, and one that becomes far larger once its aliases, `extends`, variables
-and port ranges are written out is refused. Once the file can be read, the map of what it becomes
-stands beside it; on a phone, **File** and **Map** switch between them.
+and port ranges are written out is refused. All port ranges together may name 65,536 ports, a range
+counted once for each service and protocol that has it: shorten the ranges of a media server to what
+it needs. Once the file can be read, the map of what it becomes stands beside it; on a phone, **File**
+and **Map** switch between them.
 
 ## Before you import
 
@@ -85,9 +87,9 @@ contents in a variable), the server's own directories (`/sys`, `/var/run`), the 
 `network_mode`, `privileged`, `cap_add`, devices and GPUs, `secrets` and `configs`, `env_file`,
 `label_file`, `pre_start`, healthcheck commands, routing labels and a database's own `command`. An
 import is the one file you give: no other file is opened. A service that `extends` one of another
-file keeps what this file says of it; one that has its image only there cannot be imported until you
-put that service into this file. A volume two services mount is
-one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
+file, itself or through another service here, keeps what this file says of it; one that has its image
+only there cannot be imported until you put that service into this file. A volume two services mount
+is one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
 `/etc/timezone` are not needed: set `TZ` to give a service a time zone. Every service joins the
 project's one private network. `user`, `working_dir` and `shm_size` are carried, as the service's
 **User**, **Working directory** and **Shared memory** settings; a `user` that is not a name or ID

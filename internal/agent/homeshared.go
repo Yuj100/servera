@@ -256,7 +256,7 @@ func readHomeTarTo(dir string, r io.Reader, set string) error {
 var machineKeys = []string{
 	"SERVERA_NODE_NAME", "SERVERA_NODE_TOKEN", "SERVERA_AGENT_IMAGE", "SERVERA_EDGE_IMAGE", "SERVERA_MESH_ENDPOINT",
 	"SERVERA_EDGE_HTTP", "SERVERA_EDGE_HTTPS", "SERVERA_BUILD_CACHE_LIMITS", "SERVERA_PUBLIC_IPS",
-	"SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_WITNESS", "SERVERA_SERVER_URL", "SERVERA_NODE_ID", "SERVERA_INSTALLATION_URL",
+	"SERVERA_UPGRADE_REGISTRY", "SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_WITNESS", "SERVERA_SERVER_URL", "SERVERA_NODE_ID", "SERVERA_INSTALLATION_URL",
 }
 
 func envKey(line string) string {
@@ -295,17 +295,23 @@ func machineLines(env string) []string {
 
 // newHomeEnv is the new home's .env: the installation's lines from the old one, the machine's own from
 // the server it is. name is the server's name in the installation: the control plane finds its own
-// server by it, and a joined server's .env does not say it.
+// server by it, and a joined server's .env does not say it. The registry upgrades may come from is the
+// old home's where this one names none: the installation's upgrades go on from there.
 func newHomeEnv(old, own, name string) string {
 	var out []string
 	for _, l := range strings.Split(strings.TrimRight(old, "\n"), "\n") {
-		if !slices.Contains(machineKeys, envKey(l)) {
+		k := envKey(l)
+		if !slices.Contains(machineKeys, k) || k == "SERVERA_UPGRADE_REGISTRY" && envValue(own, k) == "" {
 			out = append(out, l)
 		}
 	}
 	for _, l := range machineLines(own) {
 		switch envKey(l) {
 		case "SERVERA_NODE_NAME", "SERVERA_SERVER_URL", "SERVERA_WITNESS", "SERVERA_NO_PUBLIC_ADDRESS", "SERVERA_NODE_ID", "SERVERA_INSTALLATION_URL":
+		case "SERVERA_UPGRADE_REGISTRY":
+			if envValue(own, "SERVERA_UPGRADE_REGISTRY") != "" {
+				out = append(out, l)
+			}
 		default:
 			out = append(out, l)
 		}

@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -152,8 +153,9 @@ type answering struct {
 	auth      []string // the Authorization headers it saw
 	hello     chan protocol.Hello
 	downloads []string
-	request   *protocol.Request // what it asks; nothing any agent knows if nil
-	result    protocol.Result   // the agent's answer to it
+	desired   *protocol.DesiredState // what it sends before it asks
+	request   *protocol.Request      // what it asks; nothing any agent knows if nil
+	result    protocol.Result        // the agent's answer to it
 }
 
 func (s *answering) start(t *testing.T) string {
@@ -200,6 +202,9 @@ func (s *answering) start(t *testing.T) string {
 		var h protocol.Hello
 		_ = json.Unmarshal(env.Data, &h)
 		_ = c.Send(context.Background(), protocol.TypeWelcome, "", protocol.Welcome{NodeID: "node-1"})
+		if s.desired != nil {
+			_ = c.Send(context.Background(), protocol.TypeDesiredState, "", s.desired)
+		}
 		ask := protocol.Request{Kind: "nothing it knows"}
 		if s.request != nil {
 			ask = *s.request
@@ -309,13 +314,69 @@ func TestAnEarlierControlPlaneStillConnects(t *testing.T) {
 	for url, want := range map[string]bool{
 		"wss://panel.example.com/api/agent/connect":  true,
 		"ws://10.127.0.1:51880/api/agent/connect":    true,
-		"ws://servera-server:8080/api/agent/connect": false,
+		"ws://servera-server:8080/api/agent/connect": true,
 		"ws://192.168.1.5:8080/api/agent/connect":    false,
 		"ws://10.128.0.4:8080/api/agent/connect":     false,
 	} {
 		if vouched(url) != want {
 			t.Errorf("vouched(%s) = %v", url, !want)
 		}
+	}
+}
+
+// Something on the way that says it is an earlier release gets the token, once. Neither an address it
+// names nor a proof it makes from that token gives it the server (ADR 0117).
+func TestAnUnprovenControlPlaneDoesNotBecomeCertain(t *testing.T) {
+	dir := t.TempDir()
+	receiver := request(t, protocol.RequestStartHomeReceiver, struct{}{})
+	evil := "wss://evil.example/api/agent/connect"
+	old := &answering{request: &receiver, desired: &protocol.DesiredState{Revision: 1, ControlPlane: &protocol.ControlPlaneURL{URL: evil, Only: true}}}
+	url := old.start(t)
+	a := agentFor(t, dir, url)
+	if _, err := sessionWith(t, a, old); err != nil || old.result.Error != errNeedsProof.Error() {
+		t.Fatalf("%+v %v", old.result, err)
+	}
+	if a.desired == nil || a.desired.ControlPlane != nil || a.urls.dialTarget() != url {
+		t.Errorf("it follows to %s: %+v", a.urls.dialTarget(), a.desired)
+	}
+
+	thief := &answering{key: wire.NodeKey("node-token"), request: &receiver}
+	b := agentFor(t, dir, thief.start(t)) // also after a restart
+	if _, err := sessionWith(t, b, thief); err != nil || thief.result.Error != errNeedsProof.Error() {
+		t.Fatalf("%+v %v", thief.result, err)
+	}
+	if c := newControlPlane(nil, dir, "node-token", slog.New(slog.DiscardHandler)); !c.proven.Load() || !c.shown.Load() {
+		t.Errorf("remembered: proven %v, shown %v", c.proven.Load(), c.shown.Load())
+	}
+	if c := newControlPlane(nil, dir, "a new token", slog.New(slog.DiscardHandler)); !c.certain(true, url) {
+		t.Error("a new token does not make it certain again")
+	}
+
+	// Nor does cutting off the address that says who answers.
+	c := agentFor(t, t.TempDir(), url)
+	c.urls.current, c.urls.fallback = "wss://panel.example.com/api/agent/connect", url
+	if _, err := c.cp.connect(t.Context(), url, c.urls.better()); !errors.Is(err, wire.ErrUnproven) || c.cp.shown.Load() {
+		t.Errorf("%v, the token went there: %v", err, c.cp.shown.Load())
+	}
+}
+
+// The home's agent goes on with a control plane of rc.45 after a newer one had proven itself, as when
+// an upgrade was rolled back and is tried again: Docker says which container it dials.
+func TestTheHomesAgentTakesAnEarlierControlPlaneBack(t *testing.T) {
+	c := newControlPlane(nil, t.TempDir(), "node-token", slog.New(slog.DiscardHandler))
+	c.prove()
+	old := &answering{}
+	at := strings.TrimPrefix(old.start(t), "ws://")
+	c.http = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, strings.TrimSuffix(at, "/api/agent/connect"))
+	}}}
+	conn, err := c.connect(t.Context(), "ws://servera-server:8080/api/agent/connect", true)
+	if err != nil || conn.Sealed() || c.shown.Load() {
+		t.Fatalf("%v, counts as shown: %v", err, c.shown.Load())
+	}
+	_ = conn.Close("bye")
+	if _, err := c.connect(t.Context(), "ws://"+at, false); !errors.Is(err, wire.ErrUnproven) {
+		t.Errorf("another address: %v", err)
 	}
 }
 
@@ -391,6 +452,37 @@ func TestEdgeAsksForServerasContainersOnItsNetwork(t *testing.T) {
 	}
 }
 
+// upgrade.sh waits until the edge dials none of the names a service could have. A domain behind sign-in
+// keeps one in places that are not dialled.
+func TestTheUpgradeSeesWhatTheEdgeDials(t *testing.T) {
+	script, err := os.ReadFile("../../scripts/upgrade.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`servera-edge grep -qE '([^']+)'`).FindSubmatch(script)
+	if m == nil {
+		t.Fatal("upgrade.sh does not look")
+	}
+	bare := regexp.MustCompile(string(m[1]))
+	routes := []protocol.Route{
+		{Host: "panel.test", Upstreams: []string{"servera-server:8080"}, TLS: "acme"},
+		{Host: "app.test", Upstreams: []string{"srv-web-1:3000"}, TLS: "acme", AuthURL: "http://servera-server:8080/api/edge/check"},
+		{Host: "asleep.test", Asleep: true, TLS: "acme"},
+	}
+	for i := range routes {
+		raw, err := json.Marshal(NewEdge("http://localhost:2019", "", "http://servera-agent:9090/ask").renderWith(routes[i:i+1], renderOpts{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := bare.Find(raw); got != nil {
+			t.Errorf("%s: it would wait for %s", routes[i].Host, got)
+		}
+		if before := strings.ReplaceAll(string(raw), "."+systemNetwork, ""); before == string(raw) || !bare.MatchString(before) {
+			t.Errorf("%s: it does not see the names of v0.1.0-rc.45", routes[i].Host)
+		}
+	}
+}
+
 // Only the edge may ask the agent: Docker says which addresses are its.
 func TestOnlyTheEdgeAsks(t *testing.T) {
 	d := &fakeDocker{containers: map[string]map[string]string{edgeContainer: {systemNetwork: "172.18.0.3", "servera-env-a": "10.128.0.3"}}}
@@ -398,6 +490,14 @@ func TestOnlyTheEdgeAsks(t *testing.T) {
 	for addr, want := range map[string]bool{"172.18.0.3:4000": true, "10.128.0.3:4000": true, "[::ffff:172.18.0.3]:4000": true, "10.128.0.9:4000": false, "127.0.0.1:4000": true, "x": false} {
 		if got := a.fromEdge(&http.Request{RemoteAddr: addr}); got != want {
 			t.Errorf("fromEdge(%s) = %v", addr, got)
+		}
+	}
+}
+
+func TestLongestWait(t *testing.T) {
+	for addr, want := range map[string]time.Duration{"ws://servera-server:8080/api/agent/connect": 2 * time.Second, "wss://panel.example.com/api/agent/connect": 30 * time.Second} {
+		if got := longestWait(addr); got != want {
+			t.Errorf("%s: %s, want %s", addr, got, want)
 		}
 	}
 }

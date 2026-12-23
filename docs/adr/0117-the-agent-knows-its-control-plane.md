@@ -61,20 +61,32 @@ sealed with AES-256-GCM under its number. So:
   in the database alone does not make an agent, as before.
 
 Files of builds and functions are fetched over HTTP. There the agent shows a token derived for downloads
-only, which connects no agent. The files' checksums came over the sealed connection.
+only, which connects no agent. The files' checksums came over the sealed connection. That token is
+derived from the hash, which is all the control plane has: whoever reads the hash in the database or in a
+backup of it can download the uploads and functions deployed to that server, until it gets a new token.
+They could read what is in the database already; the files are what this adds. A secret of its own for
+downloads would have to be stored beside the hash and would be read with it.
 
 **Neighbouring versions** ([ADR 0021](0021-upgrade-compatibility.md)). An agent up to v0.1.0-rc.45 sends
 its token in the `Authorization` header and is served as before. A control plane up to rc.45 answers a
 request without that header with 401; a newer one marks its own 401. On an unmarked one the agent
 connects the old way if
 
-- this control plane has never proven itself to it (`control-plane.json` in the agent's data directory
-  remembers that it did, for this token), or
-- the address says who answers: `wss://` by its certificate, an address in the mesh by its WireGuard key.
+- the address says who answers: `wss://` by its certificate, an address in the mesh by its WireGuard key,
+  the name of one of Servera's own containers by Docker (layer 2), or
+- no control plane has ever proven itself to it (`control-plane.json` in the agent's data directory
+  remembers that one did, for this token), and it knows no address of the first kind.
 
 Otherwise it refuses, and says which file to remove after going back to rc.45 by hand. A failed upgrade
-does not come to this: `upgrade.sh` puts the control plane and its server's agent back together, and the
-other servers follow only after it worked.
+does not come to this: on the control plane's server Docker says who answers, so its agent takes the
+earlier control plane back also when the failed one had proven itself, and the other servers follow only
+after an upgrade worked.
+
+**A token shown in the clear proves nothing any more.** In the second case the token goes to whoever
+answered, and who has the token has the hash. The agent writes that down before it sends it, and from
+then on a proof with that token does not make a control plane certain (layer 4). A new token does. Nor
+does such a control plane move the agent to another address: one it names itself, `wss://` or not, would
+vouch for nobody but it.
 
 ### 4. What the control plane can ask for
 
@@ -90,18 +102,25 @@ names the planner gives them, and builds by theirs. The agent refuses the rest b
 Servera's own containers and volumes, a container's id, a folder of the host, the host's network. The one
 exception is the nightly backup of `servera-db`.
 
-**What changes Servera itself needs a certain control plane**: an upgrade and a move of the home are
-refused from one that has not proven itself, unless its address says who answers (`wss://`, the mesh) or
-Docker does. A move needs both servers on one version anyway, and an upgrade starts with the control
-plane's server, so an installation in the middle of one loses nothing by it.
+**What changes Servera itself needs a certain control plane**: an upgrade, a move of the home and a new
+address of the dashboard are taken only from one whose address says who answers (`wss://`, the mesh,
+Docker), or that proved itself with a token never shown in the clear. A move needs both servers on one
+version anyway, and an upgrade starts with the control plane's server, so an installation in the middle
+of one loses nothing by it.
 
 ### The upgrade that brings this
 
 The agent and the edge of the release before still go by the bare names, and an upgrade stops the
 control plane, for minutes when its database moves to a newer PostgreSQL. So `upgrade.sh`, which is
-always the new release's, replaces this server's agent first, while the control plane still runs, and
-waits up to a minute until the edge has the new addresses. It also names the services that have one of
-Servera's names, and the guide says what to do about one that nobody knows.
+always the new release's, replaces this server's agent first when it or the edge still uses them, while
+the control plane still runs, and waits up to a minute until the edge has the new addresses. Later
+upgrades restart both together. It also names the services that have one of Servera's names, and the
+guide says what to do about one that nobody knows.
+
+The control plane of rc.45 sees that restart as a failure of the deploys at work on this server. The
+script notes them before, and puts those it broke off back in the queue once the control plane is up. From
+this release on the control plane does that itself, once for each deployment: a build that brings the
+agent down would otherwise start over for ever.
 
 ## Alternatives considered
 
@@ -132,6 +151,16 @@ Servera's names, and the guide says what to do about one that nobody knows.
   containers there with the services' volumes: that server has to be counted as taken over. Layer 4 keeps
   it from asking for the host outright, not from looking for another way there. On the control plane's
   own server layer 2 leaves nothing in between.
+- Agents up to rc.45 sent their token with every connection. Who recorded it on the way to a server
+  reached over plain `ws://` can still give the proof after the upgrade, and the agent cannot know: such
+  a server needs a new token once, unless the network between is trusted.
+- A server on a plain `ws://` URL that is upgraded before its control plane, or joined while that is still
+  on rc.45, shows its token once more. It keeps working, but takes no upgrade from the dashboard, no move
+  of the home and no new address of the dashboard until it has a new token.
+- A server that joins gets the registry of the control plane's own image in its command (`--registry`), or
+  an installation that runs from a mirror could not upgrade it.
+- A public TCP port of a service with a reserved name leads to its long form, since nothing answers to the
+  bare one.
 - While `upgrade.sh` replaces an agent of rc.45, for a second or two, the edge still asks for
   `servera-agent` by its bare name about certificates and services that sleep.
 - The container of the control plane's database has to be called `servera-db`, as every stack has it, or

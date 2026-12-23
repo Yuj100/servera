@@ -214,7 +214,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return nil
 		case <-time.After(backoff):
 		}
-		backoff = min(backoff*2, 30*time.Second)
+		backoff = min(backoff*2, longestWait(a.urls.dialTarget()))
 	}
 }
 
@@ -232,7 +232,7 @@ func (a *Agent) session(ctx context.Context) error {
 	a.sessionCancel = cancel
 	a.connMu.Unlock()
 	url := a.urls.dialTarget()
-	conn, err := a.cp.connect(ctx, url)
+	conn, err := a.cp.connect(ctx, url, a.urls.better())
 	if err != nil {
 		a.urls.failed()
 		return err
@@ -285,7 +285,7 @@ func (a *Agent) session(ctx context.Context) error {
 	a.setConn(conn)
 	defer a.dropConn(conn)
 	a.reportFinished(ctx, conn)
-	sure := certain(conn.Sealed(), url)
+	sure := a.cp.certain(conn.Sealed(), url)
 
 	go a.statusLoop(ctx, conn)
 	go a.shipper.Send(ctx, func(lines []protocol.ShippedLog) error {
@@ -325,6 +325,13 @@ func (a *Agent) session(ctx context.Context) error {
 				a.applyErr = err.Error()
 				a.desiredMu.Unlock()
 				continue
+			}
+			if to := ds.ControlPlane; to != nil && !sure {
+				// The address it names would say who answers there, on the word of nobody.
+				if !sameURL(to.URL, url) {
+					a.log.Warn("not following the dashboard to its new address: this control plane has not proven itself", "url", to.URL)
+				}
+				ds.ControlPlane = nil
 			}
 			a.setDesired(&ds)
 			if ds.ControlPlane != nil {

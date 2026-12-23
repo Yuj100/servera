@@ -23,7 +23,7 @@ import (
 // data directory and reconnects there. It never strands itself while the old names are served: when
 // the new address fails for two minutes it tries the fallback, then its .env's, and stays on
 // whichever works until the new one answers again. Once retired, the old names are never dialled:
-// a name given up can be someone else's, and the agent's token goes with every dial.
+// a name given up can be someone else's. Only a control plane the agent is certain of moves it (ADR 0117).
 
 // serverURLFile keeps the address followed, and the .env address it was followed from: an installer
 // re-run that changes the .env wins over it.
@@ -89,6 +89,13 @@ func loadServerURLs(dataDir, env string) *serverURLs {
 	}
 	u.current, u.fallback, u.envOff = f.URL, f.Fallback, f.EnvOff
 	return u
+}
+
+// better reports whether one of the addresses the agent dials says itself who answers.
+func (u *serverURLs) better() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return vouched(u.current) || vouched(u.fallback) || !u.envOff && vouched(u.env)
 }
 
 // dialTarget is the address to dial now: the one that works, else the current one, then after two
@@ -249,7 +256,7 @@ func (c *controlPlane) check(ctx context.Context, url, nodeID string) error {
 	if !errors.Is(err, errOldControlPlane) {
 		return err
 	}
-	if err := c.mayTrustOld(url); err != nil {
+	if err := c.trustOld(url); err != nil {
 		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP(url)+"/api/agent/whoami", nil)

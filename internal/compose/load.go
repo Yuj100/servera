@@ -60,7 +60,7 @@ type source struct {
 	content []byte
 	// docs are its YAML documents: docs[0] is the one a plan's variables come from.
 	docs []map[string]any
-	// extends are the files its services extend from, by service.
+	// extends are the files its services extend from, by service, also through others of this file.
 	extends map[string]string
 	// nodes and resets are how much it is, written out.
 	nodes, resets int
@@ -100,6 +100,7 @@ func readSource(content []byte) (*source, error) {
 	}
 	src.resets = all.resets
 	grown := all.nodes
+	within := map[string][]string{} // the services of this file a service extends
 	for _, d := range src.docs {
 		for _, section := range extendable {
 			entries, _ := d[section].(map[string]any)
@@ -109,8 +110,10 @@ func readSource(content []byte) (*source, error) {
 			}
 			for name, e := range entries {
 				entry, _ := e.(map[string]any)
-				if _, file, _ := extendsOf(entry); file != "" {
+				if ref, file, ok := extendsOf(entry); file != "" {
 					src.extends[name] = file
+				} else if ok {
+					within[name] = append(within[name], ref)
 				}
 			}
 		}
@@ -119,6 +122,22 @@ func readSource(content []byte) (*source, error) {
 		return nil, errTooMuch
 	}
 	src.nodes = grown
+	seen := map[string]bool{}
+	var from func(name string) string
+	from = func(name string) string {
+		if !seen[name] {
+			seen[name] = true
+			for _, ref := range within[name] {
+				if file := from(ref); file != "" && src.extends[name] == "" {
+					src.extends[name] = file
+				}
+			}
+		}
+		return src.extends[name]
+	}
+	for name := range within {
+		from(name)
+	}
 	return src, src.withoutFiles(nodes)
 }
 
@@ -190,13 +209,24 @@ func count(v any) int {
 // without one is loaded as it was written.
 func (s *source) withoutFiles(nodes []*yaml.Node) error {
 	marked, seen := false, map[*yaml.Node]bool{}
+	names := map[*yaml.Node]bool{} // mappings whose keys are names: a config may be called extends, and has a file
+	for _, n := range nodes {
+		if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+			top := target(n.Content[0])
+			for i := 0; i+1 < len(top.Content); i += 2 {
+				if k := target(top.Content[i]).Value; k == "configs" || k == "secrets" {
+					names[target(top.Content[i+1])] = true
+				}
+			}
+		}
+	}
 	var mark func(n *yaml.Node)
 	mark = func(n *yaml.Node) {
 		if n == nil || seen[n] {
 			return
 		}
 		seen[n] = true
-		if n.Kind == yaml.MappingNode {
+		if n.Kind == yaml.MappingNode && !names[n] {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				v := n.Content[i+1]
 				if target(n.Content[i]).Value != "extends" || !namesFile(v) {

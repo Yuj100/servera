@@ -51,6 +51,8 @@ services:
       SERVERA_NODE_LOST_AFTER: ${SERVERA_NODE_LOST_AFTER:-3m}
       SERVERA_PUBLIC_URL: https://${SERVERA_PANEL_DOMAIN}
       SERVERA_TLS_MODE: ${SERVERA_TLS_MODE:-acme}
+      # From a mirror, servers that join take their image from there too.
+      SERVERA_SERVER_IMAGE: ${SERVERA_SERVER_IMAGE}
       SERVERA_POSTGRES_IMAGE: ${SERVERA_POSTGRES_IMAGE:-ghcr.io/servera-build/servera-postgres:<major>-<version>}
       SERVERA_FUNCTION_IMAGE: ${SERVERA_FUNCTION_IMAGE:-ghcr.io/servera-build/servera-function-<runtime>:<version>}
       # Settings the guides describe, set in /opt/servera/.env; empty keeps the server's default.

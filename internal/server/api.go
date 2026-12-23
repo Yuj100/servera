@@ -532,7 +532,10 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 		st, _ := s.hub.NodeStatus(n.ID)
 		o := clusterNode{Node: n, Online: s.hub.Online(n.ID), Workloads: len(st.Workloads), Volumes: volumes[n.ID], ControlPlane: s.isControlPlaneNode(ctx, n.ID),
 			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
-		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
+		o.Tunnel = s.tunnelEndsAt(n.ID, o.ControlPlane)
+		if o.ControlPlane && s.door() == doorNone {
+			o.Address = "" // that of its own network inside the computer
+		}
 		if len(st.Workloads) > 0 {
 			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
 			if err != nil {

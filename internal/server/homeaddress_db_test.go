@@ -314,6 +314,9 @@ func TestTheTunnelFollowsTheHome(t *testing.T) {
 	if !connector(x.cp) || connector(big) {
 		t.Fatal("the connector is not where the home was")
 	}
+	if !s.tunnelEndsAt(x.cp.ID, false) || s.tunnelEndsAt(big.ID, true) {
+		t.Fatal("the servers page says the tunnel ends at the new home already")
+	}
 	started := time.Now().Add(-time.Hour)
 	x.f.connectors = []cfConnector{{ID: "old", RunAt: started, Conns: []json.RawMessage{[]byte("{}")}}}
 	for range 2 { // the second finds only the old connector
@@ -339,6 +342,9 @@ func TestTheTunnelFollowsTheHome(t *testing.T) {
 	}
 	if connector(x.cp) || !connector(big) || s.addressMoves() || !s.tunnelEnabled() || s.names().Panel != "panel.example.com" {
 		t.Fatalf("%+v %+v", s.doorNow.Load(), s.names())
+	}
+	if s.tunnelEndsAt(x.cp.ID, false) || !s.tunnelEndsAt(big.ID, true) {
+		t.Fatal("the servers page says the tunnel still ends at the old home")
 	}
 }
 

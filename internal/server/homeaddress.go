@@ -45,6 +45,18 @@ func (s *Server) addressMoves() bool {
 	return d != nil && d.Node != nil && s.door() != doorAddress
 }
 
+// tunnelEndsAt: visitors come in through a tunnel, and it ends at this server: the home, or the one that
+// was it until the address follows.
+func (s *Server) tunnelEndsAt(node uuid.UUID, home bool) bool {
+	if !s.tunnelEnabled() {
+		return false
+	}
+	if d := s.doorNow.Load(); d != nil && d.Node != nil {
+		return *d.Node == node
+	}
+	return home
+}
+
 // addressThrough is the server visitors still come in through while the address is on its way: the
 // installation would lose its address with it. nil when the address does not need that server. A tunnel
 // does not need one that is off: its connector starts at the home without it.

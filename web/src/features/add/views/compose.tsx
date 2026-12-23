@@ -42,7 +42,7 @@ export function composeItems(file: ComposeFile & { image?: string }, w: World): 
 }
 
 /** What a file may ask for and Servera answers in its own way, as a database's PGDATA; a host's folder becomes a volume, unless it brings settings. */
-const ANSWERED = /^(?:[A-Z_]+ |container_name|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* \/(?:etc|usr|docker-entrypoint)))/
+const ANSWERED = /^(?:[A-Z_]+ |container_name|label_file|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* \/(?:etc|usr|docker-entrypoint)))/
 
 /** Whether a person should see the plan first: a value only they know is missing, or something would not come along. */
 export const needsALook = ({ variables, services }: ComposePlan) => unanswered(variables, {}).length > 0 || services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`)))

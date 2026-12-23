@@ -42,7 +42,7 @@ type Note = NonNullable<ComposeService['notCarried']>[number]
  * rest (a container's name, a network) has its answer on Servera.
  */
 export const isMissed = (n: Note) =>
-  /^(env_file|port \d|file |directory |command: |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|volumes_from|volume \S+ shared|user: |working_dir: |the image's entrypoint|\w+=)/.test(n.what) ||
+  /^(env_file|extends: |pre_start|port \d|file |directory |command: |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|volumes_from|volume \S+ shared|user: |working_dir: |the image's entrypoint|\w+=)/.test(n.what) ||
   // A directory that gets no volume in its place, or one of settings, which does not fill by itself.
   (n.what.startsWith('host directory ') && (!isVolume(n) || / \/(etc|usr|docker-entrypoint)/.test(n.why)))
 
@@ -55,6 +55,7 @@ function missing({ what }: Note): string {
   if (shared) return `${shared} is not shared`
   const key = /^(\w+)=/.exec(what)?.[1]
   if (key) return `${key} needs a new value`
+  if (what.startsWith('extends: ')) return `What it takes from ${what.slice(9)} stays behind`
   if (what.startsWith('command: ')) return 'Its command stays behind'
   if (what === "the image's entrypoint") return 'Check its start command'
   // A file is called what it is called; everything else starts the sentence.

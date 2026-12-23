@@ -95,7 +95,7 @@ func hasCode(t *Tree, dir string) bool {
 
 // lost are the lines of a Compose file that matter to whoever only wants the app to run, of all
 // that Servera does not carry.
-var lost = regexp.MustCompile(`^(?:the Docker socket|file |privileged|devices|secrets and configs|volume )`)
+var lost = regexp.MustCompile(`^(?:the Docker socket|file |privileged|devices|secrets and configs|volume |extends: |pre_start)`)
 
 func composeNotes(s compose.Service) (out []string) {
 	for _, n := range s.NotCarried {

@@ -2,6 +2,10 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -79,4 +83,29 @@ services:
 		return
 	}
 	t.Fatal("no web service in the plan")
+}
+
+// The preview's answer, a plan or what is wrong with the file, has nothing of the server's own files.
+func TestAPreviewReadsNoFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	vars, broken := write("vars", "FIRST=text-of-a-local-file"), write("broken", "X=${NOPE:?it says ${FIRST}}")
+	s := &Server{registry: newRegistryClient(&http.Client{Transport: noNetwork{}})}
+	pv, err := s.planCompose(t.Context(), composeRequest{Content: "services: {a: {image: x, label_file: [" + vars + ", " + broken + "]}}"}, nil)
+	if err != nil {
+		t.Fatalf("a file with label_file is planned without it: %v", err)
+	}
+	if n := pv.Plan.Services[0].NotCarried; len(n) != 1 || n[0].What != "label_file" {
+		t.Errorf("and the plan says so: %v", n)
+	}
+	_, err = s.planCompose(t.Context(), composeRequest{Content: "services: {a: {extends: {service: b, file: " + broken + "}}}"}, nil)
+	if err == nil || strings.Contains(err.Error(), "text-of-a-local-file") {
+		t.Errorf("a service of another file: %v", err)
+	}
 }

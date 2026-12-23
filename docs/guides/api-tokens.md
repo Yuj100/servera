@@ -61,6 +61,8 @@ restores a backup every night, a person turns it off: **Stop Asking…** in the 
 (`PATCH /tokens/{id}` with `{"asks": false}`, or `POST /tokens` with it, from a signed-in session or a paired
 app). Tokens made before this existed do not ask, and the list says so; **Ask First** is in the same menu.
 
+A token that makes another one gives it no more time than it has left itself.
+
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their
 members, import from Railway, create or list other tokens, approve CLI logins, or see or change

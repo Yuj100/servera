@@ -123,7 +123,7 @@ func TestDeviceConfirmation(t *testing.T) {
 		t.Fatalf("confirmed app pairing: %d %s", rec.Code, rec.Body.String())
 	}
 	second := pair(rec)
-	if got := store.tokenExpiry(ctx, second.DeviceID); got == nil || got.After(appExpiry) {
+	if got, err := store.tokenExpiry(ctx, second.DeviceID); err != nil || got == nil || got.After(appExpiry) {
 		t.Fatalf("an app's pairing outlives it: %v, app until %v", got, appExpiry)
 	}
 

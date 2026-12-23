@@ -222,8 +222,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "approve a sign-in in the dashboard or on a paired phone")
 			return
 		}
-		// The new token lasts no longer than the phone's own.
-		via, expires = "cli-login-phone", s.store.tokenExpiry(r.Context(), p.Scope.TokenID)
+		via = "cli-login-phone"
 	}
 	var projects []uuid.UUID
 	if in.Approve && in.ProjectID != nil {
@@ -232,9 +231,13 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		projects = []uuid.UUID{*in.ProjectID}
-		if end := time.Now().Add(agentTokenFor); expires == nil || end.Before(*expires) {
-			expires = &end
-		}
+		end := time.Now().Add(agentTokenFor)
+		expires = &end
+	}
+	expires, err := s.capToken(r, expires)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	s.cli.mu.Lock()
 	l := s.cli.byUserCode(in.UserCode)
@@ -262,7 +265,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		name += " on " + l.client
 	}
 	// Every sign-in of the command line asks before it loses data or opens it to strangers.
-	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, projects, s.capProviderToken(r, expires), true)
+	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, projects, expires, true)
 	if err != nil {
 		s.cli.mu.Lock()
 		l.approving = false

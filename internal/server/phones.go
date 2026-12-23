@@ -160,10 +160,9 @@ func (s *Store) isDeviceToken(ctx context.Context, tokenID uuid.UUID) bool {
 }
 
 // tokenExpiry is when an API token stops working; nil when it does not.
-func (s *Store) tokenExpiry(ctx context.Context, tokenID uuid.UUID) *time.Time {
-	var at *time.Time
-	_ = s.db.QueryRow(ctx, `SELECT expires_at FROM api_tokens WHERE id=$1`, tokenID).Scan(&at)
-	return at
+func (s *Store) tokenExpiry(ctx context.Context, tokenID uuid.UUID) (at *time.Time, err error) {
+	err = s.db.QueryRow(ctx, `SELECT expires_at FROM api_tokens WHERE id=$1`, tokenID).Scan(&at)
+	return at, mapErr(err)
 }
 
 // ---- sealing and sending -------------------------------------------------------------------------

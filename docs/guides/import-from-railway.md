@@ -24,7 +24,9 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 3. **What Comes Over**: the project's environments, services, databases and domains, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
-   one that a service here already has cannot come again. Environments of pull requests start
+   one that a service here already has cannot come again. One that could not be added by hand
+   either, such as a name under the installation's own domain, stays behind, and an amber line says
+   why. Environments of pull requests start
    unticked. **Copy the data** brings the databases' contents too ([below](#copying-database-data)).
 
 **Import** then makes the project and deploys every service in every environment, databases first,

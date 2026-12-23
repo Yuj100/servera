@@ -60,10 +60,11 @@ func TestOneOfThemHoldsTheLock(t *testing.T) {
 		t.Fatalf("a control plane started while it was held: %v", err)
 	}
 	held.Close()
-	if run, err = Run(dir); err != nil {
+	again, err := Run(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
-	run.Close()
+	again.Close()
 }
 
 func TestOnlyTheInstallationsKeyProvesATerm(t *testing.T) {

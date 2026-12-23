@@ -184,6 +184,7 @@ belong to their owners and only name the app a template deploys.
 | Immich | Simple Icons 16.40.0 |
 | AFFiNE | Simple Icons 16.40.0 |
 | Twenty | Simple Icons 16.40.0 |
+| IT-Tools | its mark from [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/it-tools.svg) (CC-BY-4.0), drawn as a one-color mark; the mark itself is IT-Tools' |
 
 ## Adding a template
 

@@ -1,0 +1,16 @@
+# IT-Tools. A Servera template (templates/README.md); `docker compose up` runs it too.
+# A static site: every tool runs in the visitor's browser, so it has no accounts, no database and no
+# volume, and what people type into it is never sent to the server.
+x-servera:
+  name: IT-Tools
+  description: Encoders, converters, generators and other tools for developers; they run in your browser, and nothing you type leaves it.
+  category: Developer tools
+  website: https://it-tools.tech
+  license: GPL-3.0
+  icon: { color: "#18a058" }
+
+services:
+  it-tools:
+    image: corentinth/it-tools:2024.10.22-7ca5933
+    x-servera: { name: IT-Tools }
+    ports: ["80:80"]

@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **IT-Tools template.** A toolbox for developers in one step: encoders, converters, generators,
+  network calculators and more. Every tool runs in the browser, so there is no account, and nothing
+  typed into it reaches your server.
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

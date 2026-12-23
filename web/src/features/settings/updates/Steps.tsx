@@ -4,7 +4,7 @@ import { DrawnCheck } from '@/components/ui/DoneButton'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
 import { lagging, laggingWhy, leftBehind, type Phase } from '@/lib/upgrade'
 
-type State = 'done' | 'now' | 'later' | 'failed'
+export type StepState = 'done' | 'now' | 'later' | 'failed'
 
 const names: Record<Phase, string> = { download: 'Download', backup: 'Back up', restart: 'Restart', servers: 'Other servers' }
 
@@ -33,7 +33,7 @@ export function UpgradeSteps({ u, phase, others }: { u: UpgradeInfo; phase: Phas
 
 /** The other servers by themselves, one after the other. One that is offline is passed over. */
 export function ServerSteps({ v, u }: { v: VersionInfo; u: UpgradeInfo }) {
-  const steps = new Map<string, State>()
+  const steps = new Map<string, StepState>()
   for (const n of u.nodesDone) steps.set(n.node, n.ok ? 'done' : 'failed')
   for (const n of lagging(v, u)) {
     if (!n.online) steps.set(n.name, 'later')
@@ -50,9 +50,9 @@ export function ServerSteps({ v, u }: { v: VersionInfo; u: UpgradeInfo }) {
   )
 }
 
-const says: Record<State, string> = { done: 'Done', now: 'Under way', later: 'Not started', failed: 'Failed' }
+const says: Record<StepState, string> = { done: 'Done', now: 'Under way', later: 'Not started', failed: 'Failed' }
 
-function Step({ state, value, why, tone = 'danger', children }: { state: State; value?: string; why?: string; tone?: 'warning' | 'danger'; children: ReactNode }) {
+export function Step({ state, value, note, why, tone = 'danger', children }: { state: StepState; value?: string; note?: string; why?: string; tone?: 'warning' | 'danger'; children: ReactNode }) {
   return (
     <Row
       lead={
@@ -66,7 +66,7 @@ function Step({ state, value, why, tone = 'danger', children }: { state: State; 
       }
       title={<span className={state === 'later' ? 'text-fg-muted' : undefined}>{children}</span>}
       value={value}
-      note={why}
+      note={why ?? note}
       tone={why ? tone : undefined}
     />
   )

@@ -59,6 +59,9 @@ import type {
   Me,
   MoveResult,
   NodeJoin,
+  NodeNames,
+  HomeInfo,
+  HomeMove,
   Project,
   Passkey,
   ProjectDetail,
@@ -292,12 +295,24 @@ export const api = {
   templates: () => request<Template[]>('GET', '/templates'),
   // Only instance administrators receive server details.
   nodes: () => request<(NodeSummary | ClusterNode)[]>('GET', '/nodes'),
-  createNode: (name: string, noPublicAddress = false) =>
-    request<NodeJoin>('POST', '/nodes', { body: { name, noPublicAddress } satisfies Schemas['CreateNodeRequest'] }),
+  createNode: (name: string, { noPublicAddress = false, address }: { noPublicAddress?: boolean; address?: string } = {}) =>
+    request<NodeJoin>('POST', '/nodes', { body: { name, noPublicAddress, address } satisfies Schemas['CreateNodeRequest'] }),
   updateNode: (id: UUID, input: Schemas['UpdateNodeRequest']) =>
     request<Schemas['Node']>('PATCH', `/nodes/${id}`, { body: input }),
   /** Cordons the node and redeploys its stateless services elsewhere. */
   drainNode: (id: UUID) => request<DrainResult>('POST', `/nodes/${id}/drain`),
+  /** Moves everything on a server to another one, with its data; how far it is comes with what is on it. */
+  emptyNode: (id: UUID, toId: UUID) => request<Schemas['NodeEmptying']>('POST', `/nodes/${id}/empty`, { body: { toId } }),
+  stopEmptying: (id: UUID) => request<void>('DELETE', `/nodes/${id}/empty`),
+  nodeNames: (id: UUID) => request<NodeNames>('GET', `/nodes/${id}/names`),
+  pointNodeNames: (id: UUID) => request<NodeNames>('POST', `/nodes/${id}/names/point`),
+  /** The server Servera itself runs on, and its last move. */
+  home: () => request<HomeInfo>('GET', '/system/home'),
+  checkHome: (nodeId: UUID) => request<Schemas['HomeCheck']>('POST', '/system/home/check', { body: { nodeId } }),
+  moveHome: (nodeId: UUID, password: string, code: string) =>
+    request<HomeMove>('POST', '/system/home/move', { body: { nodeId, password, code } satisfies Schemas['StartHomeMoveRequest'] }),
+  cancelHomeMove: () => request<void>('POST', '/system/home/move/cancel'),
+  deleteHomeCopy: (id: UUID) => request<void>('DELETE', `/nodes/${id}/home-copy`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
   deleteNode: (id: UUID) => request<void>('DELETE', `/nodes/${id}`),
   /** Removes at once what goes by itself in time (built images, volumes past their way back), on every server. */

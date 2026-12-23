@@ -47,6 +47,9 @@ export const keys = {
   nodes: ['nodes'] as const,
   nodeMetrics: (id: UUID, since: string) => ['node', id, 'metrics', since] as const,
   nodeContents: (id: UUID) => ['node', id, 'contents'] as const,
+  nodeNames: (id: UUID) => ['node', id, 'names'] as const,
+  home: ['system', 'home'] as const,
+  homeCheck: (id: UUID) => ['system', 'home', 'check', id] as const,
   /** Everything kept per workspace: its members, its log, its settings. */
   everyWorkspace: ['workspace'] as const,
   workspaceMembers: (id: UUID) => ['workspace', id, 'members'] as const,

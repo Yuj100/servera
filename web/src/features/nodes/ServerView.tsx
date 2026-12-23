@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { HardDrive, Hammer, Layers } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
@@ -27,8 +27,12 @@ import { takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
 import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
+import { MOVE_HOME, moving } from './home'
+import { EmptyingRows } from './Emptying'
+import { FormerHome, HomeMoveRows, MoveHomeDialog } from './MoveHome'
 import { ServerMenu } from './ServerMenu'
 import type { useTold } from './servers'
+import { useHome } from './useHome'
 
 /**
  * A server (experience.md, "Servers"): its name and address, how full it is, and what runs on it.
@@ -43,6 +47,12 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const [chosen, setChosen] = useState<Measure | null>(null)
   const [by, setBy] = useState<Measure | null>(null)
   const move = useDialog()
+  const { home, away: homeAway } = useHome()
+  // Part of the address, so that the dialog a server joins with can lead to it.
+  const homeAsked = useRouterState({ select: (s) => s.location.hash === MOVE_HOME })
+  const [asks, setAsks] = useState({ on: homeAsked, n: 0 })
+  if (homeAsked !== asks.on) setAsks({ on: homeAsked, n: asks.n + Number(homeAsked) })
+  const askHome = (on: boolean) => void navigate({ to: '.', hash: on ? MOVE_HOME : '', replace: true })
   const others = servers.filter((s) => s.id !== n.id)
   const canMove = others.some(takesWork)
   const joining = n.status === 'pending'
@@ -90,6 +100,8 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           <ServerMenu
             node={n}
             several={many}
+            onMoveHome={!n.controlPlane && n.online && !behindRouter(n) && home && home.nodeId !== n.id && !moving(home) ? () => askHome(true) : undefined}
+            servers={servers}
             canMove={canMove}
             contents={contents.data}
             behind={behind}
@@ -103,6 +115,8 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           <Joining node={n} />
         ) : (
           <>
+            {home && <HomeMoveRows node={n} home={home} away={homeAway} onAgain={() => askHome(true)} />}
+            {contents.data?.emptying && <EmptyingRows node={n} emptying={contents.data.emptying} volumes={contents.data.volumes} />}
             <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
             {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
             <Takes
@@ -115,9 +129,11 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
               space={space}
               onFree={diskTrouble || !n.online ? undefined : free}
             />
+            {home && <FormerHome node={n} home={home} />}
           </>
         )}
       </Groups>
+      <MoveHomeDialog key={`home${asks.n}`} node={n} open={homeAsked && !joining} close={() => askHome(false)} />
     </Page>
   )
 }

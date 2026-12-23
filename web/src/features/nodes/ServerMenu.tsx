@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Ban, BrushCleaning, CircleArrowUp, CircleCheck, Ellipsis, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
+import { Ban, BrushCleaning, CircleArrowUp, CircleCheck, Ellipsis, House, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -17,6 +17,8 @@ import type { ClusterNode, DrainResult, NodeContents, NodeSummary, NodeVolume } 
 import { JoinDialog } from './AddServerDialog'
 import { lostWith } from './contents'
 import { DetailsDialog } from './DetailsDialog'
+import { EmptyDialog } from './Emptying'
+import { useNodeNames } from './useHome'
 
 /** What can be done with a server, behind ⋯, and the dialogs that ask or show. */
 export function ServerMenu({
@@ -26,7 +28,9 @@ export function ServerMenu({
   contents,
   behind,
   move,
+  servers,
   onFreeSpace,
+  onMoveHome,
   onAdd,
   onRemoved,
 }: {
@@ -40,7 +44,10 @@ export function ServerMenu({
   behind: boolean
   /** Asked for by a problem on the page as well. */
   move: DialogState<void>
+  servers: ClusterNode[]
   onFreeSpace: () => void
+  /** Offered on a server that Servera itself can move to. */
+  onMoveHome?: () => void
   /** Offered where there is no list to add one to. */
   onAdd?: () => void
   /** Leaves its page. */
@@ -92,6 +99,11 @@ export function ServerMenu({
                   Move Services…
                 </MenuItem>
               )}
+              {onMoveHome && (
+                <MenuItem icon={<House />} onSelect={onMoveHome}>
+                  Move Servera Here…
+                </MenuItem>
+              )}
             </>
           )}
           {!n.controlPlane && (
@@ -119,15 +131,20 @@ export function ServerMenu({
       </MenuRoot>
 
       <DetailsDialog node={n} open={details.open} onOpenChange={(o) => !o && details.close()} />
-      <MoveDialog key={`move${move.key}`} node={n} contents={contents} open={move.open} close={move.close} />
+      <MoveDialog key={`move${move.key}`} node={n} servers={servers} contents={contents} open={move.open} close={move.close} />
       <NewJoinCommand key={`join${join.key}`} node={n} open={join.open} close={join.close} />
       <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
     </>
   )
 }
 
-/** Moves what can move by itself, then names what stays: databases, whose data moves with them one by one. */
-function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; contents: NodeContents | undefined; open: boolean; close: () => void }) {
+/** Everything on a server moves to another one, its data with it. Off one that is away only what keeps none. */
+function MoveDialog({ node: n, servers, ...rest }: { node: ClusterNode; servers: ClusterNode[]; contents: NodeContents | undefined; open: boolean; close: () => void }) {
+  return n.online ? <EmptyDialog node={n} servers={servers} open={rest.open} close={rest.close} /> : <LeaveDialog node={n} {...rest} />
+}
+
+/** Moves what can move by itself, then names what stays: its data is on the server that does not answer. */
+function LeaveDialog({ node: n, contents, open, close }: { node: ClusterNode; contents: NodeContents | undefined; open: boolean; close: () => void }) {
   const qc = useQueryClient()
   const move = useMutation({
     mutationFn: () => api.drainNode(n.id),
@@ -147,9 +164,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
           description={
             !move.data.needsVolumeMove.length
               ? 'Nothing new starts here until you let it.'
-              : n.online
-                ? 'These keep data here. Move them one by one: the data is copied first.'
-                : 'These keep data here. Bring it back, or restore their latest backup on another server.'
+              : 'These keep data here. Bring it back, or restore their latest backup on another server.'
           }
         >
           <Staying names={move.data.needsVolumeMove} volumes={contents?.volumes ?? []} />
@@ -165,7 +180,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
       open={open}
       onOpenChange={(o) => !o && close()}
       title={`Move Services From ${n.name}?`}
-      description={`They are deployed on your other servers, and it takes no new ones. Services with a volume stay: ${n.online ? 'you move those one by one, with their data.' : 'their data is on it.'}`}
+      description="They are deployed on your other servers, and it takes no new ones. Services with a volume stay: their data is on it."
       confirmLabel="Move"
       loading={move.isPending}
       onConfirm={() => move.mutate()}
@@ -271,6 +286,9 @@ function RemoveDialog({
       void qc.invalidateQueries({ queryKey: keys.nodes })
     },
   })
+  // A name that leads to a server stops with it.
+  const names = useNodeNames(n.id, open && n.status !== 'pending' && !n.controlPlane)
+  const leads = [...new Set(names.data?.names.map((v) => v.record))]
   const services = contents?.services.length ?? n.services
   const volumes = contents?.volumes.length ?? n.volumes
   if (services + volumes > 0) {
@@ -314,10 +332,13 @@ function RemoveDialog({
       confirmLabel="Remove"
       danger
       // Not before it is known what goes with it.
-      loading={remove.isPending || (n.status !== 'pending' && !contents)}
+      loading={remove.isPending || (n.status !== 'pending' && (!contents || names.isPending))}
       onConfirm={() => remove.mutate()}
     >
+      {leads.length > 0 && <p className="text-body leading-relaxed text-danger">{lead(leads)} still {leads.length === 1 ? 'leads' : 'lead'} here and will stop working.</p>}
       {remove.error && <ErrorState message={errorMessage(remove.error)} />}
     </ConfirmDialog>
   )
 }
+
+const lead = (names: string[]) => (names.length > 3 ? `${names.length} names` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'))

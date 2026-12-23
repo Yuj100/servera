@@ -1497,6 +1497,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/nodes/{nodeID}/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moves everything on a server to another one: what keeps no data there at once, then each service with data after the other, with its data. GET /nodes/{nodeID}/services says how far it is. 409 while a server is being emptied. */
+        post: operations["emptyNode"];
+        /** @description Stops emptying a server. The service that is moving still arrives; no further one begins. */
+        delete: operations["stopEmptying"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes/{nodeID}/home-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the copy of Servera that moving it away left on a server. Requires a dashboard session or a paired app's token. */
+        delete: operations["deleteHomeCopy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/nodes/{nodeID}/metrics": {
         parameters: {
             query?: never;
@@ -1507,6 +1542,40 @@ export interface paths {
         get: operations["nodeMetrics"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes/{nodeID}/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The DNS records of the installation's names that lead to a server which is not the one Servera runs on. They stop working when that server goes. */
+        get: operations["getNodeNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes/{nodeID}/names/point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Changes the records that lead to a server, where Servera has a Cloudflare token for them, to lead to the server Servera runs on. 409 while that one does not answer from outside. Requires a dashboard session or a paired app's token. */
+        post: operations["pointNodeNames"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3932,6 +4001,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The server Servera itself runs on, and the last move of it. */
+        get: operations["getHomeInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/home/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says what would stop Servera from moving to a server, and what it would wait for. */
+        post: operations["checkHomeMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/home/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moves Servera itself to another server of the installation (ADR 0115). 409 with the first problem the check found. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        post: operations["startHomeMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/home/move/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancels a move before Servera steps aside. 409 once it has. */
+        post: operations["cancelHomeMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/image-gc": {
         parameters: {
             query?: never;
@@ -5304,6 +5441,8 @@ export interface components {
             createdAt: string;
             error?: string;
             location: string;
+            /** Format: uuid */
+            nodeId?: string;
             /** @enum {string} */
             offsite: "none" | "uploaded" | "failed";
             offsiteKey?: string;
@@ -5388,6 +5527,7 @@ export interface components {
             threshold: number;
         };
         CreateNodeRequest: {
+            address?: string;
             name: string;
             noPublicAddress?: boolean;
         };
@@ -6122,6 +6262,18 @@ export interface components {
             /** @enum {string} */
             status: "running";
         };
+        EmptyNodeRequest: {
+            /** Format: uuid */
+            toId: string;
+        };
+        EmptyingLeft: {
+            /** Format: uuid */
+            environmentId: string;
+            name: string;
+            /** Format: uuid */
+            serviceId: string;
+            why: string;
+        };
         EngineHealth: {
             connections: {
                 /** Format: int64 */
@@ -6540,6 +6692,63 @@ export interface components {
             approval?: components["schemas"]["HeldApproval"];
             code?: string;
             error: string;
+        };
+        HomeAddress: {
+            problem?: string;
+            /** @enum {string} */
+            step: "certificate" | "pointed" | "tunnel";
+            through: string;
+        };
+        HomeCheck: {
+            copyThere?: boolean;
+            problems: string[];
+            waitsFor: string[];
+        };
+        HomeCopy: {
+            name: string;
+            /** Format: uuid */
+            nodeId: string;
+        };
+        HomeInfo: {
+            address?: components["schemas"]["HomeAddress"];
+            copies: components["schemas"]["HomeCopy"][];
+            former: string[];
+            move?: components["schemas"]["HomeMove"];
+            /** Format: date-time */
+            movedAt?: string;
+            name: string;
+            /** Format: uuid */
+            nodeId: string;
+            reachable: boolean;
+            url?: string;
+        };
+        HomeMove: {
+            attempt: string;
+            detail?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            error?: string;
+            expectedSeconds?: number;
+            /** Format: uuid */
+            fromId: string;
+            fromName: string;
+            percent?: number;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed" | "cancelled";
+            /** @enum {string} */
+            step: "check" | "prepare" | "hold" | "switch" | "start" | "follow" | "done";
+            /** Format: uuid */
+            toId: string;
+            toName: string;
+            /** Format: date-time */
+            updatedAt: string;
+            waitsFor?: string[];
+        };
+        HomeMoveTarget: {
+            /** Format: uuid */
+            nodeId: string;
         };
         ImageGCOutcome: {
             /** Format: int64 */
@@ -7176,16 +7385,50 @@ export interface components {
         };
         NodeContents: {
             deleted: string[];
+            emptying?: components["schemas"]["NodeEmptying"];
             onlyBackups: number;
             others: components["schemas"]["NodeContainer"][];
             reported: boolean;
             services: components["schemas"]["NodeService"][];
             volumes: components["schemas"]["NodeVolume"][];
         };
+        NodeEmptying: {
+            detail?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            left: components["schemas"]["EmptyingLeft"][];
+            moved: number;
+            /** Format: uuid */
+            nodeId: string;
+            now?: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "done" | "stopped";
+            /** Format: uuid */
+            toId: string;
+            toName: string;
+            total: number;
+        };
         NodeJoin: {
             joinCommand: string;
             node: components["schemas"]["Node"];
             token: string;
+        };
+        NodeName: {
+            cloudflare?: boolean;
+            /** @enum {string} */
+            kind: "dashboard" | "apps" | "domain" | "databases";
+            record: string;
+            /** @enum {string} */
+            type: "A" | "AAAA";
+            value?: string;
+        };
+        NodeNames: {
+            names: components["schemas"]["NodeName"][];
+            to?: string;
+            toName?: string;
+            unread: string[];
         };
         NodeService: {
             containers: number;
@@ -8813,6 +9056,12 @@ export interface components {
             /** @enum {string} */
             sync?: "sync" | "async";
             takeover: null | components["schemas"]["TakeoverView"];
+        };
+        StartHomeMoveRequest: {
+            code?: string;
+            /** Format: uuid */
+            nodeId: string;
+            password?: string;
         };
         StartNodeUpgradesRequest: {
             /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
@@ -12507,6 +12756,96 @@ export interface operations {
             };
         };
     };
+    emptyNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeEmptying"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stopEmptying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteHomeCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     nodeMetrics: {
         parameters: {
             query?: {
@@ -12528,6 +12867,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricSeries"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getNodeNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeNames"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pointNodeNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeNames"];
                 };
             };
             default: {
@@ -19265,6 +19664,124 @@ export interface operations {
                 content: {
                     "image/svg+xml": string;
                 };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getHomeInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeInfo"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkHomeMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeMoveTarget"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeCheck"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startHomeMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartHomeMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeMove"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cancelHomeMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: {
                 headers: {

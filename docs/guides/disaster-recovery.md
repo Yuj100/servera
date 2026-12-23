@@ -95,7 +95,9 @@ A backup made after the move needs none of this.
   Docker answers there that no container `servera-server` exists, the move had not come that far:
   restore a backup with the steps above.
 
-## Replacing the installation's secrets
+<a id="replacing-the-installations-secrets"></a>
+
+## Replacing the secrets of the installation
 
 After a lost laptop with a copy of `.env`, a `.env` that went where it should not, or an administrator
 who left, give the installation new secrets. Design: [ADR

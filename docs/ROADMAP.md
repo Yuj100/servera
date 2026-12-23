@@ -333,7 +333,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
   alerts ([Disks](guides/disks.md)); ✅ Hetzner production guide ([guide](guides/hetzner.md))
 - ✅ Servera self-upgrade with rollback; ✅ control-plane backup and disaster-recovery runbook
 - ✅ The installation's own secrets can be replaced with one command
-  ([guide](guides/disaster-recovery.md#replacing-the-installations-secrets),
+  ([guide](guides/disaster-recovery.md#replacing-the-secrets-of-the-installation),
   [ADR 0116](adr/0116-replacing-the-installations-secrets.md)); ○ from Servera for Mac too
 - ✅ Upgrade compatibility ([ADR 0021](adr/0021-upgrade-compatibility.md)): expand/contract migrations
   checked in CI, upgrades apply the new stack definition, latest version by default, update notice in

@@ -150,7 +150,7 @@ count on.
 
 A new password does not help when somebody has a copy of `/opt/servera/.env`, or an administrator with
 a shell on the server leaves. One command gives the installation new secrets and signs everyone out:
-[replacing the installation's secrets](disaster-recovery.md#replacing-the-installations-secrets).
+[replacing the installation's secrets](disaster-recovery.md#replacing-the-secrets-of-the-installation).
 
 ## Tests
 

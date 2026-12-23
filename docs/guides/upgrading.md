@@ -183,9 +183,9 @@ keeps running and answers to `<name>.servera.internal`. If nobody did:
 2. Upgrade every server.
 3. On the server Servera runs on, run `sudo /opt/servera/rotate-secrets.sh --sign-out`. It replaces
    Servera's own secrets and that server's token, and signs everyone out, you too
-   ([what it does](disaster-recovery.md#replacing-the-installations-secrets)). For every other server
-   the service ran on, take **New Join Command…** from its **⋯** menu under **Servers** and run the
-   command there.
+   ([what it does](disaster-recovery.md#replacing-the-secrets-of-the-installation)). For every other
+   server the service ran on, take **New Join Command…** from its **⋯** menu under **Servers** and run
+   the command there.
 4. Delete the API tokens that were used since the service was made and create new ones
    ([account security](account-security.md)), and change the secrets of the services on those servers.
 

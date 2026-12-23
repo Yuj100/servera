@@ -208,7 +208,7 @@ Cloudflare account.
 
 | Path | Contents |
 |---|---|
-| `/opt/servera/.env` | configuration and secrets ([replacing them](disaster-recovery.md#replacing-the-installations-secrets)) |
+| `/opt/servera/.env` | configuration and secrets ([replacing them](disaster-recovery.md#replacing-the-secrets-of-the-installation)) |
 | `/opt/servera/compose.yaml`, `caddy.json` | stack definition (replaced on upgrade) |
 | `/opt/servera/src` | source used to build the images |
 | `/opt/servera/upgrade.sh`, `rotate-secrets.sh` | [updates](upgrading.md), and new secrets |

@@ -186,6 +186,7 @@ belong to their owners and only name the app a template deploys.
 | Twenty | Simple Icons 16.40.0 |
 | IT-Tools | its mark from [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/it-tools.svg) (CC-BY-4.0), drawn as a one-color mark; the mark itself is IT-Tools' |
 | Hasura | Simple Icons 16.40.0 |
+| OpenList | a generic file tree mark, Lucide's [folder-tree](https://lucide.dev/icons/folder-tree) (ISC): OpenList's own logo is [CC BY-NC-SA 4.0](https://github.com/OpenListTeam/Logo), which does not allow commercial use |
 
 ## Adding a template
 

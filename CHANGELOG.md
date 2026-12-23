@@ -69,16 +69,15 @@ secrets with the new command below, and make your API tokens again.
   server's token and the storage's tokens. It can sign everyone out too. Your apps keep running, and
   the dashboard is away for about a minute. What is left for you to change, it lists at the end.
   ([guide](docs/guides/disaster-recovery.md#replacing-the-installations-secrets))
-### Added
-
 - **IT-Tools template.** A toolbox for developers in one step: encoders, converters, generators,
   network calculators and more. Every tool runs in the browser, so there is no account, and nothing
   typed into it reaches your server.
-### Added
-
 - **Hasura template.** Instant GraphQL and REST APIs over a Postgres database, with permissions and a
   web console, in one step: Hasura's open-source engine on a Postgres of its own. The console and
   the API ask for a generated admin secret from the first start.
+- **OpenList template.** Your cloud drives in one file list and over WebDAV: S3, Google Drive,
+  OneDrive and many more, a Servera bucket among them. Its admin is created with a generated
+  password before it serves, so its setup page is never open to strangers.
 
 ### Fixed
 

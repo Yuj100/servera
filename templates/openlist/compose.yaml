@@ -1,0 +1,41 @@
+# OpenList. A Servera template (templates/README.md); `docker compose up` runs it too (set
+# OPENLIST_ADMIN_PASSWORD).
+# Sign in as admin with OPENLIST_ADMIN_PASSWORD (the app's variables). Without an admin, OpenList
+# shows a setup page that makes its first visitor the admin, so the admin is made before it serves.
+x-servera:
+  name: OpenList
+  description: A file list and WebDAV server over your cloud drives (S3, Google Drive, OneDrive and many more); it can mount a Servera bucket as one of them.
+  category: Productivity
+  website: https://doc.oplist.org
+  license: AGPL-3.0
+  signIn: { user: admin, passwordVariable: OPENLIST_ADMIN_PASSWORD }
+  icon: { color: "#00bcff" }
+
+services:
+  openlist:
+    image: openlistteam/openlist:v4.2.10
+    x-servera: { name: OpenList }
+    ports: ["5244:5244"]
+    # The image's own user cannot write to a new volume; OpenList's Compose file runs it as root too.
+    user: "0:0"
+    environment:
+      SITE_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      # Read only while there is no admin.
+      OPENLIST_ADMIN_PASSWORD: ${OPENLIST_ADMIN_PASSWORD}
+    # The server would make the admin itself, but print its password to the log. `openlist admin`
+    # makes it in the same way and changes nothing once there is one, so its output is left out.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$OPENLIST_ADMIN_PASSWORD" ]; then
+          echo "OPENLIST_ADMIN_PASSWORD is empty: without it anyone could set OpenList up" >&2
+          exit 1
+        fi
+        ./openlist admin >/dev/null || exit 1
+        exec /entrypoint.sh
+    volumes:
+      - data:/opt/openlist/data
+
+volumes:
+  data:

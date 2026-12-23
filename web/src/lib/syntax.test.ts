@@ -105,7 +105,7 @@ it('reads the JSON in what a program printed, and leaves the rest', () => {
 
 it('reads long text quickly, and leaves what is longer still', () => {
   const start = performance.now()
-  for (const lang of LANGS) for (const c of ['a', ' ', 'a ', 'a\\\n', '"', '1', '=', '&x', '<', '/*', '${']) tokens(c.repeat(50_000 / c.length), lang)
+  for (const lang of LANGS) for (const c of ['a', ' ', 'a ', 'a\\\n', '"', "'", '\\', '1', '-', '- ', '=', '&x', '&x ', '! ', '<', '<!--', '/', '/*', ':', '[', '{', '#', '${', '$(', '\r', '\n', ' \n']) tokens(c.repeat(50_000 / c.length), lang)
   expect(performance.now() - start).toBeLessThan(5_000)
   expect(tokens('{"a":1}'.repeat(10_000), 'json')).toHaveLength(1)
 })

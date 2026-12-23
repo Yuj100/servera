@@ -111,7 +111,7 @@ const stringWith = (text: string): Token[] => filled(text).map((t) => (t.kind ? 
 const json = by(/("(?:[^"\\\n]|\\.)*"(?=\s*:))|("(?:[^"\\\n]|\\.)*"?)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b|([{}[\],:])/g, ['key', 'string', 'number', 'literal', 'punct'])
 
 const mongo = by(
-  /((?:"[^"\n]*"|'[^'\n]*'|(?<![\w$.])[\w$.]+)(?=\s*:))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|(?<=[:,[(]\s*)\/(?:[^/\\\n]|\\.)+\/\w*)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null|undefined|[A-Z]\w*(?=\())|([{}[\](),:])/g,
+  /((?:"[^"\n]*"|'[^'\n]*'|(?<![\w$.])[\w$.]+)(?=\s*:))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|\/(?<=[:,[(]\s*\/)(?:[^/\\\n]|\\.)+\/\w*)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null|undefined|[A-Z]\w*(?=\())|([{}[\](),:])/g,
   ['key', 'string', 'number', 'literal', 'punct'],
 )
 
@@ -171,7 +171,7 @@ function value(text: string): Token[] {
 /** The lines of a .env file; a value in quotes may go on over several. */
 function env(text: string): Token[] {
   const out: Token[] = []
-  const line = /(^[^\S\n]*#.*$)|(^[^\S\n]*)(export[^\S\n]+)?([^\s=#:]+)([^\S\n]*(?:=|:(?=\s))(?:[^\S\n]*(?!#|[^\S\n]))?)("(?:[^"\\]|\\[^])*"|'[^']*'|`[^`]*`|(?:(?![^\S\n]#).)*)/gm
+  const line = /(^[ \t]*#.*$)|(^[ \t]*)(export[^\S\n]+)?([^\s=#:]+)([^\S\n]*(?:=|:(?=\s))(?:[^\S\n]*(?!#|[^\S\n]))?)("(?:[^"\\]|\\[^])*"|'[^']*'|`[^`]*`|(?:(?![^\S\n]#).)*)/gm
   let last = 0
   for (const m of text.matchAll(line)) {
     if (m.index > last) out.push(...rest(text.slice(last, m.index)))
@@ -300,14 +300,15 @@ const yamlFlow = by(
 /** What stands after a key or a dash. Without quotes it is one value up to a comment, whatever is in it. */
 function yamlValue(text: string): Token[] {
   // An &anchor, an *alias or a !tag before it.
-  const name = /^\s*(?:[&*][^\s,[\]{}]+|!\S*)(?=\s|$)/.exec(text)?.[0]
-  if (name) return [{ text: name, kind: 'literal' }, ...yamlValue(text.slice(name.length))]
-  if (/^\s*["'[{]/.test(text)) return yamlFlow(text)
+  const name = /^(?:\s*(?:[&*][^\s,[\]{}]+|!\S*)(?=\s|$))+/.exec(text)?.[0] ?? ''
+  text = text.slice(name.length)
+  const led: Token[] = [{ text: name, kind: 'literal' }]
+  if (/^\s*["'[{]/.test(text)) return [...led, ...yamlFlow(text)]
   const note = text.search(/\s#/)
   const plain = note < 0 ? text : text.slice(0, note)
   const one = plain.trim()
   const kind = /^-?\d+(?:\.\d+)?$/.test(one) ? 'number' : /^(?:true|false|null|yes|no|on|off|~)$/i.test(one) ? 'literal' : undefined
-  return [...(kind ? [{ text: plain, kind } as Token] : filled(plain)), { text: note < 0 ? '' : text.slice(note), kind: 'comment' }]
+  return [...led, ...(kind ? [{ text: plain, kind } as Token] : filled(plain)), { text: note < 0 ? '' : text.slice(note), kind: 'comment' }]
 }
 
 const yaml = eachLine((line) => {

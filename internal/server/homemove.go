@@ -195,6 +195,8 @@ func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) 
 	}
 	if !target.Public {
 		add("%s has no public address. Servera moves to a server the others can reach.", target.Name)
+	} else if ok, known := s.meshWay(here, target, time.Now()); !ok && known {
+		add("%s.", noMesh(here, target))
 	}
 	if target.Public && s.joinsByCode() {
 		for _, p := range s.addressProblems(ctx, target) {

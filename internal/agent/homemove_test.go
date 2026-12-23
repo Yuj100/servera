@@ -2,8 +2,11 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -97,5 +100,16 @@ func TestALateServerGoesOn(t *testing.T) {
 		if err := m.tellNew(stepFollow)(t.Context()); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A provider's firewall that drops what comes in is what stops a first move most: nothing comes back at all.
+func TestAServerBehindAFirewall(t *testing.T) {
+	quiet := &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}
+	if got := noWay("big", fmt.Errorf("Post: %w", quiet)).Error(); got != "big cannot be reached from here: its firewall has to let in UDP 51820" {
+		t.Error(got)
+	}
+	if got := noWay("big", errors.New("connection refused")).Error(); got != "big cannot be reached from here: connection refused" {
+		t.Error(got)
 	}
 }

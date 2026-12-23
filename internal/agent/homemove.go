@@ -231,6 +231,15 @@ func (m *mover) before(ctx context.Context) error {
 	return m.switchOver(ctx)
 }
 
+// noWay says that the new home does not answer over the private network. Where nothing came back at all, a
+// firewall is in between: Servera moves only to a server with a public address, which the others connect to.
+func noWay(name string, err error) error {
+	if n := net.Error(nil); errors.As(err, &n) && n.Timeout() {
+		return fmt.Errorf("%s cannot be reached from here: its firewall has to let in UDP 51820", name)
+	}
+	return fmt.Errorf("%s cannot be reached from here: %w", name, err)
+}
+
 func (m *mover) check(ctx context.Context) (homeFacts, error) {
 	var there homeFacts
 	if oldMacApp(m.env, m.cfg.Dir, "/sys/class/dmi/id/sys_vendor") {
@@ -244,7 +253,7 @@ func (m *mover) check(ctx context.Context) (homeFacts, error) {
 	if errors.As(err, &no) {
 		return there, fmt.Errorf("%s: %w", m.cfg.ToName, err)
 	} else if err != nil {
-		return there, fmt.Errorf("%s cannot be reached from here: %w", m.cfg.ToName, err)
+		return there, noWay(m.cfg.ToName, err)
 	}
 	if there.Version != m.cfg.Version {
 		return there, fmt.Errorf("%s runs %s and this server %s: update them to the same version first", m.cfg.ToName, there.Version, m.cfg.Version)

@@ -568,7 +568,11 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 		_, _ = s.enqueueDeployment(ctx, sv.ID, envID, "move-rollback", by)
 	}
 
-	// 1. The target can run what it runs (ADR 0089).
+	// 1. The data can get there, and the target can run what it runs (ADR 0089).
+	if err := s.waitForMesh(ctx, src, target, 2*time.Minute); err != nil {
+		failed(err.Error() + ". Nothing was moved")
+		return
+	}
 	update, err := s.moveImage(ctx, sv, envID, inst, target)
 	if err != nil {
 		failed(err.Error())
@@ -840,4 +844,45 @@ func (s *Server) meshUnreachable(n Node, nodes []Node, now time.Time) []string {
 		}
 	}
 	return out
+}
+
+// noMesh says what to do about two servers without a private network: one side has to be let in to.
+func noMesh(from, to Node) string {
+	open := to
+	if !to.Public {
+		open = from
+	}
+	return fmt.Sprintf("%s does not reach %s: the firewall of %s has to let in UDP 51820", from.Name, to.Name, open.Name)
+}
+
+// meshWay reports whether from has its private network with to. known is false while nobody can tell: one
+// of them has just connected, and its handshakes are not reported yet.
+func (s *Server) meshWay(from, to Node, now time.Time) (ok, known bool) {
+	st, there := s.hub.NodeStatus(from.ID)
+	if !there || st.MeshHandshakes == nil || to.WGPublicKey == "" || (!from.Public && !to.Public) {
+		return true, true // nothing to tell it by, or the hub carries it
+	}
+	if hs := st.MeshHandshakes[to.WGPublicKey]; hs != 0 && now.Sub(time.Unix(hs, 0)) <= meshStale {
+		return true, true
+	}
+	return false, len(s.meshUnreachable(from, []Node{to}, now)) > 0
+}
+
+// waitForMesh gives a server that has just joined a moment for its private network, and says what is wrong
+// when it does not come.
+func (s *Server) waitForMesh(ctx context.Context, from, to Node, most time.Duration) error {
+	for end := time.Now().Add(most); ; {
+		ok, known := s.meshWay(from, to, time.Now())
+		if ok {
+			return nil
+		}
+		if known || time.Now().After(end) {
+			return errors.New(noMesh(from, to))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }

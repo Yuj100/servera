@@ -113,6 +113,14 @@ func (s *Server) emptyNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, to.Name+" takes no new services")
 		return
 	}
+	if ok, known := s.meshWay(n, to, time.Now()); !ok {
+		why := n.Name + " and " + to.Name + " are not connected to each other yet: try again in a minute"
+		if known {
+			why = noMesh(n, to)
+		}
+		writeError(w, http.StatusConflict, why)
+		return
+	}
 	uid := principal(r.Context()).UserID
 	s.empty.mu.Lock()
 	defer s.empty.mu.Unlock()

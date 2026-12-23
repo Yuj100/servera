@@ -31,3 +31,25 @@ func TestJoinCommandPinsTheVersion(t *testing.T) {
 		t.Errorf("behind a router: %q", cmd)
 	}
 }
+
+// A server that joins an installation run from a mirror has its agent from there, so that the
+// dashboard's upgrades, whose images are the mirror's, reach it (ADR 0117).
+func TestJoinCommandNamesTheMirror(t *testing.T) {
+	for image, want := range map[string]string{
+		"": "",
+		"ghcr.io/servera-build/servera-server:v0.2.0":           "",
+		"registry.example.com:5000/x/servera-server@sha256:abc": " --registry registry.example.com:5000/x/servera",
+		"registry.example.com/servera-server:v0.2.0":            " --registry registry.example.com/servera",
+		"localhost:5000/servera-server:v0.2.0":                  "",
+		"servera/server:abc":                                    "",
+		"registry.example.com/$(x)/servera-server:v0.2.0":       "",
+	} {
+		s := &Server{cfg: Config{PublicURL: "https://servera.example.com", Version: "v0.2.0", Image: image}}
+		if cmd := s.joinCommand(Node{Public: true}, "tok"); !strings.HasSuffix(cmd, " --version v0.2.0"+want) {
+			t.Errorf("%s: %q", image, cmd)
+		}
+		if cmd := s.joinCommandByCode("code"); !strings.HasSuffix(cmd, " --join-code code"+want) {
+			t.Errorf("%s: %q", image, cmd)
+		}
+	}
+}

@@ -50,11 +50,14 @@ type deployer struct {
 	// switching are the deployments that visitors are being sent to: the servers serve them as live, and
 	// they are called that once the servers do.
 	switching map[uuid.UUID]bool
-	ctx       context.Context // ends when Servera stops; nil before run
+	// again are the deployments the restart of their server's agent broke off: true until they are back in
+	// the queue, false while they have their second try.
+	again map[uuid.UUID]bool
+	ctx   context.Context // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}, switching: map[uuid.UUID]bool{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}, switching: map[uuid.UUID]bool{}, again: map[uuid.UUID]bool{}}
 }
 
 // buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
@@ -449,12 +452,17 @@ func reaches(refs map[uuid.UUID]map[uuid.UUID]bool, from, to uuid.UUID) bool {
 
 // fail ends a deployment that cannot go live, and tells about it. One that was cancelled or overtaken
 // meanwhile did not fail: what broke off is its own end. Nor did one that breaks off because Servera
-// stops: it keeps its status and goes on after the start.
+// stops: it keeps its status and goes on after the start. One whose server's agent restarted, as in an
+// upgrade, starts over, once: its own build may be what brings the agent down.
 func (d *deployer) fail(dep Deployment, err error) {
 	d.mu.Lock()
 	stops := d.ctx != nil && d.ctx.Err() != nil
+	over := false
+	if _, tried := d.again[dep.ID]; !stops && !tried && dep.Status == StatusBuilding && (errors.Is(err, errAgentRestarted) || errors.Is(err, ErrNodeOffline)) {
+		d.again[dep.ID], over = true, true // process puts it back when it has let go of it
+	}
 	d.mu.Unlock()
-	if stops {
+	if stops || over {
 		return
 	}
 	if noRoom(err) {
@@ -474,6 +482,17 @@ func (d *deployer) fail(dep Deployment, err error) {
 	d.srv.log.Warn("deployment failed", "deployment", dep.ID, "err", err)
 	d.logf(dep.ID, "deploy", "✖ %s", err)
 	d.srv.hub.PushAll(context.Background())
+}
+
+// startOver puts a deployment back in the queue, unless it was cancelled or overtaken meanwhile.
+func (d *deployer) startOver(dep Deployment) {
+	queued, err := d.srv.store.Requeue(context.Background(), dep.ID)
+	if err != nil {
+		d.srv.log.Error("start a deployment over", "deployment", dep.ID, "err", err)
+	} else if queued {
+		d.logf(dep.ID, "deploy", "The server's agent restarted: starting over")
+		d.kick()
+	}
 }
 
 // errDiskFull is why a build, a pull or a start failed, whichever tool ran out of room. internal/words and
@@ -514,7 +533,16 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		cancel()
 		d.mu.Lock()
 		delete(d.running, dep.ID)
+		over := d.again[dep.ID]
+		if over {
+			d.again[dep.ID] = false
+		} else {
+			delete(d.again, dep.ID)
+		}
 		d.mu.Unlock()
+		if over {
+			d.startOver(dep)
+		}
 	}()
 
 	if ids, err := d.srv.store.SupersedeQueued(ctx, dep); err == nil {

@@ -127,7 +127,7 @@ func (s *Server) joinCommandByCode(code string) string {
 	if releaseCheckable(s.cfg.Version) {
 		version = "SERVERA_VERSION=v" + strings.TrimPrefix(s.cfg.Version, "v") + " "
 	}
-	return "curl -fsSL https://get.servera.build | sudo " + version + "bash -s -- --join-code " + code
+	return "curl -fsSL https://get.servera.build | sudo " + version + "bash -s -- --join-code " + code + s.registryFlag()
 }
 
 // joinCommandFor is the command that joins n, by the way this installation can be reached.

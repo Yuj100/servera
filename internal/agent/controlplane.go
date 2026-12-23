@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -153,8 +154,12 @@ const provenFile = "control-plane.json"
 
 type provenRecord struct {
 	// Token is a hash of the node's key: with another token, it is another installation's record.
-	Token string    `json:"token"`
-	At    time.Time `json:"at"`
+	Token string `json:"token"`
+	// At is when it proved itself; zero when it has not.
+	At time.Time `json:"at,omitzero"`
+	// Shown: the token went in the clear to one that had not. Who has the token can give the proof, so
+	// with this token a proof says nothing any more.
+	Shown bool `json:"shown,omitempty"`
 }
 
 // controlPlane is what the agent knows of its control plane.
@@ -164,7 +169,9 @@ type controlPlane struct {
 	http   *http.Client
 	file   string
 	log    *slog.Logger
+	fileMu sync.Mutex
 	proven atomic.Bool
+	shown  atomic.Bool
 	// sealed: the control plane last connected to knows the handshake, and so wire.DownloadToken.
 	sealed atomic.Bool
 }
@@ -178,8 +185,9 @@ func newControlPlane(docker *client.Client, dataDir, token string, log *slog.Log
 	case err != nil || json.Unmarshal(b, &rec) != nil:
 		log.Warn("the record of the control plane's proof is not readable: it has to prove itself", "file", c.file, "err", err)
 		c.proven.Store(true)
-	default:
-		c.proven.Store(rec.Token == c.mark())
+	case rec.Token == c.mark():
+		c.proven.Store(!rec.At.IsZero())
+		c.shown.Store(rec.Shown)
 	}
 	c.sealed.Store(c.proven.Load())
 	return c
@@ -194,9 +202,19 @@ func (c *controlPlane) prove() {
 	if c.proven.Swap(true) {
 		return
 	}
-	if err := writeJSONSynced(c.file, provenRecord{Token: c.mark(), At: time.Now().UTC()}); err != nil {
+	if err := c.save(); err != nil {
 		c.log.Warn("remember that the control plane proved itself", "err", err)
 	}
+}
+
+func (c *controlPlane) save() error {
+	c.fileMu.Lock()
+	defer c.fileMu.Unlock()
+	rec := provenRecord{Token: c.mark(), Shown: c.shown.Load()}
+	if c.proven.Load() {
+		rec.At = time.Now().UTC()
+	}
+	return writeJSONSynced(c.file, rec)
 }
 
 // bearer is what a download shows: the token only to a control plane that knows nothing else.
@@ -236,13 +254,18 @@ func (c *controlPlane) dial(ctx context.Context, url string) (*wire.Conn, error)
 	return wire.NewSealed(ws, keys), nil
 }
 
-// connect is dial, and for a control plane of an earlier release the connection it knows.
-func (c *controlPlane) connect(ctx context.Context, url string) (*wire.Conn, error) {
+// connect is dial, and for a control plane of an earlier release the connection it knows. better: the
+// agent also knows an address that says itself who answers.
+func (c *controlPlane) connect(ctx context.Context, url string, better bool) (*wire.Conn, error) {
 	conn, err := c.dial(ctx, url)
 	if !errors.Is(err, errOldControlPlane) {
 		return conn, err
 	}
-	if err := c.mayTrustOld(url); err != nil {
+	if better && !vouched(url) {
+		// Cutting that address off would otherwise be enough to be taken for the control plane here.
+		return nil, fmt.Errorf("%s: %w, and this server has an address that says who answers", url, wire.ErrUnproven)
+	}
+	if err := c.trustOld(url); err != nil {
 		return nil, err
 	}
 	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: c.http,
@@ -253,25 +276,45 @@ func (c *controlPlane) connect(ctx context.Context, url string) (*wire.Conn, err
 	return wire.New(ws), nil
 }
 
-// mayTrustOld says whether the token may go to a control plane that cannot prove itself: one this
-// server has not seen do it, or one whose address says who it is.
-func (c *controlPlane) mayTrustOld(url string) error {
-	if !c.proven.Load() || vouched(url) {
+// trustOld says whether the token may go to a control plane that cannot prove itself: one whose address
+// says who it is, or one this server has not seen do it. That it goes to the second is remembered first.
+func (c *controlPlane) trustOld(url string) error {
+	if vouched(url) {
+		return nil
+	}
+	if !c.proven.Load() {
+		if c.shown.Swap(true) {
+			return nil
+		}
+		if err := c.save(); err != nil {
+			c.shown.Store(false)
+			return fmt.Errorf("remember where this server's token goes: %w", err)
+		}
 		return nil
 	}
 	return fmt.Errorf("%s: %w, and it did before. If Servera was put back to v0.1.0-rc.45 or earlier by hand, remove %s on this server and restart its agent", url, wire.ErrUnproven, c.file)
 }
 
-// vouched reports whether an address itself says who answers: by its certificate, or as another
-// server in the private network, where WireGuard knows each by its key.
+// vouched reports whether an address itself says who answers: by its certificate, as another server in
+// the private network, where WireGuard knows each by its key, or as one of Servera's own containers,
+// which the dialer finds through Docker.
 func vouched(addr string) bool {
 	u, err := url.Parse(addr)
 	if err != nil {
 		return false
 	}
-	if u.Scheme == "wss" || u.Scheme == "https" {
+	if u.Scheme == "wss" || u.Scheme == "https" || model.OwnContainer(strings.TrimSuffix(u.Hostname(), "."+systemNetwork)) {
 		return true
 	}
 	ip, err := netip.ParseAddr(u.Hostname())
 	return err == nil && netip.MustParsePrefix(MeshRange).Contains(ip)
+}
+
+// longestWait is short for a control plane in a container beside this agent: asking again costs nothing,
+// and after an update every second it waits is one in which nothing can be deployed.
+func longestWait(addr string) time.Duration {
+	if u, err := url.Parse(addr); err == nil && model.OwnContainer(u.Hostname()) {
+		return 2 * time.Second
+	}
+	return 30 * time.Second
 }

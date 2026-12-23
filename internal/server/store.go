@@ -2262,6 +2262,12 @@ func (s *Store) RequeueInterrupted(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
+// Requeue puts one build under way back in the queue; false when it is not under way any more.
+func (s *Store) Requeue(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status='queued', status_detail='', updated_at=now() WHERE id=$1 AND status='building'`, id)
+	return tag.RowsAffected() > 0, err
+}
+
 // DeploymentsByStatus lists deployments in the given statuses.
 func (s *Store) DeploymentsByStatus(ctx context.Context, statuses ...string) ([]Deployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+deploymentCols+` FROM deployments WHERE status = ANY($1)`, statuses)

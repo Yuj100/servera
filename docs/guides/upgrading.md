@@ -110,8 +110,8 @@ the script takes the version of the registry's `latest` image, which only final 
    `/var/lib/servera/upgrade-backups/<time>-before-upgrade.dump` and the backup is checked, and
    the current stack files are kept beside it; the last 10 upgrades are kept;
 4. the new stack files are installed, the exact version is pinned in `/opt/servera/.env` and the
-   stack restarts, the agent first and then the control plane. **Apps keep serving**: only these two
-   restart. When a
+   stack restarts; coming from v0.1.0-rc.45 or earlier, the agent first and then the control plane.
+   **Apps keep serving**: only these two restart. A deploy that runs on this server starts over. When a
    release changes the edge (Caddy) itself, the script says so first: the edge restarts and public
    requests are refused for about a second. When a release moves Servera's own database to a
    newer PostgreSQL major, the data is moved too: the control plane stops, the database is dumped,
@@ -128,7 +128,8 @@ the script takes the version of the registry's `latest` image, which only final 
 
 Dashboard changes made while a failed upgrade was in progress are lost in the rollback; app data is
 never touched by upgrades. The dashboard and API are unavailable for the few seconds the control
-plane restarts, so upgrade when no deploy is running.
+plane restarts. Coming from v0.1.0-rc.45 or earlier, a deploy running on this server may be reported as
+failed, in a notification or on its commit, before it starts over: upgrade when none is running.
 
 Running the installer again (`install.sh --version …`) does the same.
 
@@ -146,6 +147,13 @@ sudo /opt/servera/upgrade.sh --agent-only
 The agent and the server's stack definition are switched; the agent must reconnect within 3 minutes,
 otherwise the previous ones come back. Agents of the previous version keep working with the new
 control plane, so servers can be upgraded one at a time.
+
+**Keep that order for a server that reaches Servera over `http://`**, and give it a new token (**New Join
+Command…** in its **⋯** menu under **Servers**) once both are past v0.1.0-rc.45, unless you trust the
+network between them. Up to then its token went over that network readable, and whoever has it can pass
+for the control plane ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). A server upgraded
+before the control plane has shown it once more: it keeps working, but takes no upgrade from the
+dashboard until it has a new one.
 
 **An installation built from source** (`--build`) has no images in a registry: each server builds
 its own, Servera's PostgreSQL images included, tagged with the version it was built from. Upgrade
@@ -194,7 +202,9 @@ echo <token> | sudo docker login <registry> -u <user> --password-stdin
 ```
 
 (or pass `--registry-user` and `--registry-token` to the installer), and point
-`SERVERA_RELEASES_URL` in `/opt/servera/.env` at the mirror's release feed.
+`SERVERA_RELEASES_URL` in `/opt/servera/.env` at the mirror's release feed. Once Servera itself runs from
+the mirror, the commands under **Add Server** name it too (`--registry`), so a new server has to be
+logged in to it before it joins.
 
 A server takes upgrades started from the dashboard only from Servera's registry and from the one its
 current images came from ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). To move an

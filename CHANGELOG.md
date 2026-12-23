@@ -17,25 +17,49 @@ How to write an entry:
 
 ### Security
 
-Update soon if people you do not fully trust have an account on your Servera. All five points were
+Update soon if people you do not fully trust have an account on your Servera. All five weaknesses were
 found and reported by Eren Çakar ([@sudoeren](https://github.com/sudoeren)). Thank you!
 
 - **Importing a Compose file opens no other file.** A member could have a Compose file read files on
-  the server Servera runs on, and with them Servera's own secrets. Files named by `label_file` or
-  `extends` are left out now, and the import says so.
-- **No service can stand in for Servera.** While Servera restarted, a service named like one of its
-  own containers could receive what its servers and the dashboard's visitors sent. Those names are
-  kept for Servera now, and a server checks who it talks to before it sends its token or does
-  anything. An older service with such a name stays, and answers at `<name>.servera.internal` only.
-- **A service runs no image that another service built,** however the image is named.
-- **Each service's build cache is its own,** however a Dockerfile spells a cache mount. Every build
-  runs in full once after the update.
-- **A deactivated account loses its protected domains at once,** not after up to a week. The same goes
-  for signing out: it also ends the protected domains, shells and logs opened from that sign-in.
+  the server Servera runs on, and with them Servera's own secrets. Files named by `label_file`, or by
+  `extends` with a `file`, are left out now, and the import says so.
+- **A server obeys only its own Servera.** While Servera restarted, a service named like one of its own
+  containers could be taken for it, by its servers and for visits to the dashboard, which could give its
+  owner the whole server. Those names are refused now, a server finds Servera's containers without going
+  by name, and Servera proves itself before the server says or does anything.
+  ([details](docs/adr/0117-the-agent-knows-its-control-plane.md))
+- **A service runs no image that another one built.** Naming its ID, or adding a digest to its name, was
+  enough.
+- **A build cache belongs to one service.** A Dockerfile could be written so that it used another
+  service's cache mounts, and so changed what that one builds. The layers of build commands are kept
+  apart too.
+- **A deactivated account is out at once.** It could still open Team only domains for up to a week, and
+  a shell it had open stayed open. Both end now, also with signing out and with a password reset. A
+  connection that a page of such a domain already has open lasts until it is closed.
 - **An upload to a service has to be a `.tar.gz`.** Anything else is refused at once.
 
 **After the update,** if you share your installation with people you do not fully trust, replace its
-secrets with the new command below, and create your API tokens again.
+secrets with the new command below, and make your API tokens again.
+
+### Changed
+
+- **Team only domains ask for a sign-in as often as the dashboard does.** For people who sign in through
+  an identity provider that is every day instead of every week. Signing out of the dashboard also ends
+  their sign-in on those domains.
+- **A service whose image is an image ID needs a name.** With `sha256:…`, or the digits `docker images`
+  prints, as its image it keeps running, but cannot be deployed, and none of its settings can be saved,
+  until its image is a name such as `nginx:1.29`.
+- **The first build of each service takes longer.** Every cache mount of a Dockerfile starts empty, and
+  every build command runs once more.
+- **Servera's own names are taken.** A new alias such as `servera-server` is refused. An older service
+  with such a name answers at `<name>.servera.internal` only. If the upgrade names one and nobody you
+  know made it, read
+  [A service with one of Servera's names](docs/guides/upgrading.md#a-service-with-one-of-serveras-names).
+- **Moving to a mirror is decided on each server.** Name it in `SERVERA_UPGRADE_REGISTRY` there before you
+  upgrade from the dashboard ([Private images](docs/guides/upgrading.md#private-images)).
+- **Servers that reach Servera over `http://`** should get a new token after the update, unless you trust
+  the network between them ([guide](docs/guides/upgrading.md#upgrade-the-other-servers)).
+- **A Compose file's port ranges** may name 65,536 ports together.
 
 ### Added
 

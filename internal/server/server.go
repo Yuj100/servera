@@ -78,6 +78,8 @@ type Config struct {
 	// DNSResolvers are the DNS servers domain checks ask (host:port), so a check sees the
 	// public record rather than a local one. Empty uses the system resolver.
 	DNSResolvers []string
+	// Image is the image this control plane runs, as the installer named it.
+	Image string
 	// PostgresImage is the image of new Postgres databases (ADR 0027), with <major> and <version>
 	// (Servera's own) placeholders: ghcr.io/<owner>/servera-postgres:<major>-<version>.
 	PostgresImage string

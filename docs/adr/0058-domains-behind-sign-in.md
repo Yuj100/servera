@@ -64,8 +64,11 @@ which a deactivated account keeps (ADR 0073). Decided:
 - **A deactivated account has no role**, in the one place each kind of role is read (project,
   workspace, installation), so no check has to remember it. Its memberships stay, and others can still
   change or remove them.
-- **What is already open ends too**: a shell, the logs and the live changes ask again every few seconds
-  whether their person is signed in and has the role.
+- **What is already open in the dashboard ends too**: a shell, the logs and the live changes ask again
+  every few seconds whether their person is signed in and has the role.
+- **What is already open at a protected domain does not.** The edge asks before it passes a request on, not
+  while an answer lasts: a WebSocket or a stream of events goes on until either side closes it. Ending
+  those would take the edge knowing whose each one is, which Caddy does not.
 
 Cookies of earlier releases do not name their session. They work while a session of the account from
 before they were made still stands; without one, the visitor signs in again. They are gone within seven

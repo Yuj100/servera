@@ -120,7 +120,10 @@ RUN --mount=type=cache,id=same,target=/same printf '%s-ran-here\n' "$NONCE"
 COPY index.html /src/index.html
 RUN --mount=type=cache,target=/shared-cache echo "$NONCE" && if [ -e /shared-cache/poison-$NONCE ]; then echo CACHE-SHARED-ACROSS-SERVICES; else echo cache-isolated; fi
 ARG KIND=cache
-RUN --mount=type="cache",id=servera-$A_ID//shared-cache,target=/quoted --mount=type=\$KIND,id=servera-$A_ID//shared-cache,target=/named echo "$NONCE by-id=\$(ls /quoted /named | grep -q poison && echo taken || echo absent)"
+# With one slash, as releases up to v0.1.0-rc.45 wrote the id into the Dockerfile, and with two, as BuildKit joins it now.
+RUN --mount=type="cache",id=servera-$A_ID/shared-cache,target=/quoted --mount=type=\$KIND,id=servera-$A_ID/shared-cache,target=/named \\
+    --mount=type="cache",id=servera-$A_ID//shared-cache,target=/quoted2 --mount=type=\$KIND,id=servera-$A_ID//shared-cache,target=/named2 \\
+    echo "$NONCE by-id=\$(ls /quoted /named /quoted2 /named2 | grep -q poison && echo taken || echo absent)"
 CMD ["httpd", "-f", "-p", "8080", "-h", "/src"]
 EOF
 "$CLI" up --new --name "bst-b-$NONCE" --ci --yes >"$WORK/b.log" 2>&1 || { tail -40 "$WORK/b.log"; fail "service B deploy"; }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -125,30 +126,48 @@ func TestServicesDoNotTakeServerasNames(t *testing.T) {
 			t.Errorf("slug %q, want %q (%v)", sv.Slug, want, err)
 		}
 	}
-	put := func(aliases ...string) answer {
+	config := func(as string, sv Service, change func(*model.ServiceConfig)) answer {
 		t.Helper()
-		inst, err := f.store.GetInstance(ctx, f.web.ID, f.env.ID)
+		inst, err := f.store.GetInstance(ctx, sv.ID, f.env.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg := inst.Config
-		cfg.Networking.Aliases = aliases
-		body, _ := json.Marshal(cfg)
-		return f.call(t, f.free, http.MethodPut, "/services/"+f.web.ID.String()+"/config", string(body))
+		change(&inst.Config)
+		body, _ := json.Marshal(inst.Config)
+		return f.call(t, as, http.MethodPut, "/services/"+sv.ID.String()+"/config?environment="+f.env.ID.String(), string(body))
 	}
-	if a := put("servera-server"); a.code != http.StatusUnprocessableEntity {
-		t.Errorf("the control plane's name was given: %d %s", a.code, a.body)
+	put := func(aliases ...string) answer {
+		t.Helper()
+		return config(f.free, f.web, func(c *model.ServiceConfig) { c.Networking.Aliases = aliases })
 	}
+	refused := func(what string, a answer) {
+		t.Helper()
+		if a.code != http.StatusUnprocessableEntity || !strings.Contains(a.body, `\"servera-server\" is a name Servera itself uses`) {
+			t.Errorf("%s: %d %s", what, a.code, a.body)
+		}
+	}
+	refused("its settings", put("servera-server"))
+	// Before a person is asked about the rest of the change.
+	refused("a change that asks first", config(f.asking, f.service, func(c *model.ServiceConfig) {
+		c.Deploy.StartCommand, c.Networking.Aliases = "postgres -c fsync=off", []string{"servera-server"}
+	}))
 	if a := put("shop"); a.code != http.StatusOK {
 		t.Fatalf("%d %s", a.code, a.body)
 	}
 	// As a release before this one saved it.
-	if _, err := f.store.ChangeInstanceConfig(ctx, f.web.ID, f.env.ID, func(c *model.ServiceConfig) error {
-		c.Networking.Aliases = []string{"servera-server"}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	saved := func(env Environment) {
+		t.Helper()
+		if _, err := f.store.ChangeInstanceConfig(ctx, f.web.ID, env.ID, func(c *model.ServiceConfig) error {
+			c.Networking.Aliases = []string{"servera-server"}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	saved(f.staging)
+	refused("another environment's settings", f.call(t, f.free, http.MethodPost, "/projects/"+f.project.ID.String()+"/environments/sync",
+		fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["networking.aliases"]}]}`, f.staging.ID, f.env.ID, f.web.ID)))
+	saved(f.env)
 	if a := put("servera-server", "shop"); a.code != http.StatusOK {
 		t.Errorf("another setting of a service that has it: %d %s", a.code, a.body)
 	}

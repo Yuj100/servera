@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **code-server template.** VS Code in the browser in one step, with a terminal and a home folder
+  that stays, to write and run code from any machine. It asks for a generated password.
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -283,6 +284,9 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 
 const maxUploadBytes = 1 << 30 // 1 GiB
 
+// gzipHeader is how every gzip file begins: its two marks and the one method there is.
+const gzipHeader = "\x1f\x8b\x08"
+
 func (s *Server) uploadDir() string { return filepath.Join(s.cfg.DataDir, "uploads") }
 
 type createUploadRequest struct {
@@ -301,6 +305,11 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "databases cannot be deployed from source")
 		return
 	}
+	body := bufio.NewReader(http.MaxBytesReader(w, r.Body, maxUploadBytes))
+	if head, _ := body.Peek(len(gzipHeader)); len(head) > 0 && string(head) != gzipHeader {
+		writeError(w, http.StatusUnprocessableEntity, "the upload is not a gzipped tar archive (.tar.gz)")
+		return
+	}
 	if err := os.MkdirAll(s.uploadDir(), 0o700); err != nil {
 		s.fail(w, err)
 		return
@@ -313,7 +322,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), http.MaxBytesReader(w, r.Body, maxUploadBytes))
+	n, err := io.Copy(io.MultiWriter(f, h), body)
 	if err == nil {
 		err = f.Sync()
 	}

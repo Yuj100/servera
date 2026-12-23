@@ -15,10 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
-	"go.yaml.in/yaml/v4"
 )
 
 // MaxSize is the largest Compose file accepted, and MaxServices the most services it may have.
@@ -155,14 +153,21 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	if len(content) > MaxSize {
 		return nil, fmt.Errorf("%w: larger than %d KiB", ErrInvalid, MaxSize>>10)
 	}
+	src, err := readSource(content)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalid, problem(err))
+	}
 	var raw map[string]any
-	if err := yaml.Unmarshal(content, &raw); err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrInvalid, yamlProblem(err))
+	if len(src.docs) > 0 {
+		raw = src.docs[0]
 	}
 	if _, ok := raw["services"].(map[string]any); !ok {
 		return nil, fmt.Errorf("%w: it has no services", ErrInvalid)
 	}
 	vars := template.ExtractVariables(raw, template.DefaultPattern)
+	if len(vars) > maxVariables {
+		return nil, fmt.Errorf("%w: it has %d variables, at most %d", ErrInvalid, len(vars), maxVariables)
+	}
 	env := types.Mapping{}
 	for k, v := range values {
 		env[k] = v
@@ -181,30 +186,18 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 			env[name] = token(name) // not ${NAME} itself: Compose would read it as a variable again
 		}
 	}
-	load := func() (*types.Project, error) {
-		return loader.LoadWithContext(ctx, types.ConfigDetails{
-			WorkingDir:  "/",
-			ConfigFiles: []types.ConfigFile{{Filename: "compose.yaml", Content: content}},
-			Environment: env,
-		}, func(o *loader.Options) {
-			o.SetProjectName("import", true)
-			o.ResolvePaths = false
-			o.SkipResolveEnvironment = true // env_file is not part of the import
-			o.SkipInclude = true
-		})
-	}
-	project, err := load()
+	project, left, err := src.load(ctx, env)
 	if err != nil && len(missing) > 0 {
 		for _, name := range missing {
 			env[name] = ""
 		}
-		if project, err = load(); err != nil {
+		if project, left, err = src.load(ctx, env); err != nil {
 			sort.Strings(missing)
-			return nil, fmt.Errorf("%w: %v (it needs %s)", ErrInvalid, err, strings.Join(missing, ", "))
+			return nil, fmt.Errorf("%w: %s (it needs %s)", ErrInvalid, problem(err), strings.Join(missing, ", "))
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: %s", ErrInvalid, problem(err))
 	}
 	if len(project.Services) > MaxServices {
 		return nil, fmt.Errorf("%w: %d services, at most %d", ErrInvalid, len(project.Services), MaxServices)
@@ -222,7 +215,7 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	sort.Slice(plan.Skipped, func(i, j int) bool { return plan.Skipped[i].Name < plan.Skipped[j].Name })
 
 	for _, name := range names {
-		plan.Services = append(plan.Services, planService(name, project.Services[name], opts))
+		plan.Services = append(plan.Services, planService(name, project.Services[name], left[name], opts))
 	}
 	connect(plan, project)
 	renameHosts(plan)
@@ -231,6 +224,9 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	adaptToBuckets(plan, opts)
 	plan.Variables = variables(raw, vars)
 	plan.Notes = fileNotes(project)
+	if raw["include"] != nil {
+		plan.Notes = append(plan.Notes, "The files this one includes are not imported: put their services into this one.")
+	}
 	for _, name := range missing {
 		plan.replace(token(name), Placeholder(name))
 	}
@@ -272,20 +268,20 @@ func (p *Plan) replace(old, new string) {
 
 // variables lists the file's ${VAR}s with the services that use them.
 func variables(raw map[string]any, vars map[string]template.Variable) []Variable {
+	usedBy := map[string][]string{}
+	if svcs, ok := raw["services"].(map[string]any); ok {
+		for sname, s := range svcs {
+			for name := range template.ExtractVariables(map[string]any{"s": s}, template.DefaultPattern) {
+				usedBy[name] = append(usedBy[name], sname)
+			}
+		}
+	}
 	out := []Variable{}
 	for name, v := range vars {
 		if ownVariables[name] {
 			continue
 		}
-		used := []string{}
-		if svcs, ok := raw["services"].(map[string]any); ok {
-			for sname, s := range svcs {
-				one := template.ExtractVariables(map[string]any{"s": s}, template.DefaultPattern)
-				if _, ok := one[name]; ok {
-					used = append(used, sname)
-				}
-			}
-		}
+		used := append([]string{}, usedBy[name]...)
 		sort.Strings(used)
 		out = append(out, Variable{Name: name, Default: v.DefaultValue, Required: v.Required || v.DefaultValue == "",
 			Secret: secretName.MatchString(name), UsedBy: used})
@@ -302,7 +298,7 @@ var nonHTTP = map[int]bool{21: true, 22: true, 25: true, 53: true, 110: true, 14
 	993: true, 1433: true, 1883: true, 3306: true, 4222: true, 5432: true, 5672: true, 6379: true, 8883: true,
 	9042: true, 11211: true, 25565: true, 27017: true}
 
-func planService(name string, s types.ServiceConfig, opts Options) Service {
+func planService(name string, s types.ServiceConfig, left []Note, opts Options) Service {
 	sv := Service{Name: name, Image: s.Image, Variables: map[string]string{}, Public: ""}
 	sv.Slug = name
 	if opts.Slug != nil {
@@ -328,9 +324,7 @@ func planService(name string, s types.ServiceConfig, opts Options) Service {
 			sv.Variables[k] = ""
 		}
 	}
-	if len(s.EnvFiles) > 0 {
-		note("env_file", "the files are not part of the import: put their variables under environment, or on the service afterwards")
-	}
+	sv.NotCarried = append(sv.NotCarried, left...)
 
 	// Ports: the first published HTTP port gets a domain; Servera gives a service one port.
 	var exposed []int
@@ -969,7 +963,7 @@ var hostKey = regexp.MustCompile(`(?i)(host|addr|server|endpoint|broker|upstream
 // or as the whole value of a variable that holds a host. A database named like a service (wordpress)
 // is not a connection.
 func namesHost(k, v, name string) bool {
-	if !hostRe(name).MatchString(v) {
+	if !strings.Contains(v, name) || !hostRe(name).MatchString(v) {
 		return false
 	}
 	if v == name {

@@ -288,10 +288,10 @@ describe('a Compose file', () => {
       const { data } = plan(false)
       return world({ compose: { pending: false, data: { ...data, plan: { ...data.plan, services: [{ name: 'web', notCarried: [{ what, why }] }] } } as unknown as ComposePreview } })
     }
-    for (const what of ['build: .', 'image acme/web', 'env_file', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
+    for (const what of ['build: .', 'image acme/web', 'env_file', 'extends: common.yml', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./conf', 'a host’s directories are not given to services; /etc/app gets a volume instead')))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./data', 'a host’s directories are not given to services; /data gets a volume instead')))).toEqual(['Import 1 Service', 'Look It Over First…'])
-    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge', 'PGDATA']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
+    for (const what of ['container_name', 'label_file', 'healthcheck', 'routing labels', 'network_mode: bridge', 'PGDATA']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
   })
   it('is made of a docker run command, wherever an image is asked for', () => {
     const command = 'docker run -d -p 80:80 -e KEY nginx:1.27'

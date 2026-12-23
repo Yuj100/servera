@@ -15,6 +15,15 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+- **Importing a Compose file opens no other file.** A Compose file could name files (`label_file`,
+  `extends` with a `file`) that Servera then looked for on its own server, and any member could import
+  one. These are left out now, and the import says so. A file that grows far beyond its size through
+  aliases, variables or port ranges is refused.
+- **An upload to a service has to be a `.tar.gz`.** Anything else was kept until its build failed; it
+  is refused at once now.
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

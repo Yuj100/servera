@@ -65,6 +65,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   Allowing private destinations opens them to those requests only: a compose file's URL and
   registries are always refused a private address, and no redirect goes from `https` to `http`.
   Webhooks follow no redirects.
+- A Compose file a member imports is text: no path in it is opened on the control plane, its variables
+  come only from the person's values, and what it may grow to is limited
+  ([ADR 0038](../adr/0038-docker-compose-import.md)). Uploaded source has to be a gzip archive.
 - The Railway importer keeps the user's Railway token sealed (AES-256-GCM) with the migration, for
   the import and, when data copying is chosen, until the copy ends. The temporary TCP proxy it adds to a Railway
   database is removed whether the copy succeeds or not; the database URL is never stored or logged.

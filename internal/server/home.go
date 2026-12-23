@@ -311,25 +311,25 @@ func askHome(ctx context.Context, door string) (homeAnswer, error) {
 
 // TakeHome makes this copy the installation's home, with a term above every one it knows of: after a
 // restore from before a move, or when the old home was lost in the middle of one.
-func TakeHome(ctx context.Context, st *Store, dataDir string) (int64, error) {
+func TakeHome(ctx context.Context, st *Store, dataDir string) (term int64, runs bool, err error) {
 	var h homeSetting
 	if err := st.GetSetting(ctx, settingHome, &h); err != nil && !errors.Is(err, ErrNotFound) {
-		return 0, err
+		return 0, false, err
 	}
-	r, _, err := home.Read[home.Retired](dataDir, home.RetiredFile)
+	r, retired, err := home.Read[home.Retired](dataDir, home.RetiredFile)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	w, _, err := home.Read[home.Waiting](dataDir, home.WaitingFile)
+	w, waiting, err := home.Read[home.Waiting](dataDir, home.WaitingFile)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	now := time.Now().UTC()
 	h.Term, h.MovedAt = max(h.Term, r.Term, w.Term)+1, &now
 	if err := st.SetSetting(ctx, settingHome, h); err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return h.Term, errors.Join(home.Remove(dataDir, home.RetiredFile), home.Remove(dataDir, home.WaitingFile))
+	return h.Term, !retired && !waiting, errors.Join(home.Remove(dataDir, home.RetiredFile), home.Remove(dataDir, home.WaitingFile))
 }
 
 // ---- the door on the mesh -------------------------------------------------------------------

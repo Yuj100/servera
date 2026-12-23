@@ -613,7 +613,13 @@ func (m *mover) after(ctx context.Context) error {
 			return err
 		}
 		if err := m.untilDone(ctx, "start the new home", func(ctx context.Context) error {
-			return m.call(ctx, http.MethodPost, "/go", nil, nil)
+			err := m.call(ctx, http.MethodPost, "/go", nil, nil)
+			if errors.Is(err, syscall.ECONNREFUSED) {
+				// This server was away for so long that the new home finished by itself, and the other end
+				// of the move left with it: the home answers for it.
+				_, err = m.post(ctx, protocol.HomeMoverReport{Step: stepFollow})
+			}
+			return err
 		}); err != nil {
 			return nil
 		}

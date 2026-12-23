@@ -173,9 +173,14 @@ func homeCommand(args []string) error {
 		return err
 	}
 	defer pool.Close()
-	term, err := server.TakeHome(ctx, server.NewStore(pool, box), dataDir())
+	term, runs, err := server.TakeHome(ctx, server.NewStore(pool, box), dataDir())
 	if err != nil {
 		return err
+	}
+	if runs {
+		// It read its term when it started.
+		fmt.Printf("This copy was the home already. Its term is %d now: restart it with \"docker restart servera-server\".\n", term)
+		return nil
 	}
 	fmt.Printf("This is the installation's home now (term %d). It starts by itself, and the other servers follow it.\n", term)
 	return nil

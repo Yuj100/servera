@@ -45,6 +45,7 @@ type receiver struct {
 
 	version string
 	upgrade *os.File // upgrade.sh's lock, for as long as the move runs
+	left    bool     // the work here is over
 }
 
 // receiverState is kept on disk: a receiver that restarts knows what it has begun.
@@ -661,10 +662,15 @@ func (v *receiver) letGo(ctx context.Context, _ *http.Request) (any, error) {
 	return nil, errors.New("the new home does not answer yet")
 }
 
-// finishAlone ends the work here when the old home's server is gone for good right after letting this
-// one go: the home would run, with its own agent still asking for the old one.
+// aloneAfter is how long the new home waits for the old one to finish the work here. The old one does so
+// within seconds; a server that restarts at that moment may still be a minute away.
+const aloneAfter = 2 * time.Minute
+
+// finishAlone ends the work here when the old home does not: its server is gone right after letting this
+// one go, or before it could and someone made the copy here the home ("servera-server home take"). The
+// home would run, with its own agent and edge still asking for the old one.
 func (v *receiver) finishAlone(ctx context.Context) {
-	t := time.NewTicker(30 * time.Second)
+	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
 		select {
@@ -673,15 +679,29 @@ func (v *receiver) finishAlone(ctx context.Context) {
 		case <-t.C:
 		}
 		v.mu.Lock()
-		if v.st.Gone && time.Since(v.st.GoneAt) > 10*time.Minute {
+		if v.leftAlone(ctx) {
 			_, err := v.letGo(ctx, nil)
 			if err == nil {
 				_, err = v.finish(ctx, nil)
 			}
-			v.log.Warn("the old home went silent: finishing without it", "err", err)
+			v.log.Warn("finishing the move without the old home", "err", err)
 		}
 		v.mu.Unlock()
 	}
+}
+
+func (v *receiver) leftAlone(ctx context.Context) bool {
+	if v.left {
+		return false
+	}
+	if v.st.Gone {
+		return time.Since(v.st.GoneAt) > aloneAfter
+	}
+	if !v.st.Ready {
+		return false
+	}
+	st, err := waitingHome(ctx) // it waits, unless someone let it go
+	return err == nil && st.Status == "ok"
 }
 
 // finish starts the rest of the home's stack, this server's agent last: it knew the home by its old
@@ -720,6 +740,7 @@ func (v *receiver) cancel(ctx context.Context, _ *http.Request) (any, error) {
 
 // leave removes this program's own container once the answer is out.
 func (v *receiver) leave() {
+	v.left = true
 	time.AfterFunc(2*time.Second, func() {
 		_, _ = v.rt.docker.ContainerRemove(context.Background(), receiverName, client.ContainerRemoveOptions{Force: true})
 	})

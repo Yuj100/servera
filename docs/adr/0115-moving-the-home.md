@@ -97,6 +97,10 @@ the installation's public address: that may well lead to the old home itself.
 a restore from a backup older than the move, or when the old home is lost in the moment between the
 mark and the start. The disaster recovery guide names it, and so does a control plane that stopped.
 
+The new server ends the move by itself when the old one cannot: two minutes after it was let go, or as
+soon as someone takes the home there. The old server finishes its own side when it comes back, however
+much later that is.
+
 ### 4. The old home keeps the door open
 
 Names lead to the old server until their records change, and no record has to change at the moment of

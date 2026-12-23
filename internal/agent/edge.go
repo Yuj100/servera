@@ -436,6 +436,17 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		policies = append(policies, obj{"subjects": []string{w.Domain, "*." + w.Domain}, "issuers": []obj{issuer}})
 		if srv, ok := servers["https"].(obj); ok && len(wildcardHosts) > 0 {
 			srv["automatic_https"] = obj{"skip_certificates": wildcardHosts}
+			// Caddy leaves out its own redirects when no host needs a certificate of its own.
+			toHTTPS := obj{
+				"match": []obj{{"host": wildcardHosts}},
+				"handle": []obj{{
+					"handler":     "static_response",
+					"status_code": 308,
+					"headers":     obj{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
+				}},
+				"terminal": true,
+			}
+			servers["http"].(obj)["routes"] = append(slices.Clone(httpRoutes), toHTTPS, notFound)
 		}
 	}
 	if len(acmeHosts) > 0 {

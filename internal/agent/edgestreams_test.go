@@ -115,6 +115,47 @@ func TestEdgeWithoutStreamGuardModule(t *testing.T) {
 	}
 }
 
+// Caddy adds its redirects to HTTPS only when some host needs a certificate of its own. With the free
+// name's one certificate none does, and http:// showed "nothing is here" for an app that runs.
+func TestEdgeFreeNameGoesToHTTPS(t *testing.T) {
+	e := &Edge{AskURL: "http://servera-agent:9090/ask", Wildcard: &protocol.WildcardCert{Domain: "k7f3q.servera.run"}}
+	raw, _ := json.Marshal(e.render([]protocol.Route{
+		{Host: "k7f3q.servera.run", Upstreams: []string{"servera-server:8080"}, TLS: "acme"},
+		{Host: "web-shop.k7f3q.servera.run", Upstreams: []string{"a:80"}, TLS: "acme", ServiceID: "s1"},
+		{Host: "plain.example.com", Upstreams: []string{"b:80"}, ServiceID: "s2"},
+	}))
+	var cfg struct {
+		Apps struct {
+			HTTP struct {
+				Servers map[string]struct {
+					Routes []struct {
+						Match []struct {
+							Host []string `json:"host"`
+						} `json:"match"`
+						Handle []struct {
+							Status  any             `json:"status_code"`
+							Headers json.RawMessage `json:"headers"`
+						} `json:"handle"`
+					} `json:"routes"`
+				} `json:"servers"`
+			} `json:"http"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	routes := cfg.Apps.HTTP.Servers["http"].Routes
+	if len(routes) < 2 {
+		t.Fatalf("%d routes on port 80", len(routes))
+	}
+	// The one before the last, which is what an unknown address gets.
+	r := routes[len(routes)-2]
+	if len(r.Match) != 1 || strings.Join(r.Match[0].Host, ",") != "k7f3q.servera.run,web-shop.k7f3q.servera.run" ||
+		r.Handle[0].Status != 308.0 || !strings.Contains(string(r.Handle[0].Headers), "https://{http.request.host}{http.request.uri}") {
+		t.Errorf("no redirect for the free name: %+v", r)
+	}
+}
+
 // The free name (ADR 0094): one certificate for the name and its apps, its challenge in DNS at the
 // names service; those hosts get none on demand. A custom domain, or a name two levels down, still
 // does.

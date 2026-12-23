@@ -17,12 +17,25 @@ How to write an entry:
 
 ### Security
 
-- **Importing a Compose file opens no other file.** A Compose file could name files (`label_file`,
-  `extends` with a `file`) that Servera then looked for on its own server, and any member could import
-  one. These are left out now, and the import says so. A file that grows far beyond its size through
-  aliases, variables or port ranges is refused.
-- **An upload to a service has to be a `.tar.gz`.** Anything else was kept until its build failed; it
-  is refused at once now.
+Update soon if people you do not fully trust have an account on your Servera. All five points were
+found and reported by Eren Çakar ([@sudoeren](https://github.com/sudoeren)). Thank you!
+
+- **Importing a Compose file opens no other file.** A member could have a Compose file read files on
+  the server Servera runs on, and with them Servera's own secrets. Files named by `label_file` or
+  `extends` are left out now, and the import says so.
+- **No service can stand in for Servera.** While Servera restarted, a service named like one of its
+  own containers could receive what its servers and the dashboard's visitors sent. Those names are
+  kept for Servera now, and a server checks who it talks to before it sends its token or does
+  anything. An older service with such a name stays, and answers at `<name>.servera.internal` only.
+- **A service runs no image that another service built,** however the image is named.
+- **Each service's build cache is its own,** however a Dockerfile spells a cache mount. Every build
+  runs in full once after the update.
+- **A deactivated account loses its protected domains at once,** not after up to a week. The same goes
+  for signing out: it also ends the protected domains, shells and logs opened from that sign-in.
+- **An upload to a service has to be a `.tar.gz`.** Anything else is refused at once.
+
+**After the update,** if you share your installation with people you do not fully trust, replace its
+secrets with the new command below, and create your API tokens again.
 
 ### Added
 

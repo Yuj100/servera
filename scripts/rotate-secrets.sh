@@ -281,7 +281,10 @@ FOUND=$(opens | tool check 2>&1) || die "the database does not go with the new $
 : >"$RUN/together"
 to_disk
 log "Restarting Servera's own containers"
-up || die "Servera's containers did not start"
+# The agent comes last: until then the running one wakes sleeping services and serves functions here.
+REST=$(compose config --services | grep -vx servera-agent) || die "$COMPOSE_FILE names no services"
+# shellcheck disable=SC2086 # one word per service
+up $REST || die "Servera's containers did not start"
 
 # ---- 5. verify -----------------------------------------------------------------------------------------
 
@@ -297,6 +300,7 @@ within() { # seconds command
 }
 within "$TIMEOUT" healthy ||
   die "Servera has the new secrets and did not become healthy within ${TIMEOUT}s; see docker logs servera-server. It can be updated as it is"
+up || die "Servera's containers did not start"
 AGENT_AWAY=0
 within "$TIMEOUT" agent_back || AGENT_AWAY=1
 SEEN=$(docker exec servera-server servera-server rotate-secrets verify 2>&1) ||

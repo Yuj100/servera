@@ -67,6 +67,7 @@ case "$*" in
   "rm -f servera-rotate-secrets") ;;
   "exec servera-db pg_dump"*) echo "${DUMP-a dump}" ;;
   "exec -i servera-db pg_restore --list") grep -q dump ;;
+  "compose "*" config --services") printf '%s\n' servera-db servera-server servera-agent servera-storage ;;
   "compose "*" stop servera-server") rm -f "$FAKE/up" ;;
   "compose "*" up -d"*)
     while [ "$1" != --env-file ]; do shift; done

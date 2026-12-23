@@ -1,0 +1,28 @@
+# code-server. A Servera template (templates/README.md); `docker compose up` runs it too (set
+# CODE_SERVER_PASSWORD).
+# There is one password and no accounts: sign in with the generated CODE_SERVER_PASSWORD. Whoever has
+# it has a shell in the container.
+x-servera:
+  name: code-server
+  description: VS Code in the browser, with a terminal and a home folder that stays, to write and run code from any machine.
+  category: Developer tools
+  website: https://coder.com/docs/code-server
+  license: MIT
+  signIn: { passwordVariable: PASSWORD }
+  icon: { color: "var(--fg)" }
+
+services:
+  code-server:
+    image: codercom/code-server:4.151.0
+    x-servera: { name: code-server }
+    ports: ["8080:8080"]
+    environment:
+      PORT: "8080"
+      PASSWORD: ${CODE_SERVER_PASSWORD}
+    command: ["--disable-telemetry"]
+    volumes:
+      # Settings, extensions and projects.
+      - home:/home/coder
+
+volumes:
+  home:

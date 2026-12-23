@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.47 (2026-12-23)
+
 ### Security
 
 Two weaknesses of medium severity, both reported by Eren Çakar (@sudoeren). Both need an account on

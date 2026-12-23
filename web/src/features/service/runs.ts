@@ -24,11 +24,9 @@ export function runWords(r: CronRun): { title: string; note?: string } {
   }
 }
 
-const CUT = '…\n'
-
-/** What it printed; `cut` when only the end of it was kept. */
+/** What it printed; `cut` when only the end of it was kept: from a line's beginning, or from within a long one. */
 export const printed = (output: string): { text: string; cut: boolean } =>
-  output.startsWith(CUT) ? { text: output.slice(CUT.length), cut: true } : { text: output, cut: false }
+  output.startsWith('…\n') ? { text: output.slice(2), cut: true } : { text: output, cut: output.startsWith('…') }
 
 /** How long until the next look: soon while one runs, and right after the next one is due. */
 export function nextLook(data: { runs: CronRun[]; nextRunAt?: string } | undefined, now = Date.now()): number {

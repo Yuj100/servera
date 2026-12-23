@@ -45,6 +45,29 @@ it('reads a command', () => {
   expect(read('curl -fsS http://localhost:3000/health', 'shell')).toEqual(['key:curl', 'literal:-fsS', 'key:http', 'punct:://', 'punct::', 'number:3000'])
   expect(read('echo $HOME/a#b # note', 'shell')).toEqual(['key:echo', 'variable:$HOME', 'comment:# note'])
   expect(read('a \\\n  b\nc', 'shell')).toEqual(['key:a', 'key:c'])
+  expect(read('a && \\\n  b', 'shell')).toEqual(['key:a', 'punct:&&', 'key:b'])
+  expect(read('A=x \\\r\n  b \\\n--c', 'shell')).toEqual(['literal:A', 'punct:=', 'key:b', 'literal:--c'])
+  // Where output goes is no command, and neither is what is said to sudo.
+  expect(read('node a.js > log 2>&1', 'shell')).toEqual(['key:node', 'punct:>', 'number:2', 'punct:>&', 'number:1'])
+  expect(read('sudo -u www-data -E php artisan', 'shell')).toEqual(['key:sudo', 'literal:-u', 'literal:-E', 'key:php'])
+  expect(read('sudo -u "$U" php', 'shell')).toEqual(['key:sudo', 'literal:-u', 'string:"$U"', 'key:php'])
+  expect(read('env -i A=1 node', 'shell')).toEqual(['key:env', 'literal:-i', 'literal:A', 'punct:=', 'number:1', 'key:node'])
+  expect(read('--port 80 -v', 'shell')).toEqual(['literal:--port', 'number:80', 'literal:-v'])
+})
+
+it('reads a Compose file', () => {
+  expect(read("a: don't # note\r", 'yaml')).toEqual(['key:a', 'punct::', 'comment: # note\r'])
+  expect(read('url: http://x/?a=1&b=2*c', 'yaml')).toEqual(['key:url', 'punct::'])
+  expect(read('note: Turn off the light, 5 times', 'yaml')).toEqual(['key:note', 'punct::'])
+  expect(read('- image: nginx:${TAG} # x', 'yaml')).toEqual(['punct:- ', 'key:image', 'punct::', 'variable:${TAG}', 'comment: # x'])
+  expect(read('a: &one "x y" # z\n<<: *one\nb: 5', 'yaml')).toEqual(['key:a', 'punct::', 'literal: &one', 'string:"x y"', 'comment: # z', 'key:<<', 'punct::', 'literal: *one', 'key:b', 'punct::', 'number: 5'])
+  expect(read(`[80, "a", *b, it's]`, 'yaml')).toEqual(['punct:[', 'number:80', 'punct:,', 'string:"a"', 'punct:,', 'literal:*b', 'punct:,', 'punct:]'])
+})
+
+it('reads the rest', () => {
+  expect(read("<p>Don't worry, it's <a href='x'>fine</a></p>", 'output')).toEqual(['key:<p>', 'key:<a', 'literal:href', "string:'x'", 'key:>', 'key:</a></p>'])
+  expect(read('{a: 1.5e3}', 'mongo')).toEqual(['punct:{', 'key:a', 'punct::', 'number:1.5e3', 'punct:}'])
+  expect(read("a != 1 -- x\nb->>'c',-- d", 'sql')).toEqual(['punct:!=', 'number:1', 'comment:-- x', 'punct:->>', "string:'c'", 'punct:,', 'comment:-- d'])
 })
 
 it('reads a .env file', () => {
@@ -54,6 +77,7 @@ it('reads a .env file', () => {
   expect(read(`A='{"on": true}'\nB=\${{Db.URL}}?ssl=1`, 'env')).toEqual([
     'key:A', "punct:='{", 'key:"on"', 'punct::', 'literal:true', "punct:}'", 'key:B', 'punct:=', 'reference:${{Db.URL}}', 'punct:?', 'literal:ssl', 'punct:=',
   ])
+  expect(read('A= # note\nB=  x', 'env')).toEqual(['key:A', 'punct:=', 'comment: # note', 'key:B', 'punct:=  '])
   // A dollar in a password is a dollar: only ${{…}} leads elsewhere.
   expect(read('PASS=pa$$word', 'env')).toEqual(['key:PASS', 'punct:='])
 })
@@ -81,7 +105,7 @@ it('reads the JSON in what a program printed, and leaves the rest', () => {
 
 it('reads long text quickly, and leaves what is longer still', () => {
   const start = performance.now()
-  for (const lang of LANGS) for (const c of ['a', ' ', '"', '1', '=', '&x', '<', '/*', '${']) tokens(c.repeat(50_000 / c.length), lang)
+  for (const lang of LANGS) for (const c of ['a', ' ', 'a ', 'a\\\n', '"', '1', '=', '&x', '<', '/*', '${']) tokens(c.repeat(50_000 / c.length), lang)
   expect(performance.now() - start).toBeLessThan(5_000)
   expect(tokens('{"a":1}'.repeat(10_000), 'json')).toHaveLength(1)
 })

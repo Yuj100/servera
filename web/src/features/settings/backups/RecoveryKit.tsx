@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
-import { CopyField } from '@/components/ui/CopyField'
+import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
@@ -38,7 +38,7 @@ export function RecoveryKitDialog({ open, onOpenChange, savedAt, target }: { ope
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Recovery Kit" description="Copies elsewhere are encrypted. If this server is lost, only the key in this file opens them: keep it in a password manager or printed, never only here.">
         <p className="mb-2.5 text-body leading-relaxed text-fg-muted">Servera’s own backup needs its secret key too. Read it on the server, and keep it with the file.</p>
-        <CopyField value="grep SERVERA_SECRET_KEY /opt/servera/.env" label="Copy the command" />
+        <CodeBlock title="Terminal" code="grep SERVERA_SECRET_KEY /opt/servera/.env" wrap />
         <DialogFooter>
           <Button variant={has || savedAt ? 'secondary' : 'primary'} loading={get.isPending} onClick={() => get.mutate()}>
             {has || savedAt ? 'Download Again' : 'Download'}

@@ -190,6 +190,7 @@ belong to their owners and only name the app a template deploys.
 | RSSHub | its logo from [DIYgod/RSSHub](https://github.com/DIYgod/RSSHub/blob/master/lib/assets/logo.svg) (AGPL-3.0), drawn as it is |
 | Huginn | its icon from [huginn/huginn](https://github.com/huginn/huginn/blob/master/media/huginn-icon.svg) (MIT), drawn as it is |
 | code-server | its icon from [coder/code-server](https://github.com/coder/code-server/blob/main/src/browser/media/favicon.svg) (MIT) |
+| Docling Serve | its logo from [docling-project/docling-serve](https://github.com/docling-project/docling-serve/blob/main/ui/public/logo.svg) (MIT), without the small bitmap that shades it |
 
 ## Adding a template
 

@@ -1,0 +1,34 @@
+# Docling Serve. A Servera template (templates/README.md); `docker compose up` runs it too (set
+# DOCLING_SERVE_API_KEY).
+# Every conversion needs the generated DOCLING_SERVE_API_KEY, in the X-Api-Key header.
+x-servera:
+  name: Docling Serve
+  description: An API that turns PDF, Office and HTML files into Markdown or JSON for LLMs; pairs with Dify, Langflow and n8n over the private network. Needs about 3 GB of memory.
+  category: AI
+  website: https://github.com/docling-project/docling-serve
+  license: MIT
+  signIn: { passwordVariable: DOCLING_SERVE_API_KEY, path: /ui }
+  icon: { full: true }
+
+services:
+  docling-serve:
+    # The models are in the image, so it is large and needs no volume.
+    image: quay.io/docling-project/docling-serve-cpu:v1.43.0
+    x-servera: { name: Docling Serve }
+    ports: ["5001:5001"]
+    environment:
+      DOCLING_SERVE_API_KEY: ${DOCLING_SERVE_API_KEY}
+      # A page to try conversions on, at /ui; it asks for the same key.
+      DOCLING_SERVE_ENABLE_UI: "true"
+      # /metrics would be open to everyone, without the key.
+      DOCLING_SERVE_OTEL_ENABLE_PROMETHEUS: "false"
+    # Without a key it converts for everyone, so it does not start then.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$DOCLING_SERVE_API_KEY" ]; then
+          echo "DOCLING_SERVE_API_KEY is empty: without it anyone could use this server" >&2
+          exit 1
+        fi
+        exec docling-serve run

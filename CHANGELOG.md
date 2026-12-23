@@ -22,6 +22,9 @@ How to write an entry:
   its sign-up page asks for a generated invitation code.
 - **code-server template.** VS Code in the browser in one step, with a terminal and a home folder
   that stays, to write and run code from any machine. It asks for a generated password.
+- **Docling Serve template.** PDF, Office and HTML files turned into Markdown or JSON for LLMs in one
+  step, for Dify, Langflow, n8n or your own code, with a page to try it on. Every conversion asks for
+  a generated key.
 
 ### Fixed
 

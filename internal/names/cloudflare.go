@@ -21,6 +21,21 @@ type DNS interface {
 	Delete(ctx context.Context, id string) error
 	// Find is the id of a record this service made, by what it is; "" when there is none.
 	Find(ctx context.Context, typ, name string) (id string, err error)
+	// Batch does all of a change or nothing of it, and gives the ids of what it posted, in order.
+	Batch(ctx context.Context, c Change) (ids []string, err error)
+}
+
+// Change is records removed, overwritten and made in one step, in this order.
+type Change struct {
+	Delete []string // ids
+	Put    []Kept
+	Post   []Record
+}
+
+// Kept is a record that is there already, and what it is to be.
+type Kept struct {
+	ID string
+	Record
 }
 
 // Record is one DNS record: A, AAAA or CNAME for a name and its wildcard, TXT for a certificate challenge.
@@ -124,6 +139,57 @@ func (cf *Cloudflare) Delete(ctx context.Context, id string) error {
 		return nil
 	}
 	return err
+}
+
+// Batch is one transaction at Cloudflare: deletes, then puts, then posts, and nothing at all when one of
+// them fails. It is the only way to put an address where a CNAME was: the two cannot be side by side, and
+// a record's type cannot be changed. Cloudflare hands the changes to its own servers record by record, so
+// one of them may be a moment behind with half of it; no order of our own could be better than that.
+func (cf *Cloudflare) Batch(ctx context.Context, c Change) ([]string, error) {
+	type del struct {
+		ID string `json:"id"`
+	}
+	type put struct {
+		ID string `json:"id"`
+		cfRecord
+	}
+	var in struct {
+		Deletes []del      `json:"deletes,omitempty"`
+		Puts    []put      `json:"puts,omitempty"`
+		Posts   []cfRecord `json:"posts,omitempty"`
+	}
+	for _, id := range c.Delete {
+		in.Deletes = append(in.Deletes, del{id})
+	}
+	for _, k := range c.Put {
+		in.Puts = append(in.Puts, put{k.ID, toCF(k.Record)})
+	}
+	for _, r := range c.Post {
+		in.Posts = append(in.Posts, toCF(r))
+	}
+	var out struct {
+		Posts []struct {
+			ID   string `json:"id"`
+			Type string `json:"type"`
+			Name string `json:"name"`
+		} `json:"posts"`
+	}
+	if err := cf.do(ctx, http.MethodPost, "/zones/"+cf.ZoneID+"/dns_records/batch", in, &out); err != nil {
+		return nil, fmt.Errorf("change records together: %w", err)
+	}
+	// Told apart by what they are: the order of the answer is not promised.
+	ids := make([]string, len(c.Post))
+	for i, r := range c.Post {
+		for _, p := range out.Posts {
+			if p.Type == r.Type && strings.EqualFold(p.Name, r.Name) {
+				ids[i] = p.ID
+			}
+		}
+		if ids[i] == "" {
+			return nil, fmt.Errorf("cloudflare did not say which record it made for %s %s", r.Type, r.Name)
+		}
+	}
+	return ids, nil
 }
 
 var errNotFound = errors.New("not found")

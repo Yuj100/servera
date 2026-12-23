@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Build on a server of its own.** A build no longer has to take processor and memory from what runs on
+  your server. Mark another server with **Use for Builds Only**, at any provider or at home, and turn on
+  **Build on a build server** for a service: it is built there, and the finished image comes back to the
+  server it runs on ([guide](docs/guides/builds.md#on-a-build-server)).
+
 ## v0.1.0-rc.49 (2026-12-24)
 
 ### Added

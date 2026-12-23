@@ -40,7 +40,8 @@ type createNodeRequest struct {
 
 type updateNodeRequest struct {
 	nodeParams
-	Schedulable *bool `json:"schedulable,omitempty"`
+	Schedulable *bool `json:"schedulable,omitempty" description:"Whether it takes new services. A build server that takes them is an ordinary server again."`
+	Builder     *bool `json:"builder,omitempty" description:"Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again."`
 }
 
 type nodeJoin struct {
@@ -221,6 +222,21 @@ func (s *Server) updateNode(w http.ResponseWriter, r *http.Request) {
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if in.Schedulable != nil && in.Builder != nil {
+		writeError(w, http.StatusUnprocessableEntity, "give schedulable or builder, not both: a build server takes no new services")
+		return
+	}
+	if in.Builder != nil {
+		if *in.Builder && s.isControlPlaneNode(r.Context(), n.ID) {
+			writeError(w, http.StatusConflict, "Servera itself runs on "+n.Name+": choose another server for builds")
+			return
+		}
+		if err := s.store.SetNodeBuilder(r.Context(), n.ID, *in.Builder); err != nil {
+			s.fail(w, err)
+			return
+		}
+		s.audit(r, nil, "node.update", "node", &n.ID, in)
 	}
 	if in.Schedulable != nil {
 		if err := s.store.SetNodeSchedulable(r.Context(), n.ID, *in.Schedulable); err != nil {

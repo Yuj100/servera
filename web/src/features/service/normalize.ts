@@ -30,6 +30,7 @@ export function normalize(c: ServiceConfig): ServiceConfig {
       buildCommand: built ? str(build.buildCommand) : undefined,
       staticDir: isStatic ? str(build.staticDir) : undefined,
       spaFallback: (isStatic && build.spaFallback) || undefined,
+      buildServer: (built && build.buildServer) || undefined,
     },
     deploy: {
       ...deploy,

@@ -124,6 +124,7 @@ record supersedes an earlier one.
 | [0116](0116-replacing-the-installations-secrets.md) | Replacing the installation's secrets | Accepted |
 | [0117](0117-the-agent-knows-its-control-plane.md) | The agent knows its control plane | Accepted |
 | [0118](0118-cron-jobs-that-send-a-request.md) | Cron jobs that send a request | Accepted |
+| [0120](0120-build-servers.md) | Build servers | Proposed |
 
 ## Template
 

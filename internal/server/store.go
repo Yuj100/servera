@@ -414,6 +414,9 @@ type Node struct {
 	// ConnectHost is the host its agent last connected through: after the dashboard moved, a
 	// server still on the old name has not followed yet (ADR 0095).
 	ConnectHost string `json:"connectHost,omitempty"`
+	// Builder: a build server (ADR 0120). Services that ask for one are built on it, and it takes no
+	// new ones, so Schedulable is false.
+	Builder bool `json:"builder"`
 }
 
 type Backup struct {
@@ -2221,13 +2224,21 @@ func (s *Store) DeploymentEnv(ctx context.Context, id uuid.UUID) (map[string]str
 // buildingSources are the kinds of source an image is made from; the rest is there already.
 var buildingSources = []string{model.SourceRepo, model.SourceCode, "upload"}
 
-// builds says whether a deployment makes an image before it starts; buildsSQL is the same question
-// to the database. One that repeats another's image builds only when nobody has that image any more.
+// builds says whether a deployment makes an image on the server it runs on before it starts;
+// buildsSQL is the same question to the database. One that repeats another's image builds only when
+// nobody has that image any more.
 func (d Deployment) builds() bool {
-	return d.Source.ReuseOf == "" && (d.Source.Upload != "" || slices.Contains(buildingSources, d.Config.Source.Type))
+	return d.Source.ReuseOf == "" && (d.Source.Upload != "" || slices.Contains(buildingSources, d.Config.Source.Type)) && !d.buildsElsewhere()
 }
 
-const buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code')))`
+// buildsElsewhere says whether a deployment's image is made on a build server (ADR 0120),
+// where it takes nothing from the others.
+func (d Deployment) buildsElsewhere() bool {
+	return d.Config.Build.BuildServer && (d.Source.Upload != "" || d.Config.Source.Type == model.SourceRepo)
+}
+
+const buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code'))
+	AND NOT (coalesce(config->'build'->>'buildServer','')='true' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','')='repo')))`
 
 // ClaimQueuedDeployment atomically moves the oldest queued deployment to building: of all of them, or
 // with builds false of those that build nothing.
@@ -2524,12 +2535,12 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 
 // ---- nodes ----------------------------------------------------------------------------
 
-const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host`
+const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host,builder`
 
 func scanNode(r pgx.Row) (Node, error) {
 	var n Node
 	err := r.Scan(&n.ID, &n.Name, &n.Status, &n.Address, &n.Version, &n.Capacity, &n.LastSeenAt, &n.CreatedAt,
-		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost)
+		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost, &n.Builder)
 	return n, mapErr(err)
 }
 
@@ -2579,8 +2590,15 @@ func (s *Store) SetNodePublic(ctx context.Context, id uuid.UUID, public bool) er
 	return err
 }
 
+// SetNodeSchedulable opens a server to new services or closes it. One that takes them is no build server.
 func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) error {
-	_, err := s.db.Exec(ctx, `UPDATE nodes SET schedulable=$2, updated_at=now() WHERE id=$1`, id, v)
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET schedulable=$2, builder=builder AND NOT $2, updated_at=now() WHERE id=$1`, id, v)
+	return err
+}
+
+// SetNodeBuilder makes a server a build server (ADR 0120), closed to new services, or an ordinary one again.
+func (s *Store) SetNodeBuilder(ctx context.Context, id uuid.UUID, v bool) error {
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET builder=$2, schedulable=NOT $2, updated_at=now() WHERE id=$1`, id, v)
 	return err
 }
 

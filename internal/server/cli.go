@@ -379,7 +379,7 @@ func (s *Server) agentDownloadUpload(w http.ResponseWriter, r *http.Request) {
 	var building bool
 	_ = s.store.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM deployments WHERE source->>'upload'=$1 AND node_id=$2
 		AND status `+sqlIn(inProgressStatuses())+`)`, id.String(), node.ID).Scan(&building)
-	if !building {
+	if !building && !(node.Builder && s.buildsUpload(r.Context(), node.ID, id)) {
 		http.NotFound(w, r)
 		return
 	}

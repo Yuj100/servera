@@ -56,7 +56,7 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   its owner, signed in ([sign-in](../guides/sign-in.md#who-gets-in)). Resetting a password or two-step
   sign-in on the server revokes the account's API tokens too; restricted tokens cannot see nodes or GitHub. See [API tokens](../guides/api-tokens.md).
 - Rotating a node's token or removing the node disconnects its agent immediately. Uploaded source
-  is served only to the node building it.
+  is served only to the node building it, also where that is a build server ([ADR 0120](../adr/0120-build-servers.md)).
 - Variables and frozen deployment environments are encrypted with AES-256-GCM, bound to their row id.
 - The installation's own secrets, the key of that encryption among them, can be replaced with one
   command on the server ([guide](../guides/disaster-recovery.md#replacing-the-secrets-of-the-installation),

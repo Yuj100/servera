@@ -36,7 +36,8 @@ import (
 
 // maxConcurrentBuilds is how many deployments build at once. Only what builds takes a slot, and only
 // until its image is there. An image, a database or something put back takes none, and nobody waits
-// while another's containers start, which for a broken app takes minutes.
+// while another's containers start, which for a broken app takes minutes. Nor does a build on a build
+// server (ADR 0120), which has places of its own.
 const maxConcurrentBuilds = 2
 
 type deployer struct {
@@ -615,7 +616,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		return
 	}
 	// Not held any more after waiting for a server, and not yet by an image that has to be built again.
-	if slices.Contains(buildingSources, sourceType) && !slot.take(ctx) {
+	if slices.Contains(buildingSources, sourceType) && !dep.buildsElsewhere() && !slot.take(ctx) {
 		d.brokeOff(ctx, dep, "build", "no build place became free within an hour")
 		return
 	}
@@ -632,14 +633,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			StaticDir: cfg.Build.StaticDir, SPAFallback: cfg.Build.SPAFallback,
 			CacheID: dep.ServiceID.String(),
 		}
-		var res protocol.BuildResult
-		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestBuild, req, func(lines []protocol.LogLine) {
-			out := make([]LogLine, len(lines))
-			for i, l := range lines {
-				out[i] = LogLine{TS: l.TS, Stream: "build", Line: l.Line}
-			}
-			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
-		}, &res)
+		res, err := d.build(ctx, dep, cfg, nodeID, req)
 		if err != nil {
 			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return
@@ -673,14 +667,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			GitToken: cred.token, GitUser: cred.user,
 			CacheID: dep.ServiceID.String(),
 		}
-		var res protocol.BuildResult
-		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestBuild, req, func(lines []protocol.LogLine) {
-			out := make([]LogLine, len(lines))
-			for i, l := range lines {
-				out[i] = LogLine{TS: l.TS, Stream: "build", Line: l.Line}
-			}
-			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
-		}, &res)
+		res, err := d.build(ctx, dep, cfg, nodeID, req)
 		if err != nil {
 			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return

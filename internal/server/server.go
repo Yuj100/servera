@@ -217,6 +217,7 @@ type Server struct {
 	// ownBackup is since when Servera's own database is being backed up; nil while it is not.
 	ownBackup atomic.Pointer[time.Time]
 	cfCache   cloudflareCache
+	builders  buildServers // what is built on build servers (ADR 0120)
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
 	// restores are what is being restored now, and how it ended (restoring.go).

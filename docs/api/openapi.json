@@ -17559,6 +17559,9 @@
           "buildCommand": {
             "type": "string"
           },
+          "buildServer": {
+            "type": "boolean"
+          },
           "builder": {
             "enum": [
               "railpack",
@@ -18486,6 +18489,9 @@
           "address": {
             "type": "string"
           },
+          "builder": {
+            "type": "boolean"
+          },
           "capacity": {
             "anyOf": [
               {
@@ -18576,6 +18582,7 @@
           "meshEndpoint",
           "schedulable",
           "public",
+          "builder",
           "online",
           "workloads",
           "services",
@@ -25499,6 +25506,9 @@
           "address": {
             "type": "string"
           },
+          "builder": {
+            "type": "boolean"
+          },
           "capacity": {
             "anyOf": [
               {
@@ -25564,7 +25574,8 @@
           "meshIndex",
           "meshEndpoint",
           "schedulable",
-          "public"
+          "public",
+          "builder"
         ],
         "type": "object"
       },
@@ -32001,7 +32012,12 @@
       },
       "UpdateNodeRequest": {
         "properties": {
+          "builder": {
+            "description": "Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again.",
+            "type": "boolean"
+          },
           "schedulable": {
+            "description": "Whether it takes new services. A build server that takes them is an ordinary server again.",
             "type": "boolean"
           }
         },

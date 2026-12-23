@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Ban, BrushCleaning, CircleArrowUp, CircleCheck, Ellipsis, House, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
+import { Ban, BrushCleaning, Hammer, CircleArrowUp, CircleCheck, Ellipsis, House, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -61,7 +61,7 @@ export function ServerMenu({
   const join = useDialog()
   const refresh = () => void qc.invalidateQueries({ queryKey: keys.nodes })
   const takes = useMutation({
-    mutationFn: (schedulable: boolean) => api.updateNode(n.id, { schedulable }),
+    mutationFn: (change: { schedulable: boolean } | { builder: true }) => api.updateNode(n.id, change),
     onSuccess: refresh,
   })
   const joining = n.status === 'pending'
@@ -90,9 +90,14 @@ export function ServerMenu({
               {(several || !n.schedulable) && (
                 <>
                   <MenuSeparator />
-                  <MenuItem icon={n.schedulable ? <Ban /> : <CircleCheck />} disabled={takes.isPending} onSelect={() => takes.mutate(!n.schedulable)}>
+                  <MenuItem icon={n.schedulable ? <Ban /> : <CircleCheck />} disabled={takes.isPending} onSelect={() => takes.mutate({ schedulable: !n.schedulable })}>
                     {n.schedulable ? 'Stop Taking New Services' : 'Take New Services'}
                   </MenuItem>
+                  {several && !n.controlPlane && !n.builder && (
+                    <MenuItem icon={<Hammer />} disabled={takes.isPending} onSelect={() => takes.mutate({ builder: true })}>
+                      Use for Builds Only
+                    </MenuItem>
+                  )}
                 </>
               )}
               {canMove && (

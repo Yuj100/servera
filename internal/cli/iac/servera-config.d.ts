@@ -57,6 +57,11 @@ declare module "servera/config" {
     staticDir?: string;
     /** static: answer paths with no file with index.html, for single-page apps (default false). */
     spaFallback?: boolean;
+    /**
+     * Build on a server marked for builds, instead of the one the service runs on (default false).
+     * An administrator marks one with Use for Builds Only, in Servers.
+     */
+    buildServer?: boolean;
   }
 
   interface DeployOptions {

@@ -18,13 +18,14 @@ func TestOnlyBuildsWaitForBuilds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	d := f.s.deployer
+	elsewhere := false // on a build server
 	queue := func(name string, source model.SourceConfig, from DeploymentSource) uuid.UUID {
 		t.Helper()
 		sv, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: name, Kind: "app"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		dep := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual", Config: model.ServiceConfig{Source: source}, Source: from}
+		dep := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual", Config: model.ServiceConfig{Source: source, Build: model.BuildConfig{BuildServer: elsewhere}}, Source: from}
 		if err := f.store.CreateDeployment(ctx, &dep); err != nil {
 			t.Fatal(err)
 		}
@@ -41,6 +42,10 @@ func TestOnlyBuildsWaitForBuilds(t *testing.T) {
 	code := queue("function", model.SourceConfig{Type: model.SourceCode}, DeploymentSource{})
 	image := queue("image", model.SourceConfig{Type: model.SourceImage, Image: "nginx"}, DeploymentSource{})
 	back := queue("put back", repo, DeploymentSource{ReuseOf: f.deployment.ID.String()})
+	elsewhere = true
+	away := queue("elsewhere", repo, DeploymentSource{})
+	awayFolder := queue("folder elsewhere", model.SourceConfig{}, DeploymentSource{Upload: "b"})
+	awayCode := queue("function here all the same", model.SourceConfig{Type: model.SourceCode}, DeploymentSource{})
 	status := func(id uuid.UUID) string {
 		t.Helper()
 		var s string
@@ -56,7 +61,8 @@ func TestOnlyBuildsWaitForBuilds(t *testing.T) {
 	}
 	for d.startNext(ctx) {
 	}
-	for id, want := range map[uuid.UUID]string{first: "queued", folder: "queued", code: "queued", image: "building", back: "building"} {
+	for id, want := range map[uuid.UUID]string{first: "queued", folder: "queued", code: "queued", image: "building", back: "building",
+		away: "building", awayFolder: "building", awayCode: "queued"} {
 		if got := status(id); got != want {
 			t.Errorf("while two build: %s is %s, want %s", id, got, want)
 		}

@@ -4995,6 +4995,7 @@ export interface components {
         };
         BuildConfig: {
             buildCommand?: string;
+            buildServer?: boolean;
             /** @enum {string} */
             builder?: "railpack" | "dockerfile" | "static" | "";
             dockerfilePath?: string;
@@ -5279,6 +5280,7 @@ export interface components {
         };
         ClusterNode: {
             address: string;
+            builder: boolean;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
             connectHost?: string;
             controlPlane: boolean;
@@ -7350,6 +7352,7 @@ export interface components {
         };
         Node: {
             address: string;
+            builder: boolean;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
             connectHost?: string;
             /** Format: date-time */
@@ -9247,6 +9250,9 @@ export interface components {
             threshold?: number;
         };
         UpdateNodeRequest: {
+            /** @description Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again. */
+            builder?: boolean;
+            /** @description Whether it takes new services. A build server that takes them is an ordinary server again. */
             schedulable?: boolean;
         };
         UpdateNotice: {

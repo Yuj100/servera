@@ -244,7 +244,7 @@ function Wrong({
         </Row>
       ))}
       {paused && (
-        <Row whole lead={<Dot tone="neutral" />} title="Takes no new services">
+        <Row whole lead={<Dot tone="neutral" />} title={n.builder ? 'Builds only' : 'Takes no new services'} note={n.builder && 'Services set to build on a build server are built here.'}>
           <Button size="sm" loading={take.isPending} onClick={() => take.mutate()}>
             Take New Services
           </Button>

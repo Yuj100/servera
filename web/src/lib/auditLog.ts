@@ -193,7 +193,7 @@ const SAYS: Record<string, Says> = {
   'approval.expire': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}, because nobody answered`,
 
   'node.create': 'added {server}',
-  'node.update': (d) => (d.schedulable === false ? 'closed {t} to new services' : 'opened {t} to new services'),
+  'node.update': (d) => (typeof d.builder === 'boolean' ? (d.builder ? 'set {t} aside for builds' : 'made {t} an ordinary server again') : d.schedulable === false ? 'closed {t} to new services' : 'opened {t} to new services'),
   'node.delete': 'removed {server}',
   'node.drain': 'moved the services of {t} to other servers',
   'node.token.rotate': 'made a new join command for {t}',

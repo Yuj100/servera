@@ -59,7 +59,7 @@ without `--no-public-address` (join it again with the flag).
 - A service stays on its server across deployments.
 - A service with a volume (databases) always runs on the server that holds the volume.
 - A server that **takes no new services** keeps the ones it has (**Stop Taking New Services** in its
-  menu).
+  menu). One **used for builds only** takes none either ([Builds](builds.md#on-a-build-server)).
 - The **replicas** of a service without a volume go to different servers: the second replica to the
   least loaded server that runs none yet, and so on; they share a server only when there are more
   replicas than servers. **Server**, under the service's Settings → Scale, names the ones they run on. A

@@ -12,6 +12,7 @@ const server = (name: string, over: Partial<ClusterNode> = {}, capacity: Partial
   status: 'online',
   online: true,
   schedulable: true,
+  builder: false,
   public: true,
   controlPlane: false,
   address: '203.0.113.7',
@@ -47,6 +48,7 @@ describe('how a server is', () => {
     expect(standing(server('a', {}, low), undefined, now)).toEqual({ tone: 'warning', word: undefined, answers: true })
     expect(standing(server('a', { meshUnreachable: ['b'] }, low), undefined, now)).toMatchObject({ tone: 'danger', word: 'Cannot reach b' })
     expect(standing(server('a', { schedulable: false }), undefined, now)).toMatchObject({ tone: 'success', word: 'Takes no new services' })
+    expect(standing(server('a', { schedulable: false, builder: true }), undefined, now)).toMatchObject({ tone: 'success', word: 'Builds only' })
   })
 })
 

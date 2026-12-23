@@ -75,7 +75,7 @@ function RepoSource({ ask }: { ask: Ask }) {
 }
 
 const rootDirectory = (config: ServiceConfig) => ({ id: 'source.rootDir', set: isSet(config, 'source.rootDir'), row: <RootDirectoryRow /> })
-const BUILD: SettingPath[] = ['build.buildCommand', 'build.dockerfilePath', 'build.staticDir', 'build.spaFallback']
+const BUILD: SettingPath[] = ['build.buildCommand', 'build.dockerfilePath', 'build.staticDir', 'build.spaFallback', 'build.buildServer']
 const build = (config: ServiceConfig) => ({ id: 'build.builder', brings: BUILD, set: ['build.builder' as const, ...BUILD].some((p) => isSet(config, p)), row: <BuildRows /> })
 
 /** A repository's own page: GitHub's, or that of the server it is on. */
@@ -197,6 +197,7 @@ function BuildRows() {
       )}
       {builder === 'dockerfile' && <TextRow path="build.dockerfilePath" hint="From the root directory." placeholder="Dockerfile" check={checkInside} mono />}
       {(builder === 'automatic' || builder === 'railpack') && <TextRow path="build.buildCommand" hint="Used in place of the command Railpack finds." placeholder="Automatic" mono long />}
+      <SwitchRow path="build.buildServer" hint="So that building takes nothing from what runs beside it. An administrator marks a server with Use for Builds Only, in Servers." />
     </>
   )
 }

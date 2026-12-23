@@ -190,6 +190,7 @@ export const SERVICE: ServiceSetting[] = [
   build('build.builder', 'dockerfile railpack nixpacks buildpack static site'),
   build('build.dockerfilePath', 'docker build file'),
   build('build.buildCommand', 'npm run build compile'),
+  build('build.buildServer', 'builder remote builds only elsewhere'),
   build('build.staticDir', 'static site public dist spa single page app index directory to serve'),
   s('source', 'Runtime', 'bun node python deno go php version', from('code'), 'source.runtimeVersion'),
   s('source', 'Runs', 'on request schedule worker mode', from('code'), 'source.mode'),

@@ -165,6 +165,7 @@ export function standing(n: ClusterNode, told: Told = {}, now = Date.now()): Sta
   }
   const wrong = troubles(n, told)
   if (wrong.length) return { tone: wrong[0].tone, word: wrong.find((t) => !t.metered)?.title, answers: true }
+  if (n.builder) return { tone: 'success', word: 'Builds only', answers: true }
   if (!n.schedulable) return { tone: 'success', word: 'Takes no new services', answers: true }
   return { tone: 'success', answers: true }
 }

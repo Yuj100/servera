@@ -154,6 +154,9 @@ func (s *Server) getHomeInfo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) {
 	c := HomeCheck{Problems: []string{}, WaitsFor: []string{}}
 	add := func(format string, args ...any) { c.Problems = append(c.Problems, fmt.Sprintf(format, args...)) }
+	if target.Builder {
+		add("%s is used for builds only: let it take new services first", target.Name)
+	}
 	here, err := s.homeNode(ctx)
 	if err != nil {
 		return c, err

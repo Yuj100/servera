@@ -1374,6 +1374,8 @@ func serverCmd() *cobra.Command {
 			switch {
 			case n["online"] != true:
 				return "offline"
+			case n["builder"] == true:
+				return "builds only"
 			case n["schedulable"] == false:
 				return "paused"
 			}

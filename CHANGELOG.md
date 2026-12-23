@@ -74,6 +74,11 @@ secrets with the new command below, and make your API tokens again.
 - **IT-Tools template.** A toolbox for developers in one step: encoders, converters, generators,
   network calculators and more. Every tool runs in the browser, so there is no account, and nothing
   typed into it reaches your server.
+### Added
+
+- **Hasura template.** Instant GraphQL and REST APIs over a Postgres database, with permissions and a
+  web console, in one step: Hasura's open-source engine on a Postgres of its own. The console and
+  the API ask for a generated admin secret from the first start.
 
 ### Fixed
 

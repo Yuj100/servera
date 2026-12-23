@@ -1,0 +1,69 @@
+# Hasura GraphQL Engine with its Postgres. A Servera template (templates/README.md);
+# `docker compose up` runs it too (set POSTGRES_PASSWORD and HASURA_GRAPHQL_ADMIN_SECRET).
+# Without an admin secret Hasura's API and console are open to anyone, so it starts with one: the
+# console (/console) asks for the generated HASURA_GRAPHQL_ADMIN_SECRET, and API clients send it in
+# the X-Hasura-Admin-Secret header.
+x-servera:
+  name: Hasura
+  description: Instant GraphQL and REST APIs over your Postgres database, with fine-grained permissions, event triggers and a web console.
+  category: Developer tools
+  website: https://hasura.io
+  license: Apache-2.0
+  signIn: { passwordVariable: HASURA_GRAPHQL_ADMIN_SECRET, path: /console }
+  icon: { color: "#1eb4d4" }
+
+services:
+  hasura:
+    # The -ce image has only the open-source engine; the one without it adds Hasura's commercial
+    # Enterprise components.
+    image: hasura/graphql-engine:v2.51.10-ce
+    x-servera: { name: Hasura }
+    ports: ["8080:8080"]
+    environment:
+      # One database holds both Hasura's metadata (the hdb_catalog schema) and the data it serves,
+      # as the source named "default".
+      HASURA_GRAPHQL_METADATA_DATABASE_URL: postgresql://hasura:${POSTGRES_PASSWORD}@postgres:5432/hasura
+      HASURA_GRAPHQL_DATABASE_URL: postgresql://hasura:${POSTGRES_PASSWORD}@postgres:5432/hasura
+      HASURA_GRAPHQL_SERVER_PORT: "8080"
+      # Read by the start command below, not by Hasura: in a project that already has a postgres, this
+      # one gets another name, which Servera puts in the variables and not in the command.
+      POSTGRES_HOST: postgres
+      HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
+      HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+      # The console's files come from the image instead of Hasura's CDN.
+      HASURA_GRAPHQL_CONSOLE_ASSETS_DIR: /srv/console-assets
+      # Dev mode puts internal details, such as the SQL it ran, in error responses.
+      HASURA_GRAPHQL_DEV_MODE: "false"
+      HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+    # Hasura serves without any authentication when the secret is empty, so it does not start then.
+    # It also exits if Postgres does not answer at once, as with `docker compose up` or when both
+    # restart together; so it waits for Postgres, then starts as the image's own command does.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$HASURA_GRAPHQL_ADMIN_SECRET" ]; then
+          echo "HASURA_GRAPHQL_ADMIN_SECRET is empty: without it anyone could use the API" >&2
+          exit 1
+        fi
+        tries=0
+        until nc -z -w 2 "$$POSTGRES_HOST" 5432; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Postgres did not answer in time" >&2; exit 1; fi
+          sleep 2
+        done
+        exec graphql-engine serve
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: hasura
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: hasura
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  postgres:

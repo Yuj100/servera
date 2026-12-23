@@ -10,6 +10,10 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/moby/buildkit/client/llb"
+	"github.com/moby/buildkit/solver/pb"
+	"github.com/opencontainers/go-digest"
+
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -109,46 +113,80 @@ func cacheScope(req protocol.BuildRequest) string {
 	return "servera-" + id
 }
 
-var (
-	mountFlagRe = regexp.MustCompile(`--mount=(\S+)`)
-	syntaxRe    = regexp.MustCompile(`(?im)^#\s*syntax\s*=\s*(\S+)`)
-)
-
-// isolateCacheMounts gives every RUN --mount=type=cache in a Dockerfile an id under scope, so
-// cache mounts of different services never share storage on the builder.
-func isolateCacheMounts(dockerfile []byte, scope string) []byte {
-	return mountFlagRe.ReplaceAllFunc(dockerfile, func(m []byte) []byte {
-		parts := strings.Split(string(m[len("--mount="):]), ",")
-		var typ, id, target string
-		idAt := -1
-		for i, p := range parts {
-			k, v, _ := strings.Cut(p, "=")
-			switch strings.ToLower(strings.TrimSpace(k)) {
-			case "type":
-				typ = strings.ToLower(v)
-			case "id":
-				id, idAt = v, i
-			case "target", "dst", "destination":
-				target = v
-			}
-		}
-		if typ != "cache" {
-			return m
-		}
-		// BuildKit's default id for a cache mount is its target.
-		newID := "id=" + scope + "/" + strings.TrimPrefix(firstNonEmpty(id, target), "/")
-		if idAt >= 0 {
-			parts[idAt] = newID
-		} else {
-			parts = append(parts, newID)
-		}
-		return []byte("--mount=" + strings.Join(parts, ","))
-	})
+// dockerfileAttrs are the options of BuildKit's Dockerfile frontend for a build whose caches are kept
+// under scope.
+func dockerfileAttrs(filename, platform, scope string, env map[string]string) map[string]string {
+	attrs := map[string]string{
+		"filename": filename,
+		"platform": platform,
+		// Setting cmdline stops the built-in frontend from handing the build to the image a
+		// "# syntax=" line names: such a frontend could use any cache mount on the builder.
+		"cmdline": "servera",
+	}
+	for k, v := range env {
+		attrs["build-arg:"+k] = v
+	}
+	// BuildKit puts this in front of the id of every cache mount once it has read the mount: quotes,
+	// variables and a base image's ONBUILD lines are resolved by then, so the Dockerfile needs no
+	// reading here. Set after the variables: one of the same name must not replace it.
+	attrs["build-arg:BUILDKIT_CACHE_MOUNT_NS"] = scope
+	// The layers of its commands and the image itself are the service's own too: scopeSteps, buildLabel.
+	attrs["add-hosts"] = scope + "=" + scopeHostIP
+	attrs["label:"+buildLabel] = scope
+	return attrs
 }
 
+// buildLabel is a label every build gets, with the service it is for. Nothing reads it. It makes the
+// image the service's own: a Dockerfile of one FROM line would make its base image again, digest and
+// all, and that public image would count as a build (Runtime.othersBuild).
+const buildLabel = "dev.servera.build"
+
+// scopeHostIP is the address of the host name that scopeSteps gives a step. Nothing asks for it.
+const scopeHostIP = "127.0.0.1"
+
+// scopeSteps keeps the layers of a build's commands under scope, as its cache mounts are. BuildKit
+// reuses a command's layer wherever the command and its inputs are the same, and does not count what
+// was in its cache mounts or secrets. It does count the names of extra hosts, so every command gets one
+// that is the service's own.
+func scopeSteps(def *llb.Definition, scope string) error {
+	moved := make(map[string]digest.Digest, len(def.Def)) // a step is named by its digest, which changes
+	metadata := make(map[digest.Digest]llb.OpMetadata, len(def.Metadata))
+	for i, dt := range def.Def {
+		var op pb.Op
+		if err := op.Unmarshal(dt); err != nil {
+			return err
+		}
+		for _, in := range op.Inputs {
+			to, ok := moved[in.Digest]
+			if !ok {
+				return fmt.Errorf("build step %d comes before its input", i)
+			}
+			in.Digest = string(to)
+		}
+		if exec := op.GetExec(); exec != nil {
+			exec.Meta.ExtraHosts = append(exec.Meta.ExtraHosts, &pb.HostIP{Host: scope, IP: scopeHostIP})
+		}
+		scoped, err := op.Marshal()
+		if err != nil {
+			return err
+		}
+		from, to := digest.FromBytes(dt), digest.FromBytes(scoped)
+		moved[string(from)] = to
+		def.Def[i] = scoped
+		if md, ok := def.Metadata[from]; ok {
+			metadata[to] = md
+		}
+	}
+	def.Metadata = metadata
+	def.Source = nil // where each step stands in a source file: a plan has none
+	return nil
+}
+
+var syntaxRe = regexp.MustCompile(`(?im)^#\s*syntax\s*=\s*(\S+)`)
+
 // prepareDockerfile copies the service's Dockerfile (and its Dockerfile.dockerignore) into a
-// fresh directory with cache mounts scoped to the service, and returns that directory.
-func (b *Builder) prepareDockerfile(appDir, dockerfile, scope string, logf LogFunc) (string, error) {
+// fresh directory, and returns that directory.
+func (b *Builder) prepareDockerfile(appDir, dockerfile string, logf LogFunc) (string, error) {
 	src, err := containedPath(appDir, dockerfile)
 	if err != nil {
 		return "", fmt.Errorf("dockerfile %q not found in the source", dockerfile)
@@ -165,7 +203,7 @@ func (b *Builder) prepareDockerfile(appDir, dockerfile, scope string, logf LogFu
 		return "", err
 	}
 	name := filepath.Base(dockerfile)
-	if err := os.WriteFile(filepath.Join(dir, name), isolateCacheMounts(data, scope), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 		os.RemoveAll(dir)
 		return "", err
 	}

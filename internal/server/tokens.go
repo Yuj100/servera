@@ -103,7 +103,7 @@ type createTokenRequest struct {
 	Name          string   `json:"name"`
 	Role          string   `json:"role,omitempty" enum:"viewer,member,admin," description:"Maximum project role. Empty uses the user's role."`
 	Projects      []string `json:"projects,omitempty" description:"Project IDs, names or slugs. Empty allows all the user's projects."`
-	ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" description:"Zero means the token never expires."`
+	ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" description:"Zero sets no end of its own. A token never lasts longer than the token that makes it, or than 30 days when made in an identity provider's session: expiresAt in the answer is its end."`
 	Asks          *bool    `json:"asks,omitempty" description:"Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app."`
 }
 
@@ -177,14 +177,23 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		t := time.Now().Add(time.Duration(in.ExpiresInDays) * 24 * time.Hour)
 		expires = &t
 	}
-	expires = s.capProviderToken(r, expires)
+	if expires, err = s.capToken(r, expires); err != nil {
+		s.fail(w, err)
+		return
+	}
 	tok, hash := newToken(tokenPrefix)
 	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, in.Name, hash, tok[:8], role, projects, expires, asks)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays, "asks": asks})
+	facts := map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "asks": asks}
+	if expires != nil {
+		facts["expiresAt"] = expires // the end it got, not the one asked for
+	} else {
+		facts["expiresInDays"] = 0
+	}
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, facts)
 	writeJSON(w, http.StatusCreated, createTokenResponse{Asks: asks, ID: id, Token: tok, Role: role, Projects: projects, ExpiresAt: expires})
 }
 
@@ -330,22 +339,32 @@ func (s *Server) denyRestricted(w http.ResponseWriter, r *http.Request) bool {
 // more than this through a token.
 const providerTokenTTL = 30 * 24 * time.Hour
 
-// capProviderToken is a new token's expiry: the one asked for, or, for a token made in a provider's
-// session, no later than providerTokenTTL from now.
-func (s *Server) capProviderToken(r *http.Request, expires *time.Time) *time.Time {
-	h := currentSessionHash(r)
-	if h == nil || principal(r.Context()).Kind != "session" {
-		return expires
+// capToken is a new token's expiry: the one asked for, but no later than what makes it allows. A token
+// makes none that outlives it, or its own end would mean nothing; a provider's session none that lasts
+// longer than providerTokenTTL.
+func (s *Server) capToken(r *http.Request, expires *time.Time) (*time.Time, error) {
+	p := principal(r.Context())
+	var limit *time.Time
+	switch {
+	case p.Kind == "token":
+		var err error
+		if limit, err = s.store.tokenExpiry(r.Context(), p.Scope.TokenID); err != nil {
+			return nil, err
+		}
+	case p.Kind == "session":
+		var sso bool
+		if err := s.store.db.QueryRow(r.Context(), `SELECT sso FROM sessions WHERE id_hash=$1`, currentSessionHash(r)).Scan(&sso); err != nil {
+			return nil, mapErr(err)
+		}
+		if sso {
+			t := time.Now().Add(providerTokenTTL)
+			limit = &t
+		}
 	}
-	var sso bool
-	if err := s.store.db.QueryRow(r.Context(), `SELECT sso FROM sessions WHERE id_hash=$1`, h).Scan(&sso); err != nil || !sso {
-		return expires
+	if limit != nil && (expires == nil || expires.After(*limit)) {
+		return limit, nil
 	}
-	limit := time.Now().Add(providerTokenTTL)
-	if expires == nil || expires.After(limit) {
-		return &limit
-	}
-	return expires
+	return expires, nil
 }
 
 // confirmWindow is how long a paired app's password confirmation opens the most sensitive settings

@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/ids"
 )
 
 // Over the API: what a person leaves out is neither made nor part of the move, and importing the
@@ -89,5 +93,81 @@ func TestImportRailwayWithout(t *testing.T) {
 	}
 	if len(plan.Domains) != 3 || !slices.Equal(taken, []string{"shop.example.test"}) {
 		t.Errorf("%d domains, taken %v", len(plan.Domains), taken)
+	}
+}
+
+// A custom domain that Railway's answer names passes the same checks as one added by hand: the names
+// Servera hands out, its own and what is no hostname stay behind, and the plan says why.
+func TestImportRailwayRefusesDomains(t *testing.T) {
+	fakeRailway(t, `{"id":"p","name":"Shop","environments":{"edges":[{"node":{"id":"e","name":"production"}}]},
+		"services":{"edges":[{"node":{"id":"web","name":"web"}}]}}`,
+		map[string]string{"e": `{"services":{"web":{"source":{"image":"acme/web:1"},"networking":{"customDomains":{
+			"Shop.Example.test":{},"*.shop.example.test":{},
+			"other.apps.test":{},"*.apps.test":{},"OLD.apps.test.":{},"s3.apps.test":{},
+			"panel.test":{},"*.test":{},"not a name":{}}}}}}`})
+	store := newTestStore(t)
+	ctx := t.Context()
+	owner, ws, err := store.CreateOwner(ctx, "owner@example.com", "Owner", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{store: store, log: slog.New(slog.DiscardHandler)}
+	srv.domainSnap.Store(&domainNames{Panel: "panel.test", Base: "apps.test"})
+	srv.deployer = &deployer{srv: srv, wake: make(chan struct{}, 1)}
+	srv.hub = newHub(srv)
+	mux := srv.routes()
+	run := func(token, path string, into any) {
+		t.Helper()
+		body := `{"token":"t","projectId":"p","deploy":false,"workspaceId":"` + ws.ID.String() + `"}`
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1"+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code/100 != 2 || json.Unmarshal(rec.Body.Bytes(), into) != nil {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	tokenFor := func(user uuid.UUID) string {
+		t.Helper()
+		token, hash := newToken(tokenPrefix)
+		if _, err := store.CreateAPIToken(ctx, user, "test", hash, token[:8]); err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	member := ids.New()
+	if _, err := store.db.Exec(ctx, `INSERT INTO users (id,email,name,password_hash) VALUES ($1,'member@example.com','Member','unused')`, member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'member')`, ws.ID, member); err != nil {
+		t.Fatal(err)
+	}
+
+	own := []string{"*.shop.example.test", "shop.example.test"}
+	var plan ImportPlan
+	run(tokenFor(member), "/import/railway/plan", &plan)
+	sp := plan.Environments[0].Services[0]
+	if got := slices.Sorted(slices.Values(sp.CustomDomains)); !slices.Equal(got, own) {
+		t.Errorf("a member's plan has %v, want %v", got, own)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(sp.Warnings), func(w string) bool { return !strings.Contains(w, "does not come over") })); n != 7 {
+		t.Errorf("%d refused domains are explained, want 7: %v", n, sp.Warnings)
+	}
+	var res ImportResult
+	run(tokenFor(member), "/import/railway", &res)
+	hosts, err := store.DomainHostnames(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Sort(hosts); !slices.Equal(hosts, own) {
+		t.Errorf("a member's import stored %v, want %v", hosts, own)
+	}
+
+	// The administrator may choose a name under the apps domain, but none of Servera's own.
+	run(tokenFor(owner.ID), "/import/railway/plan", &plan)
+	want := []string{"*.apps.test", "*.shop.example.test", "old.apps.test", "other.apps.test", "shop.example.test"}
+	if got := slices.Sorted(slices.Values(plan.Environments[0].Services[0].CustomDomains)); !slices.Equal(got, want) {
+		t.Errorf("the administrator's plan has %v, want %v", got, want)
 	}
 }

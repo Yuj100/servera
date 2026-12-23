@@ -241,7 +241,7 @@ func (s *Server) planTCPProxies(ctx context.Context, plan []planDeployment, node
 				Network:     networkName(d.EnvironmentID),
 				Port:        p.PublicPort,
 				PublishPort: p.PublicPort,
-				Target:      d.service.Slug + ":" + strconv.Itoa(p.ApplicationPort),
+				Target:      privateName(d.service.Slug) + ":" + strconv.Itoa(p.ApplicationPort),
 				Protocol:    proxyProtocol(d.service.Template, p.ApplicationPort),
 			}
 			if px.Protocol != "" {

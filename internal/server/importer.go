@@ -345,6 +345,27 @@ func (p *ImportPlan) writeChecklists() {
 	}
 }
 
+// refuseDomains takes the custom domains out of the plan that could not be added to a service by hand
+// either, and says so on the service. What Railway's API answers is not trusted: the person importing
+// chooses the project, and with it every name in it.
+func (s *Server) refuseDomains(p *ImportPlan, admin bool) {
+	for _, ep := range p.Environments {
+		for i := range ep.Services {
+			sp := &ep.Services[i]
+			kept := []string{}
+			for _, host := range sp.CustomDomains {
+				name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+				if _, why := s.refusesDomain(name, true, admin); why != "" {
+					sp.Warnings = append(sp.Warnings, host+" does not come over: "+why)
+				} else if !slices.Contains(kept, name) {
+					kept = append(kept, name)
+				}
+			}
+			sp.CustomDomains = kept
+		}
+	}
+}
+
 // leaveOut takes services (by Railway ID, in every environment) and custom domains (by hostname)
 // out of the plan: they stay on Railway as they are.
 func (p *ImportPlan) leaveOut(services, domains []string) error {
@@ -356,7 +377,9 @@ func (p *ImportPlan) leaveOut(services, domains []string) error {
 		ep.Services = slices.DeleteFunc(ep.Services, func(sp ImportServicePlan) bool { return slices.Contains(services, sp.RailwayID) })
 		for i := range ep.Services {
 			sp := &ep.Services[i]
-			sp.CustomDomains = slices.DeleteFunc(sp.CustomDomains, func(h string) bool { return slices.Contains(domains, h) })
+			sp.CustomDomains = slices.DeleteFunc(sp.CustomDomains, func(h string) bool {
+				return slices.ContainsFunc(domains, func(d string) bool { return strings.EqualFold(d, h) })
+			})
 		}
 		left += len(ep.Services)
 	}
@@ -609,7 +632,11 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 	// "acmeapi" for "@acme/api"); keep it as an alias so apps that call the service by it
 	// still reach it.
 	if ep := strings.ToLower(rs.Networking.PrivateNetworkEndpoint); ep != "" && ep != model.Slugify(name) {
-		sp.Config.Networking.Aliases = append(sp.Config.Networking.Aliases, ep)
+		if model.ReservedName(ep) {
+			sp.Warnings = append(sp.Warnings, "Its private name "+ep+" is one Servera itself uses: update what calls it by that name")
+		} else {
+			sp.Config.Networking.Aliases = append(sp.Config.Networking.Aliases, ep)
+		}
 	}
 	for k := range sp.vars {
 		sp.Variables = append(sp.Variables, k)
@@ -898,7 +925,7 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 	taken := func(host string) bool { return s.store != nil && s.store.HostnameTakenByOther(ctx, host, sv.ID) }
 	project := s.hostSlug(ctx, p)
 	if sv.Slug == p.Slug || sv.Slug == project {
-		if short := label(project); !s.names().own(short) && !taken(short) {
+		if short := label(project); !s.names().own(short) && !s.names().reserved(short) && !taken(short) {
 			return short
 		}
 	}
@@ -1053,6 +1080,7 @@ func (s *Server) importRailwayPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := s.buildImportPlan(r.Context(), in.Token, in.ProjectID, in.environments())
 	if err == nil {
+		s.refuseDomains(plan, s.isInstanceAdmin(r))
 		err = plan.leaveOut(in.WithoutServices, in.WithoutDomains)
 	}
 	if err != nil {
@@ -1126,6 +1154,7 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := s.buildImportPlan(r.Context(), in.Token, in.ProjectID, in.environments())
 	if err == nil {
+		s.refuseDomains(plan, s.isInstanceAdmin(r))
 		err = plan.leaveOut(in.WithoutServices, in.WithoutDomains)
 	}
 	if err != nil {

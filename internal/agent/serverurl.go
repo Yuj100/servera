@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -22,7 +23,7 @@ import (
 // data directory and reconnects there. It never strands itself while the old names are served: when
 // the new address fails for two minutes it tries the fallback, then its .env's, and stays on
 // whichever works until the new one answers again. Once retired, the old names are never dialled:
-// a name given up can be someone else's, and the agent's token goes with every dial.
+// a name given up can be someone else's. Only a control plane the agent is certain of moves it (ADR 0117).
 
 // serverURLFile keeps the address followed, and the .env address it was followed from: an installer
 // re-run that changes the .env wins over it.
@@ -88,6 +89,13 @@ func loadServerURLs(dataDir, env string) *serverURLs {
 	}
 	u.current, u.fallback, u.envOff = f.URL, f.Fallback, f.EnvOff
 	return u
+}
+
+// better reports whether one of the addresses the agent dials says itself who answers.
+func (u *serverURLs) better() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return vouched(u.current) || vouched(u.fallback) || !u.envOff && vouched(u.env)
 }
 
 // dialTarget is the address to dial now: the one that works, else the current one, then after two
@@ -198,7 +206,7 @@ func (a *Agent) followControlPlane(ctx context.Context, cp *protocol.ControlPlan
 		u.following = false
 		u.mu.Unlock()
 	}()
-	if err := checkServerURL(ctx, cp.URL, a.cfg.Token, nodeID); err != nil {
+	if err := a.cp.check(ctx, cp.URL, nodeID); err != nil {
 		a.log.Warn("the dashboard moved, but its new address does not answer from here yet", "url", cp.URL, "err", err)
 		u.mu.Lock()
 		u.checkedBad = time.Now()
@@ -234,18 +242,29 @@ func (a *Agent) saveURLs() {
 	}
 }
 
-// checkServerURL asks the control plane at url who this node is: the answer proves the address
-// reaches this installation over valid TLS, without opening a second session (which would replace
-// the live one).
-func checkServerURL(ctx context.Context, url, token, nodeID string) error {
+// check asks the control plane at url to prove itself, or one of an earlier release who this node is:
+// the answer proves the address reaches this installation, without opening a second session (which
+// would replace the live one).
+func (c *controlPlane) check(ctx context.Context, url, nodeID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	conn, err := c.dial(ctx, url)
+	if err == nil {
+		_ = conn.Close("only looking")
+		return nil
+	}
+	if !errors.Is(err, errOldControlPlane) {
+		return err
+	}
+	if err := c.trustOld(url); err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP(url)+"/api/agent/whoami", nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
 	}

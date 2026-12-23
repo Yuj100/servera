@@ -171,6 +171,14 @@ func (s *Store) CreateInvitedUser(ctx context.Context, inv Invite, name, hash st
 
 var errLastOwner = conflictError{errors.New("a workspace keeps at least one owner: make someone else an owner first")}
 
+// memberRole is the role a member is listed with, also while the account is deactivated: what
+// WorkspaceRole gives is what the person may do.
+func (s *Store) memberRole(ctx context.Context, userID, workspaceID uuid.UUID) (string, error) {
+	var role string
+	err := s.db.QueryRow(ctx, `SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`, workspaceID, userID).Scan(&role)
+	return role, mapErr(err)
+}
+
 // SetMemberRole changes a member's role; the workspace's last owner keeps the role.
 func (s *Store) SetMemberRole(ctx context.Context, workspaceID, userID uuid.UUID, role string) error {
 	return mapErr(s.tx(ctx, func(tx pgx.Tx) error {
@@ -386,7 +394,7 @@ func (s *Server) setMemberRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "role must be owner, admin, member or viewer")
 		return
 	}
-	cur, err := s.store.WorkspaceRole(r.Context(), target, id)
+	cur, err := s.store.memberRole(r.Context(), target, id)
 	if err != nil {
 		s.fail(w, ErrNotFound)
 		return
@@ -421,7 +429,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, errForbidden)
 			return
 		}
-		cur, err := s.store.WorkspaceRole(r.Context(), target, id)
+		cur, err := s.store.memberRole(r.Context(), target, id)
 		if err != nil {
 			s.fail(w, ErrNotFound)
 			return

@@ -313,7 +313,7 @@ const BY_HAND = 'stopped by user'
 /** Stopped by a person, and nothing took its place since: it is still the service's own, `current`. */
 export const isStopped = (d: Deployment, current: Pick<Deployment, 'id'> | null | undefined) => d.status === 'removed' && d.statusDetail === BY_HAND && d.id === current?.id
 
-/** Its image is fetched, not built: it names one, or is a request, which Servera has one for (ADR 0116). */
+/** Its image is fetched, not built: it names one, or is a request, which Servera has one for (ADR 0118). */
 const isFetched = (d: Deployment) => (d.config.source.type === 'image' || d.config.source.type === 'http') && !d.source.upload
 
 /** Its word: "Live", "Building", "Failed"; "Stopped" while the service is stopped with it. An image is not built. */
@@ -430,7 +430,7 @@ export const runsWith = ({ config, deployment: d }: Pick<CanvasService, 'config'
 
 type Runs = Pick<CanvasService, 'config' | 'deployment'>
 
-/** Whether its runs send a request (ADR 0116): a directory deployed over it runs instead. */
+/** Whether its runs send a request (ADR 0118): a directory deployed over it runs instead. */
 export const sendsRequest = (node: Runs): boolean => runsWith(node).source.type === 'http' && !node.deployment?.source.upload
 
 /** Whether its schedule starts nothing: a preview would send the request its production sends (onlyByHandSQL in internal/server/store.go). */

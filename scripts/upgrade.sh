@@ -8,8 +8,9 @@
 #   3. backs up the control-plane database (pg_dump, verified), the current images and stack files;
 #      when the new version's database is a newer PostgreSQL major, moves the data to it once Servera
 #      has stopped, every table's rows counted on both sides (ADR 0071)
-#   4. installs the new stack files, switches the images in .env and restarts the stack. Running apps
-#      keep serving; when the edge's own definition changes it restarts too, which is said first
+#   4. installs the new stack files, switches the images in .env and restarts the stack, an agent of
+#      v0.1.0-rc.45 or before ahead of the control plane (ADR 0117). Running apps keep serving; when the
+#      edge's own definition changes it restarts too, which is said first
 #   5. waits until the control plane is healthy and reports the expected version, and the agent
 #      has reconnected
 #   6. if that does not happen in time, rolls back: restores the database from the backup (the new
@@ -217,6 +218,11 @@ if [ -z "${SERVERA_UPGRADE_LOCKED:-}" ] && command -v flock >/dev/null; then
   flock -n 9 || die "another update is running, or Servera is moving to or from this server; try again when it has finished"
   export SERVERA_UPGRADE_LOCKED=1
 fi
+# Between the old secrets and the new ones (ADR 0116) there is no database to go back to. Once .env and
+# the database go together there is, even when that run could not finish: an update may be what helps.
+[ "$AGENT_ONLY" -eq 1 ] || [ ! -d /var/lib/servera/rotate-secrets/unfinished ] ||
+  [ -e /var/lib/servera/rotate-secrets/unfinished/together ] ||
+  die "Servera's secrets are being replaced, and that is not finished: run sudo $DIR/rotate-secrets.sh first"
 
 agent_connected_since() { # RFC 3339 time
   docker logs --since "$1" servera-agent 2>&1 | grep -c '"connected to control plane"' >/dev/null
@@ -286,6 +292,7 @@ install_stack() {
   mkdir -p "$STACK_OLD"
   cp -p "$COMPOSE_FILE" "$STACK_OLD/compose.yaml"
   [ ! -f "$DIR/upgrade.sh" ] || cp -p "$DIR/upgrade.sh" "$STACK_OLD/upgrade.sh"
+  [ ! -f "$DIR/rotate-secrets.sh" ] || cp -p "$DIR/rotate-secrets.sh" "$STACK_OLD/rotate-secrets.sh"
   [ ! -f "$DIR/garage.toml" ] || cp -p "$DIR/garage.toml" "$STACK_OLD/garage.toml"
   if [ "$AGENT_ONLY" -eq 1 ]; then
     install -m 0644 "$STACK_NEW/node-compose.yaml" "$COMPOSE_FILE"
@@ -295,12 +302,19 @@ install_stack() {
   fi
   [ -f "$DIR/caddy.json" ] || [ ! -f "$STACK_NEW/caddy.json" ] || install -m 0644 "$STACK_NEW/caddy.json" "$DIR/caddy.json"
   cmp -s "$STACK_NEW/upgrade.sh" "$DIR/upgrade.sh" 2>/dev/null || install -m 0755 "$STACK_NEW/upgrade.sh" "$DIR/upgrade.sh"
+  # On every server: Servera may move there.
+  [ ! -f "$STACK_NEW/rotate-secrets.sh" ] || install -m 0755 "$STACK_NEW/rotate-secrets.sh" "$DIR/rotate-secrets.sh"
 }
 restore_stack() {
   [ -n "$STACK_NEW" ] && [ -d "$STACK_OLD" ] || return 0
   install -m 0644 "$STACK_OLD/compose.yaml" "$COMPOSE_FILE"
   [ ! -f "$STACK_OLD/garage.toml" ] || install -m 0644 "$STACK_OLD/garage.toml" "$DIR/garage.toml"
   [ ! -f "$STACK_OLD/upgrade.sh" ] || install -m 0755 "$STACK_OLD/upgrade.sh" "$DIR/upgrade.sh"
+  if [ -f "$STACK_OLD/rotate-secrets.sh" ]; then
+    install -m 0755 "$STACK_OLD/rotate-secrets.sh" "$DIR/rotate-secrets.sh"
+  else
+    rm -f "$DIR/rotate-secrets.sh"
+  fi
 }
 # edge_restarts tells whether the edge's definition differs from the running edge: then compose
 # recreates it, and public requests are refused while it restarts.
@@ -335,6 +349,69 @@ rejoin_edge() {
     docker network connect --gw-priority -1 "$n" servera-edge >/dev/null 2>&1 || true
   done
 }
+
+# ---- Servera's names (ADR 0117) -----------------------------------------------------------------
+
+# Up to v0.1.0-rc.45 the agent and the edge found Servera's containers by names that a service could
+# have too.
+
+# warn_own_names names the containers of services that are called like one of Servera's own.
+warn_own_names() {
+  local ids found
+  ids=$(docker ps -aq 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086 # one word for each id
+  found=$(docker inspect -f '{{.Name}}{{range $n, $e := .NetworkSettings.Networks}}{{range $e.Aliases}} {{$n}}/{{.}}{{end}}{{end}}' $ids 2>/dev/null |
+    awk '$1 !~ /^\/servera-/ { for (i = 2; i <= NF; i++) if ($i ~ /^servera-env-[^\/]*\/servera-(server|agent|edge|storage)$/) { print substr($1, 2); next } }' | tr '\n' ' ') || true
+  [ -z "$found" ] || warn "a service on this server has a name of Servera's own containers (${found% }). If nobody you know chose that name, read \"A service with one of Servera's names\" in docs/guides/upgrading.md"
+}
+
+# edge_uses_bare_names tells whether the edge still dials such a name. Caddy keeps the configuration it
+# runs in this file, where a domain behind sign-in has the name in places that are not dialled too.
+edge_uses_bare_names() {
+  docker exec servera-edge grep -qE '"(dial|endpoint)": *"(http://)?servera-(server|agent|storage):[0-9]' /config/caddy/autosave.json 2>/dev/null
+}
+
+# agent_uses_bare_names tells whether this server's agent does. The stack of every release that does not
+# gives it this variable.
+agent_uses_bare_names() {
+  ! docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' servera-agent 2>/dev/null | grep -c '^SERVERA_UPGRADE_REGISTRY=' >/dev/null
+}
+
+# agent_first replaces this server's agent while the control plane still runs, and waits until it has
+# given the edge its new configuration: from then on neither takes another container for the control
+# plane while that is stopped.
+agent_first() {
+  log "Updating this server's agent"
+  BUILDING=$(docker exec servera-db psql -U servera -d servera -Atc "SELECT string_agg(quote_literal(id), ',') FROM deployments WHERE status='building'" 2>/dev/null || true)
+  env_set SERVERA_AGENT_IMAGE "$NEW_AGENT"
+  up --no-deps servera-agent
+  # Without a control plane there is nobody to give the agent what the edge serves.
+  [ "$(docker inspect -f '{{.State.Running}}' servera-server 2>/dev/null)" = true ] || return 0
+  local deadline=$((SECONDS + 60))
+  while edge_uses_bare_names; do
+    if [ $SECONDS -ge $deadline ]; then
+      warn "the edge has not taken its new configuration within a minute; going on"
+      return 0
+    fi
+    sleep 1
+  done
+}
+
+BUILDING="" # the deployments under way when agent_first replaced the agent, for SQL
+# start_over puts those that this broke off back in the queue: the control plane that ran calls them
+# failed. One with a newer deployment after it stays as it is.
+start_over() {
+  [ -n "$BUILDING" ] || return 0
+  docker exec servera-db psql -U servera -d servera -qc "UPDATE deployments d
+    SET status='queued', status_detail='', build_finished_at=NULL, finished_at=NULL, updated_at=now()
+    WHERE id IN ($BUILDING) AND status='failed' AND status_detail ~ '(the agent restarted|agent disconnected|context canceled|the server is offline)'
+      AND NOT EXISTS (SELECT 1 FROM deployments n WHERE n.service_id=d.service_id AND n.environment_id=d.environment_id AND n.created_at > d.created_at)" >/dev/null ||
+    warn "a deploy that was under way may have to be started again"
+}
+
+# server_run identifies the control plane's container and its start.
+server_run() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' servera-server 2>/dev/null || true; }
 
 # ---- agent-only (worker nodes) ------------------------------------------------------------------
 
@@ -373,8 +450,11 @@ roll_back() {
   local at
   at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   up --remove-orphans
+  start_over
   wait_healthy "" "$at"
 }
+
+warn_own_names
 
 if [ "$AGENT_ONLY" -eq 1 ]; then
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -486,6 +566,10 @@ fi
 if [ -n "$OLD_PG" ] && [ -n "$NEW_PG" ] && [ "$NEW_PG" -lt "$OLD_PG" ]; then
   die "this version's database is PostgreSQL $NEW_PG, older than the running $OLD_PG: it cannot open the data"
 fi
+if agent_uses_bare_names || edge_uses_bare_names; then
+  agent_first
+fi
+was=$(server_run)
 if [ -n "$OLD_PG" ] && [ -n "$NEW_PG" ] && [ "$NEW_PG" -gt "$OLD_PG" ]; then
   move_database || die "moving the database to PostgreSQL $NEW_PG failed"
 fi
@@ -495,6 +579,10 @@ env_set SERVERA_SERVER_IMAGE "$NEW_SERVER"
 env_set SERVERA_AGENT_IMAGE "$NEW_AGENT"
 STARTED=1
 up --remove-orphans
+start_over
+# The agent may have connected to the previous control plane until this one started: only this counts.
+run=$(server_run)
+[ -z "$run" ] || [ "$run" = "$was" ] || since=${run#* }
 
 # ---- 5. verify ------------------------------------------------------------------------------------
 

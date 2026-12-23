@@ -127,7 +127,7 @@ A session started through a provider lasts **a day**. After that the sign-in pag
 back to the same provider on its own, which usually signs them in again without a word; someone the
 provider shut out is out of Servera within a day. When something was typed or pressed that this
 would lose, the page stays under the sign-in instead, and the provider opens in a tab of its own. An API token or a
-`servera login` made in such a session expires within 30 days, so it does not outlast the provider's say
+`servera login` made in such a session expires within 30 days, and so does every token made with it, so it does not outlast the provider's say
 for long. Removing someone from a workspace takes effect at once, as always. Signing out forgets the
 provider, so the next sign-in is a choice.
 
@@ -163,8 +163,9 @@ authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
 
 - **Users**: a provisioned address that already has an account is linked to it; others get an
   account without a password, which signs in through the provider. Deactivating a user (or deleting
-  it) disables the account: its sessions end, its API tokens stop working, and it cannot sign in
-  until the provider activates it again. Accounts are never deleted: who deployed what stays in the
+  it) disables the account: its sessions end, with the [Team only](domains.md#only-the-team) domains
+  and the shells they opened, its API tokens stop working, and it cannot sign in until the provider
+  activates it again. Accounts are never deleted: who deployed what stays in the
   Activity Log.
 - **Groups**: pushed groups feed the same mapping as sign-in groups, applied as soon as the provider
   sends a change.

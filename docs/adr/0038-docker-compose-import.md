@@ -1,6 +1,6 @@
 # 0038. Importing a Docker Compose file
 
-- **Status:** Accepted (amended by 0080)
+- **Status:** Accepted (amended by 0080, and on 2026-12-23)
 - **Date:** 2026-12-11
 
 ## Context
@@ -85,3 +85,14 @@ Railway imports a Compose file dropped on its canvas as separate services, image
 *Amended by [ADR 0080](0080-s3-servers-in-compose-files-become-buckets.md):* an S3 server image
 (MinIO, its fork Silo, RustFS) becomes a Servera bucket the way a database image becomes a managed
 database. The services that use it are rewritten to the bucket's endpoint, key, name and region.
+
+*Amended on 2026-12-23:* loading a file opens nothing on the control plane and fetches nothing. The
+library reads files by itself (`env_file`, `label_file`, `extends` with a `file`, `include`), so this
+does not rest on its options alone. `extends` of another file is taken out before the library sees the
+document; its only resource loader refuses every path; `env_file`, `label_file` and `pre_start` are
+taken out of the model before the step that would read them; and a test gives a path in every place
+that takes one. An update of compose-go is checked against that test and against its new reads. What
+is left out is listed as not carried over. Variables come from the person's values, never from the
+process. What a document may grow to through aliases, `extends`, variables and port ranges is limited,
+and so are the aliases and `!reset` tags the library compares with the rest of it
+(`internal/compose/load.go`).

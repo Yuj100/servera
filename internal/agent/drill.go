@@ -55,12 +55,13 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	if env == nil {
 		return nil, fmt.Errorf("test restores are not supported for %q", req.Engine)
 	}
-	if err := r.ensureImage(ctx, req.Image); err != nil {
+	image, err := r.serviceImage(ctx, req.Image, "", "")
+	if err != nil {
 		return nil, err
 	}
 	name := "srv-drill-" + strings.ReplaceAll(req.BackupID, "-", "")
 	_, _ = r.docker.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
-	cfg := &container.Config{Image: req.Image, Env: env, Labels: map[string]string{LabelManaged: "true", LabelKind: "drill"}}
+	cfg := &container.Config{Image: image, Env: env, Labels: map[string]string{LabelManaged: "true", LabelKind: "drill"}}
 	if req.Engine == "redis" {
 		cfg.Entrypoint, cfg.Cmd = []string{"sleep"}, []string{"3600"} // the file is only checked
 	}

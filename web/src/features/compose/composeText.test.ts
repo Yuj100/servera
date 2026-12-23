@@ -37,6 +37,7 @@ describe('cardLine', () => {
     ['a file', without(['file ./config/nginx.conf']), 'nginx.conf stays behind', true],
     ['an env file', without(['env_file']), 'env_file stays behind', true],
     ['devices', without(['devices']), 'Devices stay behind', true],
+    ['a service of another file', without(['extends: common.yml']), 'What it takes from common.yml stays behind', true],
     ['the Docker socket', without(['the Docker socket']), 'The Docker socket stays behind', true],
     ['several', without(['env_file'], ['port 53/udp'], ['the Docker socket']), '3 things stay behind', true],
     ['a directory of settings', without(['host directory ./conf.d', "a host's directories are not given to services; /etc/nginx/conf.d gets a volume instead"]), 'conf.d stays behind', true],

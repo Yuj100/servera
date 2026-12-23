@@ -145,7 +145,8 @@ func (r *Runtime) PrepareFunction(ctx context.Context, image, pullAuth string, f
 	if r.fn.isReady(vol) {
 		return vol, false, nil
 	}
-	if err := r.ensureImageAuth(ctx, image, pullAuth); err != nil {
+	image, err := r.serviceImage(ctx, image, pullAuth, "")
+	if err != nil {
 		return "", false, err
 	}
 	if _, err := r.docker.VolumeInspect(ctx, vol, client.VolumeInspectOptions{}); err == nil {
@@ -281,16 +282,16 @@ func functionContainer(cfg *container.Config, host *container.HostConfig, vol, m
 	host.Tmpfs = map[string]string{"/tmp": "rw,nosuid,nodev,size=256m"}
 }
 
-// bundleDownloader fetches a function's files from the control plane with the node's token: it
+// bundleDownloader fetches a function's files from the control plane as this node: it
 // answers only for files a deployment on this server runs.
-func bundleDownloader(serverHTTP func() string, token string) func(ctx context.Context, hash string) ([]byte, error) {
+func bundleDownloader(serverHTTP func() string, cp *controlPlane) func(ctx context.Context, hash string) ([]byte, error) {
 	return func(ctx context.Context, hash string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP()+"/api/agent/bundles/"+hash, nil)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := http.DefaultClient.Do(req)
+		req.Header.Set("Authorization", "Bearer "+cp.bearer())
+		resp, err := cp.http.Do(req)
 		if err != nil {
 			return nil, err
 		}

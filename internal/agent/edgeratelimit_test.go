@@ -95,7 +95,7 @@ func TestEdgeAsleepRoute(t *testing.T) {
 		AuthURL: "http://servera-server:8080/api/edge/check", RateLimit: &protocol.RateLimit{Requests: 10, WindowSeconds: 1}}})
 	raw, _ := json.Marshal(cfg)
 	s := string(raw)
-	for _, want := range []string{`"dial":"servera-agent:9090"`, `"X-Servera-Wake":["s1/e1"]`, `"handler":"rate_limit"`, `"X-Servera-Host"`, `"on_demand":true`} {
+	for _, want := range []string{`"dial":"servera-agent.servera-system:9090"`, `"X-Servera-Wake":["s1/e1"]`, `"handler":"rate_limit"`, `"X-Servera-Host"`, `"on_demand":true`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("asleep route lacks %s", want)
 		}

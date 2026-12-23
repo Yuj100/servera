@@ -41,7 +41,7 @@ type imagedDeployment struct {
 }
 
 // ImagedDeployments are the running deployments of image sources. The image that sends a cron job's
-// request is Servera's to change, with a release (ADR 0116).
+// request is Servera's to change, with a release (ADR 0118).
 func (s *Store) ImagedDeployments(ctx context.Context) ([]imagedDeployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (d.service_id, d.environment_id) d.service_id, d.environment_id, p.workspace_id, d.node_id, d.image
 		FROM deployments d
@@ -155,8 +155,8 @@ func (s *Server) checkImages(ctx context.Context) (int, error) {
 			return found, ctx.Err()
 		}
 		tag, current := splitImage(d.Image)
-		if s.localImage(tag) {
-			continue // built by every server, in no registry: Servera's upgrade updates it
+		if s.localImage(tag) || builtImage(tag) {
+			continue // built here, in no registry: Servera's upgrade updates the first, a deploy the second
 		}
 		if current == "" {
 			// Deployed before digests were recorded: the node says which image it runs. The

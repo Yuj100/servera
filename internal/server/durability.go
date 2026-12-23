@@ -1445,7 +1445,10 @@ func (s *Server) runControlPlaneBackups(ctx context.Context) {
 		}
 		// A new home has none on its own server yet.
 		moved := s.home().MovedAt
-		if len(list) == 0 || time.Since(list[0].CreatedAt) > 25*time.Hour || moved != nil && list[0].CreatedAt.Before(*moved) {
+		// And none that opens with the new key, once the secrets were replaced (ADR 0116).
+		var rotated secretsRotated
+		_ = s.store.GetSetting(ctx, settingSecretsRotated, &rotated)
+		if len(list) == 0 || time.Since(list[0].CreatedAt) > 25*time.Hour || moved != nil && list[0].CreatedAt.Before(*moved) || list[0].CreatedAt.Before(rotated.At) {
 			next = time.Now().Add(2 * time.Minute)
 		}
 		select {

@@ -29,7 +29,7 @@ doing it. In a terminal it then shows one line per step; what the commands print
 
 To read the installer before it runs, download `install.sh` from a
 [release](https://github.com/servera-build/servera/releases), read it, then run it with the release
-to install: `sudo bash install.sh --version v0.1.0-rc.45`.
+to install: `sudo bash install.sh --version v0.1.0-rc.47`.
 
 ## What it changes on your server
 
@@ -97,7 +97,7 @@ Both can change later, from Settings → Domains ([Move to another domain](movin
 
 ## Other ways to install
 
-`SERVERA_VERSION=v0.1.0-rc.45` (in `sudo SERVERA_VERSION=v0.1.0-rc.45 bash`) installs that release
+`SERVERA_VERSION=v0.1.0-rc.47` (in `sudo SERVERA_VERSION=v0.1.0-rc.47 bash`) installs that release
 instead of the newest.
 
 The images are public on `ghcr.io`; `--registry-user` and `--registry-token` are only for a private
@@ -127,10 +127,10 @@ The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.en
 ### Servers without internet access or a public address
 
 - **Offline install:** on a machine with access, `docker save -o servera.tar
-  ghcr.io/servera-build/servera-server:v0.1.0-rc.45 ghcr.io/servera-build/servera-agent:v0.1.0-rc.45` plus the
+  ghcr.io/servera-build/servera-server:v0.1.0-rc.47 ghcr.io/servera-build/servera-agent:v0.1.0-rc.47` plus the
   edge image the release's `compose.yaml` names (`ghcr.io/servera-build/servera-edge:<edge version>`,
   [ADR 0063](../adr/0063-rate-limits-and-the-edge-image.md)), copy the file over, and run the installer
-  with `--version v0.1.0-rc.45 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
+  with `--version v0.1.0-rc.47 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
   `upgrade.sh --version … --no-pull`.
 - **TLS:** `--tls acme` (default) gets Let's Encrypt certificates and needs the domains to point at
   the server from the internet. `--tls internal` issues certificates from Caddy's own CA, for a LAN or
@@ -208,9 +208,10 @@ Cloudflare account.
 
 | Path | Contents |
 |---|---|
-| `/opt/servera/.env` | configuration and secrets |
+| `/opt/servera/.env` | configuration and secrets ([replacing them](disaster-recovery.md#replacing-the-secrets-of-the-installation)) |
 | `/opt/servera/compose.yaml`, `caddy.json` | stack definition (replaced on upgrade) |
 | `/opt/servera/src` | source used to build the images |
+| `/opt/servera/upgrade.sh`, `rotate-secrets.sh` | [updates](upgrading.md), and new secrets |
 | `/var/lib/servera/backups` | the backups of this server (copies elsewhere are separate) |
 | Docker volumes `servera-*` | control-plane database, certificates, build cache, CLI uploads (`servera-server-data`, kept 14 days) |
 | Docker volumes `servera-vol-*` | your services' volumes |

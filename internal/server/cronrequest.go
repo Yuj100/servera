@@ -13,7 +13,7 @@ import (
 	"github.com/servera-build/servera/internal/model"
 )
 
-// requestImage sends the request of a cron job that is one (ADR 0116).
+// requestImage sends the request of a cron job that is one (ADR 0118).
 const requestImage = "curlimages/curl:8.24.0"
 
 // sendsRequest says whether a deployment's runs send its request: a directory deployed over it runs instead.

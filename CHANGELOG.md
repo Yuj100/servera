@@ -17,11 +17,94 @@ How to write an entry:
 
 ### Added
 
-- **Cron jobs that call a URL.** + → Cron Job takes a URL: pick the method and when, and Servera sends
-  the request, without a function or an image. Headers, a body, retries and a timeout are in the
-  service's settings, and tokens can stay in its variables. Each run shows the answer. In a pull
+- **Cron jobs that call a URL.** + → Cron Job takes a URL: pick the method beside it and say when, and
+  Servera sends the request, without a function or an image. Headers, a body, retries and a timeout are
+  in the service's settings, and tokens can stay in its variables. Each run shows the answer. In a pull
   request preview it is sent only with Run Now. `servera add --url … --cron …` and the MCP tool
   `create-service` make one too ([guide](docs/guides/cron-jobs.md#requests)).
+
+## v0.1.0-rc.47 (2026-12-23)
+
+### Security
+
+Two weaknesses of medium severity, both reported by Eren Çakar (@sudoeren). Both need an account on
+the installation.
+
+- **An import from Railway checks its domains.** A custom domain that came with a project was stored
+  without the checks of one added by hand, so a member could hold names under the installation's own
+  domain. It is left out now, and the import says why. Domains of earlier imports are not touched.
+- **No token outlives the one that made it.** A token with an end could make another one without. It
+  now gives no more time than it has left itself. `servera token create` and the activity log say
+  when a new one ends. Tokens that exist already are not touched.
+
+## v0.1.0-rc.46 (2026-12-23)
+
+### Security
+
+Update soon if people you do not fully trust have an account on your Servera. All five weaknesses were
+found and reported by Eren Çakar ([@sudoeren](https://github.com/sudoeren)). Thank you!
+
+- **Importing a Compose file opens no other file.** A member could have a Compose file read files on
+  the server Servera runs on, and with them Servera's own secrets. Files named by `label_file`, or by
+  `extends` with a `file`, are left out now, and the import says so.
+- **A server obeys only its own Servera.** While Servera restarted, a service named like one of its own
+  containers could be taken for it, by its servers and for visits to the dashboard, which could give its
+  owner the whole server. Those names are refused now, a server finds Servera's containers without going
+  by name, and Servera proves itself before the server says or does anything.
+  ([details](docs/adr/0117-the-agent-knows-its-control-plane.md))
+- **A service runs no image that another one built.** Naming its ID, or adding a digest to its name, was
+  enough.
+- **A build cache belongs to one service.** A Dockerfile could be written so that it used another
+  service's cache mounts, and so changed what that one builds. The layers of build commands are kept
+  apart too.
+- **A deactivated account is out at once.** It could still open Team only domains for up to a week, and
+  a shell it had open stayed open. Both end now, also with signing out and with a password reset. A
+  connection that a page of such a domain already has open lasts until it is closed.
+- **An upload to a service has to be a `.tar.gz`.** Anything else is refused at once.
+
+**After the update,** if you share your installation with people you do not fully trust, replace its
+secrets with the new command below, and make your API tokens again.
+
+### Changed
+
+- **Team only domains ask for a sign-in as often as the dashboard does.** For people who sign in through
+  an identity provider that is every day instead of every week. Signing out of the dashboard also ends
+  their sign-in on those domains.
+- **A service whose image is an image ID needs a name.** With `sha256:…`, or the digits `docker images`
+  prints, as its image it keeps running, but cannot be deployed, and none of its settings can be saved,
+  until its image is a name such as `nginx:1.29`.
+- **The first build of each service takes longer.** Every cache mount of a Dockerfile starts empty, and
+  every build command runs once more.
+- **Servera's own names are taken.** A new alias such as `servera-server` is refused. An older service
+  with such a name answers at `<name>.servera.internal` only. If the upgrade names one and nobody you
+  know made it, read
+  [A service with one of Servera's names](docs/guides/upgrading.md#a-service-with-one-of-serveras-names).
+- **Moving to a mirror is decided on each server.** Name it in `SERVERA_UPGRADE_REGISTRY` there before you
+  upgrade from the dashboard ([Private images](docs/guides/upgrading.md#private-images)).
+- **Servers that reach Servera over `http://`** should get a new token after the update, unless you trust
+  the network between them ([guide](docs/guides/upgrading.md#upgrade-the-other-servers)).
+- **A Compose file's port ranges** may name 65,536 ports together.
+
+### Added
+
+- **New secrets for the installation.** After a lost laptop with a copy of `.env`, or when an
+  administrator leaves, `sudo /opt/servera/rotate-secrets.sh` on the server Servera runs on replaces
+  the secret key, with everything that is encrypted with it, the password of Servera's database, the
+  server's token and the storage's tokens. It can sign everyone out too. Your apps keep running, and
+  the dashboard is away for about a minute. What is left for you to change, it lists at the end.
+  ([guide](docs/guides/disaster-recovery.md#replacing-the-installations-secrets))
+- **IT-Tools template.** A toolbox for developers in one step: encoders, converters, generators,
+  network calculators and more. Every tool runs in the browser, so there is no account, and nothing
+  typed into it reaches your server.
+- **Hasura template.** Instant GraphQL and REST APIs over a Postgres database, with permissions and a
+  web console, in one step: Hasura's open-source engine on a Postgres of its own. The console and
+  the API ask for a generated admin secret from the first start.
+- **OpenList template.** Your cloud drives in one file list and over WebDAV: S3, Google Drive,
+  OneDrive and many more, a Servera bucket among them. Its admin is created with a generated
+  password before it serves, so its setup page is never open to strangers.
+- **RSSHub template.** RSS feeds for thousands of sites that do not offer one, to read in the Miniflux
+  or FreshRSS template, in one step: RSSHub with its cache, and a browser inside for the sites that
+  need one. Feeds ask for a generated key, so strangers cannot use your instance.
 
 ### Fixed
 

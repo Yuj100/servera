@@ -9,7 +9,7 @@
 #      health checks, so Docker routes to it from any container: it is the same public API the
 #      edge serves, with the same authentication.
 #   4. RUN --mount=type=cache storage is per service: a second service does not see the
-#      first one's cache
+#      first one's cache, nor does it take over a layer the first one's command made
 #   5. a repository URL with embedded credentials is refused
 #   6. an archive that leads out of itself, swells or is not one is refused as a dropped folder
 # Runtime:
@@ -89,6 +89,7 @@ echo "<h1>a</h1>" >index.html
 cat >Dockerfile <<EOF
 # syntax=example.invalid/not-a-frontend:1
 FROM busybox:1.37
+RUN --mount=type=cache,id=same,target=/same printf '%s-ran-here\n' "$NONCE"
 COPY . /src
 RUN echo "$NONCE" && (cat /src/secret.txt 2>/dev/null || echo secret-absent) && (ls /src/node-data 2>/dev/null || echo node-data-absent)
 RUN echo "$NONCE" && if wget -qO- -T 3 http://servera-server:8080/healthz >/dev/null 2>&1; then echo CONTROL-PLANE-REACHABLE-BY-NAME; else echo control-plane-unreachable-by-name; fi
@@ -108,18 +109,28 @@ has "$WORK/a.log" "database-unreachable" "RUN cannot reach the database"
 has "$WORK/a.log" "agent-unreachable" "RUN cannot reach the agent's internal endpoint"
 lacks "$WORK/a.log" "$CANARY" "the node file's content appears nowhere in the build log"
 
-step "Service B: same cache mount target"
+step "Service B: same cache mount target, and service A's own cache id"
+A_ID=$(cd "$WORK/a" && "$CLI" status --json | json "d['services'][0]['service']['id']")
 mkdir -p "$WORK/b"
 cd "$WORK/b"
 echo "<h1>b</h1>" >index.html
 cat >Dockerfile <<EOF
 FROM busybox:1.37
+RUN --mount=type=cache,id=same,target=/same printf '%s-ran-here\n' "$NONCE"
 COPY index.html /src/index.html
 RUN --mount=type=cache,target=/shared-cache echo "$NONCE" && if [ -e /shared-cache/poison-$NONCE ]; then echo CACHE-SHARED-ACROSS-SERVICES; else echo cache-isolated; fi
+ARG KIND=cache
+# With one slash, as releases up to v0.1.0-rc.45 wrote the id into the Dockerfile, and with two, as BuildKit joins it now.
+RUN --mount=type="cache",id=servera-$A_ID/shared-cache,target=/quoted --mount=type=\$KIND,id=servera-$A_ID/shared-cache,target=/named \\
+    --mount=type="cache",id=servera-$A_ID//shared-cache,target=/quoted2 --mount=type=\$KIND,id=servera-$A_ID//shared-cache,target=/named2 \\
+    echo "$NONCE by-id=\$(ls /quoted /named /quoted2 /named2 | grep -q poison && echo taken || echo absent)"
 CMD ["httpd", "-f", "-p", "8080", "-h", "/src"]
 EOF
 "$CLI" up --new --name "bst-b-$NONCE" --ci --yes >"$WORK/b.log" 2>&1 || { tail -40 "$WORK/b.log"; fail "service B deploy"; }
 has "$WORK/b.log" "cache-isolated" "service B does not see service A's cache mount"
+has "$WORK/b.log" "$NONCE by-id=absent" "nor by naming its id, however the mount is written"
+has "$WORK/a.log" "$NONCE-ran-here" "service A ran the command both have"
+has "$WORK/b.log" "$NONCE-ran-here" "service B ran it too, and did not take service A's layer"
 
 step "Repository URLs with credentials"
 PID=$(cd "$WORK/b" && "$CLI" status --json 2>/dev/null | json 'd["project"]["id"]' 2>/dev/null || true)

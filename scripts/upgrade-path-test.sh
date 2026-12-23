@@ -267,8 +267,8 @@ vmsh "echo $GW >/tmp/feed/gw; ufw allow from $NET to any port 8099 >/dev/null 2>
   cd /tmp/feed && setsid -f python3 -m http.server 8099 --bind 0.0.0.0 </dev/null >/tmp/feed.log 2>&1"
 feed "$V4"
 vmsh "cd /opt/servera && sed -i '/^SERVERA_RELEASES_URL=/d; /^SERVERA_ALLOW_PRIVATE_DESTINATIONS=/d' .env &&
-  printf 'SERVERA_RELEASES_URL=http://$GW:8099/releases.json\nSERVERA_ALLOW_PRIVATE_DESTINATIONS=true\n' >>.env &&
-  docker compose --env-file .env up -d servera-server >/dev/null 2>&1"
+  printf 'SERVERA_RELEASES_URL=http://$GW:8099/releases.json\nSERVERA_ALLOW_PRIVATE_DESTINATIONS=true\nSERVERA_UPGRADE_REGISTRY=localhost:5000/servera\n' >>.env &&
+  docker compose --env-file .env up -d servera-server servera-agent >/dev/null 2>&1"
 for _ in $(seq 1 30); do vmsh "curl -fsS http://127.0.0.1:8080/healthz" >/dev/null 2>&1 && break; sleep 2; done
 login
 check "the feed's release is found" "\"updateAvailable\":true" "$API/system/version/check -X POST"

@@ -38,6 +38,8 @@ func TestRefusedWorkloadIsReported(t *testing.T) {
 				during()
 			}
 			answer(500, `{"message":"failed to create task for container: OCI runtime create failed: runc create failed: unable to start container process: error during container init: invalid environment variable \"A\": contains nul byte (\\x00)"}`)(w, r)
+		case path == "images/json":
+			answer(200, `[]`)(w, r)
 		case strings.HasPrefix(path, "images/"):
 			answer(200, `{"Id":"sha256:1"}`)(w, r)
 		case r.Method == http.MethodGet && strings.HasSuffix(path, "/json") && !strings.HasPrefix(path, "containers/c1"):

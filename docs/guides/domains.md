@@ -154,8 +154,11 @@ in to Servera first, and only people who can see the project (any role) get thro
 once, with no deploy, and **Open to Everyone** takes it off.
 
 - A visitor who is not signed in is sent to Servera's sign-in page, then back to the page they asked
-  for. Signing in lasts seven days on that domain; someone removed from the workspace is shut out
-  within a minute.
+  for. Signing in lasts seven days on that domain, and no longer than the dashboard session it came
+  from: after signing out, a password reset or the account's deactivation, the next request is refused.
+  Someone removed from the workspace is shut out within a minute.
+- A connection that is already open, such as a WebSocket or a stream of events, is not ended by any of
+  this: it lasts until the page or the app closes it. Restart the service to end them all.
 - Requests that are not pages (an API call, a form post) without a sign-in get `401` instead of a
   redirect.
 - The app sees no Servera cookie and still needs its own login if it must know who is calling.

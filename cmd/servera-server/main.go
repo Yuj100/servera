@@ -42,6 +42,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "rotate-secrets" {
+		if err := rotateSecrets(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			if errors.As(err, new(server.UnchangedError)) {
+				os.Exit(exitUnchanged)
+			}
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if len(os.Args) > 1 && os.Args[1] == "door" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -109,6 +119,7 @@ func run(log *slog.Logger) error {
 		TCPProxyPorts:            env.String("SERVERA_TCP_PROXY_PORTS", "20000-29999"),
 		PublicIPs:                env.List("SERVERA_PUBLIC_IPS", nil),
 		DNSResolvers:             env.List("SERVERA_DNS_RESOLVERS", []string{"1.1.1.1:53", "8.8.8.8:53"}),
+		Image:                    env.String("SERVERA_SERVER_IMAGE", ""),
 		PostgresImage:            env.String("SERVERA_POSTGRES_IMAGE", "ghcr.io/servera-build/servera-postgres:<major>-<version>"),
 		FunctionImage:            env.String("SERVERA_FUNCTION_IMAGE", "ghcr.io/servera-build/servera-function-<runtime>:<version>"),
 		UpdateCheck:              updateCheck(),

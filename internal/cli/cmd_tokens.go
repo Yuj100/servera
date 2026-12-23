@@ -78,8 +78,9 @@ func tokenCmd() *cobra.Command {
 				return err
 			}
 			var res struct {
-				ID    string `json:"id"`
-				Token string `json:"token"`
+				ID        string  `json:"id"`
+				Token     string  `json:"token"`
+				ExpiresAt *string `json:"expiresAt"`
 			}
 			body := map[string]any{"name": args[0], "role": role, "projects": projects, "expiresInDays": days}
 			if err := cl.Do(cmd.Context(), http.MethodPost, "/tokens", body, &res); err != nil {
@@ -90,11 +91,14 @@ func tokenCmd() *cobra.Command {
 			}
 			fmt.Println(res.Token)
 			fmt.Fprintln(cmd.ErrOrStderr(), dim("Shown once. Use it as SERVERA_TOKEN (with SERVERA_URL) in CI or for `servera mcp`."))
+			if res.ExpiresAt != nil { // may be sooner than asked for: never after the token signed in with
+				fmt.Fprintln(cmd.ErrOrStderr(), dim("Works until "+(*res.ExpiresAt)[:10]+"."))
+			}
 			return nil
 		}}
 	create.Flags().StringVar(&role, "role", "", "Role ceiling: viewer, member or admin (default: your role)")
 	create.Flags().StringArrayVar(&projects, "project", nil, "Limit to this project (ID or name, repeatable)")
-	create.Flags().IntVar(&days, "expires-in", 0, "Expire after this many days (default: never)")
+	create.Flags().IntVar(&days, "expires-in", 0, "Expire after this many days (default: never, or when the token you are signed in with does)")
 	revoke := &cobra.Command{Use: "revoke ID", Aliases: []string{"delete", "rm"}, Short: "Revoke a token", Args: which("servera token list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := apiClient()

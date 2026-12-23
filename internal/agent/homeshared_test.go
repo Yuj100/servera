@@ -16,18 +16,25 @@ import (
 // Each server keeps what is its own; everything else is the installation's and moves, also lines
 // nobody here knows (ADR 0115).
 func TestTheNewHomesSettings(t *testing.T) {
-	old := "# kept\nSERVERA_SECRET_KEY=k\nSERVERA_NODE_NAME=small\nSERVERA_NODE_TOKEN=t-old\nSERVERA_MESH_ENDPOINT=1.1.1.1\nSERVERA_PUBLIC_IPS=1.1.1.1\nSERVERA_AGENT_IMAGE=a-old\nSOMETHING_NEW=\"x y\"\nSERVERA_ACME_EMAIL=me@example.com\n"
+	old := "# kept\nSERVERA_SECRET_KEY=k\nSERVERA_NODE_NAME=small\nSERVERA_NODE_TOKEN=t-old\nSERVERA_MESH_ENDPOINT=1.1.1.1\nSERVERA_PUBLIC_IPS=1.1.1.1\nSERVERA_AGENT_IMAGE=a-old\nSOMETHING_NEW=\"x y\"\nSERVERA_ACME_EMAIL=me@example.com\nSERVERA_UPGRADE_REGISTRY=mirror.example/old\n"
 	own := "SERVERA_NODE_TOKEN=t-new\nSERVERA_MESH_ENDPOINT=2.2.2.2\nSERVERA_AGENT_IMAGE=a-new\nSERVERA_SERVER_URL=https://old.example.com\nSERVERA_SECRET_KEY=must-not-win\n"
 	got := newHomeEnv(old, own, "big")
 	for key, want := range map[string]string{"SERVERA_SECRET_KEY": "k", "SOMETHING_NEW": "x y", "SERVERA_NODE_NAME": "big", "SERVERA_NODE_TOKEN": "t-new",
-		"SERVERA_MESH_ENDPOINT": "2.2.2.2", "SERVERA_AGENT_IMAGE": "a-new", "SERVERA_PUBLIC_IPS": "", "SERVERA_SERVER_URL": ""} {
+		"SERVERA_MESH_ENDPOINT": "2.2.2.2", "SERVERA_AGENT_IMAGE": "a-new", "SERVERA_PUBLIC_IPS": "", "SERVERA_SERVER_URL": "", "SERVERA_UPGRADE_REGISTRY": "mirror.example/old"} {
 		if v := envValue(got, key); v != want {
 			t.Errorf("new home: %s = %q, want %q", key, v, want)
 		}
 	}
+	const mine = "SERVERA_UPGRADE_REGISTRY=mirror.example/new\n"
+	if got := newHomeEnv(old, own+mine, "big"); strings.Count(got, "SERVERA_UPGRADE_REGISTRY=") != 1 || !strings.Contains(got, mine) {
+		t.Errorf("the registry this server has: %s", got)
+	}
+	if got := newHomeEnv(old, own+"SERVERA_UPGRADE_REGISTRY=\n", "big"); envValue(got, "SERVERA_UPGRADE_REGISTRY") != "mirror.example/old" {
+		t.Errorf("an empty registry names none: %s", got)
+	}
 	left := workerEnv(old, "http://10.127.0.2:51880", "n1", "https://servera.example.com", false)
 	for key, want := range map[string]string{"SERVERA_SECRET_KEY": "", "SOMETHING_NEW": "", "SERVERA_NODE_TOKEN": "t-old", "SERVERA_SERVER_URL": "http://10.127.0.2:51880",
-		"SERVERA_NO_PUBLIC_ADDRESS": "1", "SERVERA_NODE_NAME": "", "SERVERA_AGENT_IMAGE": "a-old"} {
+		"SERVERA_NO_PUBLIC_ADDRESS": "1", "SERVERA_NODE_NAME": "", "SERVERA_AGENT_IMAGE": "a-old", "SERVERA_UPGRADE_REGISTRY": "mirror.example/old"} {
 		if v := envValue(left, key); v != want {
 			t.Errorf("old home: %s = %q, want %q", key, v, want)
 		}

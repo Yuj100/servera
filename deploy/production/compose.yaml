@@ -51,6 +51,8 @@ services:
       SERVERA_NODE_LOST_AFTER: ${SERVERA_NODE_LOST_AFTER:-3m}
       SERVERA_PUBLIC_URL: https://${SERVERA_PANEL_DOMAIN}
       SERVERA_TLS_MODE: ${SERVERA_TLS_MODE:-acme}
+      # From a mirror, servers that join take their image from there too.
+      SERVERA_SERVER_IMAGE: ${SERVERA_SERVER_IMAGE}
       SERVERA_POSTGRES_IMAGE: ${SERVERA_POSTGRES_IMAGE:-ghcr.io/servera-build/servera-postgres:<major>-<version>}
       SERVERA_FUNCTION_IMAGE: ${SERVERA_FUNCTION_IMAGE:-ghcr.io/servera-build/servera-function-<runtime>:<version>}
       # Settings the guides describe, set in /opt/servera/.env; empty keeps the server's default.
@@ -106,6 +108,8 @@ services:
       SERVERA_ASK_URL: http://servera-agent:9090/ask
       SERVERA_ACME_EMAIL: ${SERVERA_ACME_EMAIL:-}
       SERVERA_AGENT_IMAGE: ${SERVERA_AGENT_IMAGE:?set by the installer}
+      # A registry prefix that upgrades from the dashboard may come from besides the current one.
+      SERVERA_UPGRADE_REGISTRY: ${SERVERA_UPGRADE_REGISTRY:-}
       SERVERA_MESH_ENDPOINT: ${SERVERA_MESH_ENDPOINT:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

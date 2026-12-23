@@ -98,7 +98,7 @@ func TestCronRunSkippedWhileALostOneWorks(t *testing.T) {
 	}
 }
 
-// A cron job that is a request (ADR 0116) runs as any other, with the command that sends it.
+// A cron job that is a request (ADR 0118) runs as any other, with the command that sends it.
 func TestCronRunSendsARequest(t *testing.T) {
 	f := newVisitFixture(t)
 	cfg := f.old.Config

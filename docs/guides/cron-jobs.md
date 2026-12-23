@@ -34,7 +34,7 @@ leaves it empty, the deployment or the run fails and says which.
 The request is sent from the environment's private network, so it reaches other services without a
 public address: `http://api.servera.internal:8080/jobs/daily`. The run shows the answer and its status.
 It fails on a status of 400 or more, when no answer comes in time, and on a redirect, which is not
-followed: use the address it leads to ([ADR 0116](../adr/0116-cron-jobs-that-send-a-request.md)).
+followed: use the address it leads to ([ADR 0118](../adr/0118-cron-jobs-that-send-a-request.md)).
 
 In a [pull request preview](previews.md) the request is not sent on its schedule: every open pull
 request would send the one your production sends. **Run Now** sends it there.

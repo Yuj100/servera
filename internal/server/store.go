@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/secretbox"
+	"github.com/servera-build/servera/internal/wire"
 )
 
 // ErrNotFound is returned when a row does not exist (or is soft-deleted).
@@ -531,6 +533,16 @@ func (s *Store) CreateSession(ctx context.Context, idHash []byte, userID uuid.UU
 	return err
 }
 
+// sessionStands reports whether the user is still signed in through the session, without using it. A
+// nil idHash asks for any session that is there since before.
+func (s *Store) sessionStands(ctx context.Context, userID uuid.UUID, idHash []byte, before time.Time) (bool, error) {
+	var stands bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+		WHERE s.user_id=$1 AND s.expires_at > now() AND CASE WHEN $2::bytea IS NULL THEN s.created_at <= $3 ELSE s.id_hash=$2 END)`,
+		userID, idHash, before).Scan(&stands)
+	return stands, err
+}
+
 const sessionTouchInterval = time.Minute
 
 // SessionUser returns the user of a valid session and slides its expiry, never past maxAge
@@ -594,10 +606,14 @@ func (s *Store) UserWorkspaces(ctx context.Context, userID uuid.UUID) ([]Workspa
 	})
 }
 
+// What a person may do is decided by these three alone, so a deactivated account has no role anywhere,
+// also where no session is asked first: a protected domain, a stream already open (ADR 0073).
+
 // ProjectRole returns the user's role on the project's workspace.
 func (s *Store) ProjectRole(ctx context.Context, userID, projectID uuid.UUID) (string, error) {
 	var role string
 	err := s.db.QueryRow(ctx, `SELECT m.role FROM projects p JOIN workspace_members m ON m.workspace_id=p.workspace_id
+		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
 		WHERE p.id=$1 AND p.deleted_at IS NULL AND m.user_id=$2`, projectID, userID).Scan(&role)
 	return role, mapErr(err)
 }
@@ -605,13 +621,15 @@ func (s *Store) ProjectRole(ctx context.Context, userID, projectID uuid.UUID) (s
 // IsAdmin reports whether the user administers the installation (ADR 0042).
 func (s *Store) IsAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
 	var admin bool
-	err := s.db.QueryRow(ctx, `SELECT admin FROM users WHERE id=$1`, userID).Scan(&admin)
+	err := s.db.QueryRow(ctx, `SELECT admin AND disabled_at IS NULL FROM users WHERE id=$1`, userID).Scan(&admin)
 	return admin, mapErr(err)
 }
 
+// WorkspaceRole returns the user's role on the workspace.
 func (s *Store) WorkspaceRole(ctx context.Context, userID, workspaceID uuid.UUID) (string, error) {
 	var role string
 	err := s.db.QueryRow(ctx, `SELECT m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
+		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
 		WHERE m.workspace_id=$1 AND m.user_id=$2 AND w.deleted_at IS NULL`, workspaceID, userID).Scan(&role)
 	return role, mapErr(err)
 }
@@ -2244,6 +2262,12 @@ func (s *Store) RequeueInterrupted(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
+// Requeue puts one build under way back in the queue; false when it is not under way any more.
+func (s *Store) Requeue(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status='queued', status_detail='', updated_at=now() WHERE id=$1 AND status='building'`, id)
+	return tag.RowsAffected() > 0, err
+}
+
 // DeploymentsByStatus lists deployments in the given statuses.
 func (s *Store) DeploymentsByStatus(ctx context.Context, statuses ...string) ([]Deployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+deploymentCols+` FROM deployments WHERE status = ANY($1)`, statuses)
@@ -2303,7 +2327,7 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 	})
 }
 
-// onlyByHandSQL says of a deployment that its schedule starts nothing: a request (ADR 0116) in a preview,
+// onlyByHandSQL says of a deployment that its schedule starts nothing: a request (ADR 0118) in a preview,
 // where it would reach what the environment it was copied from calls already, once more for every open
 // pull request.
 const onlyByHandSQL = `(coalesce(config->'source'->>'type', '') = 'http' AND coalesce(source->>'upload', '') = ''
@@ -2658,6 +2682,40 @@ func (s *Store) CreateNode(ctx context.Context, name string, tokenHash []byte, p
 
 func (s *Store) NodeByToken(ctx context.Context, tokenHash []byte) (Node, error) {
 	return scanNode(s.db.QueryRow(ctx, `SELECT `+nodeCols+` FROM nodes WHERE token_hash=$1 AND status<>'disabled'`, tokenHash))
+}
+
+// nodeWithKey finds the node by the hash of its token, the one is says yes to, and gives both.
+func (s *Store) nodeWithKey(ctx context.Context, is func(tokenHash []byte) bool) (Node, []byte, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, token_hash FROM nodes WHERE status<>'disabled' AND length(token_hash)=32`)
+	if err != nil {
+		return Node{}, nil, err
+	}
+	var id, found uuid.UUID
+	var hash, key []byte
+	if _, err := pgx.ForEachRow(rows, []any{&id, &hash}, func() error {
+		if is(hash) {
+			found, key = id, slices.Clone(hash)
+		}
+		return nil
+	}); err != nil {
+		return Node{}, nil, err
+	}
+	if key == nil {
+		return Node{}, nil, ErrNotFound
+	}
+	n, err := s.GetNode(ctx, found)
+	return n, key, err
+}
+
+// NodeByDownload is the node that asks for the files of its work: by its download token (ADR 0117),
+// or as agents before it do by its own.
+func (s *Store) NodeByDownload(ctx context.Context, bearer string) (Node, error) {
+	n, err := s.NodeByToken(ctx, hashToken(bearer))
+	if err == nil {
+		return n, nil
+	}
+	n, _, err = s.nodeWithKey(ctx, func(hash []byte) bool { return hmac.Equal([]byte(bearer), []byte(wire.DownloadToken(hash))) })
+	return n, err
 }
 
 func (s *Store) NodeByName(ctx context.Context, name string) (Node, error) {

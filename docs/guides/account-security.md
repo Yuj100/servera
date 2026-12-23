@@ -101,6 +101,17 @@ iPhone or Mac** pairs an app ([The iPhone and Mac apps](phones.md)).
 Agents, computers with the CLI and tokens are not in this list: they are under **Agents and Tokens**
 ([API tokens](api-tokens.md)), and keep working.
 
+### Somebody may have your session
+
+A copied session is the one you are using, so it is not among the others:
+
+1. Choose **Sign Out Everywhere Else**, then sign out of this browser too, and sign in again.
+2. Under **Agents and Tokens**, sign out or revoke everything, and make again what you need.
+3. Change your password, and remove every passkey you do not know.
+
+On the server, `account reset-password` ([below](#locked-out)) does all of it at once: it ends every
+session and removes every passkey and token.
+
 ## In the Servera app
 
 The iPhone and Mac apps show the same settings under **Settings → You**. Changing the
@@ -134,6 +145,12 @@ while you know your password ([Passkeys](#passkeys)).
 
 Both are in the Activity Log. There is no reset by email: an installation has no mail server it can
 count on.
+
+## When a copy of the server's secrets got lost
+
+A new password does not help when somebody has a copy of `/opt/servera/.env`, or an administrator with
+a shell on the server leaves. One command gives the installation new secrets and signs everyone out:
+[replacing the installation's secrets](disaster-recovery.md#replacing-the-secrets-of-the-installation).
 
 ## Tests
 

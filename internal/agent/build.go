@@ -3,6 +3,7 @@ package agent
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -45,12 +46,13 @@ type Builder struct {
 	BuildKitAddr string // e.g. unix:///run/buildkit/buildkitd.sock
 	WorkDir      string // scratch space for checkouts
 	Docker       *client.Client
-	// ServerHTTP and NodeToken let the builder download uploaded source archives. ServerURL, when
+	// ServerHTTP, Client and Bearer let the builder download uploaded source archives. ServerURL, when
 	// set, gives the control plane's address at the moment of a download: the one the agent is
 	// connected through, which can move (ADR 0095).
 	ServerHTTP string
 	ServerURL  func() string
-	NodeToken  string
+	Client     *http.Client  // http.DefaultClient if nil
+	Bearer     func() string // what it shows; nothing if nil
 }
 
 func (b *Builder) serverBase() string {
@@ -230,7 +232,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 	switch builder {
 	case model.BuilderDockerfile:
 		logf("system", "Building with Dockerfile "+dockerfile)
-		dfDir, err := b.prepareDockerfile(appDir, dockerfile, cacheScope(req), logf)
+		dfDir, err := b.prepareDockerfile(appDir, dockerfile, logf)
 		if err != nil {
 			close(statusCh)
 			return nil, err
@@ -243,16 +245,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		}
 		solve.LocalMounts["dockerfile"] = dfFS
 		solve.Frontend = "dockerfile.v0"
-		solve.FrontendAttrs = map[string]string{
-			"filename": filepath.Base(dockerfile),
-			"platform": platforms.Format(platform),
-			// Setting cmdline stops the built-in frontend from handing the build to the image a
-			// "# syntax=" line names: such a frontend could use any cache mount on the builder.
-			"cmdline": "servera",
-		}
-		for k, v := range req.Env {
-			solve.FrontendAttrs["build-arg:"+k] = v
-		}
+		solve.FrontendAttrs = dockerfileAttrs(filepath.Base(dockerfile), platforms.Format(platform), cacheScope(req), req.Env)
 		_, err = bkc.Solve(ctx, nil, solve, statusCh)
 		<-progressDone
 		if err != nil {
@@ -324,6 +317,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 			close(statusCh)
 			return nil, fmt.Errorf("railpack: %w", err)
 		}
+		image.Config.Labels = map[string]string{buildLabel: cacheScope(req)}
 		imageJSON, err := json.Marshal(image)
 		if err != nil {
 			close(statusCh)
@@ -332,6 +326,10 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		solve.Exports[0].Attrs["containerimage.config"] = string(imageJSON)
 		def, err := state.Marshal(ctx, platformConstraint(platform))
 		if err != nil {
+			close(statusCh)
+			return nil, err
+		}
+		if err := scopeSteps(def, cacheScope(req)); err != nil {
 			close(statusCh)
 			return nil, err
 		}
@@ -394,6 +392,11 @@ func gitCheckout(ctx context.Context, dir string, req protocol.BuildRequest, log
 		return "", "", gitAuthor{}, err
 	}
 	ref := firstNonEmpty(req.Commit, req.Branch, "HEAD")
+	for _, name := range []string{req.Commit, req.Branch} {
+		if strings.HasPrefix(name, "-") { // git would read it as an option
+			return "", "", gitAuthor{}, fmt.Errorf("%q is not a branch, tag or commit", name)
+		}
+	}
 	_, err := run("fetch", "-q", "--depth", "1", "origin", ref)
 	if err != nil && req.Commit != "" && req.Branch != "" {
 		// A server that gives no commit by its id: fetch the branch (a fork's pull request ref,
@@ -515,8 +518,10 @@ func (b *Builder) fetchArchive(ctx context.Context, id, wantSHA, dir string) (in
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+b.NodeToken)
-	resp, err := http.DefaultClient.Do(req)
+	if b.Bearer != nil {
+		req.Header.Set("Authorization", "Bearer "+b.Bearer())
+	}
+	resp, err := cmp.Or(b.Client, http.DefaultClient).Do(req)
 	if err != nil {
 		return 0, err
 	}

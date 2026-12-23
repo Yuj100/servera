@@ -36,22 +36,24 @@ func builtImage(image string) bool {
 	return err1 == nil && err2 == nil
 }
 
-// othersBuiltImage reports whether image names a deployment Servera built for another service than
-// own. Those exist only on the servers and carry another project's code, so a service may never run
-// one as its image (ADR 0042): its own (a rollback) is fine. docker.io's spellings of the name are
-// the same image to the agent.
+// othersBuiltImage reports whether image names a build Servera made for another service than own.
+// Those exist only on the servers and carry another project's code, so a service may never run one as
+// its image (ADR 0042): its own (a rollback) is fine. The agent decides again by what the name leads to.
 func othersBuiltImage(image string, own uuid.UUID) bool {
-	image = strings.ToLower(strings.TrimSpace(image))
-	for _, p := range []string{"docker.io/", "index.docker.io/"} {
-		image = strings.TrimPrefix(image, p)
+	service, ok := model.BuiltFor(image)
+	return ok && service != own
+}
+
+// mayRunImage refuses an image source that own may not run: another service's build, or an ID, which
+// could be one.
+func mayRunImage(image string, own uuid.UUID) error {
+	switch {
+	case othersBuiltImage(image, own):
+		return errOthersImage
+	case model.ImageByID(image):
+		return model.ErrImageByID
 	}
-	if !builtImage(image) {
-		return false
-	}
-	name, _ := splitImage(image)
-	svc, _, _ := strings.Cut(strings.TrimPrefix(name, "servera/"), ":")
-	id, err := uuid.Parse(svc)
-	return err == nil && id != own
+	return nil
 }
 
 // RecordImage notes that a node holds a deployment's built image.

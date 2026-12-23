@@ -52,6 +52,7 @@ func main() {
 		DataDir:          env.String("SERVERA_DATA_DIR", "/var/lib/servera"),
 		SystemContainers: env.List("SERVERA_SYSTEM_CONTAINERS", []string{"servera-edge", "servera-agent"}),
 		AgentImage:       env.String("SERVERA_AGENT_IMAGE", "servera/agent:dev"),
+		UpgradeRegistry:  env.String("SERVERA_UPGRADE_REGISTRY", ""),
 		MeshEndpoint:     env.String("SERVERA_MESH_ENDPOINT", ""),
 		Witness:          env.String("SERVERA_WITNESS", "") == "1",
 		NoPublicAddress:  env.String("SERVERA_NO_PUBLIC_ADDRESS", "") == "1",

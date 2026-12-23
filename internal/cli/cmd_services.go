@@ -334,7 +334,7 @@ func addCmd() *cobra.Command {
 	return c
 }
 
-// requestSource is the source of a cron job that only calls a URL (ADR 0116).
+// requestSource is the source of a cron job that only calls a URL (ADR 0118).
 func requestSource(address, method string) map[string]any {
 	req := map[string]any{"url": address}
 	if method != "" {

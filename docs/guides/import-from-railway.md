@@ -24,8 +24,9 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 3. **What Comes Over**: the project's environments, services, databases and domains, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
-   one that a service here already has cannot come again. Environments of pull requests start
-   unticked. **Copy the data** brings the databases' contents too ([below](#copying-database-data)).
+   one that a service here already has cannot come again. One that could not be added by hand
+   either, such as a name under the installation's own domain, stays behind, and an amber line says
+   why. Environments of pull requests start unticked. **Copy the data** brings the databases' contents too ([below](#copying-database-data)).
 
 **Import** then makes the project and deploys every service in every environment, databases first,
 and opens its map. **Import Without Deploying**, under **⋯**, only makes them. The import never
@@ -228,7 +229,7 @@ A generated domain outside the main environment gets the environment's name:
 | Health check path and timeout, restart policy and retries, replicas, cron, draining and overlap seconds | same |
 | Variables and shared variables | same, references kept: `${{Postgres.DATABASE_URL}}`, `${{shared.X}}`, `${{VAR}}` |
 | `RAILWAY_PRIVATE_DOMAIN`, `RAILWAY_PUBLIC_DOMAIN`, IDs and names | provided by Servera under the same names (plus `SERVERA_*`), in imported projects only |
-| `<service>.railway.internal` private hostnames | resolve on Servera's private network, in imported projects only; a Railway private name that differs from the service name (`precious-elegance`, `acmeapi`) is kept as an alias (`networking.aliases`) |
+| `<service>.railway.internal` private hostnames | resolve on Servera's private network, in imported projects only; a Railway private name that differs from the service name (`precious-elegance`, `acmeapi`) is kept as an alias (`networking.aliases`), unless it is a name of Servera's own containers, such as `servera-server` |
 | Custom domains (+ target port) | custom domains |
 | `*.up.railway.app` domains | a generated `<service>-<project>.<base domain>` domain |
 | Volume mount paths | volumes |

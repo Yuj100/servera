@@ -1596,6 +1596,10 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	if cfg.Source.Type != model.SourceImage {
 		cfg.Source.AutoUpdate = nil
 	}
+	if err := cur.Config.GivesReservedName(cfg); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return
@@ -2149,7 +2153,7 @@ func (s *Server) cancelDeployment(w http.ResponseWriter, r *http.Request) {
 // deploymentLogs streams build and deploy logs as server-sent events until the
 // deployment reaches a final state.
 func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
-	d, _, err := s.deploymentFromURL(r, "viewer")
+	d, sv, err := s.deploymentFromURL(r, "viewer")
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2174,6 +2178,8 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	r, stop := s.whileAllowed(r, &sv.ProjectID, "viewer")
+	defer stop()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -2237,6 +2243,45 @@ type createDomainRequest struct {
 	TargetPort *int   `json:"targetPort,omitempty" minimum:"1" maximum:"65535"`
 }
 
+// refusesDomain says why a service may not have a hostname, "" when it may. Every way to give a service
+// one that a person chose asks here: a hostname leads visitors to the service, and one of Servera's own
+// would lead them, and their sessions, away from it. generatedHost keeps clear of those itself.
+func (s *Server) refusesDomain(host string, custom, admin bool) (status int, why string) {
+	// A wildcard (ADR 0061) is "*." before a name with at least two labels of its own: *.example.com,
+	// never *.com.
+	if strings.HasPrefix(host, "*.") && (!custom || strings.Count(host, ".") < 2) {
+		return http.StatusUnprocessableEntity, "a wildcard covers the names under a domain of your own: *.example.com"
+	}
+	if !hostnameRe.MatchString(strings.TrimPrefix(host, "*.")) {
+		return http.StatusUnprocessableEntity, "invalid hostname"
+	}
+	// Every domain has a name of its own under .localhost then, the dashboard and the storage
+	// gateway too: one chosen here could take theirs, and with it a session or an upload (ADR 0099).
+	if s.localToo() && strings.HasSuffix(host, ".localhost") {
+		return http.StatusUnprocessableEntity, "names under .localhost are given by Servera in this installation"
+	}
+	n := s.names()
+	if host == n.Panel || host == n.PrevPanel || host == n.StagedPanel || host == n.CheckHost {
+		return http.StatusConflict, "this hostname is used by the Servera dashboard"
+	}
+	// Names under the installation's own domain are Servera's to hand out: a member of one workspace
+	// must not take the name another's service will be given, or one that looks official (ADR 0042).
+	// The administrator may still choose one. During a move the old and the new apps domain count
+	// too (ADR 0095).
+	if custom && !admin {
+		for _, base := range n.appBases() {
+			if strings.HasSuffix(host, "."+base) {
+				return http.StatusUnprocessableEntity, "names under " + base + " are given out by Servera; use a domain of your own"
+			}
+		}
+	}
+	if n.reserved(host) {
+		// The storage gateway's or the TCP proxies' host: a service holding it would receive their traffic.
+		return http.StatusConflict, "this hostname is used by Servera itself"
+	}
+	return 0, ""
+}
+
 func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -2266,43 +2311,8 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// A wildcard (ADR 0061) is "*." before a name with at least two labels of its own: *.example.com,
-	// never *.com.
-	wildcard := strings.HasPrefix(host, "*.")
-	if wildcard && (kind != "custom" || strings.Count(host, ".") < 2) {
-		writeError(w, http.StatusUnprocessableEntity, "a wildcard covers the names under a domain of your own: *.example.com")
-		return
-	}
-	if name := strings.TrimPrefix(host, "*."); !hostnameRe.MatchString(name) {
-		writeError(w, http.StatusUnprocessableEntity, "invalid hostname")
-		return
-	}
-	// Every domain has a name of its own under .localhost then, the dashboard and the storage
-	// gateway too: one chosen here could take theirs, and with it a session or an upload (ADR 0099).
-	if s.localToo() && strings.HasSuffix(host, ".localhost") {
-		writeError(w, http.StatusUnprocessableEntity, "names under .localhost are given by Servera in this installation")
-		return
-	}
-	if n := s.names(); host == n.Panel || (host != "" && (host == n.PrevPanel || host == n.StagedPanel || host == n.CheckHost)) {
-		writeError(w, http.StatusConflict, "this hostname is used by the Servera dashboard")
-		return
-	}
-	// Names under the installation's own domain are Servera's to hand out: a member of one workspace
-	// must not take the name another's service will be given, or one that looks official (ADR 0042).
-	// The administrator may still choose one. During a move the old and the new apps domain count
-	// too (ADR 0095).
-	n := s.names()
-	if kind == "custom" && !s.isInstanceAdmin(r) {
-		for _, base := range n.appBases() {
-			if strings.HasSuffix(host, "."+base) {
-				writeError(w, http.StatusUnprocessableEntity, "names under "+base+" are generated: leave the hostname empty for one, or use a domain of your own")
-				return
-			}
-		}
-	}
-	if n.reserved(host) {
-		// The storage gateway's or the TCP proxies' host: a service holding it would receive their traffic.
-		writeError(w, http.StatusConflict, "this hostname is used by Servera itself")
+	if status, why := s.refusesDomain(host, kind == "custom", s.isInstanceAdmin(r)); why != "" {
+		writeError(w, status, why)
 		return
 	}
 	if in.TargetPort != nil && (*in.TargetPort < 1 || *in.TargetPort > 65535) {

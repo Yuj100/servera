@@ -21,7 +21,7 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   and Dockerfile must resolve inside it.
 - Git credentials are sent only to `https://<host>/<owner>/` of the repository; submodules may only use
   HTTPS; repository URLs with credentials are rejected; GitHub tokens are never sent to other hosts.
-- Build caches (Railpack and Dockerfile cache mounts) are per service.
+- Build caches (Railpack and Dockerfile cache mounts) and the layers of build commands are per service.
 - Only BuildKit's built-in Dockerfile frontend runs (`# syntax=` is ignored).
 - BuildKit is reachable only through a unix socket shared with the agent and runs on its own network,
   so build steps cannot reach the database, the agent or BuildKit's API.
@@ -58,6 +58,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
 - Rotating a node's token or removing the node disconnects its agent immediately. Uploaded source
   is served only to the node building it.
 - Variables and frozen deployment environments are encrypted with AES-256-GCM, bound to their row id.
+- The installation's own secrets, the key of that encryption among them, can be replaced with one
+  command on the server ([guide](../guides/disaster-recovery.md#replacing-the-secrets-of-the-installation),
+  [ADR 0116](../adr/0116-replacing-the-installations-secrets.md)).
 - The audit log records who changed what, never secret values.
 - Outbound requests to user-chosen URLs (webhooks, notification channels, Git polling) refuse
   loopback, private, link-local and CGNAT addresses at connection time, ignore proxy variables and
@@ -65,6 +68,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   Allowing private destinations opens them to those requests only: a compose file's URL and
   registries are always refused a private address, and no redirect goes from `https` to `http`.
   Webhooks follow no redirects.
+- A Compose file a member imports is text: no path in it is opened on the control plane, its variables
+  come only from the person's values, and what it may grow to is limited
+  ([ADR 0038](../adr/0038-docker-compose-import.md)). Uploaded source has to be a gzip archive.
 - The Railway importer keeps the user's Railway token sealed (AES-256-GCM) with the migration, for
   the import and, when data copying is chosen, until the copy ends. The temporary TCP proxy it adds to a Railway
   database is removed whether the copy succeeds or not; the database URL is never stored or logged.
@@ -98,10 +104,24 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 - Traffic from containers to link-local addresses (cloud metadata services such as
   `169.254.169.254`) is dropped by the node firewall.
 - The agent joins every environment network (for health checks); its only listener, the edge's
-  on-demand TLS check, answers the edge alone.
+  on-demand TLS check and wake-ups, answers the edge alone, whose addresses it asks of Docker.
+- The names of Servera's own containers, and those it gives the containers of services, cannot be a
+  service's name or alias. The agent and the edge do not rely on that: they find Servera's containers
+  through Docker and on Servera's own network, never by a name a service could answer to
+  ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)).
 - Each environment has its own network; across nodes, the WireGuard mesh and per-environment firewall
   rules keep environments apart ([ADR 0009](../adr/0009-networking.md), [ADR 0011](../adr/0011-multi-node.md)).
-- Agents authenticate with per-node tokens; the agent is the only component with the Docker socket.
+- The agent is the only component with the Docker socket, so it obeys only its own control plane: the
+  control plane proves that it knows the node before the agent says anything, every message between
+  them is sealed (X25519, AES-256-GCM), and the node's token is sent inside that
+  ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). Agents up to v0.1.0-rc.45 send the
+  token with their request instead, and prove only themselves.
+- An upgrade asked for by the control plane runs only Servera's own images, by digest, from Servera's
+  registry or one this server already uses ([upgrading](../guides/upgrading.md#private-images)). Its other
+  requests can name only the containers, volumes and networks of services, never Servera's own or the
+  host's. It still runs any container as a service: whoever controls the control plane has every service
+  and all their data.
+- Agents authenticate with per-node tokens.
   What a node reports (workload states and addresses, logs) is kept only for the deployments placed
   on it, so a stolen node token reaches no other server's work; its mesh key must be a WireGuard
   key no other node has ([ADR 0072](../adr/0072-internal-security-review.md)).
@@ -109,6 +129,11 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 
 ## Known limits
 
+- An agent that has not yet seen its control plane prove itself (a server just joined, or just upgraded
+  from v0.1.0-rc.45) still connects to one that says it cannot. Over `wss://` and on the control plane's
+  own server that takes nothing away. A server joined over plain `ws://` relies on the network between
+  until its first connection: whoever answers there in the control plane's place gets its token and
+  control of what it runs, so count such a server as taken over. Join servers over HTTPS.
 - The control plane's API port is published on `127.0.0.1` for health checks; Docker routes to
   published ports from any container. It is the same authenticated API the edge serves publicly.
 - BuildKit runs privileged (rootful). Rootless BuildKit or per-build sandboxes are planned for

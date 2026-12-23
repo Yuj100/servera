@@ -70,7 +70,7 @@ const (
 	// SourceCode is a function's files, written in the dashboard or pushed by the CLI, run on a
 	// runtime image without a build (ADR 0067).
 	SourceCode = "code"
-	// SourceHTTP is no code at all: an HTTP request, sent on the service's cron schedule (ADR 0116).
+	// SourceHTTP is no code at all: an HTTP request, sent on the service's cron schedule (ADR 0118).
 	SourceHTTP = "http"
 )
 
@@ -114,7 +114,7 @@ type SourceConfig struct {
 	// Mode, for a function: http (the default) answers requests, worker keeps running. A function
 	// with a cron schedule runs once per tick.
 	Mode string `json:"mode,omitempty" enum:"http,worker,"`
-	// Request is what a source of type http sends on its schedule (ADR 0116).
+	// Request is what a source of type http sends on its schedule (ADR 0118).
 	Request *RequestConfig `json:"request,omitempty"`
 }
 
@@ -496,6 +496,8 @@ func (c ServiceConfig) Validate() error {
 	case SourceImage:
 		if !imageRe.MatchString(c.Source.Image) {
 			errs = append(errs, errors.New("source.image is not a valid image reference"))
+		} else if ImageByID(c.Source.Image) {
+			errs = append(errs, ErrImageByID)
 		}
 	case SourceCode:
 		if !slices.Contains(Runtimes, c.Source.Runtime) {
@@ -691,6 +693,7 @@ var latinFold = strings.NewReplacer(
 	"ź", "z", "ż", "z", "ć", "c", "ń", "n",
 )
 
+// Slugify makes a name one for the private network, never one Servera itself uses (ReservedName).
 func Slugify(name string) string {
 	// Lower-case first: "İ" lower-cases to "i̇", whose dot then becomes a hyphen; map it directly.
 	lower := strings.ToLower(strings.ReplaceAll(name, "İ", "i"))
@@ -701,6 +704,9 @@ func Slugify(name string) string {
 	}
 	if s == "" {
 		s = "service"
+	}
+	if ReservedName(s) {
+		s += "-app"
 	}
 	return s
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -221,8 +222,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "approve a sign-in in the dashboard or on a paired phone")
 			return
 		}
-		// The new token lasts no longer than the phone's own.
-		via, expires = "cli-login-phone", s.store.tokenExpiry(r.Context(), p.Scope.TokenID)
+		via = "cli-login-phone"
 	}
 	var projects []uuid.UUID
 	if in.Approve && in.ProjectID != nil {
@@ -231,9 +231,13 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		projects = []uuid.UUID{*in.ProjectID}
-		if end := time.Now().Add(agentTokenFor); expires == nil || end.Before(*expires) {
-			expires = &end
-		}
+		end := time.Now().Add(agentTokenFor)
+		expires = &end
+	}
+	expires, err := s.capToken(r, expires)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	s.cli.mu.Lock()
 	l := s.cli.byUserCode(in.UserCode)
@@ -261,7 +265,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		name += " on " + l.client
 	}
 	// Every sign-in of the command line asks before it loses data or opens it to strangers.
-	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, projects, s.capProviderToken(r, expires), true)
+	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, projects, expires, true)
 	if err != nil {
 		s.cli.mu.Lock()
 		l.approving = false
@@ -283,6 +287,9 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 
 const maxUploadBytes = 1 << 30 // 1 GiB
 
+// gzipHeader is how every gzip file begins: its two marks and the one method there is.
+const gzipHeader = "\x1f\x8b\x08"
+
 func (s *Server) uploadDir() string { return filepath.Join(s.cfg.DataDir, "uploads") }
 
 type createUploadRequest struct {
@@ -301,6 +308,11 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "databases cannot be deployed from source")
 		return
 	}
+	body := bufio.NewReader(http.MaxBytesReader(w, r.Body, maxUploadBytes))
+	if head, _ := body.Peek(len(gzipHeader)); len(head) > 0 && string(head) != gzipHeader {
+		writeError(w, http.StatusUnprocessableEntity, "the upload is not a gzipped tar archive (.tar.gz)")
+		return
+	}
 	if err := os.MkdirAll(s.uploadDir(), 0o700); err != nil {
 		s.fail(w, err)
 		return
@@ -313,7 +325,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), http.MaxBytesReader(w, r.Body, maxUploadBytes))
+	n, err := io.Copy(io.MultiWriter(f, h), body)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -349,10 +361,10 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, d)
 }
 
-// agentDownloadUpload serves an upload to a node agent (node-token authenticated).
+// agentDownloadUpload serves an upload to a node agent (its download token, or its own).
 func (s *Server) agentDownloadUpload(w http.ResponseWriter, r *http.Request) {
 	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	node, err := s.store.NodeByToken(r.Context(), hashToken(tok))
+	node, err := s.store.NodeByDownload(r.Context(), tok)
 	if err != nil || tok == "" {
 		http.Error(w, "invalid node token", http.StatusUnauthorized)
 		return

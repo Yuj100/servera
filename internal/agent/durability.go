@@ -323,14 +323,15 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 	if err := r.ensureVolume(ctx, req.Volume); err != nil {
 		return nil, err
 	}
-	if err := r.ensureImage(ctx, req.Image); err != nil {
+	image, err := r.serviceImage(ctx, req.Image, "", "")
+	if err != nil {
 		return nil, err
 	}
 	name := "srv-pitr-" + strings.TrimPrefix(req.Volume, "servera-vol-")
 	_, _ = r.docker.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 	created, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name:  name,
-		Image: req.Image,
+		Image: image,
 		Config: &container.Config{
 			Entrypoint: []string{"sh", "-c", "trap 'exit 0' TERM; while :; do sleep 1; done"},
 			Labels:     map[string]string{LabelManaged: "true", LabelKind: "exec"},

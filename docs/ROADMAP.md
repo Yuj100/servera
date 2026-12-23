@@ -307,7 +307,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - ✅ Scoped API tokens (projects, role ceiling, expiry), listing and revocation ([guide](guides/api-tokens.md))
 - ✅ Config as code: `servera config pull/plan/apply` with `servera.json`, and `railway.json`/`railway.toml`
   honoured at build time ([guide](guides/config-as-code.md), [ADR 0013](adr/0013-config-as-code.md))
-- ✅ Cron jobs that only send a request to a URL ([guide](guides/cron-jobs.md#requests), [ADR 0116](adr/0116-cron-jobs-that-send-a-request.md))
+- ✅ Cron jobs that only send a request to a URL ([guide](guides/cron-jobs.md#requests), [ADR 0118](adr/0118-cron-jobs-that-send-a-request.md))
 - ✅ `service files` / `volume files` browse and download
 - ✅ An OpenAPI document of every route but the live streams, served by each installation at
   `/api/v1/openapi.json` ([ADR 0046](adr/0046-openapi-from-declared-routes.md)); ○ an SDK
@@ -333,6 +333,9 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - ✅ Host bootstrap and hardening: SSH keys only, firewall, unattended upgrades, Docker, RAID and SMART
   alerts ([Disks](guides/disks.md)); ✅ Hetzner production guide ([guide](guides/hetzner.md))
 - ✅ Servera self-upgrade with rollback; ✅ control-plane backup and disaster-recovery runbook
+- ✅ The installation's own secrets can be replaced with one command
+  ([guide](guides/disaster-recovery.md#replacing-the-secrets-of-the-installation),
+  [ADR 0116](adr/0116-replacing-the-installations-secrets.md)); ○ from Servera for Mac too
 - ✅ Upgrade compatibility ([ADR 0021](adr/0021-upgrade-compatibility.md)): expand/contract migrations
   checked in CI, upgrades apply the new stack definition, latest version by default, update notice in
   the dashboard, upgrade test from every earlier release with an app probed throughout, CHANGELOG with

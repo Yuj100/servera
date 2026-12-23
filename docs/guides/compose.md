@@ -17,8 +17,11 @@ logs, domain, scaling and backups. Official database images become managed datab
 
 Paste the file, choose it, drop it anywhere on the page, or paste only a link to it: it is fetched.
 A GitHub page link (`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file.
-Files are at most 256 KiB. Once the file can be read, the map of what it becomes stands beside it; on
-a phone, **File** and **Map** switch between them.
+Files are at most 256 KiB, and one that becomes far larger once its aliases, `extends`, variables
+and port ranges are written out is refused. All port ranges together may name 65,536 ports, a range
+counted once for each service and protocol that has it: shorten the ranges of a media server to what
+it needs. Once the file can be read, the map of what it becomes stands beside it; on a phone, **File**
+and **Map** switch between them.
 
 ## Before you import
 
@@ -57,6 +60,7 @@ reaches.
 | a `healthcheck` that calls `http://localhost…/path` | the health check path |
 | `deploy.replicas`, `deploy.resources.limits`, `cpus`, `mem_limit` | replicas, CPU and memory limits |
 | `restart`, `stop_grace_period` | restart policy, drain time |
+| `extends` of a service in the same file | the service with what it extends |
 | services behind a `profile`, and files in `include` | left out; the page says so |
 | `${SERVERA_PUBLIC_DOMAIN}`, `${SERVERA_PRIVATE_DOMAIN}` | the service's own domain and private name (`${{SERVERA_PUBLIC_DOMAIN}}`), never asked for |
 | a service's `x-servera: { name: … }` | the name its card shows |
@@ -81,8 +85,11 @@ password another service copied becomes a reference to the database's own variab
 **What stays behind** is listed on the service: mounted files (put them in the image, or their
 contents in a variable), the server's own directories (`/sys`, `/var/run`), the Docker socket,
 `network_mode`, `privileged`, `cap_add`, devices and GPUs, `secrets` and `configs`, `env_file`,
-healthcheck commands, routing labels and a database's own `command`. A volume two services mount is
-one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
+`label_file`, `pre_start`, healthcheck commands, routing labels and a database's own `command`. An
+import is the one file you give: no other file is opened. A service that `extends` one of another
+file, itself or through another service here, keeps what this file says of it; one that has its image
+only there cannot be imported until you put that service into this file. A volume two services mount
+is one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
 `/etc/timezone` are not needed: set `TZ` to give a service a time zone. Every service joins the
 project's one private network. `user`, `working_dir` and `shm_size` are carried, as the service's
 **User**, **Working directory** and **Shared memory** settings; a `user` that is not a name or ID

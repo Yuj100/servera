@@ -110,7 +110,8 @@ the script takes the version of the registry's `latest` image, which only final 
    `/var/lib/servera/upgrade-backups/<time>-before-upgrade.dump` and the backup is checked, and
    the current stack files are kept beside it; the last 10 upgrades are kept;
 4. the new stack files are installed, the exact version is pinned in `/opt/servera/.env` and the
-   stack restarts. **Apps keep serving**: only the control plane and the agent restart. When a
+   stack restarts; coming from v0.1.0-rc.45 or earlier, the agent first and then the control plane.
+   **Apps keep serving**: only these two restart. A deploy that runs on this server starts over. When a
    release changes the edge (Caddy) itself, the script says so first: the edge restarts and public
    requests are refused for about a second. When a release moves Servera's own database to a
    newer PostgreSQL major, the data is moved too: the control plane stops, the database is dumped,
@@ -127,7 +128,8 @@ the script takes the version of the registry's `latest` image, which only final 
 
 Dashboard changes made while a failed upgrade was in progress are lost in the rollback; app data is
 never touched by upgrades. The dashboard and API are unavailable for the few seconds the control
-plane restarts, so upgrade when no deploy is running.
+plane restarts. Coming from v0.1.0-rc.45 or earlier, a deploy running on this server may be reported as
+failed, in a notification or on its commit, before it starts over: upgrade when none is running.
 
 Running the installer again (`install.sh --version …`) does the same.
 
@@ -146,6 +148,13 @@ The agent and the server's stack definition are switched; the agent must reconne
 otherwise the previous ones come back. Agents of the previous version keep working with the new
 control plane, so servers can be upgraded one at a time.
 
+**Keep that order for a server that reaches Servera over `http://`**, and give it a new token (**New Join
+Command…** in its **⋯** menu under **Servers**) once both are past v0.1.0-rc.45, unless you trust the
+network between them. Up to then its token went over that network readable, and whoever has it can pass
+for the control plane ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). A server upgraded
+before the control plane has shown it once more: it keeps working, but takes no upgrade from the
+dashboard until it has a new one.
+
 **An installation built from source** (`--build`) has no images in a registry: each server builds
 its own, Servera's PostgreSQL images included, tagged with the version it was built from. Upgrade
 every server, the control plane's first, by running the installer again on each with `--build` and
@@ -153,6 +162,35 @@ the same `--ref` (an additional server with its `--join` and `--node-token`). Gi
 than a branch: a branch that moves while the servers build gives them different versions. Until a server is rebuilt, new
 databases cannot be placed on it: it does not have the new version's PostgreSQL images, and
 Servera's own images are never pulled from a public registry.
+
+## A service with one of Servera's names
+
+From the release after v0.1.0-rc.45 on, a service cannot be called `servera-server`, `servera-agent` or
+like another of Servera's own containers. Up to then it could, and could be taken for that container while
+the real one was stopped ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). `upgrade.sh` says
+so when it finds one, also in the log of an upgrade from the dashboard. To look before upgrading, on every
+server:
+
+```bash
+sudo docker ps -aq | xargs sudo docker inspect -f '{{.Name}}{{range .NetworkSettings.Networks}} {{.Aliases}}{{end}}' |
+  grep '^/srv-' | grep -E '[[ ]servera-(server|agent|edge|storage)[] ]'
+```
+
+No output means there is none. If someone you know chose the name, nothing has to be done: the service
+keeps running and answers to `<name>.servera.internal`. If nobody did:
+
+1. Stop the service, and find in the activity log who made it.
+2. Upgrade every server.
+3. On the server Servera runs on, run `sudo /opt/servera/rotate-secrets.sh --sign-out`. It replaces
+   Servera's own secrets and that server's token, and signs everyone out, you too
+   ([what it does](disaster-recovery.md#replacing-the-secrets-of-the-installation)). For every other
+   server the service ran on, take **New Join Command…** from its **⋯** menu under **Servers** and run
+   the command there.
+4. Delete the API tokens that were used since the service was made and create new ones
+   ([account security](account-security.md)), and change the secrets of the services on those servers.
+
+Whoever controlled the service may have had the whole server: when the activity log or the server's own
+logs show anything you cannot explain, install it anew.
 
 ## Private images
 
@@ -164,7 +202,16 @@ echo <token> | sudo docker login <registry> -u <user> --password-stdin
 ```
 
 (or pass `--registry-user` and `--registry-token` to the installer), and point
-`SERVERA_RELEASES_URL` in `/opt/servera/.env` at the mirror's release feed.
+`SERVERA_RELEASES_URL` in `/opt/servera/.env` at the mirror's release feed. Once Servera itself runs from
+the mirror, the commands under **Add Server** name it too (`--registry`), so a new server has to be
+logged in to it before it joins.
+
+A server takes upgrades started from the dashboard only from Servera's registry and from the one its
+current images came from ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). To move an
+installation to a mirror, name it on every server: add its image prefix to `/opt/servera/.env`, such as
+`SERVERA_UPGRADE_REGISTRY=registry.example.com/servera` for `registry.example.com/servera-agent`, and run
+`cd /opt/servera && sudo docker compose --env-file .env up -d servera-agent`. Or upgrade each server once
+by hand with `upgrade.sh --registry registry.example.com/servera`; from then on it is the current one.
 
 ## Verifying images
 

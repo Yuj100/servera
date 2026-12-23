@@ -80,6 +80,8 @@ func (s *Server) streamChanges(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	r, stop := s.whileAllowed(r, nil, "")
+	defer stop()
 	ch := s.live.subscribe()
 	defer s.live.unsubscribe(ch)
 	w.Header().Set("Content-Type", "text/event-stream")

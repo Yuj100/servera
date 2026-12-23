@@ -140,7 +140,7 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "containers/web/json":
 		say(200, fmt.Sprintf(`{"Id":"web","HostConfig":{"RestartPolicy":{"Name":%q}},"State":{"Status":%q,"Running":%t,"Paused":%t,"StartedAt":"2026-03-01T08:00:00Z","FinishedAt":"2026-03-01T09:00:00Z"}}`,
 			f.policy, f.web, f.web != "exited", f.web == "paused"))
-	case path == "networks":
+	case path == "networks", path == "images/json":
 		say(200, `[]`)
 	default:
 		say(200, `{}`)

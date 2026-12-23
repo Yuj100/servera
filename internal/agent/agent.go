@@ -49,6 +49,9 @@ type Config struct {
 	// AgentImage is this agent's own image; it also runs the mesh helper, proxies and
 	// volume transfers.
 	AgentImage string
+	// UpgradeRegistry is an image prefix that upgrades asked for by the control plane may come from,
+	// besides this agent's own and Servera's (ADR 0117).
+	UpgradeRegistry string
 	// MeshEndpoint is how other nodes reach this node's WireGuard port (host:port).
 	MeshEndpoint string
 	// Witness: installed to vote on automatic takeover only (ADR 0033): it takes no work.
@@ -98,6 +101,7 @@ type Agent struct {
 	inputs                  map[string]chan protocol.Input
 	takeover                *takeoverSvc
 	urls                    *serverURLs // the control plane's address, which can move (ADR 0095)
+	cp                      *controlPlane
 	sessionCancel           context.CancelFunc
 	meshKept                []byte // the mesh as last written to disk (ADR 0115)
 }
@@ -131,9 +135,11 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	}
 	rt := NewRuntime(docker, log, cfg.SystemContainers)
 	rt.SetAgentImage(cfg.AgentImage)
+	rt.upgradeRegistry = cfg.UpgradeRegistry
 	rt.bundleDir = cfg.DataDir + "/functions"
 	urls := loadServerURLs(cfg.DataDir, cfg.ServerURL)
-	rt.downloadBundle = bundleDownloader(urls.http, cfg.Token)
+	cp := newControlPlane(docker, cfg.DataDir, cfg.Token, log)
+	rt.downloadBundle = bundleDownloader(urls.http, cp)
 	rt.networkGrace = cfg.NetworkGrace
 	a := &Agent{
 		meshPrivate: priv,
@@ -146,11 +152,12 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		edge:        NewEdge(cfg.EdgeAdmin, cfg.ACMEEmail, cfg.AskURL),
 		access:      NewAccessLog("", log),
 		builder: &Builder{BuildKitAddr: cfg.BuildKitAddr, WorkDir: cfg.DataDir + "/builds", Docker: docker,
-			ServerURL: urls.http, NodeToken: cfg.Token},
+			ServerURL: urls.http, Client: cp.http, Bearer: cp.bearer},
 		kick:     make(chan struct{}, 1),
 		requests: map[string]context.CancelFunc{},
 		finished: map[string]keptResult{},
 		urls:     urls,
+		cp:       cp,
 	}
 	a.access.keepCounts(cfg.DataDir + "/requests.json.gz")
 	tk, err := newTakeoverSvc(a)
@@ -207,7 +214,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return nil
 		case <-time.After(backoff):
 		}
-		backoff = min(backoff*2, 30*time.Second)
+		backoff = min(backoff*2, longestWait(a.urls.dialTarget()))
 	}
 }
 
@@ -225,21 +232,23 @@ func (a *Agent) session(ctx context.Context) error {
 	a.sessionCancel = cancel
 	a.connMu.Unlock()
 	url := a.urls.dialTarget()
-	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + a.cfg.Token}},
-	})
+	conn, err := a.cp.connect(ctx, url, a.urls.better())
 	if err != nil {
 		a.urls.failed()
 		return err
 	}
-	conn := wire.New(ws)
 	defer conn.Close("bye")
+	token := ""
+	if conn.Sealed() {
+		token = a.cfg.Token
+	}
 
 	known, err := readHomeTerm(a.cfg.DataDir)
 	if err != nil {
 		return err
 	}
 	if err := conn.Send(ctx, protocol.TypeHello, "", protocol.Hello{
+		Token:           token,
 		HomeTerm:        known.Term,
 		HomeProof:       known.Proof,
 		ProtocolVersion: protocol.Version,
@@ -270,11 +279,13 @@ func (a *Agent) session(ctx context.Context) error {
 		a.urls.failed()
 		return err
 	}
+	a.cp.sealed.Store(conn.Sealed())
 	a.urls.connected(url, welcome.NodeID)
-	a.log.Info("connected to control plane", "url", url)
+	a.log.Info("connected to control plane", "url", url, "proven", conn.Sealed())
 	a.setConn(conn)
 	defer a.dropConn(conn)
 	a.reportFinished(ctx, conn)
+	sure := a.cp.certain(conn.Sealed(), url)
 
 	go a.statusLoop(ctx, conn)
 	go a.shipper.Send(ctx, func(lines []protocol.ShippedLog) error {
@@ -308,6 +319,20 @@ func (a *Agent) session(ctx context.Context) error {
 				a.log.Error("bad desired state", "err", err)
 				continue
 			}
+			if err := checkDesired(&ds); err != nil {
+				a.log.Error("refused the desired state", "revision", ds.Revision, "err", err)
+				a.desiredMu.Lock()
+				a.applyErr = err.Error()
+				a.desiredMu.Unlock()
+				continue
+			}
+			if to := ds.ControlPlane; to != nil && !sure {
+				// The address it names would say who answers there, on the word of nobody.
+				if !sameURL(to.URL, url) {
+					a.log.Warn("not following the dashboard to its new address: this control plane has not proven itself", "url", to.URL)
+				}
+				ds.ControlPlane = nil
+			}
 			a.setDesired(&ds)
 			if ds.ControlPlane != nil {
 				go a.followControlPlane(ctx, ds.ControlPlane, ds.Revision, a.cancelSession)
@@ -316,6 +341,11 @@ func (a *Agent) session(ctx context.Context) error {
 			var req protocol.Request
 			if err := json.Unmarshal(env.Data, &req); err != nil {
 				_ = conn.Send(ctx, protocol.TypeResult, env.ID, protocol.Result{Error: "bad request"})
+				continue
+			}
+			if err := mayAsk(req, sure); err != nil {
+				a.log.Warn("refused a request", "kind", req.Kind, "err", err)
+				_ = conn.Send(ctx, protocol.TypeResult, env.ID, protocol.Result{Error: err.Error()})
 				continue
 			}
 			// Finite jobs run on the agent's lifetime, not the connection's: a dropped connection
@@ -651,7 +681,7 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestInspectImage:
 		var p protocol.InspectImageRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.InspectImage(ctx, p.Image, p.Pull, p.PullAuth, logf)
+			data, err = a.runtime.InspectImage(ctx, p, logf)
 		}
 	case protocol.RequestExecTTY:
 		var p protocol.ExecTTYRequest
@@ -837,7 +867,7 @@ func (a *Agent) serveAsk(ctx context.Context) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ask", func(w http.ResponseWriter, r *http.Request) {
 		// The agent joins every environment network; only the edge may ask.
-		if !fromEdge(r) {
+		if !a.fromEdge(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -871,8 +901,9 @@ func (a *Agent) serveAsk(ctx context.Context) {
 	}
 }
 
-// fromEdge reports whether a request comes from this node's edge proxy (or loopback).
-func fromEdge(r *http.Request) bool {
+// fromEdge reports whether a request comes from this node's edge proxy (or loopback). Docker says which
+// addresses are the edge's: its name could be answered by a service in a network they share.
+func (a *Agent) fromEdge(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
@@ -887,12 +918,12 @@ func fromEdge(r *http.Request) bool {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", edgeContainer)
-	if err != nil {
+	insp, err := a.docker.ContainerInspect(ctx, edgeContainer, client.ContainerInspectOptions{})
+	if err != nil || insp.Container.NetworkSettings == nil {
 		return false
 	}
-	for _, a := range addrs {
-		if a.Unmap() == ip {
+	for _, n := range insp.Container.NetworkSettings.Networks {
+		if n != nil && (n.IPAddress == ip || n.GlobalIPv6Address == ip) {
 			return true
 		}
 	}

@@ -53,6 +53,8 @@ func (f *jobDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ended := f.ended[id]
 	answer := func(code int, body string) { f.mu.Unlock(); w.WriteHeader(code); _, _ = io.WriteString(w, body) }
 	switch {
+	case path == "images/json":
+		answer(200, `[]`)
 	case strings.HasPrefix(path, "images/"):
 		answer(200, `{"Id":"sha256:aa","RepoDigests":["x@sha256:aa"]}`)
 	case path == "containers/create" && r.URL.Query().Get("name") == f.slow:

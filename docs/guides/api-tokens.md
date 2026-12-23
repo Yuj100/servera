@@ -53,13 +53,15 @@ the service's `template`: they can depend on more than the engine, and a standby
 | `--role viewer` | read-only: status, logs, metrics (not variables, which hold secrets) |
 | `--role member` | deploy: change settings and variables, deploy, restart, scale, run commands in containers (and so read and change the data of the project's databases) |
 | `--role admin` | also delete services and environments, manage webhooks, restore backups, rotate passwords |
-| `--expires-in N` | the token stops working after N days |
+| `--expires-in N` | the token stops working after N days, or when the one you are signed in with does |
 
 A new token also **asks first**: what would lose data or open it to strangers waits for a person's yes
 ([Ask first](ask-first.md)). A token that only deploys apps never meets a question. For a script that, say,
 restores a backup every night, a person turns it off: **Stop Asking…** in the token's ⋯ menu
 (`PATCH /tokens/{id}` with `{"asks": false}`, or `POST /tokens` with it, from a signed-in session or a paired
 app). Tokens made before this existed do not ask, and the list says so; **Ask First** is in the same menu.
+
+A token that makes another one gives it no more time than it has left itself.
 
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their

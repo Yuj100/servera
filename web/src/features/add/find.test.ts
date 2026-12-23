@@ -111,7 +111,7 @@ describe('the first answer is the one meant', () => {
 
 it('takes a word nothing here is called for an image, until the repositories say otherwise', () => {
   expect(answers('frobnicator')).toEqual(['frobnicator', 'prompt'])
-  expect(answers('it-tools')).toEqual(['it-tools', 'prompt'])
+  expect(answers('my-tool')).toEqual(['my-tool', 'prompt'])
   const first = (text: string) => find(text, all, true)[0]
   expect(isCertain('frobnicator', first('frobnicator'))).toBe(false)
   for (const text of ['nginx', 'ghcr.io/acme/web']) expect(isCertain(text, first(text)), text).toBe(true)

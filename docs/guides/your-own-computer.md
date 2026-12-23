@@ -29,7 +29,9 @@ On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app
 it to others, [publish it](#publish-it).
 
 **Settings → This Mac** has **Stop** and **Start**, **Keep awake**, and **Remove Servera from This
-Mac…**, which deletes every project on it.
+Mac…**, which deletes every project on it. A published Mac first closes its addresses and removes what
+it made at Cloudflare. Where it cannot, without internet for one, it says what would stay there and asks
+again.
 
 What to know:
 
@@ -44,6 +46,22 @@ What to know:
 - An app that sends visitors to its own `https://` address, and links to files in a bucket, do not
   open while it is private.
 - A Mac is either a Servera of its own or a server of another installation, not both.
+
+### What your apps can reach
+
+Your apps run in a Linux of their own inside the Mac. None of the Mac's folders is in it. They reach the
+internet and each other, but not the Mac's other programs and not your home network: a stranger who finds
+a hole in a published app does not get from it to your router, your disk on the network or a database you
+have open on the Mac.
+
+- An app that needs one of them, such as a local model (at `host.lima.internal`), or backups on a disk at
+  home: turn on **Settings → This Mac → Let apps reach this Mac**. It counts for every app on it.
+- Whoever signs in to your dashboard as an administrator can run what they like in that Linux and see
+  everything in it. Before you publish, add a passkey or two-step to your account.
+- Keep macOS and Servera up to date: no program is without faults.
+
+Why it is built so: [ADR 0114](../adr/0114-apps-kept-from-the-mac-they-run-on.md). Servera for Mac has this
+from 1.7.
 
 ### Publish it
 
@@ -122,7 +140,8 @@ on it, and wait for it while it is off.
   ([Several servers](servers.md#a-machine-behind-a-router)). An installation that runs through a
   Cloudflare Tunnel is one server, so it cannot take this Mac.
 - The VM has no access to the Mac's GPU. A service that needs a local model can reach one running on
-  macOS itself at `host.lima.internal`.
+  macOS itself at `host.lima.internal`, once **Let Services Reach This Mac** is on in its ⋯ menu:
+  otherwise services reach neither the Mac nor its network.
 - To create something there from the start, pick the server: `servera add … --server <name>`, or
   tell an agent "on my Mac" ([MCP](mcp.md)); in the API, `nodeId` when creating a service or a
   template's services.

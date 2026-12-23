@@ -102,7 +102,8 @@ For a development installation at `*.localhost`, the helper maps the name to the
 ### 5. What it is not
 
 - **No GPU.** Apple's GPU (Metal) is not available inside the VM. Services that need a local model
-  should reach one that runs on macOS itself, at `host.lima.internal`; the guide says so.
+  should reach one that runs on macOS itself, at `host.lima.internal`; the guide says so. (Since
+  [ADR 0114](0114-apps-kept-from-the-mac-they-run-on.md) its owner turns that on.)
 - **Not Windows, not Linux desktops.** A Linux machine joins directly with the join command. Windows
   needs its own app (Hyper-V or WSL), which is later work.
 

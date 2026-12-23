@@ -71,6 +71,11 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ok([]cfAccount{{ID: "acc1", Name: "Home"}})
 		return
 	}
+	if parts[0] == "accounts" && parts[1] == "elsewhere" { // one the token does not reach
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": 10000, "message": "Authentication error"}}})
+		return
+	}
 	if parts[0] == "accounts" && len(parts) > 2 && parts[2] != "cfd_tunnel" {
 		f.freeAPI(w, r, strings.Join(parts[2:], "/"), ok)
 		return

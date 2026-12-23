@@ -42,6 +42,24 @@ type doorSetting struct {
 	// too (storageInside): what was deployed before holds the old one.
 	Switched *time.Time `json:"switched,omitempty"`
 	Closing  bool       `json:"closing,omitempty"`
+	// Left is what an earlier door left at Cloudflare for good: its account was not connected any more
+	// when it was to be taken away.
+	Left *doorLeft `json:"left,omitempty"`
+}
+
+type doorLeft struct {
+	Account string `json:"account"`
+	Free    bool   `json:"free,omitempty"`
+}
+
+// stillLeft is what stays left when a door opens in account: one of the same kind in the same account
+// finds what was there by its name, and takes it away with its own.
+func (s *Server) stillLeft(account string, free bool) *doorLeft {
+	d := s.doorNow.Load()
+	if d == nil || d.Left == nil || *d.Left == (doorLeft{Account: account, Free: free}) {
+		return nil
+	}
+	return d.Left
 }
 
 // loadDoor reads the stored door, seeding it from SERVERA_DOOR the first time. False says it could

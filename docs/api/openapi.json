@@ -27455,6 +27455,12 @@
           "canStop": {
             "type": "boolean"
           },
+          "closing": {
+            "type": "boolean"
+          },
+          "closingProblem": {
+            "type": "string"
+          },
           "connected": {
             "type": "boolean"
           },
@@ -27494,7 +27500,8 @@
           "connected",
           "zones",
           "addresses",
-          "open"
+          "open",
+          "closing"
         ],
         "type": "object"
       },

@@ -254,8 +254,14 @@ func TestPublishAndStop(t *testing.T) {
 	if err := s.settleDoor(ctx); err == nil {
 		t.Error("a tunnel that was not removed counts as removed")
 	}
+	if st, err := s.publishStateOf(ctx); err != nil || !st.Closing {
+		t.Errorf("being closed, and does not say so: %+v %v", st, err)
+	}
 	if err := s.settleDoor(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if st, err := s.publishStateOf(ctx); err != nil || st.Closing {
+		t.Errorf("closed, and does not say so: %+v %v", st, err)
 	}
 	if len(x.f.tunnels) != 0 || len(x.f.byName("servera.example.com")) != 0 || len(x.f.byName("web-shop.example.com")) != 0 {
 		t.Errorf("left at Cloudflare: %v %+v", x.f.tunnels, x.f.records)
@@ -271,6 +277,94 @@ func TestPublishAndStop(t *testing.T) {
 	if err := s.reconcileTunnel(ctx); err != nil || len(x.f.tunnels) != 1 {
 		t.Errorf("the second time: %v %v", err, x.f.tunnels)
 	}
+}
+
+// Made private when Cloudflare is not connected any more, it says that all of it is still there, until it
+// is published again.
+func TestPrivateWithoutCloudflareSaysWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	x.connect(t)
+	s, ctx := x.s, t.Context()
+	target := domainPair{Panel: "servera.example.com", Base: "example.com"}
+	if err := s.publishUnder(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.reconcileTunnel(ctx); err != nil || len(x.f.tunnels) != 1 {
+		t.Fatalf("published: %v %v", err, x.f.tunnels)
+	}
+	if _, err := x.store.db.Exec(ctx, `DELETE FROM settings WHERE key=$1`, settingCloudflare); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.publishStateOf(ctx); err != nil || st.Closing || st.ClosingProblem == "" || len(x.f.tunnels) != 1 {
+		t.Errorf("left at Cloudflare without a word: %+v %v %v", st, err, x.f.tunnels)
+	}
+	x.connect(t)
+	if err := s.publishUnder(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.publishStateOf(ctx); err != nil || st.Closing || st.ClosingProblem != "" || len(x.f.tunnels) != 0 {
+		t.Errorf("published again in the same account, and closed: %+v %v %v", st, err, x.f.tunnels)
+	}
+}
+
+// What is in an account the token of now does not reach stays said, through publishing in another one.
+func TestPublishInAnotherAccountRemembersWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	x.connect(t)
+	s, ctx := x.s, t.Context()
+	target := domainPair{Panel: "servera.example.com", Base: "example.com"}
+	if err := s.publishUnder(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	var st tunnelState
+	if _, err := s.loadSealed(ctx, settingTunnel, &st); err != nil {
+		t.Fatal(err)
+	}
+	st.AccountID = "elsewhere"
+	if err := s.saveSealed(ctx, settingTunnel, st); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err == nil {
+		t.Fatal("closed in an account that cannot be reached")
+	}
+	left := func(when string) {
+		t.Helper()
+		if st, err := s.publishStateOf(ctx); err != nil || st.Closing || st.ClosingProblem == "" {
+			t.Errorf("%s: left at Cloudflare without a word: %+v %v", when, st, err)
+		}
+	}
+	notPublished(t, s.publishUnder(ctx, domainPair{Panel: "servera.other.test", Base: "other.test"}), "one of your Cloudflare account")
+	left("refused")
+	if err := s.publishUnder(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.publishStateOf(ctx); err != nil || st.ClosingProblem != "" {
+		t.Errorf("said while it is published: %+v %v", st, err)
+	}
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	left("private again")
 }
 
 // What cannot work is refused before anything changes, here or at Cloudflare.
@@ -344,7 +438,8 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	x := newPublishFixture(t)
 	n := x.names(t)
 	s, f, ctx := x.s, x.f, t.Context()
-	f.zones = nil // an account of somebody who has no domain
+	s.lookupDNS = fakeDNS{} // before anything is looked up beside the test
+	f.zones = nil           // an account of somebody who has no domain
 	quiet, err := x.store.GetService(ctx, x.quiet.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -437,7 +532,6 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	if d := s.checkTunnelDomain(ctx, "web-shop."+name, s.through); d.State != DNSReady || !strings.Contains(d.Detail, "certificate") {
 		t.Errorf("an address on its way: %+v", d)
 	}
-	s.lookupDNS = fakeDNS{}
 	if d := s.checkTunnelDomain(ctx, "www.example.com", s.through); d.State != DNSMissing {
 		t.Errorf("a domain of their own: %+v", d)
 	}

@@ -7878,6 +7878,8 @@ export interface components {
             base: string;
             canPublish: boolean;
             canStop: boolean;
+            closing: boolean;
+            closingProblem?: string;
             connected: boolean;
             /** @enum {string} */
             door: "none" | "address" | "cloudflare";

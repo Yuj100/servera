@@ -110,6 +110,16 @@ func (s *Server) runTunnel(ctx context.Context) {
 	}
 }
 
+// tunnelProblem is what kept its last turn from being done.
+func (s *Server) tunnelProblem() string {
+	if s.tunnel == nil {
+		return ""
+	}
+	s.tunnel.mu.Lock()
+	defer s.tunnel.mu.Unlock()
+	return s.tunnel.problem
+}
+
 // keepTunnel is one turn of it. Not while the door is opened or closed: what a turn found out about the
 // old one would be taken for the new.
 func (s *Server) keepTunnel(ctx context.Context) error {

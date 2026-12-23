@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.45 (2026-12-23)
+
 Servera can move to another server, and from your own computer to one, with its address.
 
 ### Upgrade notes
@@ -49,10 +51,10 @@ Nothing to do.
   once. Before, it had none until Servera was back.
 - **Two updates at the same time.** An update started by hand on a server no longer runs beside
   another one.
-- A service with data is not stopped for a move when the two servers do not reach each other. The
-  move says which server's firewall has to let in UDP 51820.
-- An address Servera gave you whose certificate is not renewing was listed as one that does not
-  answer.
+- **A move between servers that do not reach each other** no longer stops a service with data. It says
+  which server's firewall has to let in UDP 51820.
+- **A certificate that is not renewing** at an address Servera gave you was listed as an address that
+  does not answer.
 
 ## v0.1.0-rc.44 (2026-12-23)
 

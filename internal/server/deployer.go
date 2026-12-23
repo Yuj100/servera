@@ -1427,6 +1427,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 		}
 		prev := last
 		last = now
+		go s.tendHomeMove(ctx)
 		insts, err := s.store.ScheduledInstances(ctx)
 		if err != nil {
 			s.log.Error("scheduler", "err", err)

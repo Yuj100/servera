@@ -364,7 +364,14 @@ func (s *Server) durabilityTick(ctx context.Context) {
 			return s.copyElsewhere(ctx, node, location, key, target)
 		})
 		if node, ok := s.ownBackupNode(ctx); ok {
-			s.copyOwnBackup(ctx, target.Place(), func(location, key string) error { return s.copyElsewhere(ctx, node, location, key, *target) })
+			s.copyOwnBackup(ctx, target.Place(), func(location, key string) error {
+				var list []controlPlaneBackup
+				_ = s.store.GetSetting(ctx, settingControlPlaneBackups, &list)
+				if i := slices.IndexFunc(list, func(b controlPlaneBackup) bool { return b.Location == location }); i >= 0 {
+					node = list[i].holder(node)
+				}
+				return s.copyElsewhere(ctx, node, location, key, *target)
+			})
 		}
 	}
 	s.shipWAL(ctx, target)
@@ -1236,6 +1243,16 @@ type controlPlaneBackup struct {
 	SHA256     string    `json:"sha256"`
 	CreatedAt  time.Time `json:"createdAt"`
 	Error      string    `json:"error,omitempty"`
+	// NodeID is the server that keeps the file.
+	NodeID *uuid.UUID `json:"nodeId,omitempty"`
+}
+
+// holder is the server that keeps the file; home where the record does not say.
+func (b controlPlaneBackup) holder(home uuid.UUID) uuid.UUID {
+	if b.NodeID != nil {
+		return *b.NodeID
+	}
+	return home
 }
 
 // good is whether it can be restored: one that only did not reach the storage elsewhere is whole here.
@@ -1283,7 +1300,7 @@ func (s *Server) controlPlaneBackup(ctx context.Context, node uuid.UUID, now tim
 	var res protocol.BackupResult
 	cctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	b := &controlPlaneBackup{CreatedAt: now, Location: req.Target, Offsite: "none"}
+	b := &controlPlaneBackup{CreatedAt: now, Location: req.Target, Offsite: "none", NodeID: &node}
 	if err := s.hub.RequestOK(cctx, node, protocol.RequestBackup, req, nil, &res); err != nil {
 		b.Error = err.Error()
 		s.recordControlPlaneBackup(ctx, b, node, "")
@@ -1328,7 +1345,7 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 				_ = s.leaveCopy(ctx, o.OffsiteKey)
 			}
 			dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			_ = s.hub.RequestOK(dctx, node, protocol.RequestDeleteBackup, req, nil, nil)
+			_ = s.hub.RequestOK(dctx, o.holder(node), protocol.RequestDeleteBackup, req, nil, nil)
 			cancel()
 		}
 	}
@@ -1426,13 +1443,18 @@ func (s *Server) runControlPlaneBackups(ctx context.Context) {
 		if !next.After(time.Now()) {
 			next = next.Add(24 * time.Hour)
 		}
-		if len(list) == 0 || time.Since(list[0].CreatedAt) > 25*time.Hour {
+		// A new home has none on its own server yet.
+		moved := s.home().MovedAt
+		if len(list) == 0 || time.Since(list[0].CreatedAt) > 25*time.Hour || moved != nil && list[0].CreatedAt.Before(*moved) {
 			next = time.Now().Add(2 * time.Minute)
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Until(next)):
+		}
+		for s.held() { // Servera is about to move, or stays after all
+			sleepCtx(ctx, 5*time.Second)
 		}
 		run, err := s.beginOwnBackup(ctx)
 		if errors.Is(err, errOwnBackupRuns) {

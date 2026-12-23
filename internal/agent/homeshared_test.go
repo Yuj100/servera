@@ -1,0 +1,95 @@
+package agent
+
+import (
+	"archive/tar"
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Each server keeps what is its own; everything else is the installation's and moves, also lines
+// nobody here knows (ADR 0115).
+func TestTheNewHomesSettings(t *testing.T) {
+	old := "# kept\nSERVERA_SECRET_KEY=k\nSERVERA_NODE_NAME=small\nSERVERA_NODE_TOKEN=t-old\nSERVERA_MESH_ENDPOINT=1.1.1.1\nSERVERA_PUBLIC_IPS=1.1.1.1\nSERVERA_AGENT_IMAGE=a-old\nSOMETHING_NEW=\"x y\"\nSERVERA_ACME_EMAIL=me@example.com\n"
+	own := "SERVERA_NODE_TOKEN=t-new\nSERVERA_MESH_ENDPOINT=2.2.2.2\nSERVERA_AGENT_IMAGE=a-new\nSERVERA_SERVER_URL=https://old.example.com\nSERVERA_SECRET_KEY=must-not-win\n"
+	got := newHomeEnv(old, own, "big")
+	for key, want := range map[string]string{"SERVERA_SECRET_KEY": "k", "SOMETHING_NEW": "x y", "SERVERA_NODE_NAME": "big", "SERVERA_NODE_TOKEN": "t-new",
+		"SERVERA_MESH_ENDPOINT": "2.2.2.2", "SERVERA_AGENT_IMAGE": "a-new", "SERVERA_PUBLIC_IPS": "", "SERVERA_SERVER_URL": ""} {
+		if v := envValue(got, key); v != want {
+			t.Errorf("new home: %s = %q, want %q", key, v, want)
+		}
+	}
+	left := workerEnv(old, "http://10.127.0.2:51880", false)
+	for key, want := range map[string]string{"SERVERA_SECRET_KEY": "", "SOMETHING_NEW": "", "SERVERA_NODE_TOKEN": "t-old", "SERVERA_SERVER_URL": "http://10.127.0.2:51880",
+		"SERVERA_NO_PUBLIC_ADDRESS": "1", "SERVERA_NODE_NAME": "", "SERVERA_AGENT_IMAGE": "a-old"} {
+		if v := envValue(left, key); v != want {
+			t.Errorf("old home: %s = %q, want %q", key, v, want)
+		}
+	}
+}
+
+// What arrives is written under its own directory only, and never over what a home says about itself.
+func TestAHomesFilesStayInTheirDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	uid, gid := os.Getuid(), os.Getgid()
+	send := func(set string, hs ...*tar.Header) error {
+		var b bytes.Buffer
+		w := tar.NewWriter(&b)
+		for _, h := range hs {
+			h.Uid, h.Gid, h.ModTime = uid, gid, time.Unix(1700000000, 0)
+			if h.Typeflag == tar.TypeReg {
+				h.Size = 4
+			}
+			if err := w.WriteHeader(h); err != nil {
+				t.Fatal(err)
+			}
+			if h.Typeflag == tar.TypeReg {
+				_, _ = w.Write([]byte("data"))
+			}
+		}
+		_ = w.Close()
+		return readHomeTarTo(dir, &b, set)
+	}
+	if err := send(setUploads, &tar.Header{Name: "a/", Typeflag: tar.TypeDir, Mode: 0o750}, &tar.Header{Name: "a/f", Typeflag: tar.TypeReg, Mode: 0o640}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "a/f"))
+	if err != nil || info.Mode().Perm() != 0o640 || info.ModTime().Unix() != 1700000000 {
+		t.Fatalf("a/f: %v, %v", info, err)
+	}
+	for _, name := range []string{"../x", "/etc/x", "a/../../x", "retired.json", "waiting.json", "./home.sock"} {
+		if err := send(setUploads, &tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0o600}); err == nil {
+			t.Errorf("%q was taken in", name)
+		}
+	}
+	if err := send(setUploads, &tar.Header{Name: "dev", Typeflag: tar.TypeChar, Mode: 0o600}); err == nil {
+		t.Error("a device was taken in")
+	}
+	// Through a link that leads out.
+	if err := send(setUploads, &tar.Header{Name: "out", Typeflag: tar.TypeSymlink, Linkname: filepath.Dir(outside)},
+		&tar.Header{Name: "out/outside", Typeflag: tar.TypeReg, Mode: 0o600}); err == nil {
+		t.Error("a file was written through a link that leads out")
+	}
+	if _, err := os.Stat(outside); err == nil {
+		t.Error("something was written outside")
+	}
+}
+
+func TestDifferentNamesWhatDiffers(t *testing.T) {
+	a := map[string]string{"t": "3", "u": "1"}
+	if d := different(a, map[string]string{"t": "3", "u": "1"}); d != "" {
+		t.Errorf("equal: %q", d)
+	}
+	for _, b := range []map[string]string{{"t": "2", "u": "1"}, {"t": "3"}, {"t": "3", "u": "1", "v": "0"}} {
+		if different(a, b) == "" {
+			t.Errorf("%v and %v count as equal", a, b)
+		}
+	}
+	if d := different(a, map[string]string{"t": "2", "u": "1"}); !strings.Contains(d, "t") {
+		t.Errorf("does not name the table: %q", d)
+	}
+}

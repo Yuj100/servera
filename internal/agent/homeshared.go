@@ -26,7 +26,7 @@ import (
 
 const (
 	homeStateDir     = "/var/lib/servera/home" // each end's own notes
-	homeKeptDir      = homeStateDir + "/kept" // the settings an old home had, with its secrets
+	homeKeptDir      = homeStateDir + "/kept"  // the settings an old home had, with its secrets
 	homeStorageDir   = "/var/lib/servera/storage"
 	homeMount        = "/home-data" // the control plane's data volume, in the mover and the receiver
 	homeShare        = "/usr/local/share/servera"
@@ -192,6 +192,10 @@ func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 // readHomeTar writes what comes in under a set's directory, and nothing outside it.
 func readHomeTar(r io.Reader, set string) error {
 	dir, _ := homeSetDir(set)
+	return readHomeTarTo(dir, r, set)
+}
+
+func readHomeTarTo(dir string, r io.Reader, set string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

@@ -208,6 +208,16 @@ for img in $NEW_SERVER $NEW_AGENT; do
   fi
 done
 
+# One change of this server at a time: an update never runs beside another one, nor while Servera is
+# moving to or from this server (ADR 0115). Descriptor 9 stays open across the handover below, and
+# upgrader.sh has taken the lock already.
+if [ -z "${SERVERA_UPGRADE_LOCKED:-}" ] && command -v flock >/dev/null; then
+  mkdir -p /var/lib/servera/upgrade
+  exec 9>/var/lib/servera/upgrade/lock
+  flock -n 9 || die "another update is running, or Servera is moving to or from this server; try again when it has finished"
+  export SERVERA_UPGRADE_LOCKED=1
+fi
+
 agent_connected_since() { # RFC 3339 time
   docker logs --since "$1" servera-agent 2>&1 | grep -c '"connected to control plane"' >/dev/null
 }

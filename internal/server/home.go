@@ -38,8 +38,8 @@ type homeSetting struct {
 	// Former are the servers that were the home once: servers that know only their address reach the
 	// home of today through them.
 	Former []uuid.UUID `json:"former,omitempty"`
-	// Copy is the server that keeps the copy; nil once it is deleted.
-	Copy *uuid.UUID `json:"copy,omitempty"`
+	// Copies are the servers that still keep the copy a move left there.
+	Copies []uuid.UUID `json:"copies,omitempty"`
 	// Fresh: the new home has not started yet; its first start puts the rest in order (settleHome).
 	Fresh bool `json:"fresh,omitempty"`
 }
@@ -80,12 +80,26 @@ func (s *Server) settleHome(ctx context.Context) error {
 		return err
 	}
 	now := time.Now().UTC()
-	h.MovedAt, h.Fresh, h.Copy = &now, false, h.From
+	h.MovedAt, h.Fresh = &now, false
+	if !slices.Contains(h.Copies, old.ID) {
+		h.Copies = append(slices.Clone(h.Copies), old.ID)
+	}
 	if h.TCPNode == nil {
 		h.TCPNode = h.From
 	}
 	if !slices.Contains(h.Former, old.ID) {
-		h.Former = append(h.Former, old.ID)
+		h.Former = append(slices.Clone(h.Former), old.ID)
+	}
+	// Servera's own backups from before are on the old server.
+	if err := s.changeOwnBackups(ctx, func(list []controlPlaneBackup) []controlPlaneBackup {
+		for i := range list {
+			if list[i].NodeID == nil {
+				list[i].NodeID = &old.ID
+			}
+		}
+		return list
+	}); err != nil {
+		return err
 	}
 	// The home's own server counts as public whatever its agent says. The old one is asked again.
 	if old.MeshEndpoint == "" && old.Public {

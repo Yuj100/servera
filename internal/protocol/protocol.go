@@ -755,7 +755,9 @@ const HomeReceiverPort = 51881
 
 // HomeCopyRequest asks about an old home's copy on a server.
 type HomeCopyRequest struct {
-	Delete bool `json:"delete,omitempty"`
+	// Attempt: take away only what this move left, which never became the home.
+	Attempt string `json:"attempt,omitempty"`
+	Delete  bool   `json:"delete,omitempty"`
 }
 
 // HomeCopy is what an old home left on a server when it moved away.

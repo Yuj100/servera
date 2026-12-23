@@ -60,6 +60,8 @@ type homeMoveRecord struct {
 	HomeMove
 	Token string `json:"token"`
 	Term  int64  `json:"term"`
+	// Left: the server it was for may still hold what was copied; it is taken away when it is online.
+	Left bool `json:"left,omitempty"`
 }
 
 // HomeInfo is where Servera runs.
@@ -67,10 +69,15 @@ type HomeInfo struct {
 	NodeID  uuid.UUID  `json:"nodeId"`
 	Name    string     `json:"name"`
 	MovedAt *time.Time `json:"movedAt,omitempty"`
-	// CopyOn is the server that still keeps the copy from before the move.
-	CopyOn     *uuid.UUID `json:"copyOn,omitempty"`
-	CopyOnName string     `json:"copyOnName,omitempty"`
-	Move       *HomeMove  `json:"move,omitempty"`
+	// Copies are the servers that still keep the copy a move left there.
+	Copies []HomeCopy `json:"copies"`
+	Move   *HomeMove  `json:"move,omitempty"`
+}
+
+// HomeCopy is a server that was the home and still has everything of then.
+type HomeCopy struct {
+	NodeID uuid.UUID `json:"nodeId"`
+	Name   string    `json:"name"`
 }
 
 // HomeCheck says whether a server can become the home now.
@@ -119,10 +126,10 @@ func (s *Server) getHomeInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := s.home()
-	out := HomeInfo{NodeID: n.ID, Name: n.Name, MovedAt: h.MovedAt}
-	if h.Copy != nil {
-		if old, err := s.store.GetNode(r.Context(), *h.Copy); err == nil {
-			out.CopyOn, out.CopyOnName = h.Copy, old.Name
+	out := HomeInfo{NodeID: n.ID, Name: n.Name, MovedAt: h.MovedAt, Copies: []HomeCopy{}}
+	for _, id := range h.Copies { // a server that was removed since is not among them
+		if old, err := s.store.GetNode(r.Context(), id); err == nil {
+			out.Copies = append(out.Copies, HomeCopy{NodeID: id, Name: old.Name})
 		}
 	}
 	if m, there, err := s.homeMove(r.Context()); err != nil {
@@ -172,7 +179,7 @@ func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) 
 	if n := target.memory(); n > 0 && n < 900<<20 {
 		add("%s has less than 1 GB of memory.", target.Name)
 	}
-	if h := s.home(); h.Copy != nil && *h.Copy == target.ID {
+	if slices.Contains(s.home().Copies, target.ID) {
 		c.CopyThere = true
 		add("%s still keeps a copy of Servera from before. Delete it first.", target.Name)
 	}
@@ -303,6 +310,7 @@ func (s *Server) endHomeMove(ctx context.Context, attempt, state, why string) {
 	if _, err := s.changeHomeMove(ctx, attempt, func(m *homeMoveRecord) {
 		now := time.Now().UTC()
 		m.State, m.Error, m.EndedAt, m.WaitsFor, m.Detail, m.Percent = state, why, &now, nil, "", 0
+		m.Left = state != homeMoveDone
 		if state == homeMoveDone {
 			m.Step = "done"
 		}
@@ -310,6 +318,38 @@ func (s *Server) endHomeMove(ctx context.Context, attempt, state, why string) {
 		s.log.Error("end the move of the home", "err", err)
 	}
 	s.deployer.kick()
+	go s.tendHomeMove(ctx)
+}
+
+// Silence of the mover this long means that it is gone: it reports every few seconds, and starts
+// again by itself after a restart of its server.
+const homeMoverSilence = 15 * time.Minute
+
+// tendHomeMove looks after a move that nobody reports on any more, and after what an ended one left
+// on the other server. It runs every minute.
+func (s *Server) tendHomeMove(ctx context.Context) {
+	m, there, err := s.homeMove(ctx)
+	if err != nil || !there {
+		return
+	}
+	switch {
+	case m.State == homeMoveRunning && time.Since(m.UpdatedAt) > homeMoverSilence && time.Since(s.startedAt) > homeMoverSilence:
+		if s.home().Term >= m.Term { // Servera has moved; the old server went away before it could say so
+			s.endHomeMove(ctx, m.Attempt, homeMoveDone, "")
+			return
+		}
+		s.endHomeMove(ctx, m.Attempt, homeMoveFailed, "the move went silent on "+m.FromName)
+	case m.State != homeMoveRunning && m.Left && s.home().Term < m.Term && s.hub.Online(m.ToID):
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		if err := s.hub.RequestOK(ctx, m.ToID, protocol.RequestHomeCopy, protocol.HomeCopyRequest{Attempt: m.Attempt}, nil, nil); err != nil {
+			s.log.Warn("take away what the move left", "node", m.ToName, "err", err)
+			return
+		}
+		if _, err := s.changeHomeMove(ctx, m.Attempt, func(m *homeMoveRecord) { m.Left = false }); err != nil {
+			s.log.Warn("take away what the move left", "err", err)
+		}
+	}
 }
 
 func (s *Server) cancelHomeMove(w http.ResponseWriter, r *http.Request) {
@@ -318,12 +358,24 @@ func (s *Server) cancelHomeMove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !there || m.State != homeMoveRunning || !slices.Contains([]string{"check", "prepare", "hold"}, m.Step) {
+	late := !there
+	if there {
+		_, err = s.changeHomeMove(r.Context(), m.Attempt, func(m *homeMoveRecord) {
+			if late = m.State != homeMoveRunning || !slices.Contains([]string{"check", "prepare", "hold"}, m.Step); !late {
+				m.State = homeMoveCancelled // under the lock the mover's go-ahead is given under
+			}
+		})
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if late {
 		writeError(w, http.StatusConflict, "there is no move that can be cancelled now")
 		return
 	}
 	s.audit(r, nil, "home.move.cancel", "node", &m.ToID, nil)
-	s.endHomeMove(r.Context(), m.Attempt, homeMoveCancelled, "")
+	s.endHomeMove(context.WithoutCancel(r.Context()), m.Attempt, homeMoveCancelled, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -352,9 +404,9 @@ func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
 	case m.State == homeMoveCancelled || m.State == homeMoveFailed:
 		out.Cancelled = true
 	case in.Error != "":
-		s.endHomeMove(r.Context(), m.Attempt, homeMoveFailed, in.Error)
+		s.endHomeMove(context.WithoutCancel(r.Context()), m.Attempt, homeMoveFailed, in.Error)
 	case in.Step == "done":
-		s.endHomeMove(r.Context(), m.Attempt, homeMoveDone, "")
+		s.endHomeMove(context.WithoutCancel(r.Context()), m.Attempt, homeMoveDone, "")
 	default:
 		var waits []string
 		if in.Hold {
@@ -371,9 +423,13 @@ func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := s.changeHomeMove(r.Context(), m.Attempt, func(m *homeMoveRecord) {
 			if m.State != homeMoveRunning {
+				out = protocol.HomeMoverAnswer{Cancelled: true, Term: out.Term}
 				return
 			}
 			m.Step, m.WaitsFor = in.Step, waits
+			if in.Hold && len(waits) == 0 {
+				m.Step = "switch" // with this answer the mover stops Servera: too late to cancel
+			}
 			if in.Detail != "" {
 				m.Detail, m.Percent = in.Detail, max(in.Percent, m.Percent)
 			}
@@ -397,8 +453,13 @@ func (s *Server) deleteHomeCopy(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
 		return
 	}
-	h := s.home()
-	if h.Copy == nil {
+	n, err := s.nodeFromURL(r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	id := n.ID
+	if !slices.Contains(s.home().Copies, id) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -408,25 +469,54 @@ func (s *Server) deleteHomeCopy(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	if err := s.hub.RequestOK(ctx, *h.Copy, protocol.RequestHomeCopy, protocol.HomeCopyRequest{Delete: true}, nil, nil); err != nil {
+	if err := s.hub.RequestOK(ctx, id, protocol.RequestHomeCopy, protocol.HomeCopyRequest{Delete: true}, nil, nil); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.audit(r, nil, "home.copy.delete", "node", h.Copy, nil)
-	if err := s.forgetHomeCopy(r.Context()); err != nil {
+	s.audit(r, nil, "home.copy.delete", "node", &id, nil)
+	if err := s.changeHome(r.Context(), func(h *homeSetting) { h.Copies = withoutNode(h.Copies, id) }); err != nil {
 		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) forgetHomeCopy(ctx context.Context) error {
+func (s *Server) changeHome(ctx context.Context, change func(*homeSetting)) error {
+	s.homeMoveMu.Lock()
+	defer s.homeMoveMu.Unlock()
 	h := s.home()
-	h.Copy = nil
+	change(&h)
 	if err := s.store.SetSetting(ctx, settingHome, h); err != nil {
 		return err
 	}
 	s.homeNow.Store(&h)
+	return nil
+}
+
+func withoutNode(in []uuid.UUID, id uuid.UUID) []uuid.UUID {
+	return slices.DeleteFunc(slices.Clone(in), func(v uuid.UUID) bool { return v == id })
+}
+
+// forgetFormerHome: a server that was removed is where nothing of the home leads any more.
+func (s *Server) forgetFormerHome(ctx context.Context, node uuid.UUID) error {
+	if h := s.home(); h.Term > 0 {
+		if err := s.changeHome(ctx, func(h *homeSetting) {
+			h.Copies, h.Former = withoutNode(h.Copies, node), withoutNode(h.Former, node)
+			if h.TCPNode != nil && *h.TCPNode == node {
+				h.TCPNode = nil
+			}
+		}); err != nil {
+			return err
+		}
+	}
+	if d := s.doorNow.Load(); d != nil && d.Node != nil && *d.Node == node {
+		next := *d
+		next.Node = nil
+		if err := s.store.SetSetting(ctx, settingDoor, next); err != nil {
+			return err
+		}
+		s.doorNow.Store(&next)
+	}
 	return nil
 }
 

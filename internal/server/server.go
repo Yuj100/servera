@@ -152,6 +152,7 @@ type Server struct {
 	doorNow        atomic.Pointer[doorSetting]
 	homeNow        atomic.Pointer[homeSetting] // which home this is (ADR 0115)
 	homeMoveMu     sync.Mutex                  // one change of the stored move at a time
+	startedAt      time.Time                   // when this control plane started
 	holdUntil      atomic.Int64                // nothing long starts before then (Unix ns)
 	longRequests   atomic.Int64                // requests under way that start long work
 	stop           context.CancelCauseFunc     // ends Run
@@ -221,7 +222,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 		githubAPI = strings.TrimSuffix(cfg.GitHubAPIURL, "/")
 	}
 	s := &Server{cfg: cfg, log: log, store: NewStore(pool, box), web: web, loginLimiter: newLimiter(10, time.Minute), inviteLimiter: newLimiter(30, time.Hour),
-		logQueue: make(chan []protocol.ShippedLog, 1000)}
+		logQueue: make(chan []protocol.ShippedLog, 1000), startedAt: time.Now()}
 	s.store.subnetReuseAfter = cfg.SubnetReuseAfter
 	s.hub = newHub(s)
 	s.deployer = newDeployer(s)

@@ -49,11 +49,12 @@ type receiver struct {
 
 // receiverState is kept on disk: a receiver that restarts knows what it has begun.
 type receiverState struct {
-	Attempt string `json:"attempt"`
-	Staged  bool   `json:"staged"`          // something of the home has been made here
-	Term    int64  `json:"term,omitempty"`  // set when the database has the new term
-	Ready   bool   `json:"ready,omitempty"` // the new control plane stands ready
-	Gone    bool   `json:"gone,omitempty"`  // it was let go: nothing is ever taken away any more
+	Attempt string    `json:"attempt"`
+	Staged  bool      `json:"staged"`          // something of the home has been made here
+	Term    int64     `json:"term,omitempty"`  // set when the database has the new term
+	Ready   bool      `json:"ready,omitempty"` // the new control plane stands ready
+	Gone    bool      `json:"gone,omitempty"`  // it was let go: nothing is ever taken away any more
+	GoneAt  time.Time `json:"goneAt,omitzero"`
 }
 
 func (v *receiver) stagedEnv() string     { return filepath.Join(homeStateDir, "env") }
@@ -130,6 +131,23 @@ func (r *Runtime) dropStaged(ctx context.Context, dir string) error {
 
 // HomeCopy says what an old home still keeps on this server, and deletes it when asked.
 func (r *Runtime) HomeCopy(ctx context.Context, req protocol.HomeCopyRequest) (*protocol.HomeCopy, error) {
+	dir, err := r.installDir(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Attempt != "" {
+		var last receiverState
+		if b, err := os.ReadFile(filepath.Join(homeStateDir, "receiver.json")); err == nil {
+			_ = json.Unmarshal(b, &last)
+		}
+		if last.Attempt != req.Attempt || !last.Staged || last.Gone {
+			return &protocol.HomeCopy{}, nil
+		}
+		return &protocol.HomeCopy{}, r.dropStaged(ctx, dir)
+	}
+	if env, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil && envValue(string(env), "SERVERA_SERVER_IMAGE") != "" {
+		return nil, errors.New("this server runs Servera itself")
+	}
 	// The home itself runs its database here; a former one does not.
 	if insp, err := r.docker.ContainerInspect(ctx, "servera-db", client.ContainerInspectOptions{}); err == nil && insp.Container.State != nil && insp.Container.State.Running {
 		return nil, errors.New("this server runs Servera itself")
@@ -238,6 +256,7 @@ func HomeReceiveMain(ctx context.Context, rt *Runtime, version string, log *slog
 		}
 	}
 	go func() { <-ctx.Done(); srv.Close() }()
+	go v.finishAlone(ctx)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -604,7 +623,7 @@ func (v *receiver) letGo(ctx context.Context, _ *http.Request) (any, error) {
 		return nil, errors.New("the new home is not ready")
 	}
 	if !v.st.Gone {
-		v.st.Gone = true
+		v.st.Gone, v.st.GoneAt = true, time.Now().UTC()
 		if err := v.keep(); err != nil {
 			return nil, err
 		}
@@ -640,6 +659,29 @@ func (v *receiver) letGo(ctx context.Context, _ *http.Request) (any, error) {
 		}
 	}
 	return nil, errors.New("the new home does not answer yet")
+}
+
+// finishAlone ends the work here when the old home's server is gone for good right after letting this
+// one go: the home would run, with its own agent still asking for the old one.
+func (v *receiver) finishAlone(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		v.mu.Lock()
+		if v.st.Gone && time.Since(v.st.GoneAt) > 10*time.Minute {
+			_, err := v.letGo(ctx, nil)
+			if err == nil {
+				_, err = v.finish(ctx, nil)
+			}
+			v.log.Warn("the old home went silent: finishing without it", "err", err)
+		}
+		v.mu.Unlock()
+	}
 }
 
 // finish starts the rest of the home's stack, this server's agent last: it knew the home by its old

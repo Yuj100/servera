@@ -428,6 +428,8 @@ func (c ServiceConfig) Validate() error {
 	case SourceImage:
 		if !imageRe.MatchString(c.Source.Image) {
 			errs = append(errs, errors.New("source.image is not a valid image reference"))
+		} else if ImageByID(c.Source.Image) {
+			errs = append(errs, ErrImageByID)
 		}
 	case SourceCode:
 		if !slices.Contains(Runtimes, c.Source.Runtime) {

@@ -35,8 +35,10 @@ func decidesWhatRuns(path string) bool {
 // mayConfigure refuses settings the caller may not give a service, whichever way they come: saved in its
 // settings, copied from another environment, or put back.
 func (s *Server) mayConfigure(r *http.Request, sv Service, cur, next model.ServiceConfig) error {
-	if next.Source.Type == model.SourceImage && othersBuiltImage(next.Source.Image, sv.ID) {
-		return validationError{errOthersImage}
+	if next.Source.Type == model.SourceImage {
+		if err := mayRunImage(next.Source.Image, sv.ID); err != nil {
+			return validationError{err}
+		}
 	}
 	var why error
 	switch {

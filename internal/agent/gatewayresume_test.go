@@ -53,6 +53,8 @@ func TestFunctionsAnswerAfterTheAgentRestarted(t *testing.T) {
 			woken.Add(1)
 			asleep.Store(false)
 			say(204, "")
+		case path == "images/json":
+			say(200, `[]`)
 		case path == "images/create":
 			pulling <- struct{}{}
 			<-pulled

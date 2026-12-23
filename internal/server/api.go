@@ -2151,7 +2151,7 @@ func (s *Server) cancelDeployment(w http.ResponseWriter, r *http.Request) {
 // deploymentLogs streams build and deploy logs as server-sent events until the
 // deployment reaches a final state.
 func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
-	d, _, err := s.deploymentFromURL(r, "viewer")
+	d, sv, err := s.deploymentFromURL(r, "viewer")
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2176,6 +2176,8 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	r, stop := s.whileAllowed(r, &sv.ProjectID, "viewer")
+	defer stop()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")

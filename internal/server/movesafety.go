@@ -44,12 +44,13 @@ func sameArch(a, b Node) bool {
 // probeImage asks a server to get an image (pulling it, unless it is pinned and already there) and
 // say whether it can run it, before anything depends on it. Nil when it can.
 func (s *Server) probeImage(ctx context.Context, sv Service, node Node, ref string) error {
+	ref = model.NamedImage(ref)
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, sv.ID), ref)
 	pctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	var res protocol.InspectImageResult
 	if err := s.hub.RequestOK(pctx, node.ID, protocol.RequestInspectImage,
-		protocol.InspectImageRequest{Image: ref, Pull: !strings.Contains(ref, "@"), PullAuth: auth}, nil, &res); err != nil {
+		protocol.InspectImageRequest{Image: ref, ServiceID: sv.ID.String(), Pull: !strings.Contains(ref, "@"), PullAuth: auth}, nil, &res); err != nil {
 		return err
 	}
 	// Agents before v0.1.0-rc.33 do not check the processor themselves.

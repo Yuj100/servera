@@ -52,7 +52,11 @@ replaces the generated one, and then the single-page app setting is yours to add
 - **Cache mounts are per service.** `RUN --mount=type=cache,target=/root/.npm` works as usual, and
   the cache is kept between builds of the same service. Servera prefixes the cache id with the
   service, so two services never share or overwrite each other's caches; you do not need to set
-  `id=` yourself (an `id=` you set is kept, under the same prefix).
+  `id=` yourself (an `id=` you set is kept, under the same prefix). Variables work anywhere in the
+  mount. A variable named `BUILDKIT_CACHE_MOUNT_NS` has no effect: Servera sets it.
+- **Layers of `RUN` steps are per service too.** A step that did not change is not run again when the
+  same service builds again. Another service with the same Dockerfile runs it once for itself; base
+  images are shared.
 - **`# syntax=` lines are ignored.** Builds use the Dockerfile frontend bundled with BuildKit, which
   supports current Dockerfile syntax (heredocs, `RUN --mount`, `COPY --link`, and so on). Experimental
   `1-labs` features are not available.

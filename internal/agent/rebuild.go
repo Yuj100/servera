@@ -104,7 +104,8 @@ func (r *Runtime) PGRebuild(ctx context.Context, req protocol.PGRebuildRequest, 
 	}
 
 	logf("system", "Pulling "+req.Image)
-	if err := r.ensureImage(ctx, req.Image); err != nil {
+	image, err := r.serviceImage(ctx, req.Image, "", "")
+	if err != nil {
 		return nil, err
 	}
 	name := req.Container + "-rebuild"
@@ -114,7 +115,7 @@ func (r *Runtime) PGRebuild(ctx context.Context, req protocol.PGRebuildRequest, 
 		start += " -c " + a
 	}
 	cfg := &container.Config{
-		Image: req.Image,
+		Image: image,
 		Env: []string{"POSTGRES_USER=" + user, "POSTGRES_PASSWORD=" + env["POSTGRES_PASSWORD"], "POSTGRES_DB=" + db,
 			"PGDATA=" + req.PGData, "POSTGRES_INITDB_ARGS=" + req.InitDBArgs},
 		Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{start},

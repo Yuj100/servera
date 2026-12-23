@@ -533,6 +533,16 @@ func (s *Store) CreateSession(ctx context.Context, idHash []byte, userID uuid.UU
 	return err
 }
 
+// sessionStands reports whether the user is still signed in through the session, without using it. A
+// nil idHash asks for any session that is there since before.
+func (s *Store) sessionStands(ctx context.Context, userID uuid.UUID, idHash []byte, before time.Time) (bool, error) {
+	var stands bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+		WHERE s.user_id=$1 AND s.expires_at > now() AND CASE WHEN $2::bytea IS NULL THEN s.created_at <= $3 ELSE s.id_hash=$2 END)`,
+		userID, idHash, before).Scan(&stands)
+	return stands, err
+}
+
 const sessionTouchInterval = time.Minute
 
 // SessionUser returns the user of a valid session and slides its expiry, never past maxAge
@@ -596,10 +606,14 @@ func (s *Store) UserWorkspaces(ctx context.Context, userID uuid.UUID) ([]Workspa
 	})
 }
 
+// What a person may do is decided by these three alone, so a deactivated account has no role anywhere,
+// also where no session is asked first: a protected domain, a stream already open (ADR 0073).
+
 // ProjectRole returns the user's role on the project's workspace.
 func (s *Store) ProjectRole(ctx context.Context, userID, projectID uuid.UUID) (string, error) {
 	var role string
 	err := s.db.QueryRow(ctx, `SELECT m.role FROM projects p JOIN workspace_members m ON m.workspace_id=p.workspace_id
+		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
 		WHERE p.id=$1 AND p.deleted_at IS NULL AND m.user_id=$2`, projectID, userID).Scan(&role)
 	return role, mapErr(err)
 }
@@ -607,13 +621,15 @@ func (s *Store) ProjectRole(ctx context.Context, userID, projectID uuid.UUID) (s
 // IsAdmin reports whether the user administers the installation (ADR 0042).
 func (s *Store) IsAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
 	var admin bool
-	err := s.db.QueryRow(ctx, `SELECT admin FROM users WHERE id=$1`, userID).Scan(&admin)
+	err := s.db.QueryRow(ctx, `SELECT admin AND disabled_at IS NULL FROM users WHERE id=$1`, userID).Scan(&admin)
 	return admin, mapErr(err)
 }
 
+// WorkspaceRole returns the user's role on the workspace.
 func (s *Store) WorkspaceRole(ctx context.Context, userID, workspaceID uuid.UUID) (string, error) {
 	var role string
 	err := s.db.QueryRow(ctx, `SELECT m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
+		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
 		WHERE m.workspace_id=$1 AND m.user_id=$2 AND w.deleted_at IS NULL`, workspaceID, userID).Scan(&role)
 	return role, mapErr(err)
 }

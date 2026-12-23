@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/base64"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/moby/buildkit/solver/pb"
+	"github.com/opencontainers/go-digest"
+	specs "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/railwayapp/railpack/buildkit"
+	"github.com/railwayapp/railpack/core/plan"
 
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -83,17 +90,96 @@ func TestCredentialScope(t *testing.T) {
 	}
 }
 
-func TestIsolateCacheMounts(t *testing.T) {
-	in := "FROM node\n" +
-		"RUN --mount=type=cache,target=/root/.npm npm ci\n" +
-		"RUN --mount=type=cache,id=shared,target=/x --mount=type=secret,id=TOKEN make\n" +
-		"RUN --mount=type=bind,source=.,target=/src true\n"
-	want := "FROM node\n" +
-		"RUN --mount=type=cache,target=/root/.npm,id=servera-svc/root/.npm npm ci\n" +
-		"RUN --mount=type=cache,id=servera-svc/shared,target=/x --mount=type=secret,id=TOKEN make\n" +
-		"RUN --mount=type=bind,source=.,target=/src true\n"
-	if got := string(isolateCacheMounts([]byte(in), "servera-svc")); got != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+// A service's variable cannot choose the frontend either: it would read the Dockerfile its own way.
+func TestDockerfileAttrs(t *testing.T) {
+	attrs := dockerfileAttrs("Dockerfile", "linux/amd64", "servera-svc", map[string]string{"A": "b", "BUILDKIT_CACHE_MOUNT_NS": "x"})
+	for k, want := range map[string]string{"filename": "Dockerfile", "platform": "linux/amd64", "build-arg:A": "b",
+		"build-arg:BUILDKIT_CACHE_MOUNT_NS": "servera-svc", "cmdline": "servera", "add-hosts": "servera-svc=127.0.0.1",
+		"label:" + buildLabel: "servera-svc"} {
+		if attrs[k] != want {
+			t.Errorf("%s = %q, want %q", k, attrs[k], want)
+		}
+	}
+}
+
+// Two services with the same source have no command of a Railpack build in common; the base image they
+// do.
+func TestScopeSteps(t *testing.T) {
+	p := plan.NewBuildPlan()
+	p.Secrets = []string{"TOKEN"}
+	p.Caches["npm"] = &plan.Cache{Directory: "/root/.npm", Type: plan.CacheTypeShared}
+	install := plan.NewStep("install")
+	install.Inputs = []plan.Layer{plan.NewImageLayer("debian:13")}
+	install.Caches = []string{"npm"}
+	install.Secrets = []string{"TOKEN"}
+	install.Commands = []plan.Command{plan.NewExecCommand("npm ci"), plan.NewExecCommand("npm test")}
+	p.AddStep(*install)
+	p.Deploy.Base = plan.NewImageLayer("debian:13")
+	p.Deploy.Inputs = []plan.Layer{plan.NewStepLayer("install", plan.NewIncludeFilter([]string{"/app"}))}
+
+	platform := specs.Platform{OS: "linux", Architecture: "amd64"}
+	build := func(scope string) (steps, others map[digest.Digest]bool) {
+		// The same cache key for both: BuildKit leaves it out when it looks for a layer.
+		state, _, err := buildkit.ConvertPlanToLLB(p, buildkit.ConvertPlanOptions{BuildPlatform: platform, SecretsHash: "x", CacheKey: "k"})
+		must(t, err)
+		def, err := state.Marshal(t.Context(), platformConstraint(platform))
+		must(t, err)
+		named := 0
+		for _, md := range def.Metadata {
+			if md.Description["llb.customname"] != "" {
+				named++
+			}
+		}
+		must(t, scopeSteps(def, scope))
+		steps, others = map[digest.Digest]bool{}, map[digest.Digest]bool{}
+		for i, dt := range def.Def {
+			var op pb.Op
+			must(t, op.Unmarshal(dt))
+			d := digest.FromBytes(dt)
+			for _, in := range op.Inputs {
+				if !steps[digest.Digest(in.Digest)] && !others[digest.Digest(in.Digest)] {
+					t.Errorf("step %d has an input that is not in the build", i)
+				}
+			}
+			if _, ok := def.Metadata[d]; !ok {
+				t.Errorf("step %d lost its metadata", i)
+			} else if def.Metadata[d].Description["llb.customname"] != "" {
+				named--
+			}
+			exec := op.GetExec()
+			if exec == nil {
+				others[d] = true
+				continue
+			}
+			steps[d] = true
+			if hosts := exec.Meta.ExtraHosts; len(hosts) != 1 || hosts[0].Host != scope {
+				t.Errorf("%q has the hosts %v", exec.Meta.Args, hosts)
+			}
+		}
+		if named != 0 {
+			t.Errorf("%d steps lost their names", named)
+		}
+		return steps, others
+	}
+	stepsA, othersA := build("servera-a")
+	stepsB, othersB := build("servera-b")
+	again, _ := build("servera-a")
+	if len(stepsA) < 3 || !maps.Equal(stepsA, again) {
+		t.Errorf("a service's own steps change from build to build: %v, then %v", stepsA, again)
+	}
+	shared := 0
+	for d := range stepsA {
+		if stepsB[d] {
+			t.Errorf("the services share the command %s", d)
+		}
+	}
+	for d := range othersA {
+		if othersB[d] {
+			shared++
+		}
+	}
+	if shared == 0 {
+		t.Error("the services do not share the base image")
 	}
 }
 

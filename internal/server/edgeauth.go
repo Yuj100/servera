@@ -39,6 +39,18 @@ type edgeToken struct {
 	User   uuid.UUID `json:"u"`
 	Expiry int64     `json:"e"`
 	Path   string    `json:"p,omitempty"` // grant: where to go back to
+	// Session is the dashboard session (its hash) it came from and ends with. Cookies made before
+	// v0.1.0-rc.46 have none.
+	Session []byte `json:"s,omitempty"`
+}
+
+// made is when the token was sealed.
+func (t edgeToken) made() time.Time {
+	ttl := edgeAccessTTL
+	if t.Kind == "grant" {
+		ttl = edgeGrantTTL
+	}
+	return time.Unix(t.Expiry, 0).Add(-ttl)
 }
 
 func edgeAAD(kind string) []byte { return []byte("edge-" + kind) }
@@ -93,6 +105,13 @@ func useGrant(value string) bool {
 	}
 	usedGrants.seen[value] = now.Add(edgeGrantTTL + time.Second)
 	return true
+}
+
+// letsPass says whether the holder of a grant or cookie gets through: still signed in where it came
+// from, which is asked every time, and able to see the project of the protected domain.
+func (s *Server) letsPass(ctx context.Context, t edgeToken, d Domain) bool {
+	stands, err := s.store.sessionStands(ctx, t.User, t.Session, t.made())
+	return err == nil && stands && s.mayPass(ctx, t.User, d)
 }
 
 // mayPass says whether the user can see the project of the protected domain.
@@ -153,18 +172,18 @@ func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.Parse(uri); err == nil && u.Path == edgeAuthPath {
 		token := u.Query().Get("token")
 		g, ok := s.openEdgeToken("grant", host, token)
-		if !ok || !s.mayPass(r.Context(), g.User, d) || !useGrant(token) {
+		if !ok || !s.letsPass(r.Context(), g, d) || !useGrant(token) {
 			http.Error(w, "This sign-in link has expired. Open the address again.\n", http.StatusForbidden)
 			return
 		}
-		access := s.sealEdgeToken(edgeToken{Kind: "access", Host: host, User: g.User, Expiry: time.Now().Add(edgeAccessTTL).Unix()})
+		access := s.sealEdgeToken(edgeToken{Kind: "access", Host: host, User: g.User, Session: g.Session, Expiry: time.Now().Add(edgeAccessTTL).Unix()})
 		http.SetCookie(w, &http.Cookie{Name: edgeCookie, Value: access, Path: "/", HttpOnly: true, Secure: secure,
 			SameSite: http.SameSiteLaxMode, MaxAge: int(edgeAccessTTL.Seconds())})
 		http.Redirect(w, r, safePath(g.Path), http.StatusFound)
 		return
 	}
 	if c, err := r.Cookie(edgeCookie); err == nil {
-		if t, ok := s.openEdgeToken("access", host, c.Value); ok && s.mayPass(r.Context(), t.User, d) {
+		if t, ok := s.openEdgeToken("access", host, c.Value); ok && s.letsPass(r.Context(), t, d) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -219,7 +238,8 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 			port = ":" + p
 		}
 	}
-	grant := s.sealEdgeToken(edgeToken{Kind: "grant", Host: host, User: p.UserID, Expiry: time.Now().Add(edgeGrantTTL).Unix(), Path: path})
+	grant := s.sealEdgeToken(edgeToken{Kind: "grant", Host: host, User: p.UserID, Session: currentSessionHash(r),
+		Expiry: time.Now().Add(edgeGrantTTL).Unix(), Path: path})
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, scheme+host+port+edgeAuthPath+"?"+url.Values{"token": {grant}}.Encode(), http.StatusFound)
 }

@@ -674,7 +674,7 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestInspectImage:
 		var p protocol.InspectImageRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.InspectImage(ctx, p.Image, p.Pull, p.PullAuth, logf)
+			data, err = a.runtime.InspectImage(ctx, p, logf)
 		}
 	case protocol.RequestExecTTY:
 		var p protocol.ExecTTYRequest

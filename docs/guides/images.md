@@ -114,6 +114,9 @@ project admin, in its settings and through **Sync** alike.
 
 ## What to know
 
+- **A name, not an ID:** an image source is a name such as `nginx:1.29`, with a digest if you like
+  (`nginx@sha256:…`). An image's ID (`sha256:…`, or the digits `docker images` prints) is refused, and
+  so is an image Servera built for another service: deploy that service's source instead.
 - **A deleted image:** a registry that deletes an old image makes its digest impossible to pull. A
   move to a server that does not have it then fails with that error, instead of quietly running
   another version: **Update** moves the service to the tag's current image.

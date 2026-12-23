@@ -145,7 +145,8 @@ func (r *Runtime) PrepareFunction(ctx context.Context, image, pullAuth string, f
 	if r.fn.isReady(vol) {
 		return vol, false, nil
 	}
-	if err := r.ensureImageAuth(ctx, image, pullAuth); err != nil {
+	image, err := r.serviceImage(ctx, image, pullAuth, "")
+	if err != nil {
 		return "", false, err
 	}
 	if _, err := r.docker.VolumeInspect(ctx, vol, client.VolumeInspectOptions{}); err == nil {

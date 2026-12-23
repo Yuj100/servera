@@ -756,6 +756,8 @@ func (s *Server) runtimeLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	r, stop := s.whileAllowed(r, &sv.ProjectID, "viewer")
+	defer stop()
 	s.streamRuntimeLogs(w, r, fl, sv.ID, env.ID, tail)
 }
 

@@ -208,9 +208,10 @@ Cloudflare account.
 
 | Path | Contents |
 |---|---|
-| `/opt/servera/.env` | configuration and secrets |
+| `/opt/servera/.env` | configuration and secrets ([replacing them](disaster-recovery.md#replacing-the-installations-secrets)) |
 | `/opt/servera/compose.yaml`, `caddy.json` | stack definition (replaced on upgrade) |
 | `/opt/servera/src` | source used to build the images |
+| `/opt/servera/upgrade.sh`, `rotate-secrets.sh` | [updates](upgrading.md), and new secrets |
 | `/var/lib/servera/backups` | the backups of this server (copies elsewhere are separate) |
 | Docker volumes `servera-*` | control-plane database, certificates, build cache, CLI uploads (`servera-server-data`, kept 14 days) |
 | Docker volumes `servera-vol-*` | your services' volumes |

@@ -135,6 +135,12 @@ while you know your password ([Passkeys](#passkeys)).
 Both are in the Activity Log. There is no reset by email: an installation has no mail server it can
 count on.
 
+## When a copy of the server's secrets got lost
+
+A new password does not help when somebody has a copy of `/opt/servera/.env`, or an administrator with
+a shell on the server leaves. One command gives the installation new secrets and signs everyone out:
+[replacing the installation's secrets](disaster-recovery.md#replacing-the-installations-secrets).
+
 ## Tests
 
 ```bash

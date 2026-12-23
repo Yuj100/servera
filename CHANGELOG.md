@@ -15,6 +15,15 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **New secrets for the installation.** After a lost laptop with a copy of `.env`, or when an
+  administrator leaves, `sudo /opt/servera/rotate-secrets.sh` on the server Servera runs on replaces
+  the secret key, with everything that is encrypted with it, the password of Servera's database, the
+  server's token and the storage's tokens. It can sign everyone out too. Your apps keep running, and
+  the dashboard is away for about a minute. What is left for you to change, it lists at the end.
+  ([guide](docs/guides/disaster-recovery.md#replacing-the-installations-secrets))
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

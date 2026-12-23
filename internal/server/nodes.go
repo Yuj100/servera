@@ -171,7 +171,7 @@ func (s *Server) rotateNodeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if n.Name == s.cfg.BootstrapNodeName {
 		// Its token comes from SERVERA_NODE_TOKEN and is applied again at every start.
-		writeError(w, http.StatusConflict, "the control plane's server takes its token from SERVERA_NODE_TOKEN in /opt/servera/.env: change it there and re-run the installer")
+		writeError(w, http.StatusConflict, "the control plane's server takes its token from SERVERA_NODE_TOKEN in /opt/servera/.env: sudo /opt/servera/rotate-secrets.sh there replaces it")
 		return
 	}
 	tok, hash := newToken("srvnode_")

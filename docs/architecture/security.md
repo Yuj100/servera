@@ -58,6 +58,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
 - Rotating a node's token or removing the node disconnects its agent immediately. Uploaded source
   is served only to the node building it.
 - Variables and frozen deployment environments are encrypted with AES-256-GCM, bound to their row id.
+- The installation's own secrets, the key of that encryption among them, can be replaced with one
+  command on the server ([guide](../guides/disaster-recovery.md#replacing-the-installations-secrets),
+  [ADR 0116](../adr/0116-replacing-the-installations-secrets.md)).
 - The audit log records who changed what, never secret values.
 - Outbound requests to user-chosen URLs (webhooks, notification channels, Git polling) refuse
   loopback, private, link-local and CGNAT addresses at connection time, ignore proxy variables and

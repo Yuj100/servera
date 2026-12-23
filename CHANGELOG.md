@@ -78,6 +78,9 @@ secrets with the new command below, and make your API tokens again.
 - **OpenList template.** Your cloud drives in one file list and over WebDAV: S3, Google Drive,
   OneDrive and many more, a Servera bucket among them. Its admin is created with a generated
   password before it serves, so its setup page is never open to strangers.
+- **RSSHub template.** RSS feeds for thousands of sites that do not offer one, to read in the Miniflux
+  or FreshRSS template, in one step: RSSHub with its cache, and a browser inside for the sites that
+  need one. Feeds ask for a generated key, so strangers cannot use your instance.
 
 ### Fixed
 

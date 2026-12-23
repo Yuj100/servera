@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronDown, ChevronUp, Download, Ellipsis, Undo2 } from 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Page } from '@/components/Page'
+import { CodeArea } from '@/components/code/CodeField'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -269,20 +270,12 @@ function FieldEditor({ label, value, json, onDone }: { label: string; value: str
     el?.focus()
     el?.setSelectionRange(el.value.length, el.value.length)
   }, [])
-  useLayoutEffect(() => {
-    const el = field.current
-    if (!el) return
-    el.style.height = '0'
-    el.style.height = `${el.scrollHeight}px`
-  }, [draft])
   return (
-    <textarea
+    <CodeArea
       ref={field}
       data-escape
+      lang={json ? 'json' : 'text'}
       aria-label={label}
-      rows={1}
-      spellCheck={false}
-      autoComplete="off"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => end(draft, true)}
@@ -296,7 +289,8 @@ function FieldEditor({ label, value, json, onDone }: { label: string; value: str
         e.preventDefault()
         e.stopPropagation()
       }}
-      className="-mx-3 block max-h-[60vh] min-w-0 flex-1 resize-none overflow-y-auto rounded-xs bg-bg px-3 py-1.5 font-mono text-caption leading-5 shadow-[inset_0_0_0_1.5px_var(--change)] outline-none focus-visible:outline-none"
+      className="px-3 py-1.5 text-caption"
+      box="-mx-3 max-h-[60vh] min-w-0 flex-1 rounded-xs bg-bg shadow-[inset_0_0_0_1.5px_var(--change)]"
     />
   )
 }

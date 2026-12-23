@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/servera-build/servera/internal/ids"
 )
@@ -21,6 +22,37 @@ func TestTailBuffer(t *testing.T) {
 	short.WriteLine("done")
 	if short.String() != "done" {
 		t.Fatalf("got %q", short.String())
+	}
+}
+
+// An answer is often one long line: what comes after it does not push it out, and its end stays.
+func TestTailBufferKeepsTheEndOfALongLine(t *testing.T) {
+	const status = "HTTP 200 in 0.1 s"
+	for name, line := range map[string]string{
+		"longer than the limit": strings.Repeat("a", 69_997) + "end",
+		"of two-byte letters":   strings.Repeat("é", 35_000) + "end",
+		"of four-byte letters":  "a" + strings.Repeat("🙂", 17_500) + "end",
+		"just within the limit": strings.Repeat("a", cronOutputMax-10) + "end",
+	} {
+		b := newTailBuffer(cronOutputMax)
+		b.WriteLine("before")
+		b.WriteLine(line)
+		b.WriteLine("")
+		b.WriteLine(status)
+		got := b.String()
+		kept := strings.TrimSuffix(strings.TrimPrefix(got, "…"), "\n\n"+status)
+		if !strings.HasPrefix(got, "…") || !strings.HasSuffix(line, kept) || !utf8.ValidString(got) ||
+			len(got) > cronOutputMax+len("…") || len(got) < cronOutputMax-10 {
+			t.Errorf("%s: %d bytes, %.20q to %q", name, len(got), got, got[max(0, len(got)-40):])
+		}
+	}
+	// Once enough comes after it, it goes like any other line.
+	b := newTailBuffer(20)
+	for _, l := range []string{strings.Repeat("a", 50), "123456789", "123456789"} {
+		b.WriteLine(l)
+	}
+	if got := b.String(); got != "…\n123456789\n123456789" {
+		t.Errorf("got %q", got)
 	}
 }
 

@@ -31,7 +31,7 @@ import { FunctionRequests } from '../functions/FunctionActivity'
 import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
-import { problemOf, runningSince, runsWith, silentPort, waitsFor, type Problem } from './deployment'
+import { ONLY_BY_HAND, onlyByHand, problemOf, runningSince, runsWith, silentPort, waitsFor, type Problem } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { FixButton } from './FixButton'
 import { requestRate } from './requestRate'
@@ -158,7 +158,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
     if (away) return <LastHeard />
     if (word.busy) return going && <Under d={going} />
     if (state?.is === 'unknown') return <LastAnswer nodeId={d?.nodeId} />
-    if (schedule && serves(state)) return describeSchedule(schedule)
+    if (schedule && serves(state)) return onlyByHand(ctx.node, ctx.environment) ? ONLY_BY_HAND : describeSchedule(schedule)
     // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
     if (serverless && serves(state)) return running > 1 && `${running} instances`
     if (state?.is === 'online') return <Held since={d?.liveAt ?? d?.startedAt} />

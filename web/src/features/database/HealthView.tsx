@@ -5,6 +5,7 @@ import type { ProjectSearch } from '@/app/router'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, type Tone } from '@/components/Pane'
 import { StateLine } from '@/components/StateLine'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
@@ -137,7 +138,7 @@ function Detail({ f }: { f: DBFinding }) {
   if (!f.action?.startsWith('cancel:')) return f.detail
   return (
     <span className="line-clamp-5 font-mono" title={f.detail}>
-      {f.detail}
+      <Code lang="sql">{f.detail ?? ''}</Code>
     </span>
   )
 }

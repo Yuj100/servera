@@ -2,9 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import { Closer } from '@/components/Closer'
+import { Code } from '@/components/code/Code'
+import { CodeField } from '@/components/code/CodeField'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { Textarea } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { capital, latency, stopwatch } from '@/lib/format'
@@ -218,16 +219,13 @@ function Ask({ test: { request, setRequest, go, ready, waits, busy } }: { test: 
         </Button>
       </div>
       {request.method !== 'GET' && (
-        <Textarea
+        <CodeField
           aria-label="Body"
-          rows={4}
+          lang="value"
           value={request.body}
           onChange={(e) => setRequest({ ...request, body: e.target.value })}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
           placeholder='{"hello": "world"}'
-          className="max-h-72 min-h-[72px] font-mono [field-sizing:content]"
+          box="max-h-72 min-h-[72px]"
         />
       )}
     </form>
@@ -321,7 +319,7 @@ function Result({
               ))}
             </dl>
           )}
-          {body && <pre className="mt-3 font-mono text-caption leading-5 break-words whitespace-pre-wrap [tab-size:2]">{body}</pre>}
+          {body && <pre className="mt-3 font-mono text-caption leading-5 break-words whitespace-pre-wrap [tab-size:2]"><Code lang="output">{body}</Code></pre>}
           {a.truncated && <p className="mt-2 text-caption text-fg-muted">Cut at 256 KB.</p>}
         </>
       )}

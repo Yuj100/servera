@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
-import { asideOf, brokenNow, byWhom, canGoAnyway, imageName, isStopped, meantPublic, problemOf, reachOf, reasonOf, runsWith, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, whoOf, wordOf } from './deployment'
+import { asideOf, brokenNow, byWhom, canGoAnyway, imageName, isStopped, meantPublic, onlyByHand, problemOf, reachOf, reasonOf, runsWith, sendsRequest, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, whoOf, wordOf } from './deployment'
 
 const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
@@ -314,6 +314,12 @@ describe('its steps', () => {
     expect(read(deployment({ config: config({ deploy: { resources: {}, cronSchedule: '0 4 * * *' } }), startedAt: null, liveAt: at(40) }), [])).toEqual([['Build', 'done', 39]])
   })
 
+  test('what sends a request is pulled, and a directory sent over it is built', () => {
+    const request = config({ source: { type: 'http', autoDeploy: false }, deploy: { resources: {}, cronSchedule: '0 4 * * *' } })
+    const label = (source: Deployment['source']) => stepsOf(deployment({ config: request, source }), [])[0].label
+    expect([label({}), label({ upload: 'u1' })]).toEqual(['Pull', 'Build'])
+  })
+
   test('the ring stops where it ended', () => {
     const reach = (d: Deployment, lines: DeploymentLogLine[]) => reachOf(stepsOf(d, lines))
     const early = reach(failed('x', { startedAt: null, buildFinishedAt: null, buildStartedAt: null }), [])
@@ -347,7 +353,49 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'starting containers' }))).toBe('')
   const image = config({ source: { type: 'image', autoDeploy: false } })
   expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])
+  const request = config({ source: { type: 'http', autoDeploy: false } })
+  // A directory sent over a request is built.
+  expect([{}, { upload: 'u1' }].map((source) => wordOf(deployment({ status: 'building', config: request, source })).label)).toEqual(['Deploying', 'Building'])
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')
+})
+
+test('a request in a preview waits for a person', () => {
+  const preview = { preview: { number: 7 } } as unknown as Parameters<typeof onlyByHand>[1]
+  const http = config({ source: { type: 'http', autoDeploy: false } })
+  const node = (d: Partial<Deployment> | null, saved = http) => ({ config: saved, deployment: d && deployment({ config: http, source: {}, ...d }) })
+  expect([onlyByHand(node({}), preview), onlyByHand(node(null), preview), onlyByHand(node({}), {})]).toEqual([true, true, false])
+  // What runs counts: a directory deployed over it, or another source.
+  expect([onlyByHand(node({ source: { upload: 'u1' } }), preview), onlyByHand(node({ config: config() }), preview)]).toEqual([false, false])
+  expect(sendsRequest(node({}, config()))).toBe(true)
+})
+
+test('a request that cannot be sent leads to its variables, and not to an image it does not name', () => {
+  const http = { config: config({ source: { type: 'http', autoDeploy: false } }) }
+  expect(problemOf(failed('the header Authorization uses ${{TOKEN}}, which has a line break in it: a header is one line', http))).toEqual({
+    title: 'The request cannot be sent',
+    detail: 'The header Authorization uses ${{TOKEN}}, which has a line break in it: a header is one line.',
+    fix: { label: 'Edit Variables', tab: 'variables' },
+  })
+  // The sentences of requestCommand and wrongURL (internal/server/cronrequest.go).
+  for (const why of [
+    'the request uses ${{NOPE}}, which is not a variable of this service: add one under Variables and write ${{NAME}}',
+    'the request uses ${{KEY}} in its URL, with a space or a line break in the value: a URL has none',
+    'the request uses ${{BASE}} and ${{PATH}} in its URL, which is no http:// or https:// address once filled in',
+    'the request is too long once its variables are filled in: 140 KiB, and at most 127 KiB can be sent (each \' in it counts as four characters)',
+    'the header X-Key is empty once its variables are filled in',
+  ])
+    expect(problemOf(failed(why, http))).toMatchObject({ title: 'The request cannot be sent', fix: { label: 'Edit Variables', tab: 'variables' } })
+  expect(problemOf(failed('pull image: curlimages/curl:8 is private or does not exist', http))?.fix).toBeUndefined()
+})
+
+test('a body as long as a file is not listed whole', () => {
+  const body = config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', body: 'x'.repeat(5000) } } })
+  expect(settingsOf(body, body).find((s) => s.name === 'Body')?.value).toHaveLength(301)
+  const longer = config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', body: `${'x'.repeat(5000)}y` } } })
+  expect(settingsOf(longer, body).find((s) => s.name === 'Body')).toEqual({ name: 'Body', value: `…${'x'.repeat(20)}y`, now: `…${'x'.repeat(20)}` })
+  const command = 'echo a && '.repeat(50)
+  const started = config({ deploy: { resources: {}, startCommand: command } })
+  expect(settingsOf(started, started).find((s) => s.name === 'Start command')?.value).toBe(command)
 })
 
 test('its settings, and where today differs', () => {

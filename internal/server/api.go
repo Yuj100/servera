@@ -1390,6 +1390,8 @@ func defaultServiceName(src model.SourceConfig) string {
 		return name
 	case model.SourceCode:
 		return "function"
+	case model.SourceHTTP:
+		return "request"
 	}
 	return "service"
 }
@@ -1590,10 +1592,7 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	if cfg.Deploy.PageCheck == nil && !cur.Config.Deploy.ChecksPages() {
 		cfg.Deploy.PageCheck = cur.Config.Deploy.PageCheck
 	}
-	// The window belongs to the image: the next one does not update by itself because the last one did.
-	if cfg.Source.Type != model.SourceImage {
-		cfg.Source.AutoUpdate = nil
-	}
+	cfg.Source.DropFormer()
 	if err := cur.Config.GivesReservedName(cfg); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -2085,8 +2084,11 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	} else if inst, err := s.store.GetInstance(r.Context(), old.ServiceID, old.EnvironmentID); err == nil {
 		// A redeploy keeps the code of the old deployment but applies the current settings
 		// (replicas, start command, healthcheck…); variables are always resolved fresh.
-		cfg := inst.Config
-		cfg.Source = old.Config.Source
+		cfg, err := repeatConfig(old, inst.Config)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
 		d.Config, d.NodeID = cfg, inst.NodeID
 	}
 	audit := map[string]any{"from": old.ID.String()}

@@ -4,10 +4,13 @@ import {
   checkAmount,
   checkCPU,
   checkDomain,
+  checkHeaders,
   checkImage,
   checkInside,
   checkMemory,
   checkMountPath,
+  checkRequestSize,
+  checkRequestURL,
   checkStaticDir,
   checkUser,
   cpuText,
@@ -36,6 +39,19 @@ describe('what a field takes', () => {
     const port = wholeNumber(1, 65535)
     expect(port('3000')).toBeUndefined()
     for (const wrong of ['0', '65536', '30.5', '-1', '3e3', 'http']) expect(port(wrong)).toBe('Use a whole number from 1 to 65,535.')
+  })
+
+  it('takes a request as the server does', () => {
+    for (const url of ['https://api.example.com/jobs', 'http://api.servera.internal:8080', '${{URL}}/jobs', 'https://a.dev/${{ KEY }}']) expect(checkRequestURL(url)).toBeUndefined()
+    for (const wrong of ['', 'api.example.com', 'ftp://a.dev', 'https://', 'https://a.dev/a b', 'https://a.dev/a b/${{KEY}}']) expect(checkRequestURL(wrong)).toBeDefined()
+    expect(checkHeaders([])).toBeUndefined()
+    expect(checkHeaders(['Authorization: Bearer ${{TOKEN}}', 'X-Key:1'])).toBeUndefined()
+    expect(checkHeaders(['X-Key: 1', 'Bearer abc'])).toBe('Write “Bearer abc” as Name: value.')
+    expect(checkHeaders(['X-Key:'])).toBeDefined()
+    expect(checkHeaders(['a'.repeat(900)])!.length).toBeLessThan(80)
+    expect(checkRequestSize({ url: 'https://a.dev', body: 'x'.repeat(60_000) })).toBeUndefined()
+    // Bytes, not letters.
+    expect(checkRequestSize({ url: 'https://a.dev', headers: ['X-Key: 1'], body: 'ü'.repeat(33_000) })).toBeDefined()
   })
 
   it('refuses what the server would refuse', () => {

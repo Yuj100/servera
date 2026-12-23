@@ -1,9 +1,11 @@
 import { useId, useState, type ChangeEvent } from 'react'
+import { CodeField } from '@/components/code/CodeField'
 import { Button } from '@/components/ui/Button'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Form, Wanted } from '@/components/ui/Form'
-import { Field, Input, Select, Textarea } from '@/components/ui/Input'
+import { Field, Input, Select } from '@/components/ui/Input'
+import { cn } from '@/lib/cn'
 import { addRows, NONE } from './edits'
 import { refusal } from './problem'
 import { collectionId, toKeyWrite } from './redisEdits'
@@ -97,7 +99,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
         const box = { id: id + n, ...typing, value: first[n], onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setFirst((f) => ({ ...f, [n]: e.target.value })) }
         return (
           <Field key={n} label={label} htmlFor={id + n} wants={n !== 'value' && !first[n] && `Enter a ${label.toLowerCase()}`}>
-            {n === 'value' ? <Textarea rows={parts.length > 1 ? 3 : 5} {...box} /> : <Input inputMode={n === 'score' ? 'decimal' : undefined} {...box} />}
+            {n === 'value' ? <CodeField {...box} lang="value" box={cn('max-h-80', parts.length > 1 ? 'min-h-20' : 'min-h-30')} /> : <Input inputMode={n === 'score' ? 'decimal' : undefined} {...box} />}
           </Field>
         )
       })}

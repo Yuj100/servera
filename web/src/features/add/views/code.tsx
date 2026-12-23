@@ -1,5 +1,6 @@
 import { ArrowRight, Clock, Globe, GitBranch, Webhook } from 'lucide-react'
 import { LanguageMark } from '@/components/LanguageMark'
+import { repoProvider } from '@/lib/github'
 import type { FunctionRuntime } from '@/lib/types'
 import { findRepos } from '../find'
 import { ChoiceMark, Glyph, ImageMark } from '../marks'
@@ -46,8 +47,22 @@ export function starterView(text: string, { runtime }: At<'starter'>, w: World):
   return { ask: 'What should it do?', items: found.length ? found : [promptItem(`a ${runtime.name} function: ${text.trim()}`, w)] }
 }
 
+/** A whole address, or one whose https:// was left out. The private network has no certificates. */
+function readURL(text: string): string | undefined {
+  const typed = text.trim()
+  const url = /^https?:\/\//i.test(typed) ? typed : `${/^[\w.-]+\.internal(?:[:/]|$)/i.test(typed) ? 'http' : 'https'}://${typed}`
+  return /^https?:\/\/[^\s/]+[.:][^\s]+$/i.test(url) && URL.canParse(url) ? url : undefined
+}
+
+const requestItem = (url: string, w: World): Item => ({ id: 'request', mark: <Glyph of={Globe} />, verb: 'Call', name: url, act: () => w.go({ at: 'when', job: { is: 'request', url, method: w.method } }) })
+
+export function urlView(text: string, w: World): View {
+  const url = readURL(text)
+  return { ask: 'Which URL?', call: true, items: url ? [requestItem(url, w)] : [], note: url || !text.trim() ? undefined : { text: 'Write a whole address: https://api.example.com/jobs' } }
+}
+
 export function cronView(text: string, w: World): View {
-  const ask = 'What should run? Repository or image'
+  const ask = 'What should run? Repository, image or URL'
   const use = { for: 'cron' } as const
   const { data: repos = [], pending } = w.repos
   if (!text.trim()) {
@@ -56,6 +71,7 @@ export function cronView(text: string, w: World): View {
       waiting: pending,
       items: [
         { id: 'function', mark: <ChoiceMark choice="function" />, name: 'A New Function…', act: () => w.go({ at: 'language', schedule: true }) },
+        { id: 'url', mark: <Glyph of={Globe} />, name: 'A Request to a URL…', act: () => w.go({ at: 'url' }) },
         ...findRepos(repos, '').map((r) => repoItem(r, use, w)),
         ...(pending || repos.length ? [] : [{ id: 'git', mark: <ChoiceMark choice="git" />, name: 'A Git Repository…', act: () => w.go({ at: 'git', use }) }]),
       ],
@@ -64,12 +80,18 @@ export function cronView(text: string, w: World): View {
   const found = findRepos(repos, text)
   // One word is a repository before it is an image.
   const image = readImage(text)
+  // Any address of two words could be a repository's; one on a known host is.
+  const links = repoLinks(text, use, w)
+  const call = /^https?:\/\//i.test(text.trim()) && readURL(text)
+  const known = repoProvider(text.trim()) !== 'git'
   const items = [
-    ...repoLinks(text, use, w),
+    ...(known ? links : []),
+    ...(call ? [requestItem(call, w)] : []),
+    ...(known ? [] : links),
     ...(image && (isImage(image) || !(found.length || pending)) ? [{ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'command', image }) }] : []),
     ...found.map((r) => repoItem(r, use, w)),
   ]
-  return { ask, items, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
+  return { ask, items, call: !!call, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
 }
 
 /** An image that does one thing has it as its own command; most need to be told. */

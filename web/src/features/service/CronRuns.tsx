@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -15,6 +16,7 @@ import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useRunning } from '@/lib/useNow'
 import { Joints } from '../database/Joints'
+import { onlyByHand, sendsRequest } from './deployment'
 import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
 
@@ -71,7 +73,8 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
   const known = new Set(data.runs.map((r) => r.id))
   const runs = older.data ? [...data.runs, ...older.data.runs.filter((r) => !known.has(r.id))] : data.runs.slice(0, FIRST)
   // The schedule goes on without the service, but nothing runs then.
-  const next = serves(state) ? data.nextRunAt : undefined
+  const next = serves(state) && !onlyByHand(ctx.node, ctx.environment) ? data.nextRunAt : undefined
+  const part = sendsRequest(ctx.node)
   if (runs.length === 0 && !next) return null
   return (
     <Group>
@@ -89,7 +92,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
       )}
       {runs.map((r) => {
         const fresh = !!there && !there.has(r.id) && Date.parse(r.startedAt) > now - 60_000
-        return <RunRow key={r.id} run={r} now={now} fresh={fresh} mine={r.trigger === 'manual' && r.triggeredBy === me} />
+        return <RunRow key={r.id} run={r} now={now} fresh={fresh} part={part} mine={r.trigger === 'manual' && r.triggeredBy === me} />
       })}
       {data.runs.length > FIRST && !older.data && (
         <ShowMore older onPress={() => setAll(true)} busy={older.isFetching} />
@@ -101,8 +104,8 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
 /** A row that does not fold out keeps the place of the chevron, so the times stand in one line. */
 const plain = 'pr-12!'
 
-/** `mine`: this person started it, so one that begins while they look is open. */
-function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh: boolean; mine: boolean }) {
+/** `mine`: this person started it, so one that begins while they look is open. `part`: its log has not all of it either. */
+function RunRow({ run: r, now, fresh, mine, part }: { run: CronRun; now: number; fresh: boolean; mine: boolean; part: boolean }) {
   // One that never started has nothing to show.
   const folds = r.status !== 'skipped'
   const [open, setOpen] = useState(folds && fresh && mine)
@@ -127,12 +130,12 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
         }
         {...(folds ? { open, onPress: () => setOpen((o) => !o) } : { className: plain })}
       />
-      {open && <Printed run={r} mine={mine} />}
+      {open && <Printed run={r} mine={mine} part={part} />}
     </div>
   )
 }
 
-function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
+function Printed({ run: r, mine, part }: { run: CronRun; mine: boolean; part: boolean }) {
   const navigate = useNavigate()
   const box = useRef<HTMLPreElement>(null)
   const [follow, setFollow] = useState(true)
@@ -147,7 +150,7 @@ function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
         <span className="min-w-0 flex-1">{facts}</span>
         {cut && r.deploymentId && (
           <Button variant="ghost" size="xs" onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, deployment: r.deploymentId }) })}>
-            Show All
+            {part ? 'View Log' : 'Show All'}
           </Button>
         )}
         {text && <CopyButton value={text} label="Copy Output" />}
@@ -163,7 +166,7 @@ function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
           }}
           className="mt-1 max-h-80 overflow-y-auto overscroll-contain pr-2 font-mono text-caption leading-5 break-words whitespace-pre-wrap focus-visible:-outline-offset-2"
         >
-          {text}
+          <Code lang="output">{text}</Code>
         </pre>
       ) : (
         <p className="mt-1 text-body text-fg-muted">{r.status === 'running' ? 'Nothing printed yet' : 'It printed nothing'}</p>

@@ -14,7 +14,8 @@ environments.
   HTTP, and opens on its **Code**.
 - **CLI:** `servera functions new hello --runtime bun` creates it, writes its files to `./hello`
   and deploys it.
-- **MCP:** `create-function`, with files or a starter.
+- **MCP:** `create-function`, with files or a starter. One that starts as a cron job is deployed only in
+  the environment asked for, or else the linked one.
 
 ## Runtimes
 

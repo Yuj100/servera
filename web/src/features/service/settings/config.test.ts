@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, ServiceConfig } from '@/lib/types'
-import { anyWaiting, deployedConfig, disconnected, fromRepo, isOn, isSet, isWaiting, putBack, valueAt, withValue } from './config'
+import { anyWaiting, deployedConfig, disconnected, fromRepo, isOn, isSet, isWaiting, onlySends, putBack, valueAt, withValue } from './config'
 
 const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', repo: 'acme/api', autoDeploy: true },
@@ -90,9 +90,26 @@ describe('what waits for a deploy', () => {
     expect(valueAt(putBack(withValue(config(), 'deploy.maxRestarts', 3), written), 'deploy.maxRestarts')).toBe(3)
   })
 
+  it('is no request where there was none, and none that goes back to GET', () => {
+    expect(putBack(config(), config()).source).toEqual(config().source)
+    const request = (method?: 'GET' | 'POST') => config({ source: { type: 'http', autoDeploy: false, request: { url: 'https://a.dev', method } } })
+    expect(anyWaiting(putBack(request('GET'), request()), request())).toBe(false)
+    expect(isWaiting(request('GET'), request(), 'source.request.method')).toBe(false)
+    expect(isWaiting(request('POST'), request(), 'source.request.method')).toBe(true)
+  })
+
   it('leaves out the update window, which applies when it is saved', () => {
     const window = withValue(config(), 'source.autoUpdate', { startHour: 2, endHour: 5 })
     expect(anyWaiting(window, config())).toBe(false)
     expect(anyWaiting(withValue(window, 'networking.port', 3000), config())).toBe(true)
   })
+})
+
+it('only sends a request until a directory is deployed over it', () => {
+  const upload = (upload?: string) => ({ deployment: { source: { upload } } }) as Pick<CanvasService, 'deployment'>
+  const request = config({ source: { type: 'http', autoDeploy: false } })
+  expect(onlySends(request, { deployment: null })).toBe(true)
+  expect(onlySends(request, upload())).toBe(true)
+  expect(onlySends(request, upload('u1'))).toBe(false)
+  expect(onlySends(config({ source: { type: 'image', autoDeploy: false } }), upload())).toBe(false)
 })

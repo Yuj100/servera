@@ -1,6 +1,7 @@
 // What a setting's field takes (Validate in internal/model/config.go), and why not, in a sentence.
 import { readImage } from '@/features/add/understand'
 import { count } from '@/lib/format'
+import type { SourceConfig } from '@/lib/types'
 
 /** Undefined when the text can be saved; otherwise what is wrong with it. Empty leaves a setting unset. */
 export type Check = (text: string) => string | undefined
@@ -26,6 +27,19 @@ export const checkImage: Check = (text) => (text === '' || readImage(text) ? und
 export const checkUser = matches(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$/, 'Use a name or a number, with an optional group: 1000:1000.')
 export const checkAbsolute = matches(/^\/.{0,254}$/, 'Start with a slash: /app.')
 export const checkHTTPPath = matches(/^\//, 'Start with a slash: /health.')
+/** Where a request goes; with a variable in it, only the server knows. */
+export const checkRequestURL: Check = (text) => {
+  if (text.includes('${{')) return /\s/.test(text.replace(/\$\{\{[^{}]*\}\}/g, '')) ? 'A URL has no spaces.' : undefined
+  return /^https?:\/\/[^\s/]/i.test(text) && !/\s/.test(text) && URL.canParse(text) ? undefined : 'Use a whole address: https://api.example.com/jobs.'
+}
+/** Headers, a line each. */
+export const checkHeaders = (lines: string[]): string | undefined => {
+  const wrong = lines.find((l) => !/^[\w!#$%&'*+.^`|~-]+:\s*\S/.test(l))
+  return wrong && `Write “${wrong.length > 24 ? `${wrong.slice(0, 24)}…` : wrong}” as Name: value.`
+}
+/** All of it goes to the job as one argument, and no more fits into one. */
+export const checkRequestSize = ({ url = '', headers = [], body = '' }: Partial<NonNullable<SourceConfig['request']>>): string | undefined =>
+  new TextEncoder().encode([url, ...headers, body].join('')).length > 64 * 1024 ? 'The URL, the headers and the body can have 64 KB together.' : undefined
 /** A folder or file of the repository. */
 export const checkInside: Check = (text) => (text.includes('..') ? 'It has to be inside the repository.' : undefined)
 export const checkStaticDir: Check = (text) => {

@@ -153,6 +153,8 @@ with the copy's progress on screen, and goes back where it was if it does not st
 servera add -d postgres                  # postgres | mysql | redis | mongo
 servera add -r owner/repo --branch main  # from GitHub (private repos need the GitHub App)
 servera add -i nginx:1.27 -s proxy       # from an image
+servera add --url https://example.com/daily --method POST --cron "0 6 * * *"   # a cron job that only calls a URL
+servera add -i ghcr.io/acme/report --cron "0 6 * * *" -e staging   # an image (or -r) on a schedule
 servera add -t n8n                       # a template: the app with its databases (-t list lists them)
 servera add -s web                       # empty; deploy it with `servera up`
 servera add -d postgres --server mac-studio   # on that server from the start (servera server list)
@@ -177,6 +179,11 @@ servera volume add --mount-path /data
 servera volume list
 servera volume delete -v /data -y        # the service must be stopped first
 ```
+
+A new service is deployed in every environment of the project. One with `--cron` is deployed only in the
+linked environment, or the one of `-e`, so that no job does its work twice; the output says which when
+there are several. `servera cron list` shows a request as its method and URL, without the query, which
+may hold a key ([cron jobs](cron-jobs.md)).
 
 ## Variables
 

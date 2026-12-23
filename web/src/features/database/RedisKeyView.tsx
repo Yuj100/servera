@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Clock, Copy, Ellipsis, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -225,7 +226,7 @@ function StringValue({ d }: { d: RedisKeyDetail }) {
       ) : text === '' ? (
         <span className="text-micro text-fg-subtle italic">empty</span>
       ) : (
-        <pre className="font-mono text-body leading-[1.6] break-words whitespace-pre-wrap">{text}</pre>
+        <pre className="font-mono text-body leading-[1.6] break-words whitespace-pre-wrap"><Code lang="value">{text}</Code></pre>
       )}
     </div>
   )

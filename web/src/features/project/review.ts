@@ -1,5 +1,6 @@
-import { changeCount, settingIsCode, settingLabel, settingValue, unsetValue } from '@/lib/changes'
+import { changeCount, settingIsCode, settingLabel, settingLang, settingValues, unsetValue } from '@/lib/changes'
 import { serviceOf, wholeReference } from '@/lib/references'
+import type { Lang } from '@/lib/syntax'
 import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
 
 /** One change that waits for a deploy, as Review shows it. */
@@ -10,7 +11,7 @@ export interface ReviewRow {
   variable?: boolean
   word?: string
   /** A setting, or what a reference leads to: what runs now, and what will. Null is left alone, which comes to `unset`. */
-  values?: { now: string | null; next: string | null; unset?: string; code: boolean }
+  values?: { now: string | null; next: string | null; unset?: string; code: boolean; lang?: Lang }
   by?: string
   at?: string
   /** What takes it back. Without it, only another edit does. */
@@ -52,6 +53,12 @@ function ledTo({ from, to }: VariableChange, services: Named[]): ReviewRow['valu
   return now === next ? undefined : { now, next, code: false }
 }
 
+/** What a setting is now and what it will be, as a row shows the two. */
+export function valuesOf(path: string, from: unknown, to: unknown) {
+  const [now, next] = settingValues(path, from, to)
+  return { now, next, unset: unsetValue(path), code: settingIsCode(path), lang: settingLang(path) }
+}
+
 /** `services` are those of the environment, whose names a reference is said with. */
 export function reviewOf(changes: EnvironmentChanges['services'], named: Named[] = []): Review {
   const services: ReviewService[] = []
@@ -63,7 +70,7 @@ export function reviewOf(changes: EnvironmentChanges['services'], named: Named[]
         id: `setting:${f.path}`,
         name: settingLabel(f.path),
         // A function's code is known here by its fingerprint only.
-        ...(f.path === 'source.bundle' ? { word: words.edited } : { values: { now: settingValue(f.path, f.from), next: settingValue(f.path, f.to), unset: unsetValue(f.path), code: settingIsCode(f.path) } }),
+        ...(f.path === 'source.bundle' ? { word: words.edited } : { values: valuesOf(f.path, f.from, f.to) }),
         by: f.by,
         at: f.at,
         undo: { paths: [f.path] },

@@ -2327,11 +2327,23 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 	})
 }
 
-// ActiveCrons returns the live deployments that run on a schedule. A schedule waits for a deploy as every
+// onlyByHandSQL says of a deployment that its schedule starts nothing: a request (ADR 0118) in a preview,
+// where it would reach what the environment it was copied from calls already, once more for every open
+// pull request.
+const onlyByHandSQL = `(coalesce(config->'source'->>'type', '') = 'http' AND coalesce(source->>'upload', '') = ''
+	AND EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = deployments.environment_id))`
+
+// RunsOnlyByHand says whether a deployment with a schedule is one that ActiveCrons leaves out.
+func (s *Store) RunsOnlyByHand(ctx context.Context, deploymentID uuid.UUID) (byHand bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT `+onlyByHandSQL+` FROM deployments WHERE id=$1`, deploymentID).Scan(&byHand)
+	return byHand, mapErr(err)
+}
+
+// ActiveCrons returns the live deployments that their schedule starts. A schedule waits for a deploy as every
 // setting does, so the one that counts is the deployment's, not the saved one.
 func (s *Store) ActiveCrons(ctx context.Context) ([]Deployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+deploymentCols+` FROM deployments
-		WHERE status='active' AND coalesce(config->'deploy'->>'cronSchedule','') <> ''
+		WHERE status='active' AND coalesce(config->'deploy'->>'cronSchedule','') <> '' AND NOT `+onlyByHandSQL+`
 		AND EXISTS (SELECT 1 FROM services s WHERE s.id=service_id AND s.deleted_at IS NULL)
 		AND EXISTS (SELECT 1 FROM environments e WHERE e.id=environment_id AND e.deleted_at IS NULL)`)
 	if err != nil {

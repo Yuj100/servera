@@ -39,7 +39,7 @@ function Entry({ entry: e }: { entry: AuditEntry }) {
           </Fact>
         ))}
       </Facts>
-      {more && <CodeBlock title="As stored" code={more} />}
+      {more && <CodeBlock title="As stored" lang="json" code={more} />}
     </div>
   )
 }

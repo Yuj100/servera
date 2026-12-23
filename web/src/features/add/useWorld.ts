@@ -5,6 +5,7 @@ import { useWindowActions } from '@/app/windowActions'
 import { COMPOSE_HANDOFF } from '@/features/compose/composeText'
 import { answers } from '@/features/compose/values'
 import { api, errorMessage, isApiError } from '@/lib/api'
+import type { RequestMethod } from '@/lib/cron'
 import { useFlash } from '@/lib/motion'
 import { functionRuntimesQuery, githubQuery, keys, stacksQuery, useIsAdmin, useProject, useTemplates } from '@/lib/queries'
 import type { FunctionRuntime } from '@/lib/types'
@@ -80,6 +81,7 @@ export function useWorld({
   const compose = useQuery({ ...composeQuery(place?.projectId, file ?? {}), enabled: !!file && (calm || !file.image) })
 
   const [copied, flash] = useFlash(4000)
+  const [method, setMethod] = useState<RequestMethod>('GET')
   const create = useCreate({ place, workspaceId, still, done })
   const projectName = project.data?.project.name
 
@@ -153,6 +155,8 @@ export function useWorld({
     compose: reading(compose),
     trip,
     copied,
+    method,
+    setMethod,
 
     create,
     go,

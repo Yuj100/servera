@@ -985,13 +985,18 @@ func hostname() string {
 	return h
 }
 
-// batcher groups log lines into Progress frames (up to 200 lines or 250ms).
+// batchBytes is how much text one frame of log lines takes: what a frame may be (wire.MaxMessageBytes) has
+// room for it when every byte is escaped, and for one more line of logLineMax.
+const batchBytes = 2 << 20
+
+// batcher groups log lines into Progress frames (up to 200 lines, batchBytes or 250ms).
 type batcher struct {
 	ctx    context.Context
 	conn   *wire.Conn
 	id     string
 	mu     sync.Mutex
 	buf    []protocol.LogLine
+	size   int // bytes of text in buf
 	done   chan struct{}
 	closed sync.Once
 	wg     sync.WaitGroup
@@ -1113,7 +1118,8 @@ func newBatcher(ctx context.Context, conn *wire.Conn, id string) *batcher {
 func (b *batcher) add(l protocol.LogLine) {
 	b.mu.Lock()
 	b.buf = append(b.buf, l)
-	full := len(b.buf) >= 200
+	b.size += len(l.Line)
+	full := len(b.buf) >= 200 || b.size >= batchBytes
 	b.mu.Unlock()
 	if full {
 		b.flush()
@@ -1123,7 +1129,7 @@ func (b *batcher) add(l protocol.LogLine) {
 func (b *batcher) flush() {
 	b.mu.Lock()
 	lines := b.buf
-	b.buf = nil
+	b.buf, b.size = nil, 0
 	b.mu.Unlock()
 	if len(lines) > 0 {
 		c := b.conn

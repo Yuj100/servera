@@ -1,3 +1,4 @@
+import type { Lang } from './syntax'
 import { megabytes } from './format'
 
 /**
@@ -44,6 +45,12 @@ const labels: Record<string, string> = {
   'source.runtimeVersion': 'Runtime version',
   'source.mode': 'Runs',
   'source.bundle': 'Code',
+  'source.request.url': 'URL',
+  'source.request.method': 'Method',
+  'source.request.headers': 'Headers',
+  'source.request.body': 'Body',
+  'source.request.retries': 'Retries',
+  'source.request.timeoutSeconds': 'Timeout',
   'deploy.scale.minInstances': 'Scale to zero',
   'deploy.scale.maxInstances': 'At most',
   'deploy.scale.concurrency': 'Requests per instance',
@@ -53,6 +60,7 @@ const labels: Record<string, string> = {
 }
 
 const units: Record<string, string> = {
+  'source.request.timeoutSeconds': ' s',
   'deploy.shmSizeMB': ' MB',
   'deploy.healthcheckTimeout': ' s',
   'deploy.drainSeconds': ' s',
@@ -74,6 +82,9 @@ const code = new Set([
   'source.rootDir',
   'source.watchPaths',
   'source.image',
+  'source.request.url',
+  'source.request.headers',
+  'source.request.body',
   'build.dockerfilePath',
   'build.buildCommand',
   'build.staticDir',
@@ -85,6 +96,20 @@ const code = new Set([
   'deploy.cronSchedule',
 ])
 
+// What the code is written in, where it is more than a word or a path.
+const langs: Record<string, Lang> = {
+  'source.request.url': 'value',
+  'source.request.headers': 'header-list',
+  'source.request.body': 'value',
+  'build.buildCommand': 'shell',
+  'deploy.startCommand': 'shell',
+  'deploy.preDeployCommand': 'shell',
+  'deploy.healthcheckCommand': 'shell',
+}
+
+/** The language a setting is coloured in, if it has one. */
+export const settingLang = (path: string): Lang | undefined => langs[path]
+
 /** Whether a setting's value is written as code. */
 export const settingIsCode = (path: string) => code.has(path)
 
@@ -93,14 +118,44 @@ const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFal
 
 // Choices, as the Settings tab names them. Where leaving one unset is a choice too, that has a name.
 const choices: Record<string, Record<string, string>> = {
-  'source.type': { repo: 'Repository', image: 'Image', code: 'Code' },
+  'source.type': { repo: 'Repository', image: 'Image', code: 'Code', http: 'Request' },
   'source.mode': { '': 'On requests', http: 'On requests', worker: 'Always' },
   'build.builder': { '': 'Automatic', railpack: 'Railpack', dockerfile: 'Dockerfile', static: 'Static files' },
   'deploy.restartPolicy': { 'on-failure': 'On failure', always: 'Always', never: 'Never' },
 }
 
+/** As much of a request's setting as a list shows. */
+const MOST = 300
+/** How much of what two long values share stands before what tells them apart: a row may show no more than its first 30 letters. */
+const LEAD = 20
+
+/**
+ * The body of a request can be a file of its own: a list shows how it begins or, beside `other`, where the
+ * two part. Every other setting is shown whole.
+ */
+export function brief(path: string, value: string, other = ''): string {
+  if (!path.startsWith('source.request.') || Math.max(value.length, other.length) <= MOST) return value
+  let at = 0
+  if (value && other && value !== other) while (value[at] === other[at]) at++
+  const from = at < MOST / 2 ? 0 : at - LEAD
+  // Half of an emoji at either end is no letter.
+  const part = value.slice(from, from + MOST).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '')
+  return `${from > 0 ? '…' : ''}${part}${from + MOST < value.length ? '…' : ''}`
+}
+
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
+  const said = inWords(path, value)
+  return said && brief(path, said)
+}
+
+/** What a setting was and what it is, in words that show what changed. */
+export function settingValues(path: string, from: unknown, to: unknown): [was: string | null, is: string | null] {
+  const [was, is] = [inWords(path, from), inWords(path, to)]
+  return [was && brief(path, was, is ?? ''), is && brief(path, is, was ?? '')]
+}
+
+function inWords(path: string, value: unknown): string | null {
   if (path === 'deploy.pageCheck') return value === false ? 'off' : 'on' // on when it is not set (ADR 0105)
   const choice = choices[path]?.[typeof value === 'string' ? value : '']
   if (choice) return choice
@@ -120,6 +175,11 @@ export function settingValue(path: string, value: unknown): string | null {
 const leftAlone: Record<string, string> = {
   'source.branch': 'Default branch',
   'source.rootDir': '/',
+  'source.request.method': 'GET',
+  'source.request.headers': 'None',
+  'source.request.body': 'None',
+  'source.request.retries': '0',
+  'source.request.timeoutSeconds': '30 s',
   'build.builder': 'Automatic',
   'build.dockerfilePath': 'Dockerfile',
   'build.buildCommand': 'Automatic',

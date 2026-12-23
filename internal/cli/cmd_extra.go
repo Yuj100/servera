@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/words"
 )
 
@@ -48,6 +49,13 @@ func cronListCmd() *cobra.Command {
 				Service    Service     `json:"service"`
 				Deployment *Deployment `json:"deployment"`
 				Config     struct {
+					Source struct {
+						Type    string `json:"type"`
+						Request struct {
+							Method string `json:"method"`
+							URL    string `json:"url"`
+						} `json:"request"`
+					} `json:"source"`
 					Deploy struct {
 						CronSchedule string `json:"cronSchedule"`
 						StartCommand string `json:"startCommand"`
@@ -73,7 +81,11 @@ func cronListCmd() *cobra.Command {
 			if s.Deployment != nil {
 				st = s.Deployment.Status
 			}
-			out = append(out, row{s.Service.Name, s.Config.Deploy.CronSchedule, s.Config.Deploy.StartCommand, st})
+			does := s.Config.Deploy.StartCommand
+			if src := s.Config.Source; src.Type == model.SourceHTTP {
+				does = firstNonEmpty(src.Request.Method, "GET") + " " + openURL(src.Request.URL)
+			}
+			out = append(out, row{s.Service.Name, s.Config.Deploy.CronSchedule, does, st})
 		}
 		if asJSON {
 			return printJSON(out)
@@ -88,6 +100,24 @@ func cronListCmd() *cobra.Command {
 	addTargetFlags(c, &t, false)
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
+}
+
+// openURL is a request's URL without what may be a secret in it: its query, and a user with a password.
+// It is cut as text, as ${{NAME}} in it keeps it from being read as a URL.
+func openURL(raw string) string {
+	raw, _, _ = strings.Cut(raw, "#")
+	raw, _, _ = strings.Cut(raw, "?")
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		scheme, rest = "", raw
+	} else {
+		scheme += "://"
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		rest = strings.TrimSuffix(host[at+1:]+"/"+path, "/")
+	}
+	return scheme + rest
 }
 
 func domainStatusCmd() *cobra.Command {

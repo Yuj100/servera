@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { ArrowDownUp, X } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { CodeArea } from '@/components/code/CodeField'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
@@ -291,7 +292,7 @@ function OpenDocument({ of, table, doc, edit, onSave, onStep, menu, onClose }: {
 
 /** What to look for, in the words of a query. Return asks. */
 function FilterField({ applied, onApply }: { applied: string; onApply: (filter: string) => void }) {
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState(applied)
   const [was, setWas] = useState(applied)
   if (was !== applied) {
@@ -310,27 +311,33 @@ function FilterField({ applied, onApply }: { applied: string; onApply: (filter: 
         onApply(wanted)
       }}
     >
-      <input
-        ref={field}
-        aria-label="Filter"
-        placeholder='{ status: "active" }'
-        enterKeyHint="search"
-        autoCapitalize="off"
-        autoComplete="off"
-        autoCorrect="off"
-        spellCheck={false}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape' || text === applied) return
-          e.stopPropagation()
-          setText(applied)
-        }}
+      <div
         className={cn(
-          'h-9 w-full rounded-control bg-[var(--field)] pl-3.5 font-mono text-caption placeholder:text-fg-subtle focus:bg-bg focus:shadow-[inset_0_0_0_1.5px_var(--fg)] focus:outline-none',
+          'h-9 rounded-control bg-[var(--field)] focus-within:bg-bg focus-within:shadow-[inset_0_0_0_1.5px_var(--fg)]',
           wanted !== applied ? 'pr-16' : 'pr-9',
         )}
-      />
+      >
+        <CodeArea
+          ref={field}
+          line
+          lang="mongo"
+          aria-label="Filter"
+          placeholder='{ status: "active" }'
+          enterKeyHint="search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              e.currentTarget.form?.requestSubmit()
+            }
+            if (e.key !== 'Escape' || text === applied) return
+            e.stopPropagation()
+            setText(applied)
+          }}
+          className="py-2 pr-1 pl-3.5 text-caption"
+        />
+      </div>
       {wanted !== applied ? (
         <button type="submit" className={cn(button, 'bg-surface-3 px-3 text-caption font-medium')}>
           Find

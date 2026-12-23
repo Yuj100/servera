@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CodeField } from '@/components/code/CodeField'
 import { Button } from '@/components/ui/Button'
 import { CopyField } from '@/components/ui/CopyField'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
-import { Field, Input, Select, Textarea } from '@/components/ui/Input'
+import { Field, Input, Select } from '@/components/ui/Input'
 import { Pick, PickList, Tick } from '@/components/ui/PickList'
 import { Ext, Steps } from '@/components/ui/Steps'
 import { api } from '@/lib/api'
@@ -216,12 +217,11 @@ function ProviderForm({
         </button>
         <Field label={`${provider ? 'Metadata ' : ''}${f.pasted ? 'XML' : 'URL'}`} htmlFor="sso-metadata" wants={f.pasted ? !f.metadata.trim() && !provider?.hasSamlMetadata && 'Paste the XML' : !f.metadataUrl.trim() && 'Enter the URL'} hint={f.pasted ? provider?.hasSamlMetadata && 'Empty keeps what it has' : provider && 'Read again on every save, for a renewed certificate'}>
           {f.pasted ? (
-            <Textarea
+            <CodeField
               id="sso-metadata"
-              rows={4}
-              spellCheck={false}
+              lang="xml"
               placeholder="<EntityDescriptor …>"
-              className="font-mono"
+              box="max-h-60 min-h-25"
               value={f.metadata}
               onChange={(e) => set({ metadata: e.target.value })}
             />

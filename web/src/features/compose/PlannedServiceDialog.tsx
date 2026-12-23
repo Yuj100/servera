@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { Group, Groups, Row, ShowMore } from '@/components/Pane'
+import { Code } from '@/components/code/Code'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Switch } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Tabs'
 import { Line, NameText, valueButton, valueText } from '@/features/variables/Line'
 import type { VariableList } from '@/features/variables/model'
 import { Dots, Value, Word } from '@/features/variables/Value'
-import { settingIsCode, settingLabel, settingValue } from '@/lib/changes'
+import { settingIsCode, settingLabel, settingLang, settingValue } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { splitReferences } from '@/lib/references'
 import type { ComposeChoice, ComposePublic, ComposeService, ComposeVariable, References } from '@/lib/types'
@@ -112,7 +113,7 @@ function Setup({ s, onChoose }: { s: ComposeService; onChoose: (c: ComposeChoice
       {settings.flatMap(([path, value]) =>
         value ? (
           <Fact key={path} label={settingLabel(path)} plain={!settingIsCode(path)}>
-            {settingValue(path, value)}
+            <Code lang={settingLang(path) ?? 'text'}>{settingValue(path, value) ?? ''}</Code>
           </Fact>
         ) : (
           []

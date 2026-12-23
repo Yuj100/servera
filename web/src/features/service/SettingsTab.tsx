@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { projectRoute } from '@/app/router'
 import { Page } from '@/components/Page'
 import { Group, Groups } from '@/components/Pane'
+import { useTCPProxies } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from './ServicePage'
 import { Alerts } from './settings/Alerts'
-import { deployedConfig } from './settings/config'
+import { deployedConfig, isSet, onlySends } from './settings/config'
 import { DatabasePane } from './settings/DatabasePane'
 import { Deploy } from './settings/Deploy'
 import { DeleteGroup, IconRow, NameRow } from './settings/General'
@@ -31,6 +32,10 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
   const { pane, row: named } = settingPlace(service.kind, section, target)
   // While a push deploys nothing, the switch that brings this one back is shown in its place.
   const row = named === 'source.waitForCI' && !config.source.autoDeploy ? 'source.autoDeploy' : named
+  // Nothing listens where only a request is sent, so it has no address, unless one was left from before.
+  const proxies = useTCPProxies(service.id, ctx.environment.id)
+  const listens = !onlySends(config, ctx.node) || ctx.node.domains.length > 0 || !!proxies.data?.length || isSet(config, 'networking.port')
+  const panes = settingPanes(service.kind).filter(({ id }) => id !== 'networking' || listens)
   // The address is shorter then, and the page stays where it was led.
   const onShown = useCallback(() => void navigate({ to: '.', search: (prev: Search) => ({ ...prev, section: undefined, target: undefined }), replace: true, resetScroll: false }), [navigate])
   const page = useRef<HTMLDivElement>(null)
@@ -68,7 +73,7 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
               <NameRow />
               <IconRow />
             </Group>
-            {settingPanes(service.kind).map(({ id, label }) => (
+            {panes.map(({ id, label }) => (
               <Part key={id} id={id} title={label}>
                 {body(id)}
               </Part>

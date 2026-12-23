@@ -156,8 +156,8 @@ const from = (source: string) => (s: Kind) => app(s) && s.source === source
 const engine = (...of: string[]) => (s: Kind) => s.kind === 'database' && !s.standby && of.includes(s.template)
 const database = (s: Kind) => s.kind === 'database' && !s.standby
 const bucket = (s: Kind) => s.kind === 'bucket'
-/** A function starts its code itself. */
-const started = (s: Kind) => app(s) && s.source !== 'code'
+/** A function starts its code itself, and a request has none. */
+const started = (s: Kind) => app(s) && s.source !== 'code' && s.source !== 'http'
 const lasting = (s: Kind) => !s.cron && !s.serverless
 
 export interface ServiceSetting extends Entry {
@@ -193,6 +193,12 @@ export const SERVICE: ServiceSetting[] = [
   build('build.staticDir', 'static site public dist spa single page app index directory to serve'),
   s('source', 'Runtime', 'bun node python deno go php version', from('code'), 'source.runtimeVersion'),
   s('source', 'Runs', 'on request schedule worker mode', from('code'), 'source.mode'),
+  set('source.request.url', 'http request address call ping webhook endpoint', from('http')),
+  set('source.request.method', 'http request get post put patch delete', from('http')),
+  set('source.request.headers', 'http request authorization token', from('http')),
+  set('source.request.body', 'http request payload data json', from('http')),
+  set('source.request.retries', 'http request try again attempts', from('http')),
+  set('source.request.timeoutSeconds', 'http request seconds', from('http')),
   s('source', 'Update automatically', 'auto update newest image maintenance window patch', from('image'), 'source.autoUpdate'),
   s('database', 'Update automatically', 'auto update newest image maintenance window patch', database, 'source.autoUpdate'),
   s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish', app),
@@ -208,7 +214,7 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.restartPolicy', 'crash always on failure retries', (k) => (app(k) || database(k)) && lasting(k)),
   set('deploy.workingDir', 'workdir cwd', started),
   set('deploy.user', 'uid gid run as group', started),
-  set('deploy.shmSizeMB', 'shm chrome chromium playwright puppeteer', app),
+  set('deploy.shmSizeMB', 'shm chrome chromium playwright puppeteer', (k) => app(k) && k.source !== 'http'),
   set('deploy.overlapSeconds', 'zero downtime teardown', (k) => app(k) && !k.cron),
   set('deploy.drainSeconds', 'graceful shutdown sigterm teardown', (k) => app(k) && !k.cron),
   s('scale', 'Server', 'move to another server node host machine', running, 'server'),

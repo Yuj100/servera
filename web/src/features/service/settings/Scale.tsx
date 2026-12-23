@@ -2,7 +2,7 @@ import { Group } from '@/components/Pane'
 import { bytes, cores } from '@/lib/format'
 import { useNodes } from '@/lib/queries'
 import { checkCPU, checkMemory, cpuText, memoryText, parseCPU, parseMemory, type Check } from './checks'
-import { isSet } from './config'
+import { isSet, onlySends } from './config'
 import { NumberRow, SettingRow } from './fields'
 import { ScaleToZeroRows } from './ScaleToZero'
 import { ServerRow } from './Server'
@@ -16,6 +16,9 @@ export function Scale() {
   const cron = !!config.deploy.cronSchedule
   const answers = config.source.type === 'code' && config.source.mode !== 'worker' && !cron
   // A schedule runs one at a time, and a function that scales by itself needs no number.
+  // A request (ADR 0118) keeps no files and takes next to nothing; what a file has set for it stays in sight.
+  const sends = onlySends(config, ctx.node)
+  const limits = !sends || isSet(config, 'deploy.resources.memoryMB') || isSet(config, 'deploy.resources.cpus')
   const replicas = (!cron || isSet(config, 'deploy.replicas')) && !(answers && config.deploy.scale)
   return (
     <Group>
@@ -27,8 +30,8 @@ export function Scale() {
         ) : (
           <NumberRow path="deploy.replicas" placeholder="1" min={1} max={50} step={{ min: 1, max: 50 }} />
         ))}
-      <LimitRows />
-      <VolumeRows />
+      {limits && <LimitRows />}
+      {(!sends || volumes.length > 0) && <VolumeRows />}
     </Group>
   )
 }

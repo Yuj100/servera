@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CodeArea } from '@/components/code/CodeField'
 import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
+import { looksJSON } from '@/lib/syntax'
 import { isApply } from './held'
 
 /** Ends a change: with a value, or undefined to leave the cell as it was; then where to go. */
@@ -52,12 +54,8 @@ export function CellEditor({
     if (text === undefined) el.select()
     else el.setSelectionRange(el.value.length, el.value.length)
   }, [text])
-  useLayoutEffect(() => {
-    const el = field.current
-    if (!el) return
-    el.style.height = '0'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }, [draft])
+  // JSON is coloured, whatever the column: a word or a number is a value like the ones around it.
+  const [json] = useState(() => (looksJSON(draft)))
 
   if (choices) {
     return (
@@ -71,12 +69,10 @@ export function CellEditor({
 
   const long = draft.length > 24
   return (
-    <textarea
+    <CodeArea
       ref={field}
+      lang={json ? 'json' : 'text'}
       aria-label="New value"
-      rows={1}
-      spellCheck={false}
-      autoComplete="off"
       placeholder={text === undefined ? blank : undefined}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
@@ -93,12 +89,12 @@ export function CellEditor({
         else return
         e.preventDefault()
       }}
-      className={cn(
-        'absolute -top-px z-10 block min-h-[37px] resize-none overflow-y-auto rounded-xs bg-bg px-3 py-2 font-mono text-caption leading-[20px] text-fg shadow-[inset_0_0_0_1.5px_var(--change),var(--shadow-md)] outline-none select-text placeholder:font-sans placeholder:text-micro placeholder:text-fg-subtle placeholder:italic focus-visible:outline-none',
-        end && !long && 'text-right',
+      className={cn('px-3 py-2 text-caption select-text placeholder:text-micro placeholder:italic', end && !long && 'text-right')}
+      box={cn(
+        'absolute -top-px z-10 max-h-60 min-h-[37px] rounded-xs bg-bg shadow-[inset_0_0_0_1.5px_var(--change),var(--shadow-md)]',
+        long ? 'w-[max(100%,480px)]' : 'w-full',
         flip ? 'right-0' : 'left-0',
       )}
-      style={{ width: long ? 'max(100%, 480px)' : '100%' }}
     />
   )
 }

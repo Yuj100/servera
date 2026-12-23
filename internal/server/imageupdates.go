@@ -40,7 +40,8 @@ type imagedDeployment struct {
 	Image                    string // tag@digest, or the tag alone for one deployed before digests were recorded
 }
 
-// ImagedDeployments are the running deployments of image sources.
+// ImagedDeployments are the running deployments of image sources. The image that sends a cron job's
+// request is Servera's to change, with a release (ADR 0118).
 func (s *Store) ImagedDeployments(ctx context.Context) ([]imagedDeployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (d.service_id, d.environment_id) d.service_id, d.environment_id, p.workspace_id, d.node_id, d.image
 		FROM deployments d
@@ -48,6 +49,7 @@ func (s *Store) ImagedDeployments(ctx context.Context) ([]imagedDeployment, erro
 		JOIN projects p ON p.id = sv.project_id
 		JOIN environments e ON e.id = d.environment_id AND e.deleted_at IS NULL
 		WHERE d.status `+sqlIn(currentStatuses())+` AND coalesce(d.source->>'image', '') <> '' AND d.image <> ''
+		AND coalesce(d.config->'source'->>'type', '') <> 'http'
 		ORDER BY d.service_id, d.environment_id, d.created_at DESC`)
 	if err != nil {
 		return nil, err

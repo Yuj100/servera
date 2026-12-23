@@ -84,9 +84,11 @@ export default { project: "p", services: [] };`,
 		"duplicate": `import { defineConfig, service } from "servera/config";
 export default defineConfig({ project: "p", services: [service("a"), service("a")] });`,
 		"syntax": `export default {`,
+		"two sources": `import { defineConfig, service } from "servera/config";
+export default defineConfig({ project: "p", services: [service("a", { source: { image: "nginx", request: { url: "https://a.dev" } } as any })] });`,
 	}
 	want := map[string]string{"unknown option": `unknown option "replica"`, "missing secret": "SURELY_NOT_SET_42", "no file system": "fs",
-		"too slow": "longer than 5s", "duplicate": "defined twice", "syntax": "servera.ts"}
+		"too slow": "longer than 5s", "duplicate": "defined twice", "syntax": "servera.ts", "two sources": `"request" beside "image"`}
 	for name, src := range cases {
 		_, err := evalServeraTS(writeTS(t, map[string]string{"servera.ts": src}), "production")
 		if err == nil || !strings.Contains(err.Error(), want[name]) {
@@ -104,7 +106,9 @@ func TestGenerateServeraTSRoundTrip(t *testing.T) {
 				"deploy": map[string]any{"replicas": float64(2)}},
 				Variables: map[string]string{"DATABASE_URL": "${{Postgres.DATABASE_URL}}", "LOG": "${{shared.LOG_LEVEL}}", "MIXED": "x-${{Postgres.PGHOST}}", "Q": `a"b`},
 				Domains:   []iacDomain{{Generated: true}, {Hostname: "api.example.com", Port: 8080}}},
-			"class":    {Config: map[string]any{"source": map[string]any{"type": "image", "image": "nginx:1.27"}}},
+			"class": {Config: map[string]any{"source": map[string]any{"type": "image", "image": "nginx:1.27"}}},
+			"ping": {Config: map[string]any{"source": map[string]any{"type": "http", "request": map[string]any{"url": "https://example.com/${{PATH_KEY}}", "headers": []any{"X-Key: a"}, "retries": float64(3)}},
+				"deploy": map[string]any{"cronSchedule": "0 * * * *"}}},
 			"uploaded": {Config: map[string]any{"deploy": map[string]any{"replicas": float64(1)}}},
 		}}
 	src := generateServeraTS(doc)
@@ -124,6 +128,24 @@ func TestGenerateServeraTSRoundTrip(t *testing.T) {
 	b, _ := json.Marshal(normalize(got))
 	if string(a) != string(b) {
 		t.Fatalf("round trip differs:\nwant %s\ngot  %s\n%s", a, b, src)
+	}
+}
+
+// What a source of another type left in the settings is not written: the file would be read as that type.
+func TestGenerateServeraTSWritesOneSource(t *testing.T) {
+	left := func(kind string) iacService {
+		return iacService{Config: map[string]any{"source": map[string]any{"type": kind, "autoDeploy": false, "image": "nginx:1.27", "repo": "acme/api", "branch": "main",
+			"request": map[string]any{"url": "https://example.com"}}}}
+	}
+	src := generateServeraTS(iacDoc{Project: "shop", Services: map[string]iacService{"http": left("http"), "image": left("image"), "repo": left("repo")}})
+	got, err := evalServeraTS(writeTS(t, map[string]string{"servera.ts": src}), "production")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, src)
+	}
+	for kind, s := range got.Services {
+		if read, _ := s.Config["source"].(map[string]any); read["type"] != kind {
+			t.Errorf("%s is read as %v\n%s", kind, read, src)
+		}
 	}
 }
 

@@ -6,7 +6,7 @@ import { Group, ShowMore } from '@/components/Pane'
 import { Unread } from '@/components/Unread'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
-import { settingLabel, settingValue, unsetValue } from '@/lib/changes'
+import { settingLabel, settingValues, unsetValue } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
@@ -122,7 +122,7 @@ function Line({ h, now, at }: { h: Happening; now: number; at: (service: UUID, d
 function Changes({ of: c, to }: { of: NonNullable<Happening['changes']>[number]; to?: LinkProps }) {
   const rows: Array<[string, string]> = [
     ...c.settings.map(({ path, from, to }): [string, string] => {
-      const [a, b] = [settingValue(path, from), settingValue(path, to)]
+      const [a, b] = settingValues(path, from, to)
       return [settingLabel(path), a === null ? (b ?? unsetValue(path)) : `${a} → ${b ?? unsetValue(path)}`]
     }),
     ...c.variables.map((v): [string, string] => [v.key, SAYS[v.change]]),

@@ -40,6 +40,8 @@ const defaults: Partial<Record<SettingPath, unknown>> = {
   'deploy.pageCheck': true,
   'backup.retentionDays': 14,
   'source.mode': 'http',
+  'source.request.method': 'GET',
+  'source.request.timeoutSeconds': 30,
 }
 
 // As the server reads it (changesets.go, isUnsetAt), but for an overlap of 0 seconds, which is a value.
@@ -60,6 +62,9 @@ function same(a: ServiceConfig, b: ServiceConfig, path: SettingPath): boolean {
   return JSON.stringify(valueAt(a, path)) === JSON.stringify(valueAt(b, path))
 }
 
+/** Whether it only sends a request (ADR 0118): nothing listens, and no files are kept. A directory deployed over it runs instead. */
+export const onlySends = (config: ServiceConfig, node: Pick<CanvasService, 'deployment'>): boolean => config.source.type === 'http' && !node.deployment?.source.upload
+
 /** The settings of the running deployment, or of the one on its way; none before the first. */
 export function deployedConfig(node: CanvasService): ServiceConfig | undefined {
   const d = node.next ?? node.deployment
@@ -79,7 +84,7 @@ export function isWaiting(config: ServiceConfig, deployed: ServiceConfig | undef
 export function putBack(config: ServiceConfig, deployed: ServiceConfig | undefined): ServiceConfig {
   if (!deployed) return config
   return (Object.keys(defaults) as SettingPath[]).reduce(
-    (c, path) => (same(c, deployed, path) && (defaults[path] !== true || valueAt(c, path) == null) ? withValue(c, path, valueAt(deployed, path)) : c),
+    (c, path) => (same(c, deployed, path) && valueAt(c, path) !== valueAt(deployed, path) && (defaults[path] !== true || valueAt(c, path) == null) ? withValue(c, path, valueAt(deployed, path)) : c),
     config,
   )
 }

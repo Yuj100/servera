@@ -703,14 +703,22 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}
-	case model.SourceImage:
+	case model.SourceImage, model.SourceHTTP:
+		image := cfg.Source.Image
+		if sourceType == model.SourceHTTP {
+			image = requestImage
+			if _, err := requestCommand(cfg.Source.Request, env); err != nil {
+				d.fail(dep, err)
+				return
+			}
+		}
 		// Whatever wrote the config (the API, an import, servera.ts), another service's build never
 		// runs here (ADR 0042).
-		if err := mayRunImage(cfg.Source.Image, dep.ServiceID); err != nil {
+		if err := mayRunImage(image, dep.ServiceID); err != nil {
 			d.fail(dep, err)
 			return
 		}
-		ref, pull := d.imageToRun(ctx, dep, sv, cfg.Source.Image)
+		ref, pull := d.imageToRun(ctx, dep, sv, image)
 		ref = model.NamedImage(ref) // agents before v0.1.0-rc.46 hand it to Docker as it is
 		auth, cred := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), ref)
 		if cred != nil {
@@ -730,19 +738,19 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			return
 		}
 		// One exact image for every node, restart and move of this deployment (ADR 0029).
-		dep.Image = pinImage(cfg.Source.Image, insp.Digest)
+		dep.Image = pinImage(image, insp.Digest)
 		if insp.Digest == "" || d.srv.localImage(ref) || builtImage(ref) {
 			dep.Image = ref
 		}
 		_, digest := splitImage(dep.Image)
-		dep.Source = DeploymentSource{Image: cfg.Source.Image, Digest: digest}
+		dep.Source = DeploymentSource{Image: image, Digest: digest}
 		switch {
 		case digest == "":
-			d.logf(dep.ID, "build", "Using image %s", cfg.Source.Image)
+			d.logf(dep.ID, "build", "Using image %s", image)
 		case pull:
-			d.logf(dep.ID, "build", "Using image %s, now %s", cfg.Source.Image, shortDigest(digest))
+			d.logf(dep.ID, "build", "Using image %s, now %s", image, shortDigest(digest))
 		default:
-			d.logf(dep.ID, "build", "Using image %s at %s, as before", cfg.Source.Image, shortDigest(digest))
+			d.logf(dep.ID, "build", "Using image %s at %s, as before", image, shortDigest(digest))
 		}
 		// Without a configured port or PORT variable, use the port the image exposes.
 		if portDefaulted && len(insp.ExposedPorts) > 0 {
@@ -847,6 +855,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			return // cancelled or overtaken: its schedule is not active
 		}
 		d.srv.announceEnvironment(ctx, nodeID, dep.EnvironmentID)
+		if byHand, err := d.srv.store.RunsOnlyByHand(ctx, dep.ID); err == nil && byHand {
+			d.logf(dep.ID, "deploy", "In a preview the request is not sent on its schedule, only with Run Now")
+			return
+		}
 		d.logf(dep.ID, "deploy", "Cron schedule %q is active", cfg.Deploy.CronSchedule)
 		return
 	}
@@ -1565,6 +1577,16 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	if cfg.Deploy.StartCommand != "" {
 		cmd = []string{cfg.Deploy.StartCommand}
 	}
+	var answer *answerLog // nil: the log has all that the run prints
+	if dep.sendsRequest() {
+		answer = &answerLog{left: cronOutputMax}
+		send, err := requestCommand(cfg.Source.Request, env)
+		if err != nil {
+			finish(cronFailed, nil, err.Error())
+			return
+		}
+		cmd = []string{send}
+	}
 	var mounts []protocol.Mount
 	if vols, err := s.store.ServiceVolumes(ctx, serviceID, envID); err == nil {
 		for _, v := range vols {
@@ -1594,8 +1616,14 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 			ls[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
 			out.WriteLine(l.Line)
 		}
+		if answer != nil {
+			ls = answer.keep(ls)
+		}
 		_ = s.store.AppendLogs(context.Background(), dep.ID, "deploy", ls)
 	}, &res)
+	if answer != nil {
+		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", answer.end())
+	}
 	msg := fmt.Sprintf("Cron run finished with exit code %d", res.ExitCode)
 	switch {
 	case err != nil && errors.Is(context.Cause(job), errCronStopped):

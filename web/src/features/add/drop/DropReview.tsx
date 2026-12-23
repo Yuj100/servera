@@ -1,10 +1,11 @@
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { CodeField } from '@/components/code/CodeField'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { FormError } from '@/components/ui/FormError'
-import { Field, Input, Select, Textarea } from '@/components/ui/Input'
+import { Field, Input, Select } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
 import { chooseFolder } from '@/lib/dropped'
 import { pluralize } from '@/lib/format'
@@ -128,7 +129,7 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
   const onEnter = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
     e.preventDefault()
-    const next = Array.from(body.current?.querySelectorAll<HTMLInputElement>('[data-asked]') ?? []).find((f) => !f.value.trim())
+    const next = Array.from(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-asked]') ?? []).find((f) => !f.value.trim())
     if (next) next.focus()
     else void deploy()
   }
@@ -165,7 +166,7 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
         )}
         {starts.map((a) => (
           <Field key={a.name} label={starts.length > 1 ? `Start command of ${a.name}` : 'Start command'} htmlFor={`start-${a.name}`} hint="Nothing in the folder says how it starts" error={pressed && !start[a.name]?.trim() ? 'Type the command that starts it' : undefined}>
-            <Input id={`start-${a.name}`} aria-invalid={(pressed && !start[a.name]?.trim()) || undefined} data-asked className="font-mono" autoComplete="off" autoCapitalize="off" spellCheck={false} value={start[a.name] ?? ''} onChange={(e) => setStart({ ...start, [a.name]: e.target.value })} onKeyDown={onEnter} />
+            <CodeField lang="shell" box="min-h-10" id={`start-${a.name}`} aria-invalid={(pressed && !start[a.name]?.trim()) || undefined} data-asked value={start[a.name] ?? ''} onChange={(e) => setStart({ ...start, [a.name]: e.target.value })} onKeyDown={onEnter} />
           </Field>
         ))}
         {fields.map((v) => value(v, true))}
@@ -266,7 +267,7 @@ function Value({
       hint={v.hint && <Hint text={v.hint} />}
     >
       {long ? (
-        <Textarea {...props} rows={5} className="font-mono text-caption" onChange={(e) => onGive({ [v.name]: e.target.value })} />
+        <CodeField {...props} lang="value" small box="max-h-60 min-h-30" onChange={(e) => onGive({ [v.name]: e.target.value })} />
       ) : (
         <Input {...props} type={v.secret ? 'password' : 'text'} className="font-mono" onChange={(e) => onGive({ [v.name]: e.target.value })} onKeyDown={onKeyDown} />
       )}

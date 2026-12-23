@@ -146,7 +146,7 @@ func activityEnded(status DeploymentStatus) bool {
 // deploymentActivityState is the phase a deployment is in and when that phase began.
 func deploymentActivityState(dep Deployment) activityState {
 	since, phase := dep.CreatedAt, dep.Status
-	if phase == StatusBuilding && dep.Config.Source.Type == model.SourceImage && dep.Source.Upload == "" {
+	if phase == StatusBuilding && (dep.Config.Source.Type == model.SourceImage || dep.Config.Source.Type == model.SourceHTTP) && dep.Source.Upload == "" {
 		phase = StatusDeploying // it is fetched, not built
 	}
 	if phase == StatusFailed && dep.Check != nil && dep.Check.Result == "held" {

@@ -45,9 +45,10 @@ function Commands({ id, agent, onPick }: { id: string; agent?: Agent; onPick: (i
       <CodeBlock
         tabs={<CodeTabs tabs={WAYS} value={way} onChange={setWay} />}
         code={way === 'file' ? agentsFile(origin) : way === 'token' ? setUpWithToken(origin, agent) : setUpCommands(origin, agent)}
+        lang={way === 'file' ? 'markdown' : 'shell'}
         wrap
       />
-      {way !== 'file' && !agent && <CodeBlock title="Its MCP settings" code={MCP_SETTINGS} />}
+      {way !== 'file' && !agent && <CodeBlock title="Its MCP settings" lang="json" code={MCP_SETTINGS} />}
     </div>
   )
 }

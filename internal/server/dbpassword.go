@@ -175,8 +175,10 @@ func (s *Server) redeployActive(ctx context.Context, serviceID, envID uuid.UUID,
 	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, Config: old.Config,
 		Source: repeatSource(old)}
 	if inst, err := s.store.GetInstance(ctx, serviceID, envID); err == nil {
-		cfg := inst.Config
-		cfg.Source = old.Config.Source
+		cfg, err := repeatConfig(old, inst.Config)
+		if err != nil {
+			return err
+		}
 		d.Config, d.NodeID = cfg, inst.NodeID
 	}
 	if err := s.store.CreateDeployment(ctx, &d); err != nil {

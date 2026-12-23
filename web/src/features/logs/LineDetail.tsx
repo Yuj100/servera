@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Check, Copy, Ellipsis, Rocket } from 'lucide-react'
 import { useMemo } from 'react'
+import { Code } from '@/components/code/Code'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -88,7 +89,7 @@ export function LineDetail({
   const here = firsts.findIndex((l) => l.key === line.key)
   return (
     <Detail label="Line" title={exactTime(r.ts)} actions={<Actions text={text} record={r} link={link} projectId={projectId} envId={envId} />} onClose={onClose}>
-      {(line.text || message.length > 1) && <Message>{text.replace(/^ (?=\S)/, '')}</Message>}
+      {(line.text || message.length > 1) && <Message><Code lang="output">{text.replace(/^ (?=\S)/, '')}</Code></Message>}
       {facts.length > 0 && (
         <Facts>
           {facts.map((f) => (

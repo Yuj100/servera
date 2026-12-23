@@ -307,6 +307,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - ✅ Scoped API tokens (projects, role ceiling, expiry), listing and revocation ([guide](guides/api-tokens.md))
 - ✅ Config as code: `servera config pull/plan/apply` with `servera.json`, and `railway.json`/`railway.toml`
   honoured at build time ([guide](guides/config-as-code.md), [ADR 0013](adr/0013-config-as-code.md))
+- ✅ Cron jobs that only send a request to a URL ([guide](guides/cron-jobs.md#requests), [ADR 0118](adr/0118-cron-jobs-that-send-a-request.md))
 - ✅ `service files` / `volume files` browse and download
 - ✅ An OpenAPI document of every route but the live streams, served by each installation at
   `/api/v1/openapi.json` ([ADR 0046](adr/0046-openapi-from-declared-routes.md)); ○ an SDK

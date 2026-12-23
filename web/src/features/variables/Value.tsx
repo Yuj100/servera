@@ -1,5 +1,6 @@
 import { LockKeyhole } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Code } from '@/components/code/Code'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 import { missing, scopeService, splitReferences, type Reference } from '@/lib/references'
@@ -102,7 +103,7 @@ export function Dots() {
 export function Plain({ followed, children }: { followed?: boolean; children: string }) {
   return (
     <span className={cn('line-clamp-4 whitespace-pre-wrap text-fg-muted', followed ? 'wrap-anywhere' : 'break-all')}>
-      {followed ? <Followed>{children}</Followed> : children}
+      {followed ? <Followed>{children}</Followed> : <Code lang="value">{children}</Code>}
     </span>
   )
 }

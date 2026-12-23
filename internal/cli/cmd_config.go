@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -169,6 +170,7 @@ type iacAction struct {
 	Detail  string `json:"detail"`
 	apply   func(ctx context.Context) error
 	deploy  bool // the service must be redeployed afterwards
+	source  bool // and from its source: what it deployed last is not what the file says any more
 }
 
 func diffKeys(prefix string, a, b any, out *[]string) {
@@ -247,7 +249,12 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				}
 			} else if src, ok := want.Config["source"].(map[string]any); ok {
 				body["source"] = src
-				detail = fmt.Sprintf("%v source %v", src["type"], firstNonEmpty(fmt.Sprint(src["repo"]), fmt.Sprint(src["image"])))
+				detail = sourceDetail(src)
+				if src["type"] == "http" {
+					// The server makes no request without its schedule: that one cannot follow with the settings.
+					deploy, _ := want.Config["deploy"].(map[string]any)
+					body["cronSchedule"] = deploy["cronSchedule"]
+				}
 			}
 			n := name
 			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
@@ -272,7 +279,10 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				if !exists {
 					detail = "initial settings"
 				}
-				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
+				source := slices.ContainsFunc(changed, func(path string) bool {
+					return path == "source.type" || path == "source.request" || strings.HasPrefix(path, "source.request.")
+				})
+				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, source: source, apply: func(ctx context.Context) error {
 					_, err := tg.client.changeConfig(ctx, svcID(), tg.envQ(), normalize(patch))
 					return err
 				}})
@@ -378,6 +388,19 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 		}
 	}
 	return actions
+}
+
+// sourceDetail is what a plan says a new service comes from.
+func sourceDetail(src map[string]any) string {
+	from, _ := src["repo"].(string)
+	if from == "" {
+		from, _ = src["image"].(string)
+	}
+	if req, ok := src["request"].(map[string]any); ok && src["type"] == "http" {
+		address, _ := req["url"].(string)
+		return "request to " + openURL(address) // a plan is often printed in a CI log
+	}
+	return strings.TrimSpace(fmt.Sprintf("%v source %s", src["type"], from))
 }
 
 // varDiff is what turns cur into want. A sealed variable is left as it is either way: its value
@@ -620,7 +643,7 @@ func configCmd() *cobra.Command {
 		if err := confirm(fmt.Sprintf("Apply %d change(s)?", len(actions)), yes); err != nil {
 			return err
 		}
-		redeploy := map[string]bool{}
+		redeploy, fromSource := map[string]bool{}, map[string]bool{}
 		for _, a := range actions {
 			if err := a.apply(ctx); err != nil {
 				return fmt.Errorf("%s %s (%s): %w", a.Kind, a.Service, a.Detail, err)
@@ -628,6 +651,7 @@ func configCmd() *cobra.Command {
 			fmt.Printf("%s %s %s\n", green("✔"), a.Kind, a.Service)
 			if a.deploy && a.Service != "" {
 				redeploy[a.Service] = true
+				fromSource[a.Service] = fromSource[a.Service] || a.source
 			}
 		}
 		if noDeploy {
@@ -636,12 +660,14 @@ func configCmd() *cobra.Command {
 		for name := range redeploy {
 			ls := live.services[strings.ToLower(name)]
 			st := &target{cfg: tg.cfg, client: tg.client, project: tg.project, env: tg.env, service: &CanvasService{Service: Service{ID: ls.id, Name: ls.name}}}
-			d, err := redeployLatest(ctx, st)
-			if err != nil {
-				return fmt.Errorf("redeploy %s: %w", name, err)
+			var d *Deployment
+			if !fromSource[name] {
+				if d, err = redeployLatest(ctx, st); err != nil {
+					return fmt.Errorf("redeploy %s: %w", name, err)
+				}
 			}
 			if d == nil {
-				// Never deployed: deploy from its source, if it has one.
+				// Never deployed, or from another source: deploy from its source, if it has one.
 				var nd Deployment
 				if err := tg.client.Do(ctx, http.MethodPost, "/services/"+ls.id+"/deployments"+tg.envQ(), nil, &nd); err != nil {
 					var ae *APIError

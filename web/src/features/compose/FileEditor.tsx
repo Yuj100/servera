@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { Code } from '@/components/code/Code'
 import { cn } from '@/lib/cn'
 import { editKeys } from './editing'
-import { YamlText } from './YamlText'
 
 /**
  * The file as a field: a textarea whose text is clear, over a coloured copy of it. Both lie in one
@@ -53,7 +53,8 @@ export function FileEditor({
           />
         )}
         <pre aria-hidden className="pointer-events-none relative col-start-1 row-start-1 m-0 px-5 py-4 font-[inherit] whitespace-pre text-fg">
-          <YamlText>{value}</YamlText>
+          <Code lang="yaml">{value}</Code>
+          {'\n'}
         </pre>
         <textarea
           ref={ref}

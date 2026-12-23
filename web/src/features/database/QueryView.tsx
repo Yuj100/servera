@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Copy, Download, History, Maximize2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { DoneButton, DrawnCheck } from '@/components/ui/DoneButton'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -18,6 +19,7 @@ import { useKept } from '@/lib/kept'
 import { useFlash } from '@/lib/motion'
 import { overlayOpen } from '@/lib/platform'
 import { keys, useCreateBackup } from '@/lib/queries'
+import type { Lang } from '@/lib/syntax'
 import type { DatabaseEngine, DBResultSet, DBTable, MongoDocument } from '@/lib/types'
 import type { Catalog } from './catalog'
 import { kindOfValues, naturalWidth } from './columns'
@@ -236,6 +238,7 @@ export function QueryView({
             {history.length > 0 && (
               <Before
                 history={history}
+                lang={engine === 'mongo' ? 'mongo' : engine === 'redis' ? 'shell' : 'sql'}
                 onChoose={(q) => {
                   editor.current?.write(q)
                   setText(q)
@@ -311,7 +314,7 @@ function BackUpFirst({ serviceId, envId }: { serviceId: string; envId: string })
 }
 
 /** What was asked here before, the latest first. */
-function Before({ history, onChoose }: { history: string[]; onChoose: (query: string) => void }) {
+function Before({ history, lang, onChoose }: { history: string[]; lang: Lang; onChoose: (query: string) => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const wanted = text.trim().toLowerCase()
@@ -347,7 +350,7 @@ function Before({ history, onChoose }: { history: string[]; onChoose: (query: st
                 }}
                 className="block w-full truncate rounded-control px-3 py-2 text-left font-mono text-caption transition-colors hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:outline-none"
               >
-                {q.replace(/\s+/g, ' ')}
+                <Code lang={lang}>{q.replace(/\s+/g, ' ')}</Code>
               </button>
             ))}
         </div>
@@ -464,7 +467,7 @@ function Reply({ value }: { value: unknown }) {
   return (
     <div className="h-full overflow-auto px-12 pt-3 pb-(--foot) max-md:px-7">
       {shaped === undefined ? (
-        <pre className="font-mono text-caption leading-relaxed break-words whitespace-pre-wrap">{String(value)}</pre>
+        <pre className="font-mono text-caption leading-relaxed break-words whitespace-pre-wrap"><Code lang="value">{String(value)}</Code></pre>
       ) : (
         <JsonTree value={shaped} />
       )}

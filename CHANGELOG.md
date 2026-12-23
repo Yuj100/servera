@@ -17,6 +17,14 @@ How to write an entry:
 
 ### Added
 
+- **Cron jobs that call a URL.** + → Cron Job takes a URL: say when, and Servera sends the request,
+  without a function or an image. It is a `GET` unless the menu beside the URL says otherwise. Headers, a
+  body, retries and a timeout are in the service's settings, and tokens can stay in its variables. Each
+  run shows the answer, and **View Log** leads to the beginning of a long one. In a pull request preview
+  it is sent only with Run Now. `servera add --url … --cron …` and the MCP tool `create-service` make one
+  too, in the environment you name or are linked to ([guide](docs/guides/cron-jobs.md#requests)).
+- **A schedule from the start, from a terminal too.** `servera add` with `--cron`, and `create-service`
+  with `cronSchedule`, put a repository or an image on a schedule, deployed in that one environment.
 - **Huginn template.** Agents that watch websites, feeds and APIs and act on what they find, in one
   step: Huginn with its workers on a Postgres of its own. Its admin gets a generated password, and
   its sign-up page asks for a generated invitation code.
@@ -31,8 +39,21 @@ How to write an entry:
 - **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
   pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
 
+### Changed
+
+- **Code is coloured wherever you write or read it.** Commands, headers, request bodies, SAML metadata and
+  Mongo filters have the colours of the Compose editor, and so do variable values, the output of cron
+  runs, the changes before a deploy and the commands to copy. A reference stands out in a value, and
+  one that leads nowhere is underlined. **Edit as Text** for variables has its colours back.
+- **`servera config apply` deploys a new kind of source.** When a file turned an image into a repository,
+  or the other way round, the old one was deployed again. The new one is now.
+- **A function an agent starts as a cron job runs in one environment.** `create-function` with the `cron`
+  starter deployed it in every environment, and the job did its work in each.
+
 ### Fixed
 
+- **A very long line no longer ends the output.** After a line of more than 1 MiB, a cron run, a
+  pre-deploy command and a deployment's live logs showed nothing more.
 - **Cron jobs and pre-deploy commands reach a database on another server.** On a server where nothing
   else of their environment ran, they could not find its other services by name, and failed with
   "could not resolve host" or the like. Such a server now knows them before the command starts.

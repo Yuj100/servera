@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { Code } from '@/components/code/Code'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -211,8 +212,8 @@ function DifferenceRow({ row, on, toggle, chooses }: { row: Difference; on: bool
 }
 
 /** "1 → 3": what this environment has, then what it gets, each on a line of its own where they are long. */
-function Values({ now, next, unset, code, taken }: NonNullable<Difference['values']> & { taken: boolean }) {
-  const say = (value: string | null, className?: string) => (value === null ? unset : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>)
+function Values({ now, next, unset, code, lang, taken }: NonNullable<Difference['values']> & { taken: boolean }) {
+  const say = (value: string | null, className?: string) => (value === null ? unset : <span className={cn(code && 'font-mono text-caption', className)}>{lang ? <Code lang={lang}>{value}</Code> : value}</span>)
   return (
     <span className="max-w-full text-fg-muted wrap-anywhere">
       <span className="inline-block max-w-full">

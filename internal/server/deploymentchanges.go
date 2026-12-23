@@ -28,6 +28,9 @@ func deploymentChanges(d, before Deployment) *DeploymentChanges {
 	if d.Config.Source.Type == model.SourceImage && d.codeOf() == [4]string{} {
 		out.Code = d.Config.Source.Image != before.Config.Source.Image
 	}
+	if d.sendsRequest() && d.codeOf() == [4]string{} { // what it sends is a setting
+		out.Code = !before.sendsRequest()
+	}
 	return out
 }
 

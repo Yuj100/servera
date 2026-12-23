@@ -1,6 +1,7 @@
 import { ChevronDown, Ellipsis, Minus, Plus } from 'lucide-react'
 import { Children, useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type HTMLInputTypeAttribute, type KeyboardEvent, type ReactNode } from 'react'
 import { Dot, Row } from '@/components/Pane'
+import { Code } from '@/components/code/Code'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { FieldButton } from '@/components/ui/FieldButton'
@@ -11,9 +12,10 @@ import { Spinner } from '@/components/ui/Spinner'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useUnsaved } from '@/features/variables/useUnsaved'
 import { errorMessage } from '@/lib/api'
-import { settingLabel } from '@/lib/changes'
+import { settingLabel, settingLang } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
+import type { Lang } from '@/lib/syntax'
 import { isOn, isSet, valueAt, withValue, type SettingPath, type SettingValue } from './config'
 import { wholeNumber, type Check } from './checks'
 import { CommandInput } from './CommandInput'
@@ -104,7 +106,7 @@ export function SettingRow({
           // Where there is not room for both, the field gives way and not its name.
           wide && 'sm:[&>span:first-child]:min-w-min sm:[&>span:last-child]:min-w-0 sm:[&>span:last-child]:shrink py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
           // Level with the first line of the field, or of the text where there is none.
-          tall && (htmlFor ? 'sm:items-start sm:[&>span:first-child]:pt-2.5' : 'sm:items-baseline sm:py-4!'),
+          tall && (htmlFor ? 'sm:items-start sm:[&>span:first-child]:pt-2.5' : 'sm:py-4! sm:[&>span:first-child]:items-baseline'),
           className,
         )}
       />
@@ -165,17 +167,24 @@ interface Suggestions {
 }
 
 interface FieldProps {
+  /** The word for an empty field, which can be typed too. */
   placeholder?: string
+  /** What can be typed, in the empty field in place of that word. */
+  example?: string
   check?: Check
   /** What the number is in, inside the field at its end. */
   unit?: string
   /** What is typed into a shell or read by a machine. */
   mono?: boolean
+  /** What a long one is written in; a command unless said. */
+  lang?: Lang
   type?: HTMLInputTypeAttribute
   inputMode?: 'text' | 'numeric'
   maxLength?: number
   /** A command: it wraps, and the field grows with it. */
   long?: boolean
+  /** A text of several lines: Enter begins one, and it saves when it is left or with ⌘ or Control and Enter. */
+  lines?: boolean
   /** − and + at its end, and the arrow keys. */
   step?: { min: number; max: number }
   suggest?: Suggestions
@@ -199,13 +208,16 @@ export function FieldRow({
   value,
   onSave,
   placeholder,
+  example,
   check,
   unit,
   mono,
+  lang = 'shell',
   type = 'text',
   inputMode,
   maxLength,
   long,
+  lines,
   step,
   suggest: suggestions,
   locked,
@@ -287,7 +299,13 @@ export function FieldRow({
         value={
           <span className="flex items-center gap-2 sm:justify-end">
             {icon}
-            <span className={cn('min-w-0', mono && value && 'font-mono text-caption')}>{value ? `${value}${unit ? ` ${unit}` : ''}` : placeholder}</span>
+            <span
+              // It scrolls, so the keyboard has to reach it, and hear what it is.
+              {...(lines && value && { tabIndex: 0, role: 'group', 'aria-label': title })}
+              className={cn('min-w-0', mono && value && 'font-mono text-caption', lines && value && 'max-h-95 overflow-y-auto text-left whitespace-pre-wrap')}
+            >
+              {value && (long || lines) ? <Code lang={lang}>{value}</Code> : unit && /^\d+$/.test(value || placeholder || '') ? `${value || placeholder} ${unit}` : value || placeholder}
+            </span>
           </span>
         }
       />
@@ -296,7 +314,7 @@ export function FieldRow({
   const control = {
     id: field,
     maxLength,
-    placeholder,
+    placeholder: example ?? placeholder,
     value: text,
     spellCheck: false,
     autoComplete: 'off',
@@ -324,7 +342,7 @@ export function FieldRow({
         e.preventDefault()
         move(e.key === 'ArrowUp' ? 1 : -1)
       }
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && (lines ? e.metaKey || e.ctrlKey : !e.shiftKey)) {
         e.preventDefault()
         suggest.show(false)
         commit(draft)
@@ -336,10 +354,10 @@ export function FieldRow({
       }
     },
   }
-  const input = long ? <CommandInput {...control} /> : <Input type={type} inputMode={inputMode} {...control} {...(suggestions && comboboxProps(suggest))} />
+  const input = long || lines ? <CommandInput lang={lang} lines={lines} {...control} /> : <Input type={type} inputMode={inputMode} {...control} {...(suggestions && comboboxProps(suggest))} />
   const state = saving !== null ? <Spinner className="size-3.5 animate-appear" label="Saving" /> : saved && <Saved />
   return (
-    <SettingRow id={id} title={title} hint={hint} waiting={waiting} problem={problem} htmlFor={field} wide tall={long}>
+    <SettingRow id={id} title={title} hint={hint} waiting={waiting} problem={problem} htmlFor={field} wide tall={long || lines}>
       <Column>
         {suggestions ? (
           <SuggestPopover suggest={suggest} items={items} label={suggestions.label} mono={suggestions.mono} footer={suggestions.footer}>
@@ -390,6 +408,7 @@ export function TextRow({ path, title, hint, read = (text) => text, ...field }: 
       id={path}
       title={title ?? settingLabel(path)}
       hint={hint}
+      lang={settingLang(path)}
       waiting={useWaiting([path])}
       value={(valueAt(config, path) as string | undefined) ?? ''}
       onSave={(text) => save.mutateAsync((c) => withValue(c, path, (read(text) || undefined) as never))}

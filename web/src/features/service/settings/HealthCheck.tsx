@@ -80,7 +80,7 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
       )}
       {kind === 'command' && (
         <Field label="Command" htmlFor="health-command" wants={!command.trim() && 'Enter a command'} hint="Runs in the container. It passes when it exits with 0 within 10 seconds.">
-          <CommandInput id="health-command" autoFocus className="font-mono" placeholder="curl -fsS localhost:3000/health" value={command} onChange={(e) => setCommand(e.target.value)} />
+          <CommandInput id="health-command" autoFocus placeholder="curl -fsS localhost:3000/health" value={command} onChange={(e) => setCommand(e.target.value)} />
         </Field>
       )}
       <NumberField label="Give up after" value={timeout} onChange={setTimeout} check={checkTimeout} unit="s" placeholder="300" />

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
@@ -74,12 +75,9 @@ func (r *Runtime) StreamLogs(ctx context.Context, req protocol.LogsRequest, send
 			}()
 			done := make(chan struct{}, 2)
 			pump := func(rd io.Reader, stream string) {
-				sc := bufio.NewScanner(rd)
-				sc.Buffer(make([]byte, 64*1024), 1024*1024)
-				for sc.Scan() {
-					ts, line := splitTimestamp(sc.Text())
+				_ = eachLogLine(rd, func(ts time.Time, line string) {
 					send(protocol.LogLine{TS: ts, Stream: stream, Line: line, Source: name})
-				}
+				})
 				done <- struct{}{}
 			}
 			go pump(outR, "stdout")
@@ -96,6 +94,45 @@ func (r *Runtime) StreamLogs(ctx context.Context, req protocol.LogsRequest, send
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// logLineMax is the longest line that is sent whole.
+const logLineMax = 1 << 20
+
+// eachLogLine reads a container's output with Docker's timestamps, line by line. A line over logLineMax
+// comes in pieces: an answer of a cron job's request is often one line of any length, and what is printed
+// after it says how it ended.
+func eachLogLine(rd io.Reader, send func(ts time.Time, line string)) error {
+	sc := bufio.NewScanner(rd)
+	sc.Buffer(make([]byte, 64<<10), logLineMax)
+	more := false // the piece just read does not end its line
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		n, line, err := bufio.ScanLines(data, atEOF)
+		if more = n == 0 && len(data) >= logLineMax; !more {
+			return n, line, err
+		}
+		n = len(data)
+		for i := 1; i < utf8.UTFMax; i++ {
+			if last := data[n-i:]; utf8.RuneStart(last[0]) {
+				if !utf8.FullRune(last) {
+					n -= i // the character goes on in the next piece
+				}
+				break
+			}
+		}
+		return n, data[:n], nil
+	})
+	var at time.Time
+	for inside := false; sc.Scan(); inside = more {
+		line := sc.Text()
+		if !inside {
+			at, line = splitTimestamp(line)
+		} else if line == "" {
+			continue // the line ended where it was cut
+		}
+		send(at, line)
+	}
+	return sc.Err()
 }
 
 func splitTimestamp(s string) (time.Time, string) {
@@ -291,17 +328,14 @@ func (r *Runtime) StreamLogsByID(ctx context.Context, id, name string, send func
 	}
 	defer rc.Close()
 	pr, pw := io.Pipe()
+	defer pr.Close() // or the copy below waits for a reader for good
 	go func() {
 		_, err := stdcopy.StdCopy(pw, pw, rc)
 		pw.CloseWithError(err)
 	}()
-	sc := bufio.NewScanner(pr)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
-		ts, line := splitTimestamp(sc.Text())
+	return eachLogLine(pr, func(ts time.Time, line string) {
 		send(protocol.LogLine{TS: ts, Stream: "stdout", Line: line, Source: name})
-	}
-	return sc.Err()
+	})
 }
 
 // ---- backups ------------------------------------------------------------------------

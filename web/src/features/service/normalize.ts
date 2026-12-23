@@ -19,6 +19,7 @@ export function normalize(c: ServiceConfig): ServiceConfig {
       rootDir: fromRepo || built ? str(source.rootDir) : undefined,
       watchPaths: fromRepo && source.watchPaths?.length ? source.watchPaths : undefined,
       image: source.type === 'image' ? str(source.image) : undefined,
+      request: source.type === 'http' ? source.request : undefined,
       autoDeploy: fromRepo && source.autoDeploy,
       waitForCI: (fromRepo && source.autoDeploy && source.waitForCI) || undefined,
     },

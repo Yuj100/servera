@@ -9,7 +9,7 @@ import type { ServiceTab } from '@/lib/places'
 import { canvasQuery, keys, projectQuery } from '@/lib/queries'
 import type { CreateServiceInput, FunctionRuntime, Service, Stack, Template, UUID } from '@/lib/types'
 import { arrive } from './arrive'
-import { codeName, freeName, imageName, randomName } from './names'
+import { codeName, freeName, hostName, imageName, randomName } from './names'
 import type { Code, Job } from './steps'
 
 /** The project and environment something is added to. */
@@ -141,6 +141,10 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
       image: (image: string) => run(imageName(image), [fromImage(image)]),
       job: (job: Job, schedule: string) => {
         if (job.is === 'function') return run(randomName(), [fromStarter(job.runtime, 'cron', schedule)], 'code')
+        if (job.is === 'request') {
+          const { url, method } = job
+          return run(randomName(), [{ name: hostName(url), source: { type: 'http', request: { url, method }, autoDeploy: false }, cronSchedule: schedule }], 'settings')
+        }
         const thing = job.is === 'repo' ? fromRepo(job.code, schedule) : fromImage(job.image, schedule, job.command)
         return run(thing.name, [thing])
       },

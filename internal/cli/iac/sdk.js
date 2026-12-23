@@ -93,10 +93,12 @@ function toDocService(s) {
   const config = {};
   if (o.source) {
     if (s.template) throw new Error(`${s.name}: databases get their image from the template; remove "source"`);
+    if (o.source.request && (o.source.image || o.source.repo)) throw new Error(`${s.name}: source has "request" beside ${o.source.image ? '"image"' : '"repo"'}; keep one`);
     if (o.source.image) config.source = { type: "image", image: o.source.image };
     else if (o.source.repo) {
       config.source = { type: "repo", repo: o.source.repo, branch: o.source.branch, rootDir: o.source.rootDir, watchPaths: o.source.watchPaths, autoDeploy: o.source.autoDeploy !== false };
-    } else throw new Error(`${s.name}: source needs "repo" or "image"`);
+    } else if (o.source.request) config.source = { type: "http", request: o.source.request };
+    else throw new Error(`${s.name}: source needs "repo", "image" or "request"`);
   }
   for (const k of ["build", "deploy", "networking", "backup"]) if (o[k]) config[k] = o[k];
   if (o.extensions) {

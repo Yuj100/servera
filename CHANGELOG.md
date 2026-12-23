@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **RSSHub template.** RSS feeds for thousands of sites that do not offer one, to read in the Miniflux
+  or FreshRSS template, in one step: RSSHub with its cache, and a browser inside for the sites that
+  need one. Feeds ask for a generated key, so strangers cannot use your instance.
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

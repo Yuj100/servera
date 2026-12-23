@@ -184,6 +184,7 @@ belong to their owners and only name the app a template deploys.
 | Immich | Simple Icons 16.40.0 |
 | AFFiNE | Simple Icons 16.40.0 |
 | Twenty | Simple Icons 16.40.0 |
+| RSSHub | its logo from [DIYgod/RSSHub](https://github.com/DIYgod/RSSHub/blob/master/lib/assets/logo.svg) (AGPL-3.0), drawn as it is |
 
 ## Adding a template
 

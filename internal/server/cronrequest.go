@@ -10,7 +10,7 @@ import (
 	"github.com/servera-build/servera/internal/model"
 )
 
-// requestImage sends the request of a cron job that is one (ADR 0115).
+// requestImage sends the request of a cron job that is one (ADR 0116).
 const requestImage = "curlimages/curl:8.24.0"
 
 // requestCommand is the shell command that sends a cron job's request, with the service's variables in

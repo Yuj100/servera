@@ -6,7 +6,7 @@ import { withValue } from './config'
 import { ChoiceRow, FieldRow, NumberRow, TextRow } from './fields'
 import { useSave, useSettings, useWaiting } from './useSettings'
 
-/** A cron job that only sends an HTTP request (ADR 0115): which one, and how hard it tries. */
+/** A cron job that only sends an HTTP request (ADR 0116): which one, and how hard it tries. */
 export function RequestSource() {
   return (
     <Group>

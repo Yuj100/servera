@@ -32,7 +32,7 @@ Write `${{NAME}}` in the URL, a header or the body for a variable of the service
 The request is sent from the environment's private network, so it reaches other services without a
 public address: `http://api.servera.internal:8080/jobs/daily`. The run shows the answer and its status.
 It fails on a status of 400 or more, when no answer comes in time, and on a redirect, which is not
-followed: use the address it leads to ([ADR 0115](../adr/0115-cron-jobs-that-send-a-request.md)).
+followed: use the address it leads to ([ADR 0116](../adr/0116-cron-jobs-that-send-a-request.md)).
 
 Through the API, it is a service with `source: {"type": "http", "request": {"url": "…"}}` and a
 `cronSchedule`; in `servera.ts`, `source: { request: { url: "…" } }` with `deploy.cronSchedule`.

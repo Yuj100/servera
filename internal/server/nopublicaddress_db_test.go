@@ -204,12 +204,32 @@ func TestMeshUnreachable(t *testing.T) {
 	if got := c.s.meshUnreachable(c.a, nodes, now); !slices.Equal(got, []string{"h2"}) {
 		t.Errorf("a cannot reach %v, want [h2]", got)
 	}
+	way := func(from, to Node, ok, known bool) {
+		t.Helper()
+		if a, b := c.s.meshWay(from, to, now); a != ok || b != known {
+			t.Errorf("%s to %s: %v, known %v", from.Name, to.Name, a, b)
+		}
+	}
+	way(c.a, c.b, true, true)
+	way(c.a, c.h2, false, true)
+	way(c.h1, c.h2, true, true) // the hub carries it
+	if err := c.s.waitForMesh(ctx, c.a, c.h2, time.Minute); err == nil || err.Error() != "a does not reach h2: the firewall of a has to let in UDP 51820" {
+		t.Errorf("a known gap: %v", err)
+	}
 	// h2 not connected long enough: not judged yet.
 	c.s.hub.mu.Lock()
 	c.s.hub.agents[c.h2.ID].connected = now
 	c.s.hub.mu.Unlock()
 	if got := c.s.meshUnreachable(c.a, nodes, now); len(got) != 0 {
 		t.Errorf("judged a server that just connected: %v", got)
+	}
+	way(c.a, c.h2, false, false)
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		c.reportHandshak(c.a.ID, map[uuid.UUID]int64{c.h2.ID: time.Now().Unix()})
+	}()
+	if err := c.s.waitForMesh(ctx, c.a, c.h2, time.Minute); err != nil {
+		t.Errorf("a server that connects a moment later: %v", err)
 	}
 	// An agent that reports no handshakes reports nothing.
 	c.s.hub.mu.Lock()
@@ -218,6 +238,7 @@ func TestMeshUnreachable(t *testing.T) {
 	if got := c.s.meshUnreachable(c.b, nodes, now); got != nil {
 		t.Errorf("older agent: %v", got)
 	}
+	way(c.b, c.a, true, true)
 }
 
 // A domain whose service runs only on servers gone for a while answers at once that its server is

@@ -71,6 +71,26 @@ reason (`vercel.app`, `up.railway.app`, `netlify.app`, `github.io`).
   says so.
 - The name is released once the installation has moved to its own domain and retired the old
   names (ADR 0095).
+- When the home moves to another server ([ADR 0115](0115-moving-the-home.md), added 2026-12-23), the name
+  keeps the installation's **term**. Every call to `/v1` may say it in `X-Servera-Term` (none is 0). The
+  highest one said with the right key is stored; a call with a lower one changes nothing and is answered
+  with 409 and `"code": "moved"`. The edge's `/update` has no term.
+- Two calls, both without a body, turn a name that is held (ADR 0099) or published (ADR 0113) into one with
+  an address:
+  - `POST /v1/prepare` allows certificate challenges for 24 hours (`{"until": …, "address": …}`, the address
+    being the one the caller is seen from) and changes no record.
+  - `POST /v1/point` makes the name lead to the caller, as a renewal does, and ends its being held. It is
+    asked over IPv4 and over IPv6 apart. The CNAMEs go and the addresses come in one request to
+    Cloudflare's batch endpoint, all of it or nothing, because a name without records leads to `127.0.0.1`.
+    Cloudflare passes a batch on to its own servers record by record, so a moment's gap at one of them is
+    possible.
+  - What is wanted is stored before Cloudflare is asked. A call that was cut off is finished by the next
+    one, by a renewal, or by the sweep, which runs every ten minutes; so is a new address on a renewal.
+  - Both are refused with 429 while twenty other names claimed from the same address have records, the
+    limit publishing has. A prepared name counts as one that has them until its 24 hours are over: names
+    that come later do not take its place while its home moves.
+- One change is made at a time, under a lock in the service's PostgreSQL database.
+  `servera-names suspend` is a process of its own, and waits for what the running service has begun.
 
 ## Alternatives considered
 

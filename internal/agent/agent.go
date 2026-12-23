@@ -27,6 +27,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/moby/moby/client"
 
+	"github.com/servera-build/servera/internal/home"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/takeover"
 	"github.com/servera-build/servera/internal/wire"
@@ -98,6 +99,7 @@ type Agent struct {
 	takeover                *takeoverSvc
 	urls                    *serverURLs // the control plane's address, which can move (ADR 0095)
 	sessionCancel           context.CancelFunc
+	meshKept                []byte // the mesh as last written to disk (ADR 0115)
 }
 
 // cancelSession ends the current session; the agent reconnects (at the address it now follows).
@@ -174,6 +176,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 		}()
 	}
+	a.restoreMesh(ctx)
 	go a.reconcileLoop(ctx)
 	go a.watchSystemRestarts(ctx)
 	go a.syncGuardLoop(ctx)
@@ -232,7 +235,13 @@ func (a *Agent) session(ctx context.Context) error {
 	conn := wire.New(ws)
 	defer conn.Close("bye")
 
+	known, err := readHomeTerm(a.cfg.DataDir)
+	if err != nil {
+		return err
+	}
 	if err := conn.Send(ctx, protocol.TypeHello, "", protocol.Hello{
+		HomeTerm:        known.Term,
+		HomeProof:       known.Proof,
 		ProtocolVersion: protocol.Version,
 		AgentVersion:    a.cfg.Version,
 		Hostname:        hostname(),
@@ -243,7 +252,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome},
 	}); err != nil {
 		return err
 	}
@@ -257,6 +266,10 @@ func (a *Agent) session(ctx context.Context) error {
 	}
 	var welcome protocol.Welcome
 	_ = json.Unmarshal(env.Data, &welcome)
+	if err := a.acceptHome(welcome.HomeTerm, welcome.HomeProof); err != nil {
+		a.urls.failed()
+		return err
+	}
 	a.urls.connected(url, welcome.NodeID)
 	a.log.Info("connected to control plane", "url", url)
 	a.setConn(conn)
@@ -382,7 +395,12 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if ds.Mesh != nil {
 			if merr := a.runtime.applyMesh(actx, a.cfg.AgentImage, a.meshPrivate, *ds.Mesh, ds.Networks); merr != nil {
 				err = errors.Join(err, fmt.Errorf("mesh: %w", merr))
+			} else {
+				a.keepMesh(*ds.Mesh, ds.Networks)
 			}
+		}
+		if derr := a.runtime.applyFormerDoor(actx, a.cfg.AgentImage, ds.HomeDoor, ds.Mesh); derr != nil {
+			err = errors.Join(err, fmt.Errorf("pass connections on to the home: %w", derr))
 		}
 		if perr := a.runtime.applyProxies(actx, a.cfg.AgentImage, a.cfg.DataDir, ds.Proxies); perr != nil {
 			err = errors.Join(err, perr)
@@ -400,6 +418,12 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		a.edge.TunnelSubnet = ""
 		if ds.BehindTunnel {
 			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
+		}
+		a.edge.Mark, a.edge.Inside, a.edge.ChallengesTo = ds.EdgeMark, nil, ds.ChallengesTo
+		for _, n := range ds.Networks {
+			if _, err := netip.ParsePrefix(n.Subnet); err == nil {
+				a.edge.Inside = append(a.edge.Inside, n.Subnet)
+			}
 		}
 		a.edge.Wildcard = ds.Wildcard // the free name's certificate, on the edge it points at (ADR 0094)
 		a.access.SetRoutes(ds.Routes)
@@ -601,6 +625,26 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 		var p protocol.StartUpgradeRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			err = a.runtime.StartUpgrade(ctx, p)
+		}
+	case protocol.RequestStartHomeMove:
+		var p protocol.StartHomeMoveRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			err = a.runtime.StartHomeMove(ctx, p)
+		}
+	case protocol.RequestStartHomeReceiver:
+		var p protocol.StartHomeReceiverRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			err = a.runtime.StartHomeReceiver(ctx, p)
+		}
+	case protocol.RequestHomeCopy:
+		var p protocol.HomeCopyRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = a.runtime.HomeCopy(ctx, p)
+		}
+	case protocol.RequestCheckEdge:
+		var p protocol.CheckEdgeRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			err = home.CheckEdge(ctx, p)
 		}
 	case protocol.RequestUpgradeStatus:
 		data, err = a.runtime.UpgradeStatus(ctx)

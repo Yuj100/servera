@@ -135,6 +135,13 @@ func TestNeedsComeAndGo(t *testing.T) {
 			},
 			func() { f.exec(t, `DELETE FROM domains WHERE kind='generated'`) },
 			"2 addresses do not answer", needBroken, "settings", ""},
+		{"addresses Servera gave, whose certificates are not renewed",
+			func() {
+				f.exec(t, `INSERT INTO domains (id, service_id, environment_id, hostname, kind, status, dns_state, dns_checked_at, reached_at, cert_expires_at)
+					SELECT gen_random_uuid(), $1, $2, h || '.apps.example.com', 'generated', 'active', 'live', now(), now(), now() + interval '5 days' FROM unnest(ARRAY['a','b']) h`, sid, eid)
+			},
+			func() { f.exec(t, `DELETE FROM domains WHERE kind='generated'`) },
+			"The certificates of 2 addresses are not renewing", needWaiting, "settings", ""},
 		{"a certificate that is not renewed",
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '5 days'`) },
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '80 days'`) },

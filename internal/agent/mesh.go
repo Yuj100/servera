@@ -84,6 +84,8 @@ type meshApplyInput struct {
 	PrivateKey string         `json:"privateKey"`
 	Mesh       protocol.Mesh  `json:"mesh"`
 	Bridges    []bridgeSubnet `json:"bridges"`
+	// SystemSubnet is servera-system's: its containers may reach the servers' own addresses.
+	SystemSubnet string `json:"systemSubnet"`
 }
 
 type bridgeSubnet struct {
@@ -133,7 +135,7 @@ func (r *Runtime) applyMesh(ctx context.Context, image, privateKey string, mesh 
 	if err := r.ensureMeshContainer(ctx, image); err != nil {
 		return fmt.Errorf("mesh helper: %w", err)
 	}
-	in := meshApplyInput{PrivateKey: privateKey, Mesh: mesh}
+	in := meshApplyInput{PrivateKey: privateKey, Mesh: mesh, SystemSubnet: r.systemSubnet(ctx)}
 	for _, n := range networks {
 		if n.Subnet == "" {
 			continue
@@ -241,7 +243,7 @@ func MeshApply(r io.Reader) error {
 
 	// 4. Firewall, using the iptables backend Docker uses.
 	ipt := detectIptables(run)
-	rules := meshFilterRules(m)
+	rules := meshFilterRules(m, in.SystemSubnet)
 	if err := replaceChain(run, ipt, "filter", meshChain, rules); err != nil {
 		return err
 	}
@@ -365,7 +367,7 @@ func replaceChain(run func(string, ...string) (string, error), ipt, table, chain
 // meshFilterRules is the SERVERA-MESH chain, which Docker's DOCKER-USER jumps to for every
 // forwarded packet: replies pass, the mesh reaches only what its peers may reach, published ports
 // go on to Docker's rules, and nothing else from outside reaches a container address.
-func meshFilterRules(m protocol.Mesh) [][]string {
+func meshFilterRules(m protocol.Mesh, systemSubnet string) [][]string {
 	rules := [][]string{
 		// Replies to connections containers opened (to the internet or across the mesh)
 		// arrive on any interface and must pass before the DROP rules below.
@@ -373,8 +375,15 @@ func meshFilterRules(m protocol.Mesh) [][]string {
 		// Link-local addresses (cloud metadata services at 169.254.169.254 hand out instance
 		// credentials and user data) are never for applications.
 		{"-s", ContainerRange, "-d", "169.254.0.0/16", "-j", "DROP"},
-		{"-o", MeshInterface, "-j", "ACCEPT"},
 	}
+	if systemSubnet != "" {
+		// A server that passes on for two behind routers (ADR 0085): from one server itself to another.
+		rules = append(rules, []string{"-i", MeshInterface, "-o", MeshInterface, "-s", MeshRange, "-d", MeshRange, "-j", "ACCEPT"})
+		// The servers' own addresses: the home's door among them (ADR 0115). Servera's own containers
+		// reach them; a build step, whose address the host would replace with its own, does not.
+		rules = append(rules, []string{"-d", MeshRange, "!", "-s", systemSubnet, "-j", "DROP"})
+	}
+	rules = append(rules, []string{"-o", MeshInterface, "-j", "ACCEPT"})
 	for _, e := range m.EnvRules {
 		for _, ps := range e.PeerSubnets {
 			rules = append(rules, []string{"-i", MeshInterface, "-s", ps, "-d", e.LocalSubnet, "-j", "ACCEPT"})

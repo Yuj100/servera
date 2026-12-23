@@ -38,6 +38,8 @@ if ! flock -n 9; then
   exit 1
 fi
 
+export SERVERA_UPGRADE_LOCKED=1 # upgrade.sh would ask for the same lock
+
 STATUS="$STATE_DIR/status.json"
 LOG="$STATE_DIR/upgrade.log"
 STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)

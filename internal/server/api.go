@@ -253,6 +253,8 @@ func (s *Server) routes() http.Handler {
 	r.Get("/api/edge/check", s.edgeCheck)
 	r.Get("/api/edge/signin", s.edgeSignin)
 	r.Get("/api/agent/whoami", s.agentWhoami)
+	r.Get("/api/home", s.getHome)
+	r.Post("/api/home/move", s.homeMoverReport)
 	r.Get("/api/agent/uploads/{uploadID}", s.agentDownloadUpload)
 	r.Get("/api/agent/bundles/{hash}", s.agentDownloadBundle)
 	r.Get("/install.sh", func(w http.ResponseWriter, r *http.Request) {
@@ -530,7 +532,10 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 		st, _ := s.hub.NodeStatus(n.ID)
 		o := clusterNode{Node: n, Online: s.hub.Online(n.ID), Workloads: len(st.Workloads), Volumes: volumes[n.ID], ControlPlane: s.isControlPlaneNode(ctx, n.ID),
 			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
-		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
+		o.Tunnel = s.tunnelEndsAt(n.ID, o.ControlPlane)
+		if o.ControlPlane && s.door() == doorNone {
+			o.Address = "" // that of its own network inside the computer
+		}
 		if len(st.Workloads) > 0 {
 			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
 			if err != nil {

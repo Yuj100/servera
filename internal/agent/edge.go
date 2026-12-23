@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,14 @@ type Edge struct {
 	// connector there (ADR 0086): its forwarded headers are believed, and a request that reached
 	// Cloudflare over HTTP is sent on to HTTPS. Empty otherwise.
 	TunnelSubnet string
+	// Mark is what this edge calls itself where a check asks which one answers.
+	Mark string
+	// ChallengesTo is where a former home's edge passes on the certificate checks of the names it serves
+	// that are not its own (protocol.DesiredState.ChallengesTo).
+	ChallengesTo string
+	// Inside are the subnets of the environment networks, whose containers alone get a route that is
+	// for them only (protocol.Route.Inside).
+	Inside []string
 	// Wildcard is the free name's certificate (ADR 0094): one for the name and every app under it,
 	// got through DNS challenges. Nil on edges no free name points at.
 	Wildcard *protocol.WildcardCert
@@ -244,7 +253,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}
 			ups = []obj{{"dial": wake}}
 		}
-		if len(ups) == 0 && !r.Unavailable {
+		if len(ups) == 0 && !r.Unavailable || r.Inside && len(e.Inside) == 0 {
 			continue
 		}
 		handlers := []obj{}
@@ -330,6 +339,9 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}),
 			"terminal": true,
 		}
+		if r.Inside {
+			route["match"] = []obj{insideMatch(r.Host, e.Inside)}
+		}
 		if opts.guard {
 			handle := route["handle"].([]obj)
 			handle[len(handle)-1]["stream_close_delay"] = streamCloseDelay
@@ -354,10 +366,10 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 	}
 
 	if hosts := servedHosts(httpRoutes); len(hosts) > 0 {
-		httpRoutes = append([]obj{checkRoute(hosts)}, httpRoutes...)
+		httpRoutes = append([]obj{e.checkRoute(hosts)}, httpRoutes...)
 	}
 	if hosts := servedHosts(httpsRoutes); len(hosts) > 0 {
-		httpsRoutes = append([]obj{checkRoute(hosts)}, httpsRoutes...)
+		httpsRoutes = append([]obj{e.checkRoute(hosts)}, httpsRoutes...)
 	}
 	if e.TunnelSubnet != "" {
 		// Cloudflare reached over HTTP: on to HTTPS, which Cloudflare serves (ADR 0086). Only the
@@ -427,7 +439,28 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		policies = append(policies, obj{"subjects": []string{w.Domain, "*." + w.Domain}, "issuers": []obj{issuer}})
 		if srv, ok := servers["https"].(obj); ok && len(wildcardHosts) > 0 {
 			srv["automatic_https"] = obj{"skip_certificates": wildcardHosts}
+			// Caddy leaves out its own redirects when no host needs a certificate of its own.
+			toHTTPS := obj{
+				"match": []obj{{"host": wildcardHosts}},
+				"handle": []obj{{
+					"handler":     "static_response",
+					"status_code": 308,
+					"headers":     obj{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
+				}},
+				"terminal": true,
+			}
+			servers["http"].(obj)["routes"] = append(slices.Clone(httpRoutes), toHTTPS, notFound)
 		}
+	}
+	if len(acmeHosts) > 0 && e.ChallengesTo != "" {
+		// Caddy answers the checks of its own orders before any route: these are the new home's.
+		pass := obj{
+			"match":    []obj{{"host": acmeHosts, "path": []string{"/.well-known/acme-challenge/*"}}},
+			"handle":   []obj{{"handler": "reverse_proxy", "upstreams": []obj{{"dial": e.ChallengesTo}}}},
+			"terminal": true,
+		}
+		srv := servers["http"].(obj)
+		srv["routes"] = append([]obj{pass}, srv["routes"].([]obj)...)
 	}
 	if len(acmeHosts) > 0 {
 		issuer := obj{"module": "acme"}
@@ -510,13 +543,17 @@ func servedHosts(routes []obj) []string {
 
 // checkRoute answers the control plane's look at a domain (ADR 0101) in the app's place: the app is
 // not asked, one that sleeps is not woken, and nobody has to sign in first.
-func checkRoute(hosts []string) obj {
+func (e *Edge) checkRoute(hosts []string) obj {
+	headers := obj{"Cache-Control": []string{"no-store"}}
+	if e.Mark != "" {
+		headers[protocol.EdgeMarkHeader] = []string{e.Mark}
+	}
 	return obj{
 		"match": []obj{{"host": hosts, "path": []string{protocol.DomainCheckPath}}},
 		"handle": []obj{{
 			"handler":     "static_response",
 			"status_code": 204,
-			"headers":     obj{"Cache-Control": []string{"no-store"}},
+			"headers":     headers,
 		}},
 		"terminal": true,
 	}
@@ -583,6 +620,19 @@ func forwardAuth(authURL, scheme string) (obj, bool) {
 		// A 2xx is an empty handle_response route: the request goes on to the service.
 		"handle_response": []obj{{"match": obj{"status_code": []int{2}}, "routes": []obj{}}},
 	}, true
+}
+
+// insideMatch matches what a container in one of the subnets asks. A network's first address is not a
+// container's: it is this server's own, which visitors also come from where Docker passes their
+// connections on by itself (IPv6).
+func insideMatch(host string, subnets []string) obj {
+	var gateways []string
+	for _, s := range subnets {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			gateways = append(gateways, p.Masked().Addr().Next().String()+"/32")
+		}
+	}
+	return obj{"host": []string{host}, "remote_ip": obj{"ranges": subnets}, "not": []obj{{"remote_ip": obj{"ranges": gateways}}}}
 }
 
 func (e *Edge) withEdgeTimeouts(server obj) obj {

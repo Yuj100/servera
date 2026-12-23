@@ -80,6 +80,19 @@ services:
     volumes:
       - servera-server-data:/var/lib/servera-server
 
+  # The home's door for the installation's other servers (ADR 0115): it listens on this server's own
+  # address in their private network and passes connections to the control plane's socket. Nothing
+  # else reaches it. Without other servers it only waits.
+  servera-home-door:
+    <<: [*restart, *logging]
+    image: ${SERVERA_SERVER_IMAGE:?set by the installer}
+    container_name: servera-home-door
+    command: ["door"]
+    network_mode: host
+    healthcheck: { disable: true }
+    volumes:
+      - servera-server-data:/var/lib/servera-server
+
   servera-agent:
     <<: [*restart, *logging]
     image: ${SERVERA_AGENT_IMAGE:?set by the installer}

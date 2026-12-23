@@ -231,6 +231,17 @@ export type NodeSummary = Schemas['NodeSummary']
 /** GET /nodes/{id}/services: what runs on one server and the volumes kept on it. */
 export type NodeContents = Schemas['NodeContents']
 
+export type NodeEmptying = Schemas['NodeEmptying']
+
+/** GET /nodes/{id}/names: the DNS records that lead to a server Servera does not run on. */
+export type NodeNames = Schemas['NodeNames']
+export type NodeName = Schemas['NodeName']
+
+/** GET /system/home: where Servera itself runs, and how its move goes. */
+export type HomeInfo = Schemas['HomeInfo']
+
+export type HomeMove = Schemas['HomeMove']
+
 export type NodeService = Schemas['NodeService']
 
 export type NodeVolume = Schemas['NodeVolume']

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -28,23 +29,38 @@ type fakeDNS struct {
 	fail    bool
 	lost    string // a record of this name is made, and the answer does not arrive
 	stuck   string // one of this name is not deleted
+
+	calls  int    // of any kind so far
+	failAt int    // this one fails, counted from 1; 0 for none
+	after  bool   // it fails after its work: done, but the answer is lost
+	watch  func() // called with mu held after every change
 }
 
-func (f *fakeDNS) Create(ctx context.Context, r Record) (string, error) {
+// step is one call to Cloudflare: work, unless it is the one that fails.
+func (f *fakeDNS) step(work func() error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.fail || ctx.Err() != nil {
-		return "", fmt.Errorf("cloudflare is down")
+	f.calls++
+	broken := f.calls == f.failAt
+	if broken && !f.after {
+		return fmt.Errorf("cloudflare is down")
 	}
+	err := work()
+	if f.watch != nil {
+		f.watch()
+	}
+	if broken && err == nil {
+		return fmt.Errorf("no answer")
+	}
+	return err
+}
+
+// add is Cloudflare's own rule: nothing beside a CNAME, and nothing twice. The caller holds mu.
+func (f *fakeDNS) add(r Record) (string, error) {
 	for _, x := range f.records {
-		if x.Name == r.Name && (x.Type == "CNAME" || r.Type == "CNAME") {
+		if x.Name == r.Name && (x.Type == "CNAME" || r.Type == "CNAME" || x == r) {
 			return "", fmt.Errorf("81053: a record of that name exists")
 		}
-	}
-	if r.Name == f.lost {
-		f.n++
-		f.records[fmt.Sprintf("rec%d", f.n)] = r
-		return "", fmt.Errorf("no answer")
 	}
 	f.n++
 	id := fmt.Sprintf("rec%d", f.n)
@@ -52,35 +68,96 @@ func (f *fakeDNS) Create(ctx context.Context, r Record) (string, error) {
 	return id, nil
 }
 
-func (f *fakeDNS) Update(_ context.Context, id string, r Record) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.records[id]; !ok {
-		return errNotFound
+// Batch does everything or nothing, deletes first, as Cloudflare does.
+func (f *fakeDNS) Batch(ctx context.Context, c Change) (ids []string, err error) {
+	err = f.step(func() error {
+		if f.fail || ctx.Err() != nil {
+			return fmt.Errorf("cloudflare is down")
+		}
+		before := maps.Clone(f.records)
+		undo := func(err error) error { f.records = before; return err }
+		for _, id := range c.Delete {
+			if _, ok := f.records[id]; !ok {
+				return undo(fmt.Errorf("delete %s: %w", id, errNotFound))
+			}
+			delete(f.records, id)
+		}
+		for _, k := range c.Put {
+			if was, ok := f.records[k.ID]; !ok || was.Type != k.Type {
+				return undo(fmt.Errorf("put %s: %w", k.ID, errNotFound))
+			}
+			f.records[k.ID] = k.Record
+		}
+		for _, r := range c.Post {
+			id, err := f.add(r)
+			if err != nil {
+				return undo(err)
+			}
+			ids = append(ids, id)
+		}
+		for _, r := range f.records {
+			if r.Name == f.lost {
+				return fmt.Errorf("no answer")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	f.records[id] = r
-	return nil
+	return ids, nil
+}
+
+func (f *fakeDNS) Create(ctx context.Context, r Record) (id string, err error) {
+	err = f.step(func() error {
+		if f.fail || ctx.Err() != nil {
+			return fmt.Errorf("cloudflare is down")
+		}
+		var err error
+		if id, err = f.add(r); err == nil && r.Name == f.lost {
+			return fmt.Errorf("no answer")
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (f *fakeDNS) Update(_ context.Context, id string, r Record) error {
+	return f.step(func() error {
+		if _, ok := f.records[id]; !ok {
+			return errNotFound
+		}
+		f.records[id] = r
+		return nil
+	})
 }
 
 func (f *fakeDNS) Delete(_ context.Context, id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if r, ok := f.records[id]; ok && r.Name == f.stuck {
-		return fmt.Errorf("cloudflare is down")
-	}
-	delete(f.records, id)
-	return nil
+	return f.step(func() error {
+		if r, ok := f.records[id]; ok && r.Name == f.stuck {
+			return fmt.Errorf("cloudflare is down")
+		}
+		delete(f.records, id)
+		return nil
+	})
 }
 
-func (f *fakeDNS) Find(_ context.Context, typ, name string) (string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for id, r := range f.records {
-		if r.Type == typ && r.Name == name {
-			return id, nil
+func (f *fakeDNS) Find(_ context.Context, typ, name string) (found string, err error) {
+	err = f.step(func() error {
+		for id, r := range f.records {
+			if r.Type == typ && r.Name == name {
+				found = id
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
-	return "", nil
+	return found, nil
 }
 
 // zone lists the records as "TYPE name content", sorted.
@@ -137,6 +214,12 @@ func newTestService(t *testing.T) (*Service, *fakeDNS, *time.Time) {
 // call sends a request through the edge (10.0.0.2) for a client at from.
 func call(t *testing.T, s *Service, path, from string, auth [2]string, body any) (int, map[string]string) {
 	t.Helper()
+	return callAt(t, s, "", path, from, auth, body)
+}
+
+// callAt is call from a home that says its term.
+func callAt(t *testing.T, s *Service, term, path, from string, auth [2]string, body any) (int, map[string]string) {
+	t.Helper()
 	var b []byte
 	if body != nil {
 		b, _ = json.Marshal(body)
@@ -147,6 +230,9 @@ func call(t *testing.T, s *Service, path, from string, auth [2]string, body any)
 	if auth[0] != "" {
 		r.Header.Set("X-Api-User", auth[0])
 		r.Header.Set("X-Api-Key", auth[1])
+	}
+	if term != "" {
+		r.Header.Set("X-Servera-Term", term)
 	}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
@@ -467,7 +553,7 @@ func TestPublishCutOff(t *testing.T) {
 	// A caller that hangs up does not stop it half way.
 	gone, hangUp := context.WithCancel(ctx)
 	hangUp()
-	if err := s.Publish(gone, c["name"], "servera-two.pages.dev"); err != nil {
+	if err := s.Publish(gone, caller{name: c["name"]}, "servera-two.pages.dev"); err != nil {
 		t.Errorf("hung up: %v", err)
 	}
 }

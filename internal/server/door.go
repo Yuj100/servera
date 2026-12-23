@@ -42,6 +42,38 @@ type doorSetting struct {
 	// too (storageInside): what was deployed before holds the old one.
 	Switched *time.Time `json:"switched,omitempty"`
 	Closing  bool       `json:"closing,omitempty"`
+	// Node is the server whose edge visitors come in through while the installation is private or
+	// behind a tunnel, when that is not the home: the computer the home moved away from (ADR 0115).
+	Node *uuid.UUID `json:"node,omitempty"`
+	// Opening: the home's own address is being made ready beside that way in: its edge gets its
+	// certificate and answers before any name leads there.
+	Opening bool `json:"opening,omitempty"`
+	// PointedAt is when the free name was pointed at the home. The old way in stays for as long as
+	// somebody may still have the old answer.
+	PointedAt *time.Time `json:"pointedAt,omitempty"`
+	// Both: the tunnel has a connector at Node and one at the home, until the home's carries visitors.
+	Both *time.Time `json:"both,omitempty"`
+	// Inside: apps go on reaching the buckets at the edge inside their own networks until they are
+	// deployed again (storageInside), although the installation has its own address now.
+	Inside bool `json:"inside,omitempty"`
+	// Left is what an earlier door left at Cloudflare for good: its account was not connected any more
+	// when it was to be taken away.
+	Left *doorLeft `json:"left,omitempty"`
+}
+
+type doorLeft struct {
+	Account string `json:"account"`
+	Free    bool   `json:"free,omitempty"`
+}
+
+// stillLeft is what stays left when a door opens in account: one of the same kind in the same account
+// finds what was there by its name, and takes it away with its own.
+func (s *Server) stillLeft(account string, free bool) *doorLeft {
+	d := s.doorNow.Load()
+	if d == nil || d.Left == nil || *d.Left == (doorLeft{Account: account, Free: free}) {
+		return nil
+	}
+	return d.Left
 }
 
 // loadDoor reads the stored door, seeding it from SERVERA_DOOR the first time. False says it could
@@ -134,6 +166,33 @@ func (s *Server) routeTLS(host string) string {
 		return "none"
 	}
 	return s.tlsMode(host)
+}
+
+// isDoorNode: visitors of a private installation, or of one behind a tunnel, come in at this server.
+func (s *Server) isDoorNode(ctx context.Context, nodeID uuid.UUID) bool {
+	if d := s.doorNow.Load(); d != nil && d.Node != nil && (*d.Node == nodeID || d.Both == nil) {
+		return *d.Node == nodeID
+	}
+	return s.isControlPlaneNode(ctx, nodeID)
+}
+
+// isLocalNode: the computer whose browser opens the addresses under .localhost.
+func (s *Server) isLocalNode(ctx context.Context, nodeID uuid.UUID) bool {
+	if d := s.doorNow.Load(); d != nil && d.Node != nil {
+		return *d.Node == nodeID
+	}
+	return s.isControlPlaneNode(ctx, nodeID)
+}
+
+// edgeServes says how a server's edge serves the installation's addresses: at the way in as it always
+// did; elsewhere not at all while only that way in may lead to them, or already as it will be once the
+// home answers at its own address.
+func (s *Server) edgeServes(ctx context.Context, nodeID uuid.UUID) (serves bool, tls func(host string) string) {
+	if s.door() == doorAddress || s.isDoorNode(ctx, nodeID) {
+		return true, s.routeTLS
+	}
+	d := s.doorNow.Load()
+	return d != nil && d.Opening && s.isControlPlaneNode(ctx, nodeID), s.directTLS
 }
 
 // localHost is the name a host also answers to on the computer of a private installation: a name

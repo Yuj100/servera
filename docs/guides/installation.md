@@ -29,7 +29,7 @@ doing it. In a terminal it then shows one line per step; what the commands print
 
 To read the installer before it runs, download `install.sh` from a
 [release](https://github.com/servera-build/servera/releases), read it, then run it with the release
-to install: `sudo bash install.sh --version v0.1.0-rc.44`.
+to install: `sudo bash install.sh --version v0.1.0-rc.45`.
 
 ## What it changes on your server
 
@@ -74,7 +74,8 @@ Press Enter at the first question (or pass `--free-name`) and the installer gets
 `<service>-<project>.k7f3q.servera.run`, with one certificate for them all. The name points at the
 address the server calls from, it renews itself every day and follows a changed address, and it is
 released 30 days after it last renewed. It needs ports 80 and 443 open to this server, like any
-domain. Settings → Domains moves the installation to a domain of its own whenever you like; the free
+domain. When Servera [moves to another server](servers.md#moving-servera-to-another-server), the name goes
+along. Settings → Domains moves the installation to a domain of its own whenever you like; the free
 name goes back once the old names are retired. Names are handed out by the project's names service
 ([ADR 0094](../adr/0094-a-free-name-for-every-installation.md)); `SERVERA_NAMES_URL` points at another.
 
@@ -96,7 +97,7 @@ Both can change later, from Settings → Domains ([Move to another domain](movin
 
 ## Other ways to install
 
-`SERVERA_VERSION=v0.1.0-rc.44` (in `sudo SERVERA_VERSION=v0.1.0-rc.44 bash`) installs that release
+`SERVERA_VERSION=v0.1.0-rc.45` (in `sudo SERVERA_VERSION=v0.1.0-rc.45 bash`) installs that release
 instead of the newest.
 
 The images are public on `ghcr.io`; `--registry-user` and `--registry-token` are only for a private
@@ -116,19 +117,20 @@ only. Apps open on that computer at `http://<app>.localhost`, and the dashboard 
 `http://<name>.servera.run.localhost`. This is what Servera for Mac installs
 ([your own computer](your-own-computer.md#servera-on-a-mac-without-a-server),
 [ADR 0099](../adr/0099-a-private-installation-on-your-mac.md)). It is for a first server, and is not
-combined with `--join` or `--tunnel`. `--node-name` names the server; without it, it has the
+combined with `--join`, `--join-code` or `--tunnel`. `--node-name` names the server; without it, it has the
 computer's name. **Publish…** in Settings → Domains opens it to everyone later, at its free name or
-at a domain of yours ([guide](your-own-computer.md#publish-it)).
+at a domain of yours ([guide](your-own-computer.md#publish-it)), and it can
+[move to a server](your-own-computer.md#from-your-computer-to-a-server).
 
 The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.env`.
 
 ### Servers without internet access or a public address
 
 - **Offline install:** on a machine with access, `docker save -o servera.tar
-  ghcr.io/servera-build/servera-server:v0.1.0-rc.44 ghcr.io/servera-build/servera-agent:v0.1.0-rc.44` plus the
+  ghcr.io/servera-build/servera-server:v0.1.0-rc.45 ghcr.io/servera-build/servera-agent:v0.1.0-rc.45` plus the
   edge image the release's `compose.yaml` names (`ghcr.io/servera-build/servera-edge:<edge version>`,
   [ADR 0063](../adr/0063-rate-limits-and-the-edge-image.md)), copy the file over, and run the installer
-  with `--version v0.1.0-rc.44 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
+  with `--version v0.1.0-rc.45 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
   `upgrade.sh --version … --no-pull`.
 - **TLS:** `--tls acme` (default) gets Let's Encrypt certificates and needs the domains to point at
   the server from the internet. `--tls internal` issues certificates from Caddy's own CA, for a LAN or
@@ -139,6 +141,10 @@ The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.en
   ([Servera on your own computer](your-own-computer.md)).
 - **A machine joining an installation from behind a router:** `--join … --no-public-address`
   ([Several servers](servers.md#a-machine-behind-a-router)).
+- **A server joining an installation that has no public address itself**, on a computer or behind a
+  tunnel: `--join-code …` in place of `--join` and `--node-token`. **Servers → Add Server** gives
+  the whole command. The server needs a public IPv4 address, with UDP 51820 and TCP 80 and 443 open
+  ([From your computer to a server](your-own-computer.md#from-your-computer-to-a-server)).
 
 ### A first server with no public address: Cloudflare Tunnel
 
@@ -155,7 +161,9 @@ Cloudflare carries its traffic through a tunnel the machine opens itself
 - **HTTP only.** TCP proxies (a database reached from outside) are not available.
 - **Cloudflare sees the traffic** (it holds the certificates), and its terms restrict serving video
   and other large files from outside Cloudflare.
-- **One server** for now: adding servers to a tunnel installation is not available yet.
+- **More servers need a public address.** Add one by its address, and Servera can then [move
+  there](your-own-computer.md#from-your-computer-to-a-server); your domain keeps its tunnel. Until
+  it has moved, a second machine behind a router cannot join.
 
 Create an API token at Cloudflare (My Profile → API Tokens → Create Token → Custom token) with:
 

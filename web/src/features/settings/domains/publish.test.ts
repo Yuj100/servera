@@ -15,6 +15,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
     { service: 'web', project: 'Shop', environment: 'production', hostname: 'www.shop.test', moves: false, protected: true },
   ],
   open: false,
+  closing: false,
   ...over,
 })
 

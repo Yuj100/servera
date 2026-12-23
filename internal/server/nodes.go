@@ -32,6 +32,9 @@ type createNodeRequest struct {
 	// NoPublicAddress: the machine is behind a router (ADR 0085). Its join command carries
 	// --no-public-address; the agent's own hello decides once it connects.
 	NoPublicAddress bool `json:"noPublicAddress,omitempty"`
+	// Address is the server's public IPv4 address. It is asked for where this installation has none of
+	// its own (it is private, or behind a tunnel): Servera then connects to the server.
+	Address string `json:"address,omitempty"`
 }
 
 type updateNodeRequest struct {
@@ -68,8 +71,7 @@ type clusterNode struct {
 	Services     int  `json:"services"`
 	Volumes      int  `json:"volumes"`
 	ControlPlane bool `json:"controlPlane"`
-	// Tunnel: the server is reached through a Cloudflare Tunnel, not a public address (ADR 0086);
-	// the installation takes no other server for now.
+	// Tunnel: the server is reached through a Cloudflare Tunnel, not a public address (ADR 0086).
 	Tunnel bool `json:"tunnel,omitempty"`
 	// MeshUnreachable are the servers this one has had no private network with for a while,
 	// both being online (ADR 0085): a server behind a router joined as public, or blocked UDP.
@@ -98,14 +100,6 @@ type nodeCapacitySchema struct {
 }
 
 func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
-	if s.tunnelEnabled() {
-		writeError(w, http.StatusConflict, "an installation reached through a Cloudflare tunnel runs on one server for now")
-		return
-	}
-	if s.private() {
-		writeError(w, http.StatusConflict, "this installation is private, on this computer only: other servers cannot join it")
-		return
-	}
 	var in createNodeRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
@@ -116,14 +110,39 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name is required")
 		return
 	}
+	endpoint := ""
+	if s.joinsByCode() {
+		var err error
+		if endpoint, err = s.joinEndpoint(r.Context(), in.Address, in.NoPublicAddress); err != nil {
+			s.failJoin(w, err)
+			return
+		}
+	}
 	tok, hash := newToken("srvnode_")
 	n, err := s.store.CreateNode(r.Context(), name, hash, !in.NoPublicAddress)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	n.MeshEndpoint = endpoint
+	cmd, err := s.joinCommandFor(r.Context(), n, tok)
+	if err != nil { // without its command the server could never join
+		_ = s.store.DeleteNode(context.WithoutCancel(r.Context()), n.ID)
+		s.failJoin(w, err)
+		return
+	}
 	s.audit(r, nil, "node.create", "node", &n.ID, map[string]string{"name": name})
-	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
+	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
+}
+
+// failJoin answers why a server cannot be added as asked. A conflict is a name that is taken.
+func (s *Server) failJoin(w http.ResponseWriter, err error) {
+	var p errPublish
+	if errors.As(err, &p) {
+		writeError(w, http.StatusUnprocessableEntity, p.msg)
+		return
+	}
+	s.fail(w, err)
 }
 
 // joinCommand is what joins a machine as n: with --no-public-address for one behind a router
@@ -161,8 +180,13 @@ func (s *Server) rotateNodeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.Disconnect(n.ID, "node token rotated")
+	cmd, err := s.joinCommandFor(r.Context(), n, tok)
+	if err != nil {
+		s.failPublish(w, err)
+		return
+	}
 	s.audit(r, nil, "node.token.rotate", "node", &n.ID, nil)
-	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
+	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
 }
 
 func (s *Server) nodeFromURL(r *http.Request) (Node, error) {
@@ -207,13 +231,24 @@ func (s *Server) drainNode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	deps, err := s.store.DeploymentsByStatus(r.Context(), "active", "crashed", "deploying")
+	uid := principal(r.Context()).UserID
+	moved, stateful, err := s.moveWithoutData(r.Context(), n, nil, &uid)
 	if err != nil {
-		s.fail(w, err)
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	moved, stateful := []string{}, []string{}
-	uid := principal(r.Context()).UserID
+	s.audit(r, nil, "node.drain", "node", &n.ID, map[string][]string{"moved": moved, "stateful": stateful})
+	writeJSON(w, http.StatusOK, drainNodeResponse{Moved: moved, NeedsVolumeMove: stateful})
+}
+
+// moveWithoutData moves what keeps no data on n to another server, the one given or the least loaded,
+// and names what does.
+func (s *Server) moveWithoutData(ctx context.Context, n Node, to, by *uuid.UUID) (moved, stateful []string, err error) {
+	moved, stateful = []string{}, []string{}
+	deps, err := s.store.DeploymentsByStatus(ctx, "active", "crashed", "deploying")
+	if err != nil {
+		return nil, nil, err
+	}
 	seen := map[[2]uuid.UUID]bool{} // a service live and deploying at once moves once
 	for _, d := range deps {
 		if d.NodeID == nil || seen[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}] || !slices.Contains(d.Nodes(), n.ID) {
@@ -223,32 +258,32 @@ func (s *Server) drainNode(w http.ResponseWriter, r *http.Request) {
 		if *d.NodeID != n.ID {
 			// Only some of its replicas run on this node: deploy it again where it is, and the
 			// replicas are placed on the nodes that still take work (ADR 0031).
-			if err := s.moveStateless(r.Context(), d.ServiceID, d.EnvironmentID, *d.NodeID, &uid); err != nil {
+			if err := s.moveStateless(ctx, d.ServiceID, d.EnvironmentID, *d.NodeID, by); err != nil {
 				s.log.Warn("drain: re-place replicas", "deployment", d.ID, "err", err)
 			}
 			continue
 		}
-		sv, err := s.store.GetService(r.Context(), d.ServiceID)
+		sv, err := s.store.GetService(ctx, d.ServiceID)
 		if err != nil {
 			continue
 		}
-		if vols, _ := s.store.ServiceVolumes(r.Context(), d.ServiceID, d.EnvironmentID); len(vols) > 0 {
+		if vols, _ := s.store.ServiceVolumes(ctx, d.ServiceID, d.EnvironmentID); len(vols) > 0 {
 			stateful = append(stateful, sv.Name)
 			continue
 		}
-		target, err := s.pickNode(r.Context(), n.ID)
-		if err != nil {
-			writeError(w, http.StatusConflict, err.Error())
-			return
+		target := uuid.Nil
+		if to != nil {
+			target = *to
+		} else if target, err = s.pickNode(ctx, n.ID); err != nil {
+			return nil, nil, err
 		}
-		if err := s.moveStateless(r.Context(), d.ServiceID, d.EnvironmentID, target, &uid); err != nil {
+		if err := s.moveStateless(ctx, d.ServiceID, d.EnvironmentID, target, by); err != nil {
 			s.log.Warn("drain: move", "service", sv.Name, "err", err)
 			continue
 		}
 		moved = append(moved, sv.Name)
 	}
-	s.audit(r, nil, "node.drain", "node", &n.ID, map[string][]string{"moved": moved, "stateful": stateful})
-	writeJSON(w, http.StatusOK, drainNodeResponse{Moved: moved, NeedsVolumeMove: stateful})
+	return moved, stateful, nil
 }
 
 func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
@@ -268,9 +303,23 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "the server Servera runs on cannot be removed")
 		return
 	}
+	if s.homeMoving(r.Context()) {
+		writeError(w, http.StatusConflict, "Servera is moving to another server; try again when it has finished")
+		return
+	}
+	if through, err := s.addressThrough(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	} else if through != nil && *through == n.ID {
+		writeError(w, http.StatusConflict, "Visitors still come in through "+n.Name+". Remove it when the address has moved.")
+		return
+	}
 	if err := s.store.DeleteNode(r.Context(), n.ID); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if err := s.forgetFormerHome(r.Context(), n.ID); err != nil {
+		s.log.Error("forget a former home", "node", n.Name, "err", err)
 	}
 	// Its alerts (offline, lost, disks, memory) end with it: a removed server is no problem to
 	// report, and they would otherwise stay open under Settings → Notifications for good.
@@ -519,7 +568,11 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 		_, _ = s.enqueueDeployment(ctx, sv.ID, envID, "move-rollback", by)
 	}
 
-	// 1. The target can run what it runs (ADR 0089).
+	// 1. The data can get there, and the target can run what it runs (ADR 0089).
+	if err := s.waitForMesh(ctx, src, target, 2*time.Minute); err != nil {
+		failed(err.Error() + ". Nothing was moved")
+		return
+	}
 	update, err := s.moveImage(ctx, sv, envID, inst, target)
 	if err != nil {
 		failed(err.Error())
@@ -791,4 +844,45 @@ func (s *Server) meshUnreachable(n Node, nodes []Node, now time.Time) []string {
 		}
 	}
 	return out
+}
+
+// noMesh says what to do about two servers without a private network: one side has to be let in to.
+func noMesh(from, to Node) string {
+	open := to
+	if !to.Public {
+		open = from
+	}
+	return fmt.Sprintf("%s does not reach %s: the firewall of %s has to let in UDP 51820", from.Name, to.Name, open.Name)
+}
+
+// meshWay reports whether from has its private network with to. known is false while nobody can tell: one
+// of them has just connected, and its handshakes are not reported yet.
+func (s *Server) meshWay(from, to Node, now time.Time) (ok, known bool) {
+	st, there := s.hub.NodeStatus(from.ID)
+	if !there || st.MeshHandshakes == nil || to.WGPublicKey == "" || (!from.Public && !to.Public) {
+		return true, true // nothing to tell it by, or the hub carries it
+	}
+	if hs := st.MeshHandshakes[to.WGPublicKey]; hs != 0 && now.Sub(time.Unix(hs, 0)) <= meshStale {
+		return true, true
+	}
+	return false, len(s.meshUnreachable(from, []Node{to}, now)) > 0
+}
+
+// waitForMesh gives a server that has just joined a moment for its private network, and says what is wrong
+// when it does not come.
+func (s *Server) waitForMesh(ctx context.Context, from, to Node, most time.Duration) error {
+	for end := time.Now().Add(most); ; {
+		ok, known := s.meshWay(from, to, time.Now())
+		if ok {
+			return nil
+		}
+		if known || time.Now().After(end) {
+			return errors.New(noMesh(from, to))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }

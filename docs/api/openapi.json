@@ -4103,6 +4103,120 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/nodes/{nodeID}/empty": {
+      "post": {
+        "description": "Moves everything on a server to another one: what keeps no data there at once, then each service with data after the other, with its data. GET /nodes/{nodeID}/services says how far it is. 409 while a server is being emptied.",
+        "operationId": "emptyNode",
+        "parameters": [
+          {
+            "name": "nodeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyNodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeEmptying"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Stops emptying a server. The service that is moving still arrives; no further one begins.",
+        "operationId": "stopEmptying",
+        "parameters": [
+          {
+            "name": "nodeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/nodes/{nodeID}/home-copy": {
+      "delete": {
+        "description": "Deletes the copy of Servera that moving it away left on a server. Requires a dashboard session or a paired app's token.",
+        "operationId": "deleteHomeCopy",
+        "parameters": [
+          {
+            "name": "nodeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/nodes/{nodeID}/metrics": {
       "get": {
         "description": "",
@@ -4145,6 +4259,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MetricSeries"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/nodes/{nodeID}/names": {
+      "get": {
+        "description": "The DNS records of the installation's names that lead to a server which is not the one Servera runs on. They stop working when that server goes.",
+        "operationId": "getNodeNames",
+        "parameters": [
+          {
+            "name": "nodeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeNames"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/nodes/{nodeID}/names/point": {
+      "post": {
+        "description": "Changes the records that lead to a server, where Servera has a Cloudflare token for them, to lead to the server Servera runs on. 409 while that one does not answer from outside. Requires a dashboard session or a paired app's token.",
+        "operationId": "pointNodeNames",
+        "parameters": [
+          {
+            "name": "nodeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeNames"
                 }
               }
             }
@@ -14300,6 +14494,135 @@
         "x-servera-access": "public"
       }
     },
+    "/system/home": {
+      "get": {
+        "description": "The server Servera itself runs on, and the last move of it.",
+        "operationId": "getHomeInfo",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInfo"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/system/home/check": {
+      "post": {
+        "description": "Says what would stop Servera from moving to a server, and what it would wait for.",
+        "operationId": "checkHomeMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeMoveTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeCheck"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/system/home/move": {
+      "post": {
+        "description": "Moves Servera itself to another server of the installation (ADR 0115). 409 with the first problem the check found. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "operationId": "startHomeMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHomeMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeMove"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/system/home/move/cancel": {
+      "post": {
+        "description": "Cancels a move before Servera steps aside. 409 once it has.",
+        "operationId": "cancelHomeMove",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/system/image-gc": {
       "post": {
         "description": "Removes unused built images from every node.",
@@ -18699,6 +19022,10 @@
           "location": {
             "type": "string"
           },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "offsite": {
             "enum": [
               "none",
@@ -18950,6 +19277,9 @@
       },
       "CreateNodeRequest": {
         "properties": {
+          "address": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -21436,6 +21766,43 @@
         ],
         "type": "object"
       },
+      "EmptyNodeRequest": {
+        "properties": {
+          "toId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "toId"
+        ],
+        "type": "object"
+      },
+      "EmptyingLeft": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "environmentId",
+          "name",
+          "why"
+        ],
+        "type": "object"
+      },
       "EngineHealth": {
         "properties": {
           "connections": {
@@ -22919,6 +23286,218 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "HomeAddress": {
+        "properties": {
+          "problem": {
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "certificate",
+              "pointed",
+              "tunnel"
+            ],
+            "type": "string"
+          },
+          "through": {
+            "type": "string"
+          },
+          "throughId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "through",
+          "throughId",
+          "step"
+        ],
+        "type": "object"
+      },
+      "HomeCheck": {
+        "properties": {
+          "copyThere": {
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "waitsFor": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems",
+          "waitsFor"
+        ],
+        "type": "object"
+      },
+      "HomeCopy": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HomeInfo": {
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/HomeAddress"
+          },
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/HomeCopy"
+            },
+            "type": "array"
+          },
+          "former": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "move": {
+            "$ref": "#/components/schemas/HomeMove"
+          },
+          "movedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "name",
+          "copies",
+          "former",
+          "reachable"
+        ],
+        "type": "object"
+      },
+      "HomeMove": {
+        "properties": {
+          "attempt": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "expectedSeconds": {
+            "type": "integer"
+          },
+          "fromId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "check",
+              "prepare",
+              "hold",
+              "switch",
+              "start",
+              "follow",
+              "done"
+            ],
+            "type": "string"
+          },
+          "toId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "toName": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "waitsFor": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempt",
+          "fromId",
+          "fromName",
+          "toId",
+          "toName",
+          "state",
+          "step",
+          "startedAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "HomeMoveTarget": {
+        "properties": {
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId"
         ],
         "type": "object"
       },
@@ -25065,6 +25644,9 @@
             },
             "type": "array"
           },
+          "emptying": {
+            "$ref": "#/components/schemas/NodeEmptying"
+          },
           "onlyBackups": {
             "type": "integer"
           },
@@ -25100,6 +25682,66 @@
         ],
         "type": "object"
       },
+      "NodeEmptying": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/EmptyingLeft"
+            },
+            "type": "array"
+          },
+          "moved": {
+            "type": "integer"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "now": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "toId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "toName": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nodeId",
+          "toId",
+          "toName",
+          "state",
+          "total",
+          "moved",
+          "left",
+          "startedAt"
+        ],
+        "type": "object"
+      },
       "NodeJoin": {
         "properties": {
           "joinCommand": {
@@ -25116,6 +25758,68 @@
           "node",
           "token",
           "joinCommand"
+        ],
+        "type": "object"
+      },
+      "NodeName": {
+        "properties": {
+          "cloudflare": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "dashboard",
+              "apps",
+              "domain",
+              "databases"
+            ],
+            "type": "string"
+          },
+          "record": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "A",
+              "AAAA"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "record",
+          "kind",
+          "type"
+        ],
+        "type": "object"
+      },
+      "NodeNames": {
+        "properties": {
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/NodeName"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "toName": {
+            "type": "string"
+          },
+          "unread": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names",
+          "unread"
         ],
         "type": "object"
       },
@@ -27455,6 +28159,12 @@
           "canStop": {
             "type": "boolean"
           },
+          "closing": {
+            "type": "boolean"
+          },
+          "closingProblem": {
+            "type": "string"
+          },
           "connected": {
             "type": "boolean"
           },
@@ -27494,7 +28204,8 @@
           "connected",
           "zones",
           "addresses",
-          "open"
+          "open",
+          "closing"
         ],
         "type": "object"
       },
@@ -30728,6 +31439,24 @@
           "primaryLost",
           "previous",
           "takeover"
+        ],
+        "type": "object"
+      },
+      "StartHomeMoveRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId"
         ],
         "type": "object"
       },

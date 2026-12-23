@@ -29,7 +29,9 @@ On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app
 it to others, [publish it](#publish-it).
 
 **Settings → This Mac** has **Stop** and **Start**, **Keep awake**, and **Remove Servera from This
-Mac…**, which deletes every project on it.
+Mac…**, which deletes every project on it. A published Mac first closes its addresses and removes what
+it made at Cloudflare. Where it cannot, without internet for one, it says what would stay there and asks
+again.
 
 What to know:
 
@@ -44,6 +46,22 @@ What to know:
 - An app that sends visitors to its own `https://` address, and links to files in a bucket, do not
   open while it is private.
 - A Mac is either a Servera of its own or a server of another installation, not both.
+
+### What your apps can reach
+
+Your apps run in a Linux of their own inside the Mac. None of the Mac's folders is in it. They reach the
+internet and each other, but not the Mac's other programs and not your home network: a stranger who finds
+a hole in a published app does not get from it to your router, your disk on the network or a database you
+have open on the Mac.
+
+- An app that needs one of them, such as a local model (at `host.lima.internal`), or backups on a disk at
+  home: turn on **Settings → This Mac → Let apps reach this Mac**. It counts for every app on it.
+- Whoever signs in to your dashboard as an administrator can run what they like in that Linux and see
+  everything in it. Before you publish, add a passkey or two-step to your account.
+- Keep macOS and Servera up to date: no program is without faults.
+
+Why it is built so: [ADR 0114](../adr/0114-apps-kept-from-the-mac-they-run-on.md). Servera for Mac has this
+from 1.7.
 
 ### Publish it
 
@@ -81,8 +99,9 @@ An app you add later opens by itself, at its own address.
 - To go from the free name to your own domain for everything: **Stop Publishing…**, then **Publish…** at
   the domain.
 - The limits of a [tunnel installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)
-  hold: HTTP only (no TCP proxies), one server, 100 MB per upload on Cloudflare's free plan.
-- The Mac has to be awake to serve. While it is not, visitors see "Not connected right now".
+  hold: HTTP only (no TCP proxies), 100 MB per upload on Cloudflare's free plan.
+- The Mac has to be awake to serve. While it is not, visitors see "Not connected right now". When
+  that is no longer enough, [move to a server](#from-your-computer-to-a-server).
 
 What Servera makes in your account, all named `servera-…`: a tunnel, and for the free name a Workers VPC
 service, a Worker and a Pages project. How they work together:
@@ -96,6 +115,51 @@ installs the `servera` command with its [MCP server](mcp.md) from this Mac's own
 code; click **Enter Code** in the app, type it and allow it. Nothing is opened to the internet for this.
 
 How it works, and why: [ADR 0099](../adr/0099-a-private-installation-on-your-mac.md).
+
+## From your computer to a server
+
+What you started on your computer can move to a rented server as it is: Servera with your account,
+every project, and the addresses. Your computer can be switched off afterwards.
+
+You need a server with Ubuntu 24.04 or 26.04, a public IPv4 address and room for your projects. If
+its provider has a firewall, let in **TCP 80, TCP 443 and UDP 51820**. On a Mac, update Servera for
+Mac to its newest version first and open it once.
+
+> **A private Servera does not stay private.** Once it runs on the server, the dashboard and your apps are
+> open to everyone at your free name, such as `k7f3q.servera.run`. Before you move, turn on two-step
+> sign-in, and set what only your team may open to **Only This Project's Team**. Add a passkey after
+> the move: one made on your computer works only at its address there.
+
+1. **Add the server.** **Servers → Add Server**, type its public IPv4 address and a name, and click
+   **Add**. Copy the command, which is shown only once, and run it on the server as root. Your
+   computer connects to the server from inside, so nothing is opened on your router, but the
+   computer has to be awake. Nothing is published by this yet.
+2. **Move Servera.** When the dialog says that the server has joined, click **Move Servera Here…**,
+   or do it later from the ⋯ menu of the server's page. The dashboard is away for a moment, some 15
+   seconds in our tests plus the time the last copy takes; your apps go on. What goes over, and what
+   happens if it fails: [Moving Servera to another
+   server](servers.md#moving-servera-to-another-server).
+3. **Let the address follow.** That happens by itself, and the new server's page shows how far it is:
+   - **A free `servera.run` name stays the same.** The new server gets a certificate for it first,
+     then the name leads there. Until then visitors come in the way they did. If you had published
+     at that name, the limits of the free Cloudflare account no longer apply, and what Servera made
+     there is removed.
+   - **A domain of yours, published through Cloudflare,** keeps its tunnel, and the tunnel now ends
+     at the new server.
+4. **Move the projects.** On your computer's page under **Servers**: **⋯ → Move Services…**. Each
+   service with data is away while its data is copied, which takes as long as your line at home
+   needs to send it ([Emptying a server](servers.md#emptying-a-server)). If the server has another
+   processor than your computer, your apps are built again there.
+5. **Look around.** Open the dashboard at its address, and an app or two. Set up copies elsewhere
+   (Settings → Backups), and keep a copy of the server's `/opt/servera/.env` outside it.
+6. **Remove the computer.** Its page offers that once everything has moved. On a Mac, use **Settings
+   → This Mac → Remove Servera from This Mac…**, which also deletes the Linux in it. Then switch it
+   off, or keep it as one more server.
+
+Until you remove it, the computer goes on answering at the address it had there, and passes that on
+to the new server.
+
+How it works, and why: [ADR 0115](../adr/0115-moving-the-home.md).
 
 ## A Mac as a server, in one click
 
@@ -119,10 +183,12 @@ on it, and wait for it while it is off.
   deletes the VM; **Start** brings a stopped one back. A server that still runs services or holds
   volumes cannot be removed: move them away first.
 - It needs an installation with at least one server with a public address, which takes the traffic
-  ([Several servers](servers.md#a-machine-behind-a-router)). An installation that runs through a
-  Cloudflare Tunnel is one server, so it cannot take this Mac.
+  ([Several servers](servers.md#a-machine-behind-a-router)). An installation that runs on a computer or
+  through a Cloudflare Tunnel can take this Mac once Servera itself has
+  [moved to such a server](#from-your-computer-to-a-server).
 - The VM has no access to the Mac's GPU. A service that needs a local model can reach one running on
-  macOS itself at `host.lima.internal`.
+  macOS itself at `host.lima.internal`, once **Let Services Reach This Mac** is on in its ⋯ menu:
+  otherwise services reach neither the Mac nor its network.
 - To create something there from the start, pick the server: `servera add … --server <name>`, or
   tell an agent "on my Mac" ([MCP](mcp.md)); in the API, `nodeId` when creating a service or a
   template's services.
@@ -190,6 +256,8 @@ it, both from the release after v0.1.0-rc.30:
   `--join … --no-public-address` ([Several servers](servers.md#a-machine-behind-a-router)).
 - **It is the whole installation**, reached through a Cloudflare Tunnel: `--tunnel`, with your
   domain on Cloudflare ([installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)).
+
+Either way, everything can [move to a server](#from-your-computer-to-a-server) later.
 
 ## What to know
 

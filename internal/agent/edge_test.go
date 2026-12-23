@@ -208,3 +208,41 @@ func TestEdgeAnswersDomainChecks(t *testing.T) {
 		t.Error("checks are answered where nothing is served")
 	}
 }
+
+// A route for the apps alone is matched by where the request comes from, beside the one visitors get at
+// the same name; without a network of apps there is none (ADR 0115).
+func TestRenderInsideRoute(t *testing.T) {
+	routes := []protocol.Route{
+		{Host: "s3.example.com", Upstreams: []string{"store:80"}, TLS: "acme"},
+		{Host: "s3.example.com", Upstreams: []string{"store:80"}, TLS: "none", Inside: true},
+	}
+	e := &Edge{Inside: []string{"10.129.3.0/24", "10.129.4.0/24"}}
+	raw, _ := json.Marshal(e.render(routes))
+	want := `{"host":["s3.example.com"],"not":[{"remote_ip":{"ranges":["10.129.3.1/32","10.129.4.1/32"]}}],"remote_ip":{"ranges":["10.129.3.0/24","10.129.4.0/24"]}}`
+	if strings.Count(string(raw), want) != 1 {
+		t.Errorf("no route for the apps:\n%s", raw)
+	}
+	e.Inside = nil
+	if raw, _ := json.Marshal(e.render(routes[1:])); strings.Contains(string(raw), "store:80") {
+		t.Errorf("served to everybody:\n%s", raw)
+	}
+}
+
+// Names still lead to a server that was the home once: it passes the certificate checks for them on, so
+// that the new home has its certificates before they lead there (ADR 0115).
+func TestAFormerHomePassesCertificateChecksOn(t *testing.T) {
+	routes := []protocol.Route{{Host: "panel.example.com", Upstreams: []string{"10.127.0.2:51880"}, TLS: "acme"}, {Host: "k7f3q.servera.run", Upstreams: []string{"a:80"}, TLS: "acme"},
+		{Host: "plain.example.com", Upstreams: []string{"a:80"}, TLS: "none"}}
+	first := func(e *Edge) string {
+		rs := e.render(routes)["apps"].(obj)["http"].(obj)["servers"].(obj)["http"].(obj)["routes"].([]obj)
+		b, _ := json.Marshal(rs[0])
+		return string(b)
+	}
+	const want = `{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"203.0.113.9:80"}]}],"match":[{"host":["panel.example.com"],"path":["/.well-known/acme-challenge/*"]}],"terminal":true}`
+	if got := first(&Edge{ChallengesTo: "203.0.113.9:80", Wildcard: &protocol.WildcardCert{Domain: "k7f3q.servera.run"}}); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if got := first(&Edge{}); got == want {
+		t.Error("an ordinary server passes them on")
+	}
+}

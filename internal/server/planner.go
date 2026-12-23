@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"slices"
 	"sort"
 	"strconv"
@@ -293,6 +294,22 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	if err != nil {
 		return ds, err
 	}
+
+	// After the home moved, every server passes the dashboard and the buckets on to it, and is told
+	// where on the mesh it is: names may lead to any of them, and the old one may be switched off
+	// (ADR 0115).
+	isHome := s.isControlPlaneNode(ctx, nodeID)
+	homeDoor := ""
+	if !isHome && self.MeshIndex != nil && s.home().Term > 0 {
+		homeDoor = s.homeDoor(ctx)
+	}
+	if slices.Contains(s.home().Former, nodeID) {
+		ds.HomeDoor = homeDoor
+		if here, err := s.homeNode(ctx); err == nil && !isHome && s.door() == doorAddress && serverAddress(here) != "" {
+			ds.ChallengesTo = net.JoinHostPort(serverAddress(here), "80")
+		}
+	}
+	served, routeTLS := s.edgeServes(ctx, nodeID)
 
 	plan := snap.plan
 	// Serverless functions run behind their home server's gateway (ADR 0067).
@@ -697,6 +714,9 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	}
 
 	for _, domains := range domainsByEnv {
+		if !served {
+			break // a rented server publishes nothing of a private installation
+		}
 		for _, dom := range domains {
 			ups := append([]string(nil), upstreams[dom.ServiceID.String()+"/"+dom.EnvironmentID.String()]...)
 			if dom.TargetPort != nil {
@@ -724,7 +744,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if s.localToo() && strings.HasSuffix(dom.Hostname, ".localhost") {
 				continue // an imported one: those names are the twins of the others (withLocalRoutes)
 			}
-			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.routeTLS(dom.Hostname),
+			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: routeTLS(dom.Hostname),
 				ServiceID: dom.ServiceID.String(), EnvironmentID: dom.EnvironmentID.String(), RateLimit: dom.RateLimit, Asleep: asleep, Unavailable: unavailable}
 			if dom.Protected {
 				// An edge that cannot ask would serve it to anyone: it gets no route at all (ADR 0058).
@@ -737,7 +757,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			// After the apps domain moved, the old name answers too, until it is retired (ADR 0095).
 			if dom.PreviousHostname != "" && !names.own(dom.PreviousHostname) && !(s.storageEnabled() && names.reserved(dom.PreviousHostname)) {
 				twin := route
-				twin.Host, twin.TLS = dom.PreviousHostname, s.routeTLS(dom.PreviousHostname)
+				twin.Host, twin.TLS = dom.PreviousHostname, routeTLS(dom.PreviousHostname)
 				ds.Routes = append(ds.Routes, twin)
 			}
 		}
@@ -745,7 +765,14 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	// A server that connects through a dashboard name is told the dashboard's address: after a move
 	// the new one, the old as its fallback; once the old names are retired, the new one alone, so it
 	// stops dialling a name given up (ADR 0095).
-	if names.Moved && names.Panel != "" && self.ConnectHost != "" && (self.ConnectHost == names.Panel || self.ConnectHost == names.PrevPanel) &&
+	if (homeDoor != "" || self.ConnectHost != "" && meshHost(self.ConnectHost)) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) && !isHome {
+		if door := s.homeDoor(ctx); door != "" {
+			ds.ControlPlane = &protocol.ControlPlaneURL{URL: "ws://" + door + agentConnectPath}
+			if names.Panel != "" && s.door() == doorAddress {
+				ds.ControlPlane.Fallback = agentURLOf(names.Panel, s.outsideTLS)
+			}
+		}
+	} else if names.Moved && names.Panel != "" && self.ConnectHost != "" && (self.ConnectHost == names.Panel || self.ConnectHost == names.PrevPanel) &&
 		!s.isControlPlaneNode(ctx, nodeID) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
 		cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.outsideTLS)}
 		if names.PrevPanel != "" {
@@ -755,29 +782,45 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		}
 		ds.ControlPlane = cp
 	}
-	if names.Panel != "" && s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
+	panelUp, storageUp := "", ""
+	switch {
+	case s.cfg.PanelUpstream != "" && isHome:
+		panelUp, storageUp = s.cfg.PanelUpstream, s.cfg.StorageGatewayUpstream
+	case homeDoor != "":
+		panelUp, storageUp = homeDoor, homeDoor
+	}
+	if names.Panel != "" && panelUp != "" {
 		// The dashboard, and while a move is proven or its old names still served, those names too.
 		for _, h := range []string{names.Panel, names.StagedPanel, names.CheckHost, names.PrevPanel} {
-			if h != "" {
-				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: s.routeTLS(h)})
+			if h != "" && served {
+				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{panelUp}, TLS: routeTLS(h)})
 			}
 		}
-		if s.storageEnabled() {
-			for _, b := range []string{names.Base, names.PrevBase} {
-				if b != "" {
-					ds.Routes = append(ds.Routes, protocol.Route{Host: "s3." + b, Upstreams: []string{s.cfg.StorageGatewayUpstream}, TLS: s.routeTLS("s3." + b)})
-				}
+		// The apps on every server reach the buckets through their own edge while no name leads to
+		// them from outside (storageInside), so this one is served also where nothing else is.
+		for _, b := range []string{names.Base, names.PrevBase} {
+			if b == "" || !s.storageEnabled() {
+				continue
+			}
+			r := protocol.Route{Host: "s3." + b, Upstreams: []string{storageUp}, TLS: routeTLS("s3." + b)}
+			if served {
+				ds.Routes = append(ds.Routes, r)
+			}
+			// The apps ask over plain HTTP, also at an edge that serves visitors over HTTPS by now.
+			if s.storageInside() && (!served || r.TLS != "none") {
+				r.TLS, r.Inside = "none", true
+				ds.Routes = append(ds.Routes, r)
 			}
 		}
 	}
-	if s.localToo() {
+	if s.localToo() && s.isLocalNode(ctx, nodeID) {
 		ds.Routes = withLocalRoutes(ds.Routes, names)
 		if p := s.privateNames(); p != nil {
 			ds.Routes = withLocalRoutes(ds.Routes, domainNames{Panel: p.Panel, Base: p.Base})
 		}
 		for _, h := range s.localPanels() {
-			if s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) && !slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool { return r.Host == h }) {
-				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: "none"})
+			if panelUp != "" && !slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool { return r.Host == h }) {
+				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{panelUp}, TLS: "none"})
 			}
 		}
 	}
@@ -853,7 +896,8 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	// An installation with no public server (ADR 0086): its server runs the tunnel's connector.
 	ds.Tunnel = s.tunnelDesired(ctx, nodeID)
 	ds.Wildcard = s.wildcardDesired(ctx, nodeID)
-	ds.BehindTunnel = s.tunnelEnabled()
+	ds.EdgeMark = edgeMark(nodeID)
+	ds.BehindTunnel = s.tunnelEnabled() && s.isDoorNode(ctx, nodeID)
 
 	for _, n := range networks {
 		ds.Networks = append(ds.Networks, n)
@@ -864,7 +908,12 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	sort.Slice(ds.Networks, func(i, j int) bool { return ds.Networks[i].Name < ds.Networks[j].Name })
 	sort.Slice(ds.Volumes, func(i, j int) bool { return ds.Volumes[i].Name < ds.Volumes[j].Name })
 	sort.Slice(ds.Workloads, func(i, j int) bool { return ds.Workloads[i].Name < ds.Workloads[j].Name })
-	sort.Slice(ds.Routes, func(i, j int) bool { return ds.Routes[i].Host < ds.Routes[j].Host })
+	sort.Slice(ds.Routes, func(i, j int) bool {
+		if ds.Routes[i].Host != ds.Routes[j].Host {
+			return ds.Routes[i].Host < ds.Routes[j].Host
+		}
+		return !ds.Routes[i].Inside && ds.Routes[j].Inside
+	})
 	tcp, err := s.planTCPProxies(ctx, plan, nodeID)
 	if err != nil {
 		return ds, err
@@ -929,11 +978,16 @@ func (s *Server) outsideTLS(host string) string {
 // tlsMode decides how a hostname gets its certificate. *.localhost is plain HTTP for
 // local development; everything else uses ACME (Let's Encrypt) unless TLS is disabled.
 func (s *Server) tlsMode(host string) string {
-	if s.cfg.DisableTLS || host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return "none"
-	}
 	if s.tunnelEnabled() {
 		return "none" // Cloudflare holds the certificates (ADR 0086)
+	}
+	return s.directTLS(host)
+}
+
+// directTLS is tlsMode for visitors who reach a server at its own address.
+func (s *Server) directTLS(host string) string {
+	if s.cfg.DisableTLS || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return "none"
 	}
 	switch s.cfg.TLSMode {
 	case "internal", "none":

@@ -159,6 +159,9 @@ func (d *deployer) run(ctx context.Context) {
 // startNext takes the oldest deployment off the queue that can go on now: any while fewer builds are
 // under way than may be, otherwise one that builds nothing. False when there is none.
 func (d *deployer) startNext(ctx context.Context) bool {
+	if d.srv.held() {
+		return false // the home is about to move: what waits in the queue moves with it
+	}
 	slot := &buildSlot{d: d}
 	slot.tryTake()
 	dep, err := d.srv.store.ClaimQueuedDeployment(ctx, slot.held)
@@ -1417,7 +1420,16 @@ func firstNonEmpty(v ...string) string {
 func (s *Server) runScheduler(ctx context.Context) {
 	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 	// Schedules are in UTC, as on Railway, whatever the server's time zone.
-	last := time.Now().UTC().Truncate(time.Minute)
+	var last time.Time
+	if s.waitFor(ctx, func(ctx context.Context) (ok bool) {
+		var err error
+		if last, err = s.schedule.from(ctx, s.store, time.Now().UTC().Truncate(time.Minute)); err != nil {
+			s.log.Warn("scheduler: read where it was; trying again", "err", err)
+		}
+		return err == nil
+	}) != nil {
+		return
+	}
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
 	for {
@@ -1427,11 +1439,16 @@ func (s *Server) runScheduler(ctx context.Context) {
 		case <-t.C:
 		}
 		now := time.Now().UTC().Truncate(time.Minute)
-		if !now.After(last) {
+		if !now.After(last) || s.held() {
+			continue // what comes due while the home moves runs right after, here or there
+		}
+		if err := s.schedule.goOn(ctx, s.store, now); err != nil {
+			s.log.Error("scheduler", "err", err)
 			continue
 		}
 		prev := last
 		last = now
+		go s.tendHomeMove(ctx)
 		insts, err := s.store.ScheduledInstances(ctx)
 		if err != nil {
 			s.log.Error("scheduler", "err", err)

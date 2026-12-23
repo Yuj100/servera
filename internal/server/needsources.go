@@ -443,6 +443,16 @@ func (s *Server) givenAddressNeeds(sc *needScope, snap *needsSnapshot, given []D
 		return
 	}
 	about := func(ds []Domain) Need {
+		down := slices.DeleteFunc(slices.Clone(ds), func(d Domain) bool { return d.DNS.State == DNSLive })
+		if len(down) == 0 { // they answer, and will not for long
+			_, title, detail, _ := addressTrouble(ds[0], sc.now)
+			if len(ds) > 1 {
+				title = "The certificates of " + words.Count(len(ds)) + " addresses are not renewing"
+				detail = "After they end, browsers warn everyone who opens them."
+			}
+			return Need{Rank: needWaiting, Title: title, Detail: detail}
+		}
+		ds = down
 		n := Need{Rank: needBroken, Title: ds[0].Hostname + " does not answer", Detail: "It leads here, but https to it does not get through."}
 		if len(ds) > 1 {
 			n.Title, n.Detail = words.Count(len(ds))+" addresses do not answer", "They lead here, but https to them does not get through."

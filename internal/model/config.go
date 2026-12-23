@@ -70,7 +70,7 @@ const (
 	// SourceCode is a function's files, written in the dashboard or pushed by the CLI, run on a
 	// runtime image without a build (ADR 0067).
 	SourceCode = "code"
-	// SourceHTTP is no code at all: an HTTP request, sent on the service's cron schedule (ADR 0115).
+	// SourceHTTP is no code at all: an HTTP request, sent on the service's cron schedule (ADR 0116).
 	SourceHTTP = "http"
 )
 
@@ -114,7 +114,7 @@ type SourceConfig struct {
 	// Mode, for a function: http (the default) answers requests, worker keeps running. A function
 	// with a cron schedule runs once per tick.
 	Mode string `json:"mode,omitempty" enum:"http,worker,"`
-	// Request is what a source of type http sends on its schedule (ADR 0115).
+	// Request is what a source of type http sends on its schedule (ADR 0116).
 	Request *RequestConfig `json:"request,omitempty"`
 }
 

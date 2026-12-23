@@ -22,7 +22,8 @@ type fakeCloudflare struct {
 	next    int
 	failOn  string // "POST" makes the next record creation fail
 	// tunnels by id, and the ingress last written to each (ADR 0086)
-	tunnels map[string]cfTunnel
+	tunnels    map[string]cfTunnel
+	connectors []cfConnector // the programs that hold the tunnel open
 	// noTunnels: the token may not touch them; busy: a tunnel is not deleted while it has connections.
 	noTunnels bool
 	busy      int
@@ -69,6 +70,11 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // zones[/z1/dns_records[/id]]
 	if len(parts) == 1 && parts[0] == "accounts" {
 		ok([]cfAccount{{ID: "acc1", Name: "Home"}})
+		return
+	}
+	if parts[0] == "accounts" && parts[1] == "elsewhere" { // one the token does not reach
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": 10000, "message": "Authentication error"}}})
 		return
 	}
 	if parts[0] == "accounts" && len(parts) > 2 && parts[2] != "cfd_tunnel" {
@@ -445,6 +451,8 @@ func (f *fakeCloudflare) tunnelAPI(w http.ResponseWriter, r *http.Request, parts
 	switch {
 	case len(parts) == 5 && parts[4] == "connections" && r.Method == http.MethodDelete:
 		ok(nil)
+	case len(parts) == 5 && parts[4] == "connections" && r.Method == http.MethodGet:
+		ok(f.connectors)
 	case len(parts) == 4 && r.Method == http.MethodDelete:
 		if f.busy > 0 {
 			f.busy--

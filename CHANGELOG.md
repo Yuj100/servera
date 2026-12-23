@@ -22,6 +22,55 @@ How to write an entry:
   service's settings, and tokens can stay in its variables. Each run shows the answer
   ([guide](docs/guides/cron-jobs.md#requests)).
 
+### Fixed
+
+- **Twenty template: the invite link is off however the first start ends.** When the container
+  stopped at one moment of its first start, the workspace's public invite link stayed on, and anyone
+  who had the link could join. The link is now turned off before the workspace becomes active. For a
+  Twenty you already have, look under Settings → Members: the link should be on only if you turned
+  it on.
+
+## v0.1.0-rc.45 (2026-12-23)
+
+Servera can move to another server, and from your own computer to one, with its address.
+
+### Upgrade notes
+
+Nothing to do.
+
+### Added
+
+- **Move Servera to another server.** The dashboard, its accounts, secrets and buckets no longer
+  stay on the server you installed first: **Move Servera Here…** in another server's menu takes them
+  there. Your apps keep running and every address keeps working. The dashboard is away for a moment,
+  some 15 seconds in our tests plus the time the last copy takes. If anything fails before the new
+  server takes over, Servera goes on where it was.
+  ([guide](docs/guides/servers.md#moving-servera-to-another-server))
+- **From your own computer to a server.** An installation on your computer or behind a Cloudflare
+  Tunnel can add a server by its public address, with nothing opened on your router. Servera moves
+  there, your projects follow, and your free `servera.run` name stays the same. A private
+  installation is open to everyone at that name from then on. On a Mac this needs the newest Servera
+  for Mac. ([guide](docs/guides/your-own-computer.md#from-your-computer-to-a-server))
+- **Empty a server in one go.** **Move Services…** takes the services with data along too, one after
+  the other, and shows how far it is. What cannot move keeps running, with the reason beside it.
+  ([guide](docs/guides/servers.md#emptying-a-server))
+- **What still leads to the old server.** After a move its page lists the names that still lead
+  there, with the record each one needs. With a Cloudflare token, Servera can change those at
+  Cloudflare for you. Once nothing needs the server any more, the page offers to remove it.
+
+### Fixed
+
+- **`http://` addresses under a free name.** On an installation that uses only its `servera.run`
+  name they showed "nothing is here", also for apps that run. They go on to `https://` now.
+- **A server that restarts while Servera is away** gets its connections to the other servers back at
+  once. Before, it had none until Servera was back.
+- **Two updates at the same time.** An update started by hand on a server no longer runs beside
+  another one.
+- **A move between servers that do not reach each other** no longer stops a service with data. It says
+  which server's firewall has to let in UDP 51820.
+- **A certificate that is not renewing** at an address Servera gave you was listed as an address that
+  does not answer.
+
 ## v0.1.0-rc.44 (2026-12-23)
 
 Connecting GitHub works again on new installations.

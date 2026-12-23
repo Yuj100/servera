@@ -371,6 +371,11 @@ func (h declaredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	end, ok := h.s.beginLong(w, h.rt)
+	if !ok {
+		return
+	}
+	defer end()
 	h.rt.Handler(h.s, w, r)
 }
 

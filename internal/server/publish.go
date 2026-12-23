@@ -39,6 +39,10 @@ type publishState struct {
 	// Open: the dashboard answered through Cloudflare. Problem: what is in the way.
 	Open    bool   `json:"open"`
 	Problem string `json:"problem,omitempty"`
+	// Closing: it is private again, and what was made at Cloudflare is still being taken away; tried until
+	// it is gone. ClosingProblem: what kept the last try from it or, closed, why something is still there.
+	Closing        bool   `json:"closing"`
+	ClosingProblem string `json:"closingProblem,omitempty"`
 }
 
 type publishFree struct {
@@ -103,6 +107,11 @@ func (s *Server) publishStateOf(ctx context.Context) (publishState, error) {
 	n := s.names()
 	out := publishState{Door: s.door(), CanPublish: s.private(), CanStop: s.privateNames() != nil, Panel: n.Panel, Base: n.Base,
 		Zones: []publishZone{}, Addresses: []publishAddress{}}
+	if d := s.doorNow.Load(); d != nil && d.Closing {
+		out.Closing, out.ClosingProblem = true, s.tunnelProblem()
+	} else if d != nil && d.Kind == doorNone && d.Left != nil {
+		out.ClosingProblem = "What Servera made at Cloudflare is still there: the account it is in was not connected any more when it was to be removed"
+	}
 	c, err := s.cloudflare(ctx)
 	if err != nil {
 		return out, err
@@ -280,6 +289,9 @@ func (s *Server) failPublish(w http.ResponseWriter, err error) {
 func (s *Server) publishUnder(ctx context.Context, target domainPair) error {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	c, err := s.publishClient(ctx)
 	if err != nil {
 		return err
@@ -327,7 +339,8 @@ func (s *Server) publishUnder(ctx context.Context, target domainPair) error {
 	}
 
 	from := s.names()
-	door := doorSetting{Kind: doorCloudflare, Private: &domainPair{Panel: from.Panel, Base: from.Base}, Redeploy: true}
+	door := doorSetting{Kind: doorCloudflare, Private: &domainPair{Panel: from.Panel, Base: from.Base}, Redeploy: true,
+		Left: s.stillLeft(zone.Account.ID, false)}
 	var next domainsSetting
 	err = s.store.tx(ctx, func(tx pgx.Tx) error {
 		cur, err := lockDomains(ctx, tx)
@@ -394,10 +407,14 @@ func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
 		}
 		// The names lead nowhere by now, and the token that is there now does not reach that account.
 		s.log.Warn("what was published before stays at Cloudflare, in an account the token does not reach", "err", err)
+		var st tunnelState
+		if _, err := s.loadSealed(ctx, settingTunnel, &st); err != nil {
+			return nil, err
+		}
 		if err := s.forgetTunnel(ctx); err != nil {
 			return nil, err
 		}
-		if err := s.doorClosed(ctx); err != nil {
+		if err := s.doorClosed(ctx, st.left()); err != nil {
 			return nil, err
 		}
 	}
@@ -410,6 +427,9 @@ func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
 func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	c, err := s.publishClient(ctx)
 	if err != nil {
 		return err
@@ -435,7 +455,7 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 	defer func() {
 		if err != nil {
 			cctx := context.WithoutCancel(ctx)
-			if cerr := s.closeTunnel(cctx); cerr != nil {
+			if _, cerr := s.closeTunnel(cctx); cerr != nil {
 				s.log.Warn("publishing failed, and something is left at Cloudflare; it is taken away later", "err", cerr)
 				d := *s.doorNow.Load()
 				d.Closing = true
@@ -457,7 +477,8 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 		return errPublish{err.Error()}
 	}
 	here := domainPair{Panel: n.Panel, Base: n.Base}
-	door := doorSetting{Kind: doorCloudflare, Free: true, Account: account, Private: &here, Redeploy: true}
+	door := doorSetting{Kind: doorCloudflare, Free: true, Account: account, Private: &here, Redeploy: true,
+		Left: s.stillLeft(account, true)}
 	var next domainsSetting
 	err = s.store.tx(ctx, func(tx pgx.Tx) error {
 		cur, err := lockDomains(ctx, tx)
@@ -490,6 +511,9 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 func (s *Server) makePrivate(ctx context.Context) error {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
+	if s.addressMoves() {
+		return errPublish{errAddressMoves}
+	}
 	back := s.privateNames()
 	if back == nil {
 		return errPublish{"this installation was not published from here"}
@@ -515,6 +539,7 @@ func (s *Server) makePrivate(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &was); err != nil {
 			return err
 		}
+		door.Left = was.Left
 		// Generated names, and those that came with it; a domain added since stays as it is.
 		if _, err := tx.Exec(ctx, `UPDATE domains SET hostname=left(hostname, length(hostname)-length($1)) || $2
 			WHERE `+underBase(1)+` AND (kind='generated' OR id = ANY($3))`, cur.Base, back.Base, was.Renamed); err != nil {
@@ -605,8 +630,8 @@ func (s *Server) settleDoor(ctx context.Context) error {
 	}
 	d := *cur
 	if d.Redeploy {
-		if s.freeDoor() && s.storageEnabled() {
-			if s.storageInside() {
+		if (s.freeDoor() || d.Inside) && s.storageEnabled() {
+			if !d.Inside && s.storageInside() {
 				return nil // not open yet: the apps stay with what works
 			}
 			if d.Switched == nil {
@@ -643,25 +668,29 @@ func (s *Server) redeployDoor(ctx context.Context) error {
 	if later, err := s.redeployForAddresses(ctx, d.Switched); err != nil || later {
 		return err
 	}
-	d.Redeploy, d.Switched = false, nil
+	d.Redeploy, d.Switched, d.Inside = false, nil, false
 	return s.keepDoor(ctx, d)
 }
 
 // closeDoor takes away what is left at Cloudflare of a door that was closed. The caller holds publishing.
 func (s *Server) closeDoor(ctx context.Context) error {
-	if err := s.closeTunnel(ctx); err != nil {
+	left, err := s.closeTunnel(ctx)
+	if err != nil {
 		return err
 	}
-	return s.doorClosed(ctx)
+	return s.doorClosed(ctx, left)
 }
 
-func (s *Server) doorClosed(ctx context.Context) error {
+func (s *Server) doorClosed(ctx context.Context, left *doorLeft) error {
 	d := s.doorNow.Load()
 	if d == nil || !d.Closing {
 		return nil
 	}
 	done := *d
 	done.Closing = false
+	if left != nil {
+		done.Left = left
+	}
 	return s.keepDoor(ctx, done)
 }
 
@@ -747,23 +776,24 @@ func (s *Server) redeployForAddresses(ctx context.Context, switched *time.Time) 
 }
 
 // closeTunnel takes away what a tunnel leaves at Cloudflare: its records, then the tunnel itself.
-// Without a token there is nothing it can do, and nothing is asked for.
-func (s *Server) closeTunnel(ctx context.Context) error {
+// Without a token there is nothing it can do, and nothing is asked for; left says that all of it is
+// still there.
+func (s *Server) closeTunnel(ctx context.Context) (left *doorLeft, err error) {
 	var st tunnelState
 	if ok, err := s.loadSealed(ctx, settingTunnel, &st); err != nil || !ok || st.TunnelID == "" {
-		return err
+		return nil, err
 	}
 	c, err := s.cloudflare(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	comment, err := s.tunnelComment(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if st.Free != nil {
 		if err := s.closeFreeDoor(ctx, c, st, comment); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if c != nil {
@@ -773,7 +803,7 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 		}
 		zones, err := c.zones(ctx)
 		if err != nil && !denied(err) {
-			return err
+			return nil, err
 		}
 		for _, z := range zones {
 			if z.Account.ID != st.AccountID {
@@ -784,20 +814,31 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 				continue
 			}
 			if err != nil {
-				return err
+				return nil, err
 			}
 			for _, r := range ours {
 				if err := c.remove(ctx, z.ID, r.ID); err != nil {
-					return err
+					return nil, err
 				}
 			}
 		}
 		if err := c.deleteTunnel(ctx, st.AccountID, st.TunnelID); err != nil {
-			return fmt.Errorf("the tunnel could not be removed yet: %w", err)
+			return nil, fmt.Errorf("the tunnel could not be removed yet: %w", err)
 		}
 		s.log.Info("cloudflare tunnel removed", "tunnel", st.TunnelID)
 	}
-	return s.forgetTunnel(ctx)
+	if c == nil {
+		left = st.left()
+	}
+	return left, s.forgetTunnel(ctx)
+}
+
+// left is what stays at Cloudflare when this is forgotten.
+func (st tunnelState) left() *doorLeft {
+	if st.TunnelID == "" {
+		return nil
+	}
+	return &doorLeft{Account: st.AccountID, Free: st.Free != nil}
 }
 
 func (s *Server) forgetTunnel(ctx context.Context) error {

@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.44 (2026-12-23)
+
 Connecting GitHub works again on new installations.
 
 ### Upgrade notes

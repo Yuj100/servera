@@ -274,7 +274,7 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             v=$(docker run --rm --platform linux/$arch --entrypoint sh "$REGISTRY/servera-agent:$GITHUB_REF_NAME" -c \
-              'test -f /usr/local/share/servera/upgrade.sh && test -f /usr/local/share/servera/compose.yaml && servera-agent version')
+              'test -f /usr/local/share/servera/upgrade.sh && test -f /usr/local/share/servera/rotate-secrets.sh && test -f /usr/local/share/servera/compose.yaml && servera-agent version')
             echo "agent $arch: $v"; case "$v" in *"$GITHUB_REF_NAME"*) ;; *) exit 1 ;; esac
             v=$(docker run --rm --platform linux/$arch --entrypoint /usr/local/bin/servera-server "$REGISTRY/servera-server:$GITHUB_REF_NAME" version)
             echo "server $arch: $v"; case "$v" in *"$GITHUB_REF_NAME"*) ;; *) exit 1 ;; esac

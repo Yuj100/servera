@@ -213,6 +213,7 @@ const SAYS: Record<string, Says> = {
   'system.upgrade': (d) => `updated Servera to ${text(d.to)}`,
   'system.upgrade_nodes': (d) => `updated the servers to ${text(d.to)}`,
   'system.auto_upgrade': (d) => (d.on ? 'let Servera update itself' : 'stopped Servera from updating itself'),
+  'system.secrets': (d) => (d.signedOut ? "replaced this installation's own secrets and signed everyone out" : "replaced this installation's own secrets"),
   'system.image_gc': 'cleaned up unused images',
   'system.volume_gc': 'cleaned up unused volumes',
   'installation.domains.stage': (d) => `prepared a move to ${text(d.panel)}`,
@@ -318,7 +319,7 @@ const VALUES: Record<string, string> = {
   'via server': 'The server’s own command',
 }
 /** Yes or no of these is what the sentence says. */
-const SAID = new Set(['approval.ask asker', 'approval.ask token', 'token.update asks', 'automatic', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable'])
+const SAID = new Set(['approval.ask asker', 'approval.ask token', 'token.update asks', 'automatic', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable', 'signedOut'])
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** What else an entry recorded: a line for each fact its sentence does not say, and what is no line (a service's settings) as it is stored. */

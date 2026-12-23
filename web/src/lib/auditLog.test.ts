@@ -57,6 +57,8 @@ describe('auditSentence', () => {
     expect(says('device.revoke')).toBe('signed out an app')
     expect(says('system.auto_upgrade', undefined, { on: true })).toBe('let Servera update itself')
     expect(says('system.auto_upgrade', undefined, { on: false })).toBe('stopped Servera from updating itself')
+    expect(says('system.secrets', undefined, { signedOut: false })).toBe("replaced this installation's own secrets")
+    expect(says('system.secrets', undefined, { signedOut: true })).toBe("replaced this installation's own secrets and signed everyone out")
   })
 
   it('names one variable and counts several', () => {

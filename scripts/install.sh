@@ -972,6 +972,7 @@ if [ "$UPGRADE" -eq 1 ] && [ -z "$JOIN_URL" ] && docker inspect servera-server >
   exit 0
 fi
 install -m 0755 "$SHARE/upgrade.sh" "$SERVERA_DIR/upgrade.sh"
+[ ! -f "$SHARE/rotate-secrets.sh" ] || install -m 0755 "$SHARE/rotate-secrets.sh" "$SERVERA_DIR/rotate-secrets.sh"
 if [ -n "$JOIN_URL" ]; then
   install -m 0644 "$SHARE/node-compose.yaml" "$SERVERA_DIR/compose.yaml"
 else

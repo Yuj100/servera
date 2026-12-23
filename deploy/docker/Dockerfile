@@ -53,8 +53,8 @@ LABEL org.opencontainers.image.version=$VERSION \
 RUN apk add --no-cache ca-certificates tzdata git openssh-client wireguard-tools iproute2 iptables ip6tables conntrack-tools \
     bash curl docker-cli docker-cli-compose
 COPY --from=build /out/servera-agent /usr/local/bin/servera-agent
-# The installer takes the stack definition and the upgrade script from this image, so servers
+# The installer takes the stack definition and the scripts from this image, so servers
 # never need access to the source repository.
 COPY --from=build /src/deploy/production/ /usr/local/share/servera/
-COPY --from=build /src/scripts/upgrade.sh /src/scripts/upgrader.sh /usr/local/share/servera/
+COPY --from=build /src/scripts/upgrade.sh /src/scripts/upgrader.sh /src/scripts/rotate-secrets.sh /usr/local/share/servera/
 ENTRYPOINT ["/usr/local/bin/servera-agent"]

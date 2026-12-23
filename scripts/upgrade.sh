@@ -218,6 +218,11 @@ if [ -z "${SERVERA_UPGRADE_LOCKED:-}" ] && command -v flock >/dev/null; then
   flock -n 9 || die "another update is running, or Servera is moving to or from this server; try again when it has finished"
   export SERVERA_UPGRADE_LOCKED=1
 fi
+# Between the old secrets and the new ones (ADR 0116) there is no database to go back to. Once .env and
+# the database go together there is, even when that run could not finish: an update may be what helps.
+[ "$AGENT_ONLY" -eq 1 ] || [ ! -d /var/lib/servera/rotate-secrets/unfinished ] ||
+  [ -e /var/lib/servera/rotate-secrets/unfinished/together ] ||
+  die "Servera's secrets are being replaced, and that is not finished: run sudo $DIR/rotate-secrets.sh first"
 
 agent_connected_since() { # RFC 3339 time
   docker logs --since "$1" servera-agent 2>&1 | grep -c '"connected to control plane"' >/dev/null
@@ -287,6 +292,7 @@ install_stack() {
   mkdir -p "$STACK_OLD"
   cp -p "$COMPOSE_FILE" "$STACK_OLD/compose.yaml"
   [ ! -f "$DIR/upgrade.sh" ] || cp -p "$DIR/upgrade.sh" "$STACK_OLD/upgrade.sh"
+  [ ! -f "$DIR/rotate-secrets.sh" ] || cp -p "$DIR/rotate-secrets.sh" "$STACK_OLD/rotate-secrets.sh"
   [ ! -f "$DIR/garage.toml" ] || cp -p "$DIR/garage.toml" "$STACK_OLD/garage.toml"
   if [ "$AGENT_ONLY" -eq 1 ]; then
     install -m 0644 "$STACK_NEW/node-compose.yaml" "$COMPOSE_FILE"
@@ -296,12 +302,19 @@ install_stack() {
   fi
   [ -f "$DIR/caddy.json" ] || [ ! -f "$STACK_NEW/caddy.json" ] || install -m 0644 "$STACK_NEW/caddy.json" "$DIR/caddy.json"
   cmp -s "$STACK_NEW/upgrade.sh" "$DIR/upgrade.sh" 2>/dev/null || install -m 0755 "$STACK_NEW/upgrade.sh" "$DIR/upgrade.sh"
+  # On every server: Servera may move there.
+  [ ! -f "$STACK_NEW/rotate-secrets.sh" ] || install -m 0755 "$STACK_NEW/rotate-secrets.sh" "$DIR/rotate-secrets.sh"
 }
 restore_stack() {
   [ -n "$STACK_NEW" ] && [ -d "$STACK_OLD" ] || return 0
   install -m 0644 "$STACK_OLD/compose.yaml" "$COMPOSE_FILE"
   [ ! -f "$STACK_OLD/garage.toml" ] || install -m 0644 "$STACK_OLD/garage.toml" "$DIR/garage.toml"
   [ ! -f "$STACK_OLD/upgrade.sh" ] || install -m 0755 "$STACK_OLD/upgrade.sh" "$DIR/upgrade.sh"
+  if [ -f "$STACK_OLD/rotate-secrets.sh" ]; then
+    install -m 0755 "$STACK_OLD/rotate-secrets.sh" "$DIR/rotate-secrets.sh"
+  else
+    rm -f "$DIR/rotate-secrets.sh"
+  fi
 }
 # edge_restarts tells whether the edge's definition differs from the running edge: then compose
 # recreates it, and public requests are refused while it restarts.

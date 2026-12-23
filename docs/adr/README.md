@@ -121,6 +121,7 @@ record supersedes an earlier one.
 | [0113](0113-publishing-a-private-installation.md) | Publishing a private installation | Accepted |
 | [0114](0114-apps-kept-from-the-mac-they-run-on.md) | Apps kept from the Mac they run on | Accepted |
 | [0115](0115-moving-the-home.md) | Moving the home | Accepted |
+| [0116](0116-replacing-the-installations-secrets.md) | Replacing the installation's secrets | Accepted |
 | [0117](0117-the-agent-knows-its-control-plane.md) | The agent knows its control plane | Accepted |
 
 ## Template

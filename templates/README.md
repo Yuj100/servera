@@ -184,6 +184,7 @@ belong to their owners and only name the app a template deploys.
 | Immich | Simple Icons 16.40.0 |
 | AFFiNE | Simple Icons 16.40.0 |
 | Twenty | Simple Icons 16.40.0 |
+| Hasura | Simple Icons 16.40.0 |
 
 ## Adding a template
 

@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Hasura template.** Instant GraphQL and REST APIs over a Postgres database, with permissions and a
+  web console, in one step: Hasura's open-source engine on a Postgres of its own. The console and
+  the API ask for a generated admin secret from the first start.
+
 ### Fixed
 
 - **Twenty template: the invite link is off however the first start ends.** When the container

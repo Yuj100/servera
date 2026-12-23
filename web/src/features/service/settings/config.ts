@@ -62,6 +62,9 @@ function same(a: ServiceConfig, b: ServiceConfig, path: SettingPath): boolean {
   return JSON.stringify(valueAt(a, path)) === JSON.stringify(valueAt(b, path))
 }
 
+/** Whether it only sends a request (ADR 0118): nothing listens, and no files are kept. A directory deployed over it runs instead. */
+export const onlySends = (config: ServiceConfig, node: Pick<CanvasService, 'deployment'>): boolean => config.source.type === 'http' && !node.deployment?.source.upload
+
 /** The settings of the running deployment, or of the one on its way; none before the first. */
 export function deployedConfig(node: CanvasService): ServiceConfig | undefined {
   const d = node.next ?? node.deployment

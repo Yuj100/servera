@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, ServiceConfig } from '@/lib/types'
-import { anyWaiting, deployedConfig, disconnected, fromRepo, isOn, isSet, isWaiting, putBack, valueAt, withValue } from './config'
+import { anyWaiting, deployedConfig, disconnected, fromRepo, isOn, isSet, isWaiting, onlySends, putBack, valueAt, withValue } from './config'
 
 const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', repo: 'acme/api', autoDeploy: true },
@@ -103,4 +103,13 @@ describe('what waits for a deploy', () => {
     expect(anyWaiting(window, config())).toBe(false)
     expect(anyWaiting(withValue(window, 'networking.port', 3000), config())).toBe(true)
   })
+})
+
+it('only sends a request until a directory is deployed over it', () => {
+  const upload = (upload?: string) => ({ deployment: { source: { upload } } }) as Pick<CanvasService, 'deployment'>
+  const request = config({ source: { type: 'http', autoDeploy: false } })
+  expect(onlySends(request, { deployment: null })).toBe(true)
+  expect(onlySends(request, upload())).toBe(true)
+  expect(onlySends(request, upload('u1'))).toBe(false)
+  expect(onlySends(config({ source: { type: 'image', autoDeploy: false } }), upload())).toBe(false)
 })

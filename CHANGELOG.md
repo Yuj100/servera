@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Docling Serve template.** PDF, Office and HTML files turned into Markdown or JSON for LLMs in one
+  step, for Dify, Langflow, n8n or your own code, with a page to try it on. Every conversion asks for
+  a generated key.
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

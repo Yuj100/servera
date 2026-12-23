@@ -15,7 +15,7 @@ How to write an entry:
 
 ## Unreleased
 
-## v0.1.0-rc.48 (2026-12-24)
+## v0.1.0-rc.49 (2026-12-24)
 
 ### Added
 

@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **A Compose file is imported whole or not at all.** When a service had a setting Servera refuses,
+  such as an image ID as its image, the import ended in "Servera could not do this" and left the
+  services before it behind. Every service is checked first now, and the answer names the one and why.
+  Reported by Eren Çakar (@sudoeren).
+
 ## v0.1.0-rc.47 (2026-12-23)
 
 ### Security

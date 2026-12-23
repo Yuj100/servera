@@ -302,6 +302,7 @@ const LABELS: Record<string, string> = {
   baseUrl: 'Address',
   sha: 'Commit',
   expiresInDays: 'Expires',
+  expiresAt: 'Expires',
   targetTime: 'Restored to',
   bytes: 'Size',
   with: 'Together with',

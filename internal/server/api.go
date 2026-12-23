@@ -2242,8 +2242,8 @@ type createDomainRequest struct {
 }
 
 // refusesDomain says why a service may not have a hostname, "" when it may. Every way to give a service
-// one asks here: a hostname leads visitors to the service, and one of Servera's own would lead them, and
-// their sessions, away from it.
+// one that a person chose asks here: a hostname leads visitors to the service, and one of Servera's own
+// would lead them, and their sessions, away from it. generatedHost keeps clear of those itself.
 func (s *Server) refusesDomain(host string, custom, admin bool) (status int, why string) {
 	// A wildcard (ADR 0061) is "*." before a name with at least two labels of its own: *.example.com,
 	// never *.com.
@@ -2269,7 +2269,7 @@ func (s *Server) refusesDomain(host string, custom, admin bool) (status int, why
 	if custom && !admin {
 		for _, base := range n.appBases() {
 			if strings.HasSuffix(host, "."+base) {
-				return http.StatusUnprocessableEntity, "names under " + base + " are generated: leave the hostname empty for one, or use a domain of your own"
+				return http.StatusUnprocessableEntity, "names under " + base + " are given out by Servera; use a domain of your own"
 			}
 		}
 	}

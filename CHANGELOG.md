@@ -24,7 +24,8 @@ the installation.
   without the checks of one added by hand, so a member could hold names under the installation's own
   domain. It is left out now, and the import says why. Domains of earlier imports are not touched.
 - **No token outlives the one that made it.** A token with an end could make another one without. It
-  now gives no more time than it has left itself. Tokens that exist already are not touched.
+  now gives no more time than it has left itself. `servera token create` and the activity log say
+  when a new one ends. Tokens that exist already are not touched.
 
 ## v0.1.0-rc.46 (2026-12-23)
 

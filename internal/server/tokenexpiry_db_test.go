@@ -39,6 +39,12 @@ func TestTokenNoLongerThanItsMaker(t *testing.T) {
 		if err != nil || (stored == nil) != (out.ExpiresAt == nil) || stored != nil && stored.Sub(*out.ExpiresAt).Abs() > time.Second {
 			t.Fatalf("stored %v, answered %v, %v", stored, out.ExpiresAt, err)
 		}
+		// The log says the same end.
+		var logged *time.Time
+		if err := store.db.QueryRow(ctx, `SELECT (data->>'expiresAt')::timestamptz FROM audit_log WHERE action='token.create' AND target_id=$1`, out.ID).Scan(&logged); err != nil ||
+			(logged == nil) != (stored == nil) || logged != nil && logged.Sub(*stored).Abs() > time.Second {
+			t.Fatalf("logged %v, stored %v, %v", logged, stored, err)
+		}
 		return out
 	}
 	bearer := func(token string) func(*http.Request) {

@@ -925,7 +925,7 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 	taken := func(host string) bool { return s.store != nil && s.store.HostnameTakenByOther(ctx, host, sv.ID) }
 	project := s.hostSlug(ctx, p)
 	if sv.Slug == p.Slug || sv.Slug == project {
-		if short := label(project); !s.names().own(short) && !taken(short) {
+		if short := label(project); !s.names().own(short) && !s.names().reserved(short) && !taken(short) {
 			return short
 		}
 	}

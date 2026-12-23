@@ -103,7 +103,7 @@ type createTokenRequest struct {
 	Name          string   `json:"name"`
 	Role          string   `json:"role,omitempty" enum:"viewer,member,admin," description:"Maximum project role. Empty uses the user's role."`
 	Projects      []string `json:"projects,omitempty" description:"Project IDs, names or slugs. Empty allows all the user's projects."`
-	ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" description:"Zero means the token never expires."`
+	ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" description:"Zero sets no end of its own. A token never lasts longer than the token that makes it, or than 30 days when made in an identity provider's session: expiresAt in the answer is its end."`
 	Asks          *bool    `json:"asks,omitempty" description:"Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app."`
 }
 
@@ -187,7 +187,13 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays, "asks": asks})
+	facts := map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "asks": asks}
+	if expires != nil {
+		facts["expiresAt"] = expires // the end it got, not the one asked for
+	} else {
+		facts["expiresInDays"] = 0
+	}
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, facts)
 	writeJSON(w, http.StatusCreated, createTokenResponse{Asks: asks, ID: id, Token: tok, Role: role, Projects: projects, ExpiresAt: expires})
 }
 

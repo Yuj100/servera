@@ -19436,7 +19436,7 @@
             "type": "boolean"
           },
           "expiresInDays": {
-            "description": "Zero means the token never expires.",
+            "description": "Zero sets no end of its own. A token never lasts longer than the token that makes it, or than 30 days when made in an identity provider's session: expiresAt in the answer is its end.",
             "maximum": 3650,
             "minimum": 0,
             "type": "integer"

@@ -5597,7 +5597,7 @@ export interface components {
         CreateTokenRequest: {
             /** @description Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app. */
             asks?: boolean;
-            /** @description Zero means the token never expires. */
+            /** @description Zero sets no end of its own. A token never lasts longer than the token that makes it, or than 30 days when made in an identity provider's session: expiresAt in the answer is its end. */
             expiresInDays?: number;
             name: string;
             /** @description Project IDs, names or slugs. Empty allows all the user's projects. */

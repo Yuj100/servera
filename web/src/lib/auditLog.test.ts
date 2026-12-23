@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AUDIT_KINDS, auditActor, auditAlone, auditDetails, auditSentence } from './auditLog'
+import { absoluteTime } from './format'
 import type { AuditActor, AuditEntry } from './types'
 
 const ADA: AuditActor = { id: 'a1', kind: 'session', name: 'Ada', email: 'ada@example.com' }
@@ -133,6 +134,10 @@ describe('auditDetails', () => {
     expect(auditDetails(entry('token.create', { targetKind: 'api_token', targetName: 'CI', data: { name: 'CI', role: 'member', projects: [id], expiresInDays: 90 } })).facts).toEqual([
       ['Access', 'Deploy'],
       ['Expires', 'After 90 days'],
+    ])
+    // The end it got, which may be sooner than the one asked for.
+    expect(auditDetails(entry('token.create', { targetKind: 'api_token', targetName: 'CI', data: { name: 'CI', role: '', projects: null, expiresAt: '2027-01-22T10:00:00Z' } })).facts).toEqual([
+      ['Expires', absoluteTime('2027-01-22T10:00:00Z')],
     ])
   })
 

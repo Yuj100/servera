@@ -30,7 +30,7 @@ export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; op
       close()
     },
   })
-  const drop = useMutation({ mutationFn: () => api.deleteHomeCopy(n.id), meta: { silent: true }, onSuccess: () => void check.refetch() })
+  const drop = useMutation({ mutationFn: () => api.deleteHomeCopy(n.id), meta: { silent: true }, onSuccess: () => void qc.invalidateQueries({ queryKey: keys.home }) })
   const c = check.data
   const failure = check.error ?? drop.error
   if (!c || c.problems.length > 0) {
@@ -128,6 +128,7 @@ export function HomeMoveRows({ node: n, home, away, onAgain }: { node: ClusterNo
           {s.name}
         </Step>
       ))}
+      {m.state === 'done' && <Row title={`What is left on ${m.fromName}`} to={{ to: '/servers/$serverId', params: { serverId: m.fromId } }} />}
     </Group>
   )
 }
@@ -155,7 +156,7 @@ export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInf
     <>
       {!!list?.names.length && (
         <Group
-          title={`Names That Lead Here`}
+          title="Names That Lead Here"
           action={
             own ? (
               <Button size="sm" loading={point.isPending} onClick={() => point.mutate()}>
@@ -164,7 +165,8 @@ export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInf
             ) : (
               list.to && (
                 <span className="flex items-center text-caption text-fg-muted tabular-nums">
-                  Point them to {list.to} <CopyInline value={list.to} label={`Copy ${list.to}`} />
+                  <span className="max-sm:hidden">Point them to&nbsp;</span>
+                  {list.to} <CopyInline value={list.to} label={`Copy ${list.to}`} />
                 </span>
               )
             )

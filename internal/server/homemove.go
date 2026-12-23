@@ -73,7 +73,7 @@ type HomeInfo struct {
 	Copies []HomeCopy `json:"copies" nullable:"false"`
 	// Former are the servers that were the home and are servers still: names may lead to them.
 	Former []uuid.UUID `json:"former" nullable:"false"`
-	Move   *HomeMove  `json:"move,omitempty"`
+	Move   *HomeMove   `json:"move,omitempty"`
 	// URL is the dashboard's public address; Reachable, whether it opens from outside.
 	URL       string `json:"url,omitempty"`
 	Reachable bool   `json:"reachable"`

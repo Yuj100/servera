@@ -409,6 +409,9 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	capRaw, _ := json.Marshal(hello.Capacity)
 	addr, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(hello.MeshEndpoint); err == nil && !hello.NoPublicAddress {
+		addr = host // it may have come over the private network, whose address says nothing (ADR 0115)
+	}
 	if err := h.srv.store.NodeSeen(ctx, node.ID, "online", hello.AgentVersion, addr, capRaw); err != nil {
 		h.srv.log.Error("node seen", "err", err)
 	}

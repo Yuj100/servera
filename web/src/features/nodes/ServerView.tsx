@@ -15,7 +15,7 @@ import { api, errorMessage } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
-import { bytes } from '@/lib/format'
+import { bytes, pluralize } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
@@ -32,7 +32,7 @@ import { EmptyingRows } from './Emptying'
 import { FormerHome, HomeMoveRows, MoveHomeDialog } from './MoveHome'
 import { ServerMenu } from './ServerMenu'
 import type { useTold } from './servers'
-import { useHome } from './useHome'
+import { useHome, useNodeNames } from './useHome'
 
 /**
  * A server (experience.md, "Servers"): its name and address, how full it is, and what runs on it.
@@ -47,6 +47,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const [chosen, setChosen] = useState<Measure | null>(null)
   const [by, setBy] = useState<Measure | null>(null)
   const move = useDialog()
+  const remove = useDialog()
   const { home, away: homeAway } = useHome()
   // Part of the address, so that the dialog a server joins with can lead to it.
   const homeAsked = useRouterState({ select: (s) => s.location.hash === MOVE_HOME })
@@ -63,6 +64,10 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   // Data is all there is to show of one that is away when nothing else is on it, or when Servera
   // itself was restarted since and only its volumes are known.
   const onlyData = away && contents.data?.services.length === 0 && contents.data.volumes.length > 0
+  // Everything on it was moved away: what is left to do is to remove it.
+  const emptying = contents.data?.emptying
+  const emptied = emptying?.state === 'done' && !n.controlPlane && !n.schedulable && contents.data?.services.length === 0 && contents.data.volumes.length === 0
+  const leads = useNodeNames(n.id, emptied).data?.names.length
   const space = useFreeSpace(n)
   const choose = (m: Measure | null) => {
     setChosen(m)
@@ -106,6 +111,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
             contents={contents.data}
             behind={behind}
             move={move}
+            remove={remove}
             onFreeSpace={free}
             onAdd={many ? undefined : onAdd}
             onRemoved={() => navigate({ to: '/servers' })}
@@ -116,8 +122,19 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
         ) : (
           <>
             {home && <HomeMoveRows node={n} home={home} away={homeAway} onAgain={() => askHome(true)} />}
-            {contents.data?.emptying && <EmptyingRows node={n} emptying={contents.data.emptying} volumes={contents.data.volumes} />}
-            <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
+            {emptying && <EmptyingRows node={n} emptying={emptying} volumes={contents.data?.volumes ?? []} />}
+            {emptied && (
+              <Group>
+                <Row whole lead={<Dot tone="success" />} title={`Everything moved to ${emptying.toName}`} note={leads ? `${pluralize(leads, 'name')} still ${leads === 1 ? 'leads' : 'lead'} here` : undefined}>
+                  {leads === 0 && (
+                    <Button size="sm" onClick={() => remove.show()}>
+                      Remove {n.name}…
+                    </Button>
+                  )}
+                </Row>
+              </Group>
+            )}
+            <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} leaving={emptied || emptying?.state === 'running'} space={space} onFree={free} onMove={move.show} />
             {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
             <Takes
               node={n}
@@ -160,6 +177,7 @@ function Wrong({
   found,
   contents,
   canMove,
+  leaving,
   space,
   onFree,
   onMove,
@@ -172,6 +190,8 @@ function Wrong({
   contents: NodeContents | undefined
   /** There is a server that can take its services. */
   canMove: boolean
+  /** It is being emptied, or was: that it takes no new services goes without saying. */
+  leaving?: boolean
   space: FreeSpace
   onFree: () => void
   onMove: () => void
@@ -179,7 +199,7 @@ function Wrong({
   const navigate = useNavigate()
   const qc = useQueryClient()
   const take = useMutation({ mutationFn: () => api.updateNode(n.id, { schedulable: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.nodes }) })
-  const paused = n.online && !n.schedulable
+  const paused = n.online && !n.schedulable && !leaving
   if (!away && found.length === 0 && !paused) return null
   const mend = (t: Trouble): ReactNode => {
     if (t.id === 'disk' || t.id === 'disk-soon')

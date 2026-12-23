@@ -28,6 +28,7 @@ export function ServerMenu({
   contents,
   behind,
   move,
+  remove,
   servers,
   onFreeSpace,
   onMoveHome,
@@ -44,6 +45,7 @@ export function ServerMenu({
   behind: boolean
   /** Asked for by a problem on the page as well. */
   move: DialogState<void>
+  remove: DialogState<void>
   servers: ClusterNode[]
   onFreeSpace: () => void
   /** Offered on a server that Servera itself can move to. */
@@ -57,7 +59,6 @@ export function ServerMenu({
   const navigate = useNavigate()
   const details = useDialog()
   const join = useDialog()
-  const remove = useDialog()
   const refresh = () => void qc.invalidateQueries({ queryKey: keys.nodes })
   const takes = useMutation({
     mutationFn: (schedulable: boolean) => api.updateNode(n.id, { schedulable }),

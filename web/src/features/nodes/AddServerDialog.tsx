@@ -200,7 +200,7 @@ export function JoinDialog({
             </p>
           </>
         )}
-        {joined && moves && <p className="text-body leading-relaxed text-fg-muted">Servera itself still runs on this computer. Move it here too, and the computer can be switched off.</p>}
+        {joined && moves && <p className="text-body leading-relaxed text-fg-muted">Servera itself still runs on your computer. Move it here, then your projects, and the computer can be switched off.</p>}
         <DialogFooter>
           <DialogCancel onClick={close}>{!joined ? 'Done' : moves ? 'Not Now' : 'Close'}</DialogCancel>
           {joined && moves && (

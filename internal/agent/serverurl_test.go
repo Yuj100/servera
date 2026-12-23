@@ -43,7 +43,7 @@ func TestAgentFollowsTheDashboard(t *testing.T) {
 
 	urls := loadServerURLs(dir, env)
 	a := &Agent{cfg: Config{DataDir: dir, Token: "node-token"}, log: slog.New(slog.DiscardHandler),
-		urls: urls, builder: &Builder{ServerURL: urls.http}}
+		urls: urls, builder: &Builder{ServerURL: urls.http}, cp: newControlPlane(nil, dir, "node-token", slog.New(slog.DiscardHandler))}
 	a.urls.connected(env, "node-1")
 
 	// Another installation's answer is not followed.
@@ -137,7 +137,8 @@ func TestAgentFollowsTheDashboard(t *testing.T) {
 	}
 	// Told again while on the old address, it follows once the new one answers.
 	u.checkedBad = time.Time{}
-	a2 := &Agent{cfg: Config{DataDir: t.TempDir(), Token: "node-token"}, log: slog.New(slog.DiscardHandler), urls: u, builder: &Builder{}}
+	a2 := &Agent{cfg: Config{DataDir: t.TempDir(), Token: "node-token"}, log: slog.New(slog.DiscardHandler), urls: u, builder: &Builder{},
+		cp: newControlPlane(nil, t.TempDir(), "node-token", slog.New(slog.DiscardHandler))}
 	moved := false
 	a2.followControlPlane(context.Background(), &protocol.ControlPlaneURL{URL: newURL, Fallback: env}, 0, func() { moved = true })
 	if !moved || u.dialTarget() != newURL {

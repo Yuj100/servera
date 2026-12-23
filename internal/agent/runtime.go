@@ -58,6 +58,8 @@ type Runtime struct {
 	rules map[string]appliedRules
 	// agentImage runs the address holders.
 	agentImage string
+	// upgradeRegistry is Config.UpgradeRegistry.
+	upgradeRegistry string
 	// supervised are the workloads Docker must not restart on its own (ADR 0032): the agent starts
 	// them while the desired state has them, and never after a reboot before it says so.
 	supervised map[string]bool

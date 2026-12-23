@@ -52,7 +52,7 @@ func (l *wakeLimiter) allow(target string) bool {
 func (a *Agent) serveWake(w http.ResponseWriter, r *http.Request) {
 	// The agent joins every environment network: only the edge may ask, or a container could reach
 	// a protected service around the edge's sign-in.
-	if !fromEdge(r) {
+	if !a.fromEdge(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

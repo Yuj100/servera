@@ -334,6 +334,9 @@ func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in e
 			if err := x.config(&cfg); err != nil {
 				return nil, 0, err
 			}
+			if err := ti.Config.GivesReservedName(cfg); err != nil {
+				return nil, 0, validationError{errors.New(c.Name + ": " + err.Error())}
+			}
 			sv, err := s.store.GetService(ctx, c.ServiceID)
 			if err != nil {
 				return nil, 0, err

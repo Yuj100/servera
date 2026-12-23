@@ -25,6 +25,8 @@ services:
       SERVERA_ASK_URL: http://servera-agent:9090/ask
       SERVERA_ACME_EMAIL: ${SERVERA_ACME_EMAIL:-}
       SERVERA_AGENT_IMAGE: ${SERVERA_AGENT_IMAGE:?set by the installer}
+      # A registry prefix that upgrades from the dashboard may come from besides the current one.
+      SERVERA_UPGRADE_REGISTRY: ${SERVERA_UPGRADE_REGISTRY:-}
       SERVERA_MESH_ENDPOINT: ${SERVERA_MESH_ENDPOINT:-}
       SERVERA_WITNESS: ${SERVERA_WITNESS:-}
       SERVERA_NO_PUBLIC_ADDRESS: ${SERVERA_NO_PUBLIC_ADDRESS:-}

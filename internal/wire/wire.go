@@ -18,8 +18,9 @@ import (
 // Conn is a concurrency-safe envelope connection. Writes are serialized; reads must
 // happen from a single goroutine.
 type Conn struct {
-	ws *websocket.Conn
-	mu sync.Mutex
+	ws      *websocket.Conn
+	mu      sync.Mutex
+	out, in *direction // of a sealed connection (NewSealed)
 }
 
 // MaxMessageBytes bounds a single frame (desired state for a large node, a build log batch).
@@ -66,7 +67,7 @@ func (c *Conn) Send(ctx context.Context, typ, id string, data any) error {
 		}
 		wctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 		defer cancel()
-		done <- wsjson.Write(wctx, c.ws, env)
+		done <- c.write(wctx, env)
 	}()
 	select {
 	case err := <-done:
@@ -77,11 +78,37 @@ func (c *Conn) Send(ctx context.Context, typ, id string, data any) error {
 	}
 }
 
+// write is called with mu held: a sealed message's number is its place in the connection.
+func (c *Conn) write(ctx context.Context, env protocol.Envelope) error {
+	if c.out == nil {
+		return wsjson.Write(ctx, c.ws, env)
+	}
+	b, err := json.Marshal(env)
+	if err != nil {
+		return err
+	}
+	return c.ws.Write(ctx, websocket.MessageBinary, c.out.seal(b))
+}
+
 // Recv reads the next envelope.
 func (c *Conn) Recv(ctx context.Context) (protocol.Envelope, error) {
 	var env protocol.Envelope
-	err := wsjson.Read(ctx, c.ws, &env)
-	return env, err
+	if c.in == nil {
+		err := wsjson.Read(ctx, c.ws, &env)
+		return env, err
+	}
+	_, b, err := c.ws.Read(ctx)
+	if err != nil {
+		return env, err
+	}
+	if b, err = c.in.open(b); err == nil {
+		err = json.Unmarshal(b, &env)
+	}
+	if err != nil {
+		_ = c.ws.CloseNow()
+		return protocol.Envelope{}, fmt.Errorf("read a sealed message: %w", err)
+	}
+	return env, nil
 }
 
 // Close closes the connection with a normal status.

@@ -316,7 +316,7 @@ func (s *Server) newFunctionSource(ctx context.Context, src *model.SourceConfig,
 // files are not every node's to read.
 func (s *Server) agentDownloadBundle(w http.ResponseWriter, r *http.Request) {
 	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	node, err := s.store.NodeByToken(r.Context(), hashToken(tok))
+	node, err := s.store.NodeByDownload(r.Context(), tok)
 	if err != nil || tok == "" {
 		http.Error(w, "invalid node token", http.StatusUnauthorized)
 		return

@@ -101,10 +101,24 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 - Traffic from containers to link-local addresses (cloud metadata services such as
   `169.254.169.254`) is dropped by the node firewall.
 - The agent joins every environment network (for health checks); its only listener, the edge's
-  on-demand TLS check, answers the edge alone.
+  on-demand TLS check and wake-ups, answers the edge alone, whose addresses it asks of Docker.
+- The names of Servera's own containers, and those it gives the containers of services, cannot be a
+  service's name or alias. The agent and the edge do not rely on that: they find Servera's containers
+  through Docker and on Servera's own network, never by a name a service could answer to
+  ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)).
 - Each environment has its own network; across nodes, the WireGuard mesh and per-environment firewall
   rules keep environments apart ([ADR 0009](../adr/0009-networking.md), [ADR 0011](../adr/0011-multi-node.md)).
-- Agents authenticate with per-node tokens; the agent is the only component with the Docker socket.
+- The agent is the only component with the Docker socket, so it obeys only its own control plane: the
+  control plane proves that it knows the node before the agent says anything, every message between
+  them is sealed (X25519, AES-256-GCM), and the node's token is sent inside that
+  ([ADR 0117](../adr/0117-the-agent-knows-its-control-plane.md)). Agents up to v0.1.0-rc.45 send the
+  token with their request instead, and prove only themselves.
+- An upgrade asked for by the control plane runs only Servera's own images, by digest, from Servera's
+  registry or one this server already uses ([upgrading](../guides/upgrading.md#private-images)). Its other
+  requests can name only the containers, volumes and networks of services, never Servera's own or the
+  host's. It still runs any container as a service: whoever controls the control plane has every service
+  and all their data.
+- Agents authenticate with per-node tokens.
   What a node reports (workload states and addresses, logs) is kept only for the deployments placed
   on it, so a stolen node token reaches no other server's work; its mesh key must be a WireGuard
   key no other node has ([ADR 0072](../adr/0072-internal-security-review.md)).
@@ -112,6 +126,11 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 
 ## Known limits
 
+- An agent that has not yet seen its control plane prove itself (a server just joined, or just upgraded
+  from v0.1.0-rc.45) still connects to one that says it cannot. Over `wss://` and on the control plane's
+  own server that takes nothing away. A server joined over plain `ws://` relies on the network between
+  until its first connection: whoever answers there in the control plane's place gets its token and
+  control of what it runs, so count such a server as taken over. Join servers over HTTPS.
 - The control plane's API port is published on `127.0.0.1` for health checks; Docker routes to
   published ports from any container. It is the same authenticated API the edge serves publicly.
 - BuildKit runs privileged (rootful). Rootless BuildKit or per-build sandboxes are planned for

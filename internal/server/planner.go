@@ -87,7 +87,9 @@ func (s *Server) planProxies(ctx context.Context, ds *protocol.DesiredState, nod
 
 // serviceAliases are the private hostnames of a service: its slug and any extra aliases (such as
 // its Railway private name), each bare and under .servera.internal, and with Railway
-// compatibility (ADR 0068) under .railway.internal too.
+// compatibility (ADR 0068) under .railway.internal too. A name of Servera's own, from before those
+// were refused, is left out in its bare form: the edge and the agent would find the service under it
+// (ADR 0117). Nothing of Servera's is asked for by the long forms.
 func serviceAliases(slug string, extra []string, railway bool) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -96,7 +98,10 @@ func serviceAliases(slug string, extra []string, railway bool) []string {
 			continue
 		}
 		seen[name] = true
-		out = append(out, name, name+".servera.internal")
+		if !model.ReservedName(name) {
+			out = append(out, name)
+		}
+		out = append(out, name+".servera.internal")
 		if railway {
 			out = append(out, name+".railway.internal")
 		}

@@ -1594,6 +1594,10 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	if cfg.Source.Type != model.SourceImage {
 		cfg.Source.AutoUpdate = nil
 	}
+	if err := cur.Config.GivesReservedName(cfg); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return

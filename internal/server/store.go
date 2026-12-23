@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/secretbox"
+	"github.com/servera-build/servera/internal/wire"
 )
 
 // ErrNotFound is returned when a row does not exist (or is soft-deleted).
@@ -2646,6 +2648,40 @@ func (s *Store) CreateNode(ctx context.Context, name string, tokenHash []byte, p
 
 func (s *Store) NodeByToken(ctx context.Context, tokenHash []byte) (Node, error) {
 	return scanNode(s.db.QueryRow(ctx, `SELECT `+nodeCols+` FROM nodes WHERE token_hash=$1 AND status<>'disabled'`, tokenHash))
+}
+
+// nodeWithKey finds the node by the hash of its token, the one is says yes to, and gives both.
+func (s *Store) nodeWithKey(ctx context.Context, is func(tokenHash []byte) bool) (Node, []byte, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, token_hash FROM nodes WHERE status<>'disabled' AND length(token_hash)=32`)
+	if err != nil {
+		return Node{}, nil, err
+	}
+	var id, found uuid.UUID
+	var hash, key []byte
+	if _, err := pgx.ForEachRow(rows, []any{&id, &hash}, func() error {
+		if is(hash) {
+			found, key = id, slices.Clone(hash)
+		}
+		return nil
+	}); err != nil {
+		return Node{}, nil, err
+	}
+	if key == nil {
+		return Node{}, nil, ErrNotFound
+	}
+	n, err := s.GetNode(ctx, found)
+	return n, key, err
+}
+
+// NodeByDownload is the node that asks for the files of its work: by its download token (ADR 0117),
+// or as agents before it do by its own.
+func (s *Store) NodeByDownload(ctx context.Context, bearer string) (Node, error) {
+	n, err := s.NodeByToken(ctx, hashToken(bearer))
+	if err == nil {
+		return n, nil
+	}
+	n, _, err = s.nodeWithKey(ctx, func(hash []byte) bool { return hmac.Equal([]byte(bearer), []byte(wire.DownloadToken(hash))) })
+	return n, err
 }
 
 func (s *Store) NodeByName(ctx context.Context, name string) (Node, error) {

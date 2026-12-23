@@ -799,6 +799,9 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	if stale(r, cur.Config) {
 		return nil, errStale
 	}
+	if err := cur.Config.GivesReservedName(in.ServiceConfig); err != nil {
+		return nil, validationError{err}
+	}
 	q, err := s.changesDatabase(r.Context(), sv, *env, cur.Config, in.ServiceConfig)
 	if err != nil || q == nil {
 		return nil, err

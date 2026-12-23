@@ -368,23 +368,76 @@ func cutOff(err error) bool {
 		err != nil && strings.Contains(err.Error(), context.Canceled.Error())
 }
 
-// handleConnect upgrades an agent connection.
-func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
-	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	node, err := h.srv.store.NodeByToken(r.Context(), hashToken(tok))
-	if err != nil || tok == "" {
-		http.Error(w, "invalid node token", http.StatusUnauthorized)
-		return
+// helloPatience is how long an agent on a sealed connection may take for its first message.
+const helloPatience = time.Minute
+
+// recvHello waits for the agent's first message. Who only repeats an agent's request gets this far and
+// cannot say anything (ADR 0117), so the wait has an end.
+func recvHello(ctx context.Context, conn *wire.Conn) (protocol.Envelope, error) {
+	if conn.Sealed() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, helloPatience)
+		defer cancel()
+	}
+	return conn.Recv(ctx)
+}
+
+// accept opens an agent's connection and says whose it is. An agent that knows the handshake is
+// answered with the proof that this is its control plane, and shows its token once the connection is
+// sealed (ADR 0117); key is then the node's. Earlier ones send the token with their request.
+func (h *Hub) accept(w http.ResponseWriter, r *http.Request) (node Node, conn *wire.Conn, key []byte, ok bool) {
+	refuse := func() { http.Error(w, "invalid node token", http.StatusUnauthorized) }
+	var keys *wire.Keys
+	if tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "); tok != "" {
+		var err error
+		if node, err = h.srv.store.NodeByToken(r.Context(), hashToken(tok)); err != nil {
+			refuse()
+			return
+		}
+	} else {
+		offer, offered := wire.ParseOffer(r.Header.Get(wire.HandshakeHeader))
+		if !offered {
+			refuse()
+			return
+		}
+		var err error
+		if node, key, err = h.srv.store.nodeWithKey(r.Context(), offer.From); err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				h.srv.log.Error("agent handshake", "err", err)
+				http.Error(w, "try again", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set(wire.HandshakeHeader, wire.HandshakeVersion)
+			refuse()
+			return
+		}
+		var answer string
+		if answer, keys, err = offer.Answer(key); err != nil {
+			http.Error(w, "bad handshake", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set(wire.HandshakeHeader, answer)
 	}
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
 	}
-	conn := wire.New(ws)
+	if keys != nil {
+		return node, wire.NewSealed(ws, keys), key, true
+	}
+	return node, wire.New(ws), nil, true
+}
+
+// handleConnect upgrades an agent connection.
+func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
+	node, conn, key, ok := h.accept(w, r)
+	if !ok {
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	env, err := conn.Recv(ctx)
+	env, err := recvHello(ctx, conn)
 	if err != nil || env.Type != protocol.TypeHello {
 		_ = conn.Close("expected hello")
 		return
@@ -394,6 +447,11 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close("unsupported protocol version")
 		return
 	}
+	if conn.Sealed() && !wire.SameToken(key, hello.Token) {
+		_ = conn.Close("invalid node token")
+		return
+	}
+	hello.Token = ""
 	if h.srv.newerHome(ctx, hello.HomeTerm, hello.HomeProof, "") {
 		_ = conn.Close("this is an old copy: Servera moved to another server")
 		return

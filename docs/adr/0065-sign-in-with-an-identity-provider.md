@@ -17,7 +17,9 @@ remove people, its own two-step rules. Developers expect "Sign in with GitHub".
    go-oidc against the provider's published keys. The trip is bound to the browser that started it
    (a cookie with a hash of its state), so nobody can sign someone into an account of theirs.
 2. **GitHub through the installation's GitHub App**, which already has a client: new apps get the
-   callback URL and **Email addresses: read**; older ones are told to add them.
+   callback URL. **Email addresses: read** is added on GitHub by hand, as Servera's steps say: an
+   app's manifest cannot ask for an account's permission (GitHub refuses it whole, which kept new
+   installations from connecting GitHub from v0.1.0-rc.17 to rc.43).
 3. **Only checked addresses.** An identity is linked to the account with its address when the
    provider says it checked the address (`email_verified`), and is found by the provider's subject
    after that. A provider that never says so (Microsoft Entra) can be trusted explicitly by the

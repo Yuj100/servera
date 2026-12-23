@@ -34,3 +34,20 @@ func TestGitHubFlowReturnsWhereItStarted(t *testing.T) {
 		t.Fatal("an expired state was accepted")
 	}
 }
+
+// GitHub refuses a manifest that asks for an account's permission, and then no new installation can
+// connect GitHub at all.
+func TestGitHubManifestAsksForNoAccountPermission(t *testing.T) {
+	account := []string{
+		"blocking", "codespaces_user_secrets", "copilot_messages", "email_addresses", "emails", "followers", "gists",
+		"git_ssh_keys", "gpg_keys", "interaction_limits", "keys", "plan", "profile", "ssh_signing_keys", "starring", "watching",
+	}
+	for _, name := range account {
+		if _, ok := githubAppPermissions[name]; ok {
+			t.Errorf("the manifest asks for %s, which GitHub takes only in the app's settings", name)
+		}
+	}
+	if githubAppPermissions["contents"] != "read" || githubAppPermissions["metadata"] != "read" {
+		t.Error("without contents and metadata, no repository can be deployed")
+	}
+}

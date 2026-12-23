@@ -526,6 +526,17 @@ type githubManifestWebhook struct {
 	Active bool   `json:"active"`
 }
 
+// githubAppPermissions is what a new app asks for. Pull requests: write lets previews keep one comment
+// with their links (ADR 0041); checks and deployments: write report each deployment on GitHub (ADR 0064).
+//
+// Only permissions on repositories and organizations go here. GitHub refuses the whole manifest when it
+// names one on an account ("resource is not included in the list"), so what signing in with GitHub
+// needs, Email addresses: read, is set on GitHub when that is turned on (ADR 0065).
+var githubAppPermissions = map[string]string{
+	"contents": "read", "metadata": "read", "statuses": "write", "pull_requests": "write", "checks": "write",
+	"deployments": "write",
+}
+
 // githubManifest returns the manifest and the GitHub URL the browser must POST it to.
 func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 	var in githubManifestRequest
@@ -548,16 +559,9 @@ func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 		SetupURL:      here + "/api/v1/github/setup",
 		SetupOnUpdate: true,
 		// Private unless asked: then only the owner's account can install it (ADR 0042).
-		Public: in.Public,
-		DefaultPermissions: map[string]string{
-			// Pull requests: write lets previews keep one comment with their links (ADR 0041). Checks and
-			// deployments: write report each deployment on GitHub (ADR 0064).
-			"contents": "read", "metadata": "read", "statuses": "write", "pull_requests": "write", "checks": "write",
-			"deployments": "write",
-			// Email addresses: read gives GitHub sign-in the person's checked address (ADR 0065).
-			"email_addresses": "read",
-		},
-		CallbackURLs: []string{base + "/api/v1/auth/sso/callback"},
+		Public:             in.Public,
+		DefaultPermissions: githubAppPermissions,
+		CallbackURLs:       []string{base + "/api/v1/auth/sso/callback"},
 	}
 	if here != base {
 		manifest.CallbackURLs = append(manifest.CallbackURLs, here+"/api/v1/auth/sso/callback")

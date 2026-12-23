@@ -181,13 +181,13 @@ away below them. Removing the last provider turns passwords back on.
 
 ## GitHub
 
-**GitHub** as a provider uses the installation's GitHub App, so there is nothing to register. An app
-created by v0.1.0-rc.17 or later is ready. An older app needs two changes on GitHub (the app's
-settings):
+**GitHub** as a provider uses the installation's GitHub App, so there is nothing to register. The app
+needs one permission that Servera cannot ask for when it creates the app. In the app's settings on
+GitHub:
 
-- **Callback URL**: add the redirect URI above.
 - **Permissions → Account permissions → Email addresses: Read-only**, then save: GitHub asks people
   to allow it the first time they sign in.
+- **Callback URL**: the redirect URI above. An app created by v0.1.0-rc.17 or later has it.
 
 ## Not here yet
 

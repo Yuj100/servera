@@ -15,6 +15,20 @@ How to write an entry:
 
 ## Unreleased
 
+Connecting GitHub works again on new installations.
+
+### Upgrade notes
+
+Nothing to do. A GitHub App you have connected already keeps working as it is.
+
+### Fixed
+
+- **Connecting GitHub.** GitHub refused to create the app with "Invalid GitHub App configuration …
+  Default permission records resource is not included in the list", on every installation that
+  connected GitHub for the first time since v0.1.0-rc.17. If you use GitHub for signing in, the app needs
+  one permission added on GitHub; the steps are where you add it, and in the
+  [guide](docs/guides/sign-in.md#github).
+
 ## v0.1.0-rc.43 (2026-12-23)
 
 What runs on your own computer can open to everyone, at an address you already have.

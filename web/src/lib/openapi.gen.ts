@@ -6698,6 +6698,8 @@ export interface components {
             /** @enum {string} */
             step: "certificate" | "pointed" | "tunnel";
             through: string;
+            /** Format: uuid */
+            throughId: string;
         };
         HomeCheck: {
             copyThere?: boolean;

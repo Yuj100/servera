@@ -67,7 +67,11 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   // Everything on it was moved away: what is left to do is to remove it.
   const emptying = contents.data?.emptying
   const emptied = emptying?.state === 'done' && !n.controlPlane && !n.schedulable && contents.data?.services.length === 0 && contents.data.volumes.length === 0
-  const leads = useNodeNames(n.id, emptied).data?.names.length
+  const names = useNodeNames(n.id, emptied).data
+  // What an IPv6 address leads to is not known: it is listed below, and does not hold the removal back.
+  const leads = names?.names.filter((v) => v.type !== 'AAAA').length
+  // Visitors come in through it until the address has moved.
+  const through = home?.address?.throughId === n.id
   const space = useFreeSpace(n)
   const choose = (m: Measure | null) => {
     setChosen(m)
@@ -126,7 +130,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
             {emptied && (
               <Group>
                 <Row whole lead={<Dot tone="success" />} title={`Everything moved to ${emptying.toName}`} note={leads ? `${pluralize(leads, 'name')} still ${leads === 1 ? 'leads' : 'lead'} here` : undefined}>
-                  {leads === 0 && (
+                  {leads === 0 && names?.unread.length === 0 && home && !through && (
                     <Button size="sm" onClick={() => remove.show()}>
                       Remove {n.name}…
                     </Button>
@@ -146,7 +150,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
               space={space}
               onFree={diskTrouble || !n.online ? undefined : free}
             />
-            {home && <FormerHome node={n} home={home} />}
+            {home && <FormerHome node={n} home={home} emptied={emptied} />}
           </>
         )}
       </Groups>

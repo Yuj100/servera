@@ -23304,10 +23304,15 @@
           },
           "through": {
             "type": "string"
+          },
+          "throughId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
           "through",
+          "throughId",
           "step"
         ],
         "type": "object"

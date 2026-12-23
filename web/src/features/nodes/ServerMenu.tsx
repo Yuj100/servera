@@ -290,6 +290,7 @@ function RemoveDialog({
   // A name that leads to a server stops with it.
   const names = useNodeNames(n.id, open && n.status !== 'pending' && !n.controlPlane)
   const leads = [...new Set(names.data?.names.map((v) => v.record))]
+  const unread = names.data?.unread ?? []
   const services = contents?.services.length ?? n.services
   const volumes = contents?.volumes.length ?? n.volumes
   if (services + volumes > 0) {
@@ -337,6 +338,9 @@ function RemoveDialog({
       onConfirm={() => remove.mutate()}
     >
       {leads.length > 0 && <p className="text-body leading-relaxed text-danger">{lead(leads)} still {leads.length === 1 ? 'leads' : 'lead'} here and will stop working.</p>}
+      {(unread.length > 0 || names.isError) && (
+        <p className="text-body leading-relaxed text-danger">Could not check whether {unread.length > 0 ? lead(unread) : 'names'} still {unread.length === 1 ? 'leads' : 'lead'} here.</p>
+      )}
       {remove.error && <ErrorState message={errorMessage(remove.error)} />}
     </ConfirmDialog>
   )

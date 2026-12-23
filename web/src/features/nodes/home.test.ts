@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HomeMove } from '@/lib/types'
-import { addressNote, cancellable, failedLately, moveSteps } from './home'
+import { addressNote, cancellable, failedLately, moveSteps, opensTo } from './home'
 
 const move = (m: Partial<HomeMove> = {}): HomeMove => ({
   attempt: 'a',
@@ -46,6 +46,11 @@ describe('the move of Servera itself', () => {
 })
 
 it('says what keeps the address where it was', () => {
-  expect(addressNote({ through: 'mac', step: 'certificate', problem: 'big does not answer: open TCP 443' })).toBe('big does not answer: open TCP 443')
-  expect(addressNote({ through: 'mac', step: 'pointed' })).toMatch(/leads here now/)
+  expect(addressNote({ through: 'mac', throughId: '1', step: 'certificate', problem: 'big does not answer: open TCP 443' })).toBe('big does not answer: open TCP 443')
+  expect(addressNote({ through: 'mac', throughId: '1', step: 'pointed' })).toMatch(/leads here now/)
+})
+
+it('says where a private installation opens when it moves', () => {
+  expect(opensTo('none', 'https://k7f3q.servera.run')).toBe('k7f3q.servera.run')
+  expect([opensTo('address', 'https://panel.example.com'), opensTo('cloudflare', 'https://panel.example.com'), opensTo('none', undefined)]).toEqual([undefined, undefined, undefined])
 })

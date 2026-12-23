@@ -157,6 +157,7 @@ type Server struct {
 	empty          emptier                     // a server whose services all move away (nodeempty.go)
 	addressProblem atomic.Pointer[string]      // what keeps the installation's address from moving to the home
 	longRequests   atomic.Int64                // requests under way that start long work
+	schedule       scheduleMark                // how far the scheduler has come, for a home that moves
 	stop           context.CancelCauseFunc     // ends Run
 	publishing     sync.Mutex                  // one Publish or Stop Publishing at a time (publish.go)
 	// through asks a name through Cloudflare, unless a test, which has none, says how.
@@ -295,6 +296,8 @@ func (s *Server) Run(ctx context.Context) error {
 		err := s.settleHome(ctx)
 		if err != nil {
 			s.log.Warn("home: settle after the move; trying again", "err", err)
+		} else if err = s.holdUntilFollowed(ctx); err != nil {
+			s.log.Warn("home: read the move; trying again", "err", err)
 		}
 		return err == nil
 	}); err != nil {

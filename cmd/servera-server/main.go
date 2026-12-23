@@ -183,6 +183,8 @@ func homeCommand(args []string) error {
 		return nil
 	}
 	fmt.Printf("This is the installation's home now (term %d). It starts by itself, and the other servers follow it.\n", term)
+	// The move had stopped it; it is started again when the move is still under way here.
+	fmt.Println("If buckets do not answer in a few minutes, start their storage with \"docker start servera-storage\".")
 	return nil
 }
 

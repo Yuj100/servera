@@ -184,6 +184,46 @@ func TestEmptyAServer(t *testing.T) {
 	if e := tend(); e.State != emptyingStopped || e.EndedAt == nil {
 		t.Fatalf("stopped: %+v", e)
 	}
+
+	// Stopped while one is on its way: that one is looked after until it has arrived, and ends as it was.
+	if c, b := ask((*Server).emptyNode, small.ID, body); c != http.StatusAccepted {
+		t.Fatalf("once more: %d %s", c, b)
+	}
+	first = moving("first")
+	if c, _ := ask((*Server).stopEmptying, small.ID, ""); c != http.StatusNoContent {
+		t.Fatalf("stop: %d", c)
+	}
+	if e := tend(); e.State != emptyingStopped || e.Moved != 0 || e.Now != "" {
+		t.Fatalf("stopped on its way: %+v", e)
+	}
+	if c, _ := ask((*Server).emptyNode, small.ID, body); c != http.StatusConflict {
+		t.Errorf("another before it has arrived: %d", c)
+	}
+	if err := st.SetDeploymentStatus(ctx, first, StatusActive, ""); err != nil {
+		t.Fatal(err)
+	}
+	if e := tend(); e.State != emptyingStopped || e.Moved != 1 || len(e.Left) != 0 {
+		t.Fatalf("arrived after the stop: %+v", e)
+	}
+	if d, err := st.GetDeployment(ctx, first); err != nil || d.Status != StatusRemoved {
+		t.Errorf("a stopped service runs after its move: %s %v", d.Status, err)
+	}
+
+	// The server itself was removed meanwhile: nothing waits for it.
+	rec, err := s.emptying(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.State, rec.EndedAt, rec.NodeID = emptyingRuns, nil, uuid.New()
+	if err := st.SetSetting(ctx, settingEmptying, rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tendEmptying(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err = s.emptying(ctx); err != nil || rec.State != emptyingDone {
+		t.Fatalf("without its server: %+v %v", rec, err)
+	}
 }
 
 // The records that lead to the server that goes are named, those at Cloudflare changed, and nothing is
@@ -243,13 +283,13 @@ func TestNamesThatLeadToAServer(t *testing.T) {
 
 	// With a token the records are read where they are, one for all that a wildcard answers.
 	cf, srv := newFakeCloudflare(cfRecord{Type: "A", Name: "panel.example.com", Content: "192.0.2.1", Proxied: true}, cfRecord{Type: "A", Name: "*.example.com", Content: "192.0.2.1", TTL: 300},
-		cfRecord{Type: "A", Name: "*.apps.example.com", Content: "192.0.2.1"}, cfRecord{Type: "A", Name: "mail.example.com", Content: "192.0.2.1"})
+		cfRecord{Type: "A", Name: "*.apps.example.com", Content: "192.0.2.1"}, cfRecord{Type: "A", Name: "mail.example.com", Content: "192.0.2.1"}, cfRecord{Type: "AAAA", Name: "*.example.com", Content: "2001:db8::1"})
 	t.Cleanup(srv.Close)
 	s.cfg.CloudflareAPI, s.outbound = srv.URL, http.DefaultClient
 	if err := s.saveSealed(ctx, settingCloudflare, cloudflareSettings{Token: "good-token"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := list(), "*.apps.example.com A 192.0.2.1 cf, *.example.com A 192.0.2.1 cf, panel.example.com A 192.0.2.1 cf, "+rest; got != want {
+	if got, want := list(), "*.apps.example.com A 192.0.2.1 cf, *.example.com A 192.0.2.1 cf, *.example.com AAAA 2001:db8::1, panel.example.com A 192.0.2.1 cf, "+rest; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	// Not before the home answers from outside.
@@ -267,13 +307,15 @@ func TestNamesThatLeadToAServer(t *testing.T) {
 	if c, b := ask((*Server).pointNodeNames, small.ID, ""); c != http.StatusOK {
 		t.Fatalf("%d %s", c, b)
 	}
-	if got := list(); got != rest {
+	if got := list(); got != "*.example.com AAAA 2001:db8::1, "+rest {
 		t.Errorf("after: %s", got)
 	}
 	for _, r := range cf.records {
 		want := "192.0.2.2"
 		if r.Name == "mail.example.com" {
 			want = "192.0.2.1" // no name of this installation's
+		} else if r.Type == "AAAA" {
+			want = "2001:db8::1" // Servera knows none to put in its place
 		}
 		if r.Content != want || r.Proxied != (r.Name == "panel.example.com") {
 			t.Errorf("%+v, want %s", r, want)

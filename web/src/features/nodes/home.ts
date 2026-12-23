@@ -38,6 +38,9 @@ export function moveSteps(m: HomeMove, away = false): MoveStep[] {
   ]
 }
 
+/** A private installation whose home moves to a server on the internet is open from then on. */
+export const opensTo = (door: string | undefined, url: string | undefined) => (door === 'none' && url ? url.replace(/^https?:\/\//, '') : undefined)
+
 /** What still leads through the server that was the home, in one line. */
 export function addressNote(a: NonNullable<HomeInfo['address']>): string {
   if (a.problem) return a.problem

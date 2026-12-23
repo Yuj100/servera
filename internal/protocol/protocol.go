@@ -182,6 +182,9 @@ type DesiredState struct {
 	// HomeDoor is the home's door on the mesh, for a server that was the home once: it keeps a door of
 	// its own that leads there (ADR 0115).
 	HomeDoor string `json:"homeDoor,omitempty"`
+	// ChallengesTo is the home's address and port for certificate checks, for a server that was the home
+	// once: names still lead here, and the home gets its certificates for them before they lead there.
+	ChallengesTo string `json:"challengesTo,omitempty"`
 	// EdgeAliases are names the edge also answers to inside every environment network: a private
 	// installation's storage host, which no DNS knows (ADR 0099).
 	EdgeAliases []string `json:"edgeAliases,omitempty"`

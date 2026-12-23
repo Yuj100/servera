@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"slices"
 	"sort"
 	"strconv"
@@ -304,6 +305,9 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	}
 	if slices.Contains(s.home().Former, nodeID) {
 		ds.HomeDoor = homeDoor
+		if here, err := s.homeNode(ctx); err == nil && !isHome && s.door() == doorAddress && serverAddress(here) != "" {
+			ds.ChallengesTo = net.JoinHostPort(serverAddress(here), "80")
+		}
 	}
 	served, routeTLS := s.edgeServes(ctx, nodeID)
 

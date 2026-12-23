@@ -115,7 +115,7 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 	if s.joinsByCode() {
 		var err error
 		if endpoint, err = s.joinEndpoint(r.Context(), in.Address, in.NoPublicAddress); err != nil {
-			s.failPublish(w, err)
+			s.failJoin(w, err)
 			return
 		}
 	}
@@ -129,11 +129,21 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 	cmd, err := s.joinCommandFor(r.Context(), n, tok)
 	if err != nil { // without its command the server could never join
 		_ = s.store.DeleteNode(context.WithoutCancel(r.Context()), n.ID)
-		s.failPublish(w, err)
+		s.failJoin(w, err)
 		return
 	}
 	s.audit(r, nil, "node.create", "node", &n.ID, map[string]string{"name": name})
 	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
+}
+
+// failJoin answers why a server cannot be added as asked. A conflict is a name that is taken.
+func (s *Server) failJoin(w http.ResponseWriter, err error) {
+	var p errPublish
+	if errors.As(err, &p) {
+		writeError(w, http.StatusUnprocessableEntity, p.msg)
+		return
+	}
+	s.fail(w, err)
 }
 
 // joinCommand is what joins a machine as n: with --no-public-address for one behind a router
@@ -296,6 +306,13 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.homeMoving(r.Context()) {
 		writeError(w, http.StatusConflict, "Servera is moving to another server; try again when it has finished")
+		return
+	}
+	if through, err := s.addressThrough(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	} else if through != nil && *through == n.ID {
+		writeError(w, http.StatusConflict, "Visitors still come in through "+n.Name+". Remove it when the address has moved.")
 		return
 	}
 	if err := s.store.DeleteNode(r.Context(), n.ID); err != nil {

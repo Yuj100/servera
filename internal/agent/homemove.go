@@ -68,6 +68,10 @@ const (
 
 var errMoveCancelled = errors.New("cancelled")
 
+// errTaken: after the mark somebody made this server the home again ("servera-server home take"). The
+// copy on the other server must not take its place any more.
+var errTaken = errors.New("this server was made the home again")
+
 // refusal is an answer of the receiver: the line works, the step does not.
 type refusal struct{ msg string }
 
@@ -120,15 +124,17 @@ func HomeMoveMain(ctx context.Context, rt *Runtime, log *slog.Logger) error {
 	} else {
 		return err
 	}
-	retired, there, err := home.Read[home.Retired](homeMount, home.RetiredFile)
+	away, err := movedAway(homeMount, m.cfg.Attempt)
 	if err != nil {
 		return err
 	}
-	if there && retired.Attempt == m.cfg.Attempt {
+	switch goesOn(m.step.Step, away) {
+	case goesAfter:
 		m.log.Info("the home has moved; going on with the new one", "to", m.cfg.ToName)
 		return m.after(ctx)
-	}
-	if m.step.Step == stepHold || m.step.Step == stepSwitch {
+	case goesTaken:
+		return m.back(ctx, errTaken)
+	case goesBack:
 		// This program, or the whole server, was restarted in the short stop.
 		return m.back(ctx, errors.New("this server restarted in the middle of it"))
 	}
@@ -144,6 +150,32 @@ func HomeMoveMain(ctx context.Context, rt *Runtime, log *slog.Logger) error {
 		return m.back(ctx, err)
 	}
 	return m.after(ctx)
+}
+
+// movedAway reports whether the control plane in dir still carries the mark of this move.
+func movedAway(dir, attempt string) (bool, error) {
+	r, there, err := home.Read[home.Retired](dir, home.RetiredFile)
+	return there && r.Attempt == attempt, err
+}
+
+// How a mover that starts goes on.
+const (
+	goesBefore = "before" // from the start: nothing was stopped yet
+	goesBack   = "back"   // the old home first
+	goesTaken  = "taken"  // the same: it was made the home again after the mark
+	goesAfter  = "after"  // with the new home
+)
+
+func goesOn(step string, away bool) string {
+	switch {
+	case away:
+		return goesAfter
+	case step == stepStart || step == stepFollow:
+		return goesTaken
+	case step == stepHold || step == stepSwitch:
+		return goesBack
+	}
+	return goesBefore
 }
 
 // upgradeLock is upgrade.sh's: an update and a move never run together on a server.
@@ -560,9 +592,19 @@ func (m *mover) back(ctx context.Context, why error) error {
 	// This must happen also when the program is being stopped or its time is up.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
+	for errors.Is(why, errTaken) {
+		err := m.restoreKept()
+		if err == nil {
+			break
+		}
+		m.log.Error("put this home's settings back", "err", err)
+		if pause(ctx, 3*time.Second) != nil {
+			return err
+		}
+	}
 	for {
 		// The storage and the database first: the control plane needs both.
-		err := homeCompose(ctx, m.cfg.Dir, filepath.Join(m.cfg.Dir, "compose.yaml"), filepath.Join(m.cfg.Dir, ".env"), "up", "-d", "--no-deps", "--no-recreate", "servera-db", "servera-storage", "servera-server")
+		err := homeCompose(ctx, m.cfg.Dir, filepath.Join(m.cfg.Dir, "compose.yaml"), filepath.Join(m.cfg.Dir, ".env"), "up", "-d", "--no-deps", "--no-recreate", "servera-db", "servera-storage", "servera-server", "servera-home-door")
 		if err == nil {
 			break
 		}
@@ -584,8 +626,12 @@ func (m *mover) back(ctx context.Context, why error) error {
 	if errors.Is(why, errMoveCancelled) {
 		msg = "cancelled"
 	}
+	step := m.step.Step
+	if step == stepFollow {
+		step = stepStart // said to the home here, not to the other one (post)
+	}
 	for range 60 {
-		if _, err := m.post(ctx, protocol.HomeMoverReport{Step: m.step.Step, Error: msg}); err == nil || errors.Is(err, errMoveCancelled) {
+		if _, err := m.post(ctx, protocol.HomeMoverReport{Step: step, Error: msg}); err == nil || errors.Is(err, errMoveCancelled) {
 			break
 		}
 		if pause(ctx, 2*time.Second) != nil {
@@ -598,11 +644,80 @@ func (m *mover) back(ctx context.Context, why error) error {
 	return nil
 }
 
+// restoreKept undoes what becomeWorker had begun with when this server was made the home again.
+func (m *mover) restoreKept() error {
+	if _, err := os.Stat(filepath.Join(homeKeptDir, ".env")); errors.Is(err, os.ErrNotExist) {
+		return nil // it had not replaced anything
+	} else if err != nil {
+		return err
+	}
+	for name, mode := range map[string]os.FileMode{"compose.yaml": 0o644, ".env": 0o600} {
+		b, err := os.ReadFile(filepath.Join(homeKeptDir, name))
+		if err != nil {
+			return err
+		}
+		if err := writeSynced(filepath.Join(m.cfg.Dir, name), b, mode); err != nil {
+			return err
+		}
+	}
+	// The .env first: with it all of it was kept, without it nothing is put back again.
+	return errors.Join(os.Remove(filepath.Join(homeKeptDir, ".env")), os.RemoveAll(homeKeptDir))
+}
+
 // ---- after the line -------------------------------------------------------------------------
 
 func (m *mover) door() string { return fmt.Sprintf("%s:%d", m.cfg.ToMesh, protocol.HomeDoorPort) }
 
-// after goes on until the new home runs and this server is an ordinary one. Nothing in it gives up.
+// unlessTaken does f only while this server still carries the mark: every step after it takes something
+// away from the home here. A mark that cannot be read says nothing, and is looked at again. The mark is
+// watched while f runs too: a call to a server that has just died hangs for minutes.
+func (m *mover) unlessTaken(f func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if away, err := movedAway(homeMount, m.cfg.Attempt); err != nil {
+			return err
+		} else if !away {
+			return errTaken
+		}
+		ctx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		go func() {
+			for pause(ctx, time.Second) == nil {
+				if away, err := movedAway(homeMount, m.cfg.Attempt); err == nil && !away {
+					cancel(errTaken)
+				}
+			}
+		}()
+		err := f(ctx)
+		if errors.Is(context.Cause(ctx), errTaken) {
+			return errTaken
+		}
+		return err
+	}
+}
+
+// tellNew tells the new home, through its door, how far this server is. It may have ended the move by
+// itself, or have begun another since: with the mark written nothing can be cancelled, and this server
+// goes on.
+func (m *mover) tellNew(step string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if _, err := m.post(ctx, protocol.HomeMoverReport{Step: step}); !errors.Is(err, errMoveCancelled) {
+			return err
+		}
+		return nil
+	}
+}
+
+// ended is how after leaves a step that did not come through: back to the home here when it was taken,
+// otherwise this program is being stopped, and goes on when it starts again.
+func (m *mover) ended(ctx context.Context, err error) error {
+	if errors.Is(err, errTaken) {
+		return m.back(ctx, err)
+	}
+	return nil
+}
+
+// after goes on until the new home runs and this server is an ordinary one. Only one thing ends it
+// before: that somebody made this server the home again.
 func (m *mover) after(ctx context.Context) error {
 	if m.lock != nil {
 		m.lock.Close() // the old control plane sees the mark and passes everything on
@@ -612,16 +727,16 @@ func (m *mover) after(ctx context.Context) error {
 		if err := m.at(stepStart); err != nil {
 			return err
 		}
-		if err := m.untilDone(ctx, "start the new home", func(ctx context.Context) error {
+		if err := m.untilDone(ctx, "start the new home", m.unlessTaken(func(ctx context.Context) error {
 			err := m.call(ctx, http.MethodPost, "/go", nil, nil)
 			if errors.Is(err, syscall.ECONNREFUSED) {
 				// This server was away for so long that the new home finished by itself, and the other end
 				// of the move left with it: the home answers for it.
-				_, err = m.post(ctx, protocol.HomeMoverReport{Step: stepFollow})
+				err = m.tellNew(stepFollow)(ctx)
 			}
 			return err
-		}); err != nil {
-			return nil
+		})); err != nil {
+			return m.ended(ctx, err)
 		}
 		if err := m.at(stepFollow); err != nil {
 			return err
@@ -629,24 +744,24 @@ func (m *mover) after(ctx context.Context) error {
 	}
 	// The new home looks after its own server's other parts; this one's agent reaches it through the
 	// old control plane, which passes it on.
-	if err := m.untilDone(ctx, "tell the new home", func(ctx context.Context) error {
-		_, err := m.post(ctx, protocol.HomeMoverReport{Step: stepFollow})
-		return err
-	}); err != nil {
-		return nil
+	if err := m.untilDone(ctx, "tell the new home", m.unlessTaken(m.tellNew(stepFollow))); err != nil {
+		return m.ended(ctx, err)
 	}
-	if err := m.untilDone(ctx, "finish on the new server", func(ctx context.Context) error {
+	if err := m.untilDone(ctx, "finish on the new server", m.unlessTaken(func(ctx context.Context) error {
 		err := m.call(ctx, http.MethodPost, "/finish", nil, nil)
 		if errors.Is(err, syscall.ECONNREFUSED) {
 			return nil // it has finished, and left
 		}
 		return err
-	}); err != nil {
-		return nil
+	})); err != nil {
+		return m.ended(ctx, err)
 	}
 	// This server's edge has its new routes before the old control plane goes: visitors whose names
 	// still lead here notice nothing.
 	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end); {
+		if away, err := movedAway(homeMount, m.cfg.Attempt); err == nil && !away {
+			break // the next step looks again, and goes back
+		}
 		a, err := m.post(ctx, protocol.HomeMoverReport{Step: stepFollow})
 		if err == nil && a.FromConnected {
 			break
@@ -655,13 +770,10 @@ func (m *mover) after(ctx context.Context) error {
 			return nil
 		}
 	}
-	if err := m.untilDone(ctx, "make this an ordinary server", m.becomeWorker); err != nil {
-		return nil
+	if err := m.untilDone(ctx, "make this an ordinary server", m.unlessTaken(m.becomeWorker)); err != nil {
+		return m.ended(ctx, err)
 	}
-	if err := m.untilDone(ctx, "tell the new home", func(ctx context.Context) error {
-		_, err := m.post(ctx, protocol.HomeMoverReport{Step: stepDone})
-		return err
-	}); err != nil {
+	if err := m.untilDone(ctx, "tell the new home", m.tellNew(stepDone)); err != nil {
 		return nil
 	}
 	_ = os.Remove(filepath.Join(homeStateDir, "mover.json"))
@@ -777,14 +889,15 @@ func (m *mover) steadily(ctx context.Context, f func(context.Context) error) err
 	return m.again(ctx, 90*time.Second, f)
 }
 
-// untilDone never gives up; it returns only when f worked or this program is being stopped.
+// untilDone never gives up; it returns only when f worked, this server was made the home again, or this
+// program is being stopped.
 func (m *mover) untilDone(ctx context.Context, what string, f func(context.Context) error) error {
 	for wait := time.Second; ; wait = min(wait*2, 10*time.Second) {
 		fctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		err := f(fctx)
 		cancel()
-		if err == nil {
-			return nil
+		if err == nil || errors.Is(err, errTaken) {
+			return err
 		}
 		m.log.Warn(what+"; trying again", "err", err)
 		if err := pause(ctx, wait); err != nil {

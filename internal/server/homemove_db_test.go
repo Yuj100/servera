@@ -218,8 +218,12 @@ func TestAFormerHomeLeadsToTheNewOne(t *testing.T) {
 		t.Errorf("the dashboard on the home leads to %q", got)
 	}
 	for n, want := range map[*Node]string{&small: door, &big: "", &third: ""} {
-		if ds, err := s.desiredState(ctx, n.ID); err != nil || ds.HomeDoor != want {
-			t.Errorf("%s passes on to %q (%v), want %q", n.Name, ds.HomeDoor, err, want)
+		checks := ""
+		if want != "" {
+			checks = "192.0.2.2:80" // the home gets its certificates while names still lead to the old one
+		}
+		if ds, err := s.desiredState(ctx, n.ID); err != nil || ds.HomeDoor != want || ds.ChallengesTo != checks {
+			t.Errorf("%s passes on to %q, checks to %q (%v), want %q and %q", n.Name, ds.HomeDoor, ds.ChallengesTo, err, want, checks)
 		}
 	}
 	if err := s.forgetFormerHome(ctx, small.ID); err != nil {
@@ -227,5 +231,191 @@ func TestAFormerHomeLeadsToTheNewOne(t *testing.T) {
 	}
 	if h := s.home(); h.TCPNode != nil || len(h.Former)+len(h.Copies) != 0 || h.Term != 1 {
 		t.Fatalf("after removing the old server: %+v", h)
+	}
+}
+
+// The new home ends a move by itself when the old server stays away. That server still comes back, and is
+// told to go on. Until it is an ordinary one, nothing long starts (ADR 0115).
+func TestAMoveWhoseOldServerComesBackLate(t *testing.T) {
+	t.Parallel()
+	s, small, big, _ := twoServers(t)
+	st, ctx := s.store, t.Context()
+	s.deployer = newDeployer(s)
+	moved := time.Now().UTC()
+	record := func(updated time.Time) {
+		t.Helper()
+		if err := st.SetSetting(ctx, settingHomeMove, homeMoveRecord{HomeMove: HomeMove{Attempt: "one", FromID: small.ID, FromName: "small", ToID: big.ID, ToName: "big", State: homeMoveRunning, Step: "start", UpdatedAt: updated},
+			Token: tokenSum("token"), Term: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(h homeSetting) {
+		t.Helper()
+		if err := st.SetSetting(ctx, settingHome, h); err != nil || !s.loadHome(ctx) {
+			t.Fatal(err)
+		}
+	}
+	state := func() homeMoveRecord {
+		t.Helper()
+		m, _, err := s.homeMove(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	report := func(step string) protocol.HomeMoverAnswer {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/home/move", strings.NewReader(`{"attempt":"one","step":"`+step+`"}`))
+		r.Header.Set("Authorization", "Bearer token")
+		w := httptest.NewRecorder()
+		s.homeMoverReport(w, r)
+		var a protocol.HomeMoverAnswer
+		if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %v", step, w.Code, err)
+		}
+		return a
+	}
+	hold := func(want bool) {
+		t.Helper()
+		if err := s.holdUntilFollowed(ctx); err != nil || s.held() != want {
+			t.Fatalf("held %v (%v), want %v", s.held(), err, want)
+		}
+	}
+
+	// Before the move, and at the old home: its own work goes on.
+	record(moved)
+	hold(false)
+	set(homeSetting{Term: 1, MovedAt: &moved, From: &small.ID})
+	hold(true)
+	if a := report("follow"); a.Cancelled || !s.held() {
+		t.Fatalf("on its way: %+v, held %v", a, s.held())
+	}
+	if a := report("done"); a.Cancelled || s.held() || state().State != homeMoveDone {
+		t.Fatalf("done: %+v, held %v, %+v", a, s.held(), state())
+	}
+
+	long := time.Now().Add(-time.Hour)
+	set(homeSetting{Term: 1, MovedAt: &long, From: &small.ID})
+	record(long)
+	hold(false) // it never came: work goes on without it
+	s.startedAt = long
+	s.tendHomeMove(ctx)
+	if m := state(); m.State != homeMoveDone || m.Left {
+		t.Fatalf("a move that arrived: %+v", m)
+	}
+	if a := report("follow"); a.Cancelled || a.Term != 1 {
+		t.Fatalf("back after an hour: %+v", a)
+	}
+	if m := state(); m.State != homeMoveDone || m.Step != "done" {
+		t.Fatalf("%+v", m)
+	}
+	if a := report("prepare"); !a.Cancelled {
+		t.Fatalf("a step from before the line: %+v", a)
+	}
+
+	// The old server was made the home again: its term is higher, and yet nothing arrived.
+	s.cfg.BootstrapNodeName = "small"
+	set(homeSetting{Term: 2, MovedAt: &moved})
+	record(long)
+	hold(false)
+	s.tendHomeMove(ctx)
+	if m := state(); m.State != homeMoveFailed || !m.Left {
+		t.Fatalf("a move that was undone: %+v", m)
+	}
+}
+
+// What came due while Servera moved runs at the new home, and no part of it twice.
+func TestTheScheduleGoesOnAfterAMove(t *testing.T) {
+	t.Parallel()
+	st := newTestStore(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Minute)
+	from := func() (*scheduleMark, time.Time) {
+		t.Helper()
+		m := &scheduleMark{}
+		at, err := m.from(ctx, st, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m, at
+	}
+	old := &scheduleMark{}
+	if err := old.keep(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, at := from(); !at.Equal(now) {
+		t.Fatalf("nothing was kept, and it goes on from %s", at)
+	}
+	if err := old.goOn(ctx, st, now.Add(-7*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.keep(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	next, at := from()
+	if !at.Equal(now.Add(-7 * time.Minute)) {
+		t.Fatalf("from %s, want seven minutes ago", at)
+	}
+	if err := next.goOn(ctx, st, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, at := from(); !at.Equal(now) {
+		t.Fatalf("a second time from %s", at)
+	}
+	if err := old.goOn(ctx, st, now.Add(-5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.keep(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, at := from(); !at.Equal(now) {
+		t.Fatalf("one from long ago counts: %s", at)
+	}
+}
+
+// Every server follows the home by itself, so every one that is there must know how.
+func TestAMoveNeedsEveryAgentToKnowIt(t *testing.T) {
+	t.Parallel()
+	s, small, big, _ := twoServers(t)
+	ctx := t.Context()
+	third, err := s.store.CreateNode(ctx, "third", hashToken("third"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := func() bool {
+		t.Helper()
+		c, err := s.homeCheck(ctx, small)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(c.Problems, "third needs an update first.")
+	}
+	connect := func(id uuid.UUID, features ...string) {
+		s.hub.mu.Lock()
+		s.hub.agents[id] = &agentConn{nodeID: id, features: features}
+		s.hub.mu.Unlock()
+	}
+	connect(big.ID, protocol.FeatureHome)
+	connect(small.ID, protocol.FeatureHome)
+	if said() {
+		t.Error("one that is offline stops the move")
+	}
+	connect(third.ID)
+	if !said() {
+		t.Error("an older agent does not stop the move")
+	}
+	connect(third.ID, protocol.FeatureHome)
+	if said() {
+		t.Error("one that knows how stops the move")
+	}
+}
+
+func TestOnlyServersThatWereThereAreWaitedFor(t *testing.T) {
+	at := func(ago time.Duration) *time.Time { v := time.Now().Add(-ago); return &v }
+	all := []Node{{LastSeenAt: at(72 * time.Hour)}, {LastSeenAt: at(73 * time.Hour)}, {LastSeenAt: at(72*time.Hour + time.Minute)}, {}}
+	for i, want := range []bool{true, false, true, false} { // the installation itself was off for three days
+		if got := heardLately(all[i], all); got != want {
+			t.Errorf("%d: %v, want %v", i, got, want)
+		}
 	}
 }

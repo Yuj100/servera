@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -20,7 +21,8 @@ import (
 // HomeAddress says how far the installation's address is on its way to the home.
 type HomeAddress struct {
 	// Through is the server visitors still come in through.
-	Through string `json:"through"`
+	Through   string    `json:"through"`
+	ThroughID uuid.UUID `json:"throughId"`
 	// Step: certificate (the home is getting ready to answer), pointed (the name leads to the home,
 	// the old way in stays open for those who have the old answer), tunnel (its connector moves).
 	Step string `json:"step" enum:"certificate,pointed,tunnel"`
@@ -43,8 +45,31 @@ func (s *Server) addressMoves() bool {
 	return d != nil && d.Node != nil && s.door() != doorAddress
 }
 
+// addressThrough is the server visitors still come in through while the address is on its way: the
+// installation would lose its address with it. nil when the address does not need that server. A tunnel
+// does not need one that is off: its connector starts at the home without it.
+func (s *Server) addressThrough(ctx context.Context) (*uuid.UUID, error) {
+	if s.addressMoves() {
+		if d := s.doorNow.Load(); !s.ownTunnel() || s.hub.Online(*d.Node) {
+			return d.Node, nil
+		}
+		return nil, nil
+	}
+	from, err := s.freeNameAt(ctx)
+	if err != nil || from == nil {
+		return nil, err
+	}
+	return &from.ID, nil
+}
+
 func (s *Server) homeAddress(ctx context.Context) *HomeAddress {
 	if !s.addressMoves() {
+		s.freeNames.mu.Lock()
+		waits := s.freeNames.waits
+		s.freeNames.mu.Unlock()
+		if from, err := s.freeNameAt(ctx); waits != nil && err == nil && from != nil {
+			return &HomeAddress{Through: from.Name, ThroughID: from.ID, Step: "certificate", Problem: *waits}
+		}
 		return nil
 	}
 	d := s.doorNow.Load()
@@ -52,7 +77,7 @@ func (s *Server) homeAddress(ctx context.Context) *HomeAddress {
 	if err != nil {
 		return nil
 	}
-	a := &HomeAddress{Through: n.Name, Step: "certificate"}
+	a := &HomeAddress{Through: n.Name, ThroughID: n.ID, Step: "certificate"}
 	switch {
 	case s.ownTunnel():
 		a.Step = "tunnel"
@@ -212,6 +237,7 @@ func (s *Server) addressOpened(ctx context.Context, was doorSetting) error {
 		return err
 	}
 	s.doorChanged(ctx, door, next)
+	s.freeNameHere(ctx) // it was pointed here already
 	select {
 	case s.freeNames.kick <- struct{}{}: // renewed from here, with every address this server has
 	default:

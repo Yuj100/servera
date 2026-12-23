@@ -119,7 +119,7 @@ func (s *Server) emptyNode(w http.ResponseWriter, r *http.Request) {
 	if e, err := s.emptying(r.Context()); err != nil {
 		s.fail(w, err)
 		return
-	} else if e != nil && e.State == emptyingRuns {
+	} else if e != nil && (e.State == emptyingRuns || e.Current != nil) {
 		writeError(w, http.StatusConflict, "a server is being emptied already")
 		return
 	}
@@ -166,7 +166,9 @@ func (s *Server) stopEmptying(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e != nil && e.NodeID == n.ID && e.State == emptyingRuns {
+		moving := e.Current
 		e.end(emptyingStopped)
+		e.Current = moving // it is looked after until it has arrived
 		if err := s.store.SetSetting(r.Context(), settingEmptying, e); err != nil {
 			s.fail(w, err)
 			return
@@ -225,7 +227,7 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 	s.empty.mu.Lock()
 	defer s.empty.mu.Unlock()
 	e, err := s.emptying(ctx)
-	if err != nil || e == nil || e.State != emptyingRuns {
+	if err != nil || e == nil || e.State != emptyingRuns && e.Current == nil {
 		return err
 	}
 	keep := func() error { return s.store.SetSetting(ctx, settingEmptying, e) }
@@ -242,7 +244,7 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 				s.hub.PushAll(ctx)
 			}
 		case d.Status == StatusMoving || slices.Contains(inProgressStatuses(), d.Status) || d.Status == StatusWaiting:
-			if e.Detail == d.StatusDetail {
+			if e.Detail == d.StatusDetail || e.State != emptyingRuns {
 				return nil
 			}
 			e.Detail = d.StatusDetail
@@ -255,8 +257,15 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 			return err
 		}
 	}
-	if s.held() || s.homeMoving(ctx) || !s.hub.Online(e.NodeID) || !s.hub.Online(e.ToID) {
-		return nil // it goes on when they are back
+	if e.State != emptyingRuns {
+		return nil
+	}
+	// A server that was removed is never online again.
+	if _, err := s.store.GetNode(ctx, e.NodeID); errors.Is(err, ErrNotFound) {
+		e.end(emptyingDone)
+		return keep()
+	} else if err != nil {
+		return err
 	}
 	to, err := s.store.GetNode(ctx, e.ToID)
 	if errors.Is(err, ErrNotFound) {
@@ -264,6 +273,9 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 		return keep()
 	} else if err != nil {
 		return err
+	}
+	if s.held() || s.homeMoving(ctx) || !s.hub.Online(e.NodeID) || !s.hub.Online(e.ToID) {
+		return nil // it goes on when they are back
 	}
 	todo, err := s.withData(ctx, e.NodeID)
 	if err != nil {

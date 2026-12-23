@@ -254,6 +254,18 @@ func (s *Server) answerWhileAsking(ctx context.Context) (stop func()) {
 	return func() { _ = srv.Close() }
 }
 
+// heardLately: the server was there when the last of them was heard, so an answer is worth waiting for.
+// One that is switched off, or was never set up, would hold up every start.
+func heardLately(n Node, all []Node) bool {
+	var newest time.Time
+	for _, o := range all {
+		if o.LastSeenAt != nil && o.LastSeenAt.After(newest) {
+			newest = *o.LastSeenAt
+		}
+	}
+	return n.LastSeenAt != nil && newest.Sub(*n.LastSeenAt) < 10*time.Minute
+}
+
 // askForNewerHome reports whether a newer home answered, and whether a server gave no answer at all: a
 // server that is not a home refuses the connection at once.
 func (s *Server) askForNewerHome(ctx context.Context) (found, silent bool) {
@@ -274,10 +286,9 @@ func (s *Server) askForNewerHome(ctx context.Context) (found, silent bool) {
 		}
 		asked++
 		go func() {
-			r := reply{at: homeDoorAddr(n)}
-			r.a, err = askHome(ctx, r.at)
-			r.silent = err != nil && !errors.Is(err, syscall.ECONNREFUSED)
-			replies <- r
+			at := homeDoorAddr(n)
+			a, err := askHome(ctx, at)
+			replies <- reply{a: a, at: at, silent: err != nil && !errors.Is(err, syscall.ECONNREFUSED) && heardLately(n, nodes)}
 		}()
 	}
 	for range asked {
@@ -327,6 +338,10 @@ func TakeHome(ctx context.Context, st *Store, dataDir string) (term int64, runs 
 	now := time.Now().UTC()
 	h.Term, h.MovedAt = max(h.Term, r.Term, w.Term)+1, &now
 	if err := st.SetSetting(ctx, settingHome, h); err != nil {
+		return 0, false, err
+	}
+	// What was due since may have run on the other one.
+	if err := forgetScheduledTo(ctx, st); err != nil {
 		return 0, false, err
 	}
 	return h.Term, !retired && !waiting, errors.Join(home.Remove(dataDir, home.RetiredFile), home.Remove(dataDir, home.WaitingFile))

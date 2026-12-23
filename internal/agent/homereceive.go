@@ -56,6 +56,8 @@ type receiverState struct {
 	Ready   bool      `json:"ready,omitempty"` // the new control plane stands ready
 	Gone    bool      `json:"gone,omitempty"`  // it was let go: nothing is ever taken away any more
 	GoneAt  time.Time `json:"goneAt,omitzero"`
+	// Finished: the work here is over, and what it was done with is taken away.
+	Finished bool `json:"finished,omitempty"`
 }
 
 func (v *receiver) stagedEnv() string     { return filepath.Join(homeStateDir, "env") }
@@ -188,7 +190,8 @@ func (r *Runtime) HomeCopy(ctx context.Context, req protocol.HomeCopyRequest) (*
 			return nil, err
 		}
 	}
-	return &protocol.HomeCopy{}, errors.Join(os.RemoveAll(homeStorageDir), os.RemoveAll(homeKeptDir))
+	return &protocol.HomeCopy{}, errors.Join(os.RemoveAll(homeStorageDir), os.RemoveAll(homeKeptDir),
+		os.RemoveAll(filepath.Join(homeStateDir, "env")), os.RemoveAll(filepath.Join(homeStateDir, "compose.yaml")))
 }
 
 // ---- the program ----------------------------------------------------------------------------
@@ -204,6 +207,13 @@ func HomeReceiveMain(ctx context.Context, rt *Runtime, version string, log *slog
 	}
 	if v.st.Attempt != v.cfg.Attempt {
 		return errors.New("another attempt has begun since")
+	}
+	if v.st.Finished {
+		// It was restarted before it had removed itself. The old home takes the closed port for the end.
+		_ = os.Remove(v.stagedEnv())
+		_ = os.Remove(v.stagedCompose())
+		v.removeSelf(ctx)
+		return nil
 	}
 	mux := http.NewServeMux()
 	step := func(pattern string, f func(ctx context.Context, r *http.Request) (any, error)) {
@@ -620,6 +630,9 @@ func waitingHome(ctx context.Context) (waitingState, error) {
 
 // letGo makes this server the home. It may be asked again and again, and goes on where it was.
 func (v *receiver) letGo(ctx context.Context, _ *http.Request) (any, error) {
+	if v.st.Finished {
+		return struct{}{}, nil
+	}
 	if !v.st.Ready {
 		return nil, errors.New("the new home is not ready")
 	}
@@ -691,7 +704,7 @@ func (v *receiver) finishAlone(ctx context.Context) {
 }
 
 func (v *receiver) leftAlone(ctx context.Context) bool {
-	if v.left {
+	if v.left || v.st.Finished {
 		return false
 	}
 	if v.st.Gone {
@@ -710,12 +723,22 @@ func (v *receiver) finish(ctx context.Context, _ *http.Request) (any, error) {
 	if !v.st.Gone {
 		return nil, errors.New("this server is not the home")
 	}
+	if v.st.Finished {
+		v.leave()
+		return struct{}{}, nil
+	}
 	// What runs is left alone: another compose than the installer's writes other marks on the same
 	// containers, and would restart the edge for nothing.
 	if err := v.compose(ctx, "up", "-d", "--no-recreate"); err != nil {
 		return nil, err
 	}
 	if err := v.compose(ctx, "up", "-d", "--no-deps", "--force-recreate", "servera-agent"); err != nil {
+		return nil, err
+	}
+	// Kept before the files go: a restart from here on has nothing left to do it with.
+	v.st.Finished = true
+	if err := v.keep(); err != nil {
+		v.st.Finished = false
 		return nil, err
 	}
 	_ = os.Remove(v.stagedEnv())
@@ -741,9 +764,20 @@ func (v *receiver) cancel(ctx context.Context, _ *http.Request) (any, error) {
 // leave removes this program's own container once the answer is out.
 func (v *receiver) leave() {
 	v.left = true
-	time.AfterFunc(2*time.Second, func() {
-		_, _ = v.rt.docker.ContainerRemove(context.Background(), receiverName, client.ContainerRemoveOptions{Force: true})
-	})
+	time.AfterFunc(2*time.Second, func() { v.removeSelf(context.Background()) })
+}
+
+func (v *receiver) removeSelf(ctx context.Context) {
+	for {
+		_, err := v.rt.docker.ContainerRemove(ctx, receiverName, client.ContainerRemoveOptions{Force: true})
+		if err == nil || errdefs.IsNotFound(err) {
+			return
+		}
+		v.log.Warn("remove this program's container; trying again", "err", err)
+		if pause(ctx, 5*time.Second) != nil {
+			return
+		}
+	}
 }
 
 func queryPath(path string, kv ...string) string {

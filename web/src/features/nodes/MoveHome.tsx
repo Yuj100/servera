@@ -10,12 +10,12 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { useDialog } from '@/lib/dialog'
 import { noIdentity } from '@/lib/identity'
-import { keys } from '@/lib/queries'
+import { keys, meQuery } from '@/lib/queries'
 import type { ClusterNode, HomeInfo, NodeNames } from '@/lib/types'
 import { Identity } from '../settings/Identity'
 import { Step } from '../settings/updates/Steps'
-import { useNodeNames } from './useHome'
-import { addressNote, cancellable, failedLately, kinds, moveSteps, moving } from './home'
+import { useHome, useNodeNames } from './useHome'
+import { addressNote, cancellable, failedLately, kinds, moveSteps, moving, opensTo } from './home'
 
 /** Asks whether Servera moves to this server, or says what keeps it from that. */
 export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; open: boolean; close: () => void }) {
@@ -31,6 +31,7 @@ export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; op
     },
   })
   const drop = useMutation({ mutationFn: () => api.deleteHomeCopy(n.id), meta: { silent: true }, onSuccess: () => void qc.invalidateQueries({ queryKey: keys.home }) })
+  const opens = opensTo(useQuery(meQuery).data?.door, useHome().home?.url)
   const c = check.data
   const failure = check.error ?? drop.error
   if (!c || c.problems.length > 0) {
@@ -75,6 +76,11 @@ export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; op
       loading={move.isPending}
       onConfirm={() => move.mutate()}
     >
+      {opens && (
+        <p className="text-body leading-relaxed text-fg-muted">
+          Your apps and the dashboard then open to everyone at <span className="font-medium text-fg">{opens}</span>. The dashboard asks for a sign-in.
+        </p>
+      )}
       <Identity value={id} onChange={setId} />
       {move.error && <ErrorState message={errorMessage(move.error)} />}
     </ConfirmDialog>
@@ -89,17 +95,24 @@ export function HomeMoveRows({ node: n, home, away, onAgain }: { node: ClusterNo
   // It ticks off its last step before it leaves.
   const [saw, see] = useState<string>()
   if (m && moving(home) && saw !== m.attempt) see(m.attempt)
-  if (home.address && n.id === home.nodeId) {
-    const a = home.address
-    return (
-      <Group>
-        <Row whole lead={<Dot tone={a.problem ? 'warning' : 'neutral'} className={a.problem ? undefined : 'animate-pulse-dot'} />} title={`Visitors still come in through ${a.through}`} note={addressNote(a)} />
-      </Group>
-    )
-  }
-  if (!m || (n.id !== m.toId && n.id !== m.fromId)) return null
+  const a = home.address
+  const through = a && n.id === home.nodeId && (
+    <Group>
+      <Row whole lead={<Dot tone={a.problem ? 'warning' : 'neutral'} className={a.problem ? undefined : 'animate-pulse-dot'} />} title={`Visitors still come in through ${a.through}`} note={addressNote(a)} />
+    </Group>
+  )
+  if (!m || (n.id !== m.toId && n.id !== m.fromId)) return through
   if (failedLately(m) && home.nodeId !== m.toId) {
-    if (n.id !== m.toId) return null
+    if (n.id !== m.toId) {
+      return (
+        <>
+          <Group>
+            <Row whole lead={<Dot tone="danger" />} title={`Servera did not move to ${m.toName}`} note={m.error} to={{ to: '/servers/$serverId', params: { serverId: m.toId } }} />
+          </Group>
+          {through}
+        </>
+      )
+    }
     return (
       <Group>
         <Row whole lead={<Dot tone="danger" />} title={`Servera did not move here, and runs on ${m.fromName}`} note={m.error}>
@@ -110,7 +123,8 @@ export function HomeMoveRows({ node: n, home, away, onAgain }: { node: ClusterNo
       </Group>
     )
   }
-  if (m.state !== 'running' && !(m.state === 'done' && saw === m.attempt)) return null
+  if (m.state !== 'running' && !(m.state === 'done' && saw === m.attempt)) return through
+  // While it is under way its steps say how far it is; what is left of the address comes after.
   return (
     <Group
       title={m.state === 'done' ? `Servera Runs on ${m.toName}` : `Moving Servera to ${m.toName}`}
@@ -133,12 +147,12 @@ export function HomeMoveRows({ node: n, home, away, onAgain }: { node: ClusterNo
   )
 }
 
-/** What is left of Servera on a server it moved away from: the names that still lead there, and its old copy. */
-export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInfo }) {
+/** What still leads to a server that Servera moved away from, or that was emptied, and Servera's old copy there. */
+export function FormerHome({ node: n, home, emptied }: { node: ClusterNode; home: HomeInfo; emptied: boolean }) {
   const qc = useQueryClient()
   const former = home.former.includes(n.id) && home.nodeId !== n.id
   const copy = home.copies.some((c) => c.nodeId === n.id)
-  const names = useNodeNames(n.id, former)
+  const names = useNodeNames(n.id, former || emptied)
   const drop = useDialog()
   const remove = useMutation({
     mutationFn: () => api.deleteHomeCopy(n.id),
@@ -149,12 +163,12 @@ export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInf
     },
   })
   const point = useMutation({ mutationFn: () => api.pointNodeNames(n.id), onSuccess: (now) => qc.setQueryData(keys.nodeNames(n.id), now) })
-  if (!former && !copy) return null
+  if (!former && !copy && !emptied) return null
   const list = names.data
   const own = !!list?.names.some((v) => v.cloudflare)
   return (
     <>
-      {!!list?.names.length && (
+      {!!list && list.names.length + list.unread.length > 0 && (
         <Group
           title="Names That Lead Here"
           action={
@@ -163,7 +177,8 @@ export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInf
                 Point to {list.toName}
               </Button>
             ) : (
-              list.to && (
+              list.to &&
+              list.names.length > 0 && (
                 <span className="flex items-center text-caption text-fg-muted tabular-nums">
                   <span className="max-sm:hidden">Point them to&nbsp;</span>
                   {list.to} <CopyInline value={list.to} label={`Copy ${list.to}`} />
@@ -203,7 +218,14 @@ export function FormerHome({ node: n, home }: { node: ClusterNode; home: HomeInf
 
 /** The records that lead to a server: what each is for, and what it says now. */
 function NameRows({ names }: { names: NodeNames }) {
-  return names.names.map((v) => (
-    <Row key={v.record + v.type + v.value} title={v.record} note={v.kind === 'domain' ? undefined : kinds[v.kind]} value={v.value ? `${v.type} ${v.value}` : 'Behind Cloudflare: change it there'} />
-  ))
+  return (
+    <>
+      {names.names.map((v) => (
+        <Row key={v.record + v.type + v.value} title={v.record} note={v.kind === 'domain' ? undefined : kinds[v.kind]} value={v.value ? `${v.type} ${v.value}` : 'Behind Cloudflare: change it there'} />
+      ))}
+      {names.unread.map((record) => (
+        <Row key={record} title={record} value="Could not be looked up" />
+      ))}
+    </>
+  )
 }

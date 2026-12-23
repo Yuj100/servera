@@ -41,6 +41,9 @@ type Edge struct {
 	TunnelSubnet string
 	// Mark is what this edge calls itself where a check asks which one answers.
 	Mark string
+	// ChallengesTo is where a former home's edge passes on the certificate checks of the names it serves
+	// that are not its own (protocol.DesiredState.ChallengesTo).
+	ChallengesTo string
 	// Inside are the subnets of the environment networks, whose containers alone get a route that is
 	// for them only (protocol.Route.Inside).
 	Inside []string
@@ -448,6 +451,16 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}
 			servers["http"].(obj)["routes"] = append(slices.Clone(httpRoutes), toHTTPS, notFound)
 		}
+	}
+	if len(acmeHosts) > 0 && e.ChallengesTo != "" {
+		// Caddy answers the checks of its own orders before any route: these are the new home's.
+		pass := obj{
+			"match":    []obj{{"host": acmeHosts, "path": []string{"/.well-known/acme-challenge/*"}}},
+			"handle":   []obj{{"handler": "reverse_proxy", "upstreams": []obj{{"dial": e.ChallengesTo}}}},
+			"terminal": true,
+		}
+		srv := servers["http"].(obj)
+		srv["routes"] = append([]obj{pass}, srv["routes"].([]obj)...)
 	}
 	if len(acmeHosts) > 0 {
 		issuer := obj{"module": "acme"}

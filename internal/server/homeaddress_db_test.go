@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/protocol"
@@ -71,6 +72,125 @@ func (x *publishFixture) doorAged(t *testing.T, by time.Duration) {
 	x.s.doorNow.Store(&d)
 }
 
+// removes asks to remove a server.
+func (x *publishFixture) removes(t *testing.T, n Node, want int) {
+	t.Helper()
+	var owner uuid.UUID
+	if err := x.store.db.QueryRow(t.Context(), `SELECT id FROM users`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("nodeID", n.ID.String())
+	w := httptest.NewRecorder()
+	x.s.deleteNode(w, httptest.NewRequest(http.MethodDelete, "/", nil).WithContext(context.WithValue(context.WithValue(t.Context(), userKey, &Principal{UserID: owner, Kind: "session"}), chi.RouteCtxKey, rc)))
+	if w.Code != want {
+		t.Fatalf("remove %s: %d %s, want %d", n.Name, w.Code, w.Body, want)
+	}
+}
+
+// Between two servers on the internet the free name follows too. It leads to the old one, which passes
+// visitors on, until the new one answers for it and no database behind it is left there (ADR 0115).
+func TestTheFreeNameWaitsForTheNewHome(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	s, ctx := x.s, t.Context()
+	asked := []string{}
+	names := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		_ = json.NewEncoder(w).Encode(map[string]string{"address": "203.0.113.9"})
+	}))
+	t.Cleanup(names.Close)
+	s.cfg.NamesURL = names.URL
+	if err := x.store.SetSetting(ctx, settingDoor, doorSetting{Kind: doorAddress}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.loadDoor(ctx) || s.door() != doorAddress {
+		t.Fatalf("door %s", s.door())
+	}
+	stays := func(want string) {
+		t.Helper()
+		if err := s.freeNameStays(ctx); want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Fatalf("stays: %v, want %q", err, want)
+		}
+	}
+	answers := errors.New("no certificate yet")
+	s.lookEdge = func(_ context.Context, r protocol.CheckEdgeRequest) error {
+		if r.Address != "203.0.113.9:443" || r.Host != "k7f3q.servera.run" {
+			t.Errorf("looked at %+v", r)
+		}
+		return answers
+	}
+	stays("") // nothing has moved
+	x.movedAway(t)
+	if s.addressMoves() {
+		t.Fatal("the address moves by the way in")
+	}
+	stays("no certificate")
+	s.freeNameWaits(answers, 1)
+	if a := s.homeAddress(ctx); a == nil || a.Through != "cp" || a.ThroughID != x.cp.ID || a.Step != "certificate" || a.Problem != "" {
+		t.Fatalf("%+v", a)
+	}
+	x.removes(t, x.cp, http.StatusConflict)
+
+	if _, err := x.store.db.Exec(ctx, `INSERT INTO service_instances (id, service_id, environment_id, node_id) VALUES (gen_random_uuid(), $1, $2, $3)
+		ON CONFLICT (service_id, environment_id) DO UPDATE SET node_id=excluded.node_id`, x.api.ID, x.env, x.cp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.store.db.Exec(ctx, `INSERT INTO tcp_proxies (id, service_id, environment_id, application_port, public_port) VALUES ($1, $2, $3, 5432, 20001)`, uuid.New(), x.api.ID, x.env); err != nil {
+		t.Fatal(err)
+	}
+	answers = nil
+	stays("api is still on cp")
+	s.freeNameWaits(s.freeNameStays(ctx), 1)
+	if a := s.homeAddress(ctx); a == nil || !strings.Contains(a.Problem, "Move it first") {
+		t.Fatalf("%+v", a)
+	}
+	if _, err := x.store.db.Exec(ctx, `DELETE FROM tcp_proxies`); err != nil {
+		t.Fatal(err)
+	}
+	stays("")
+	if slices.Contains(asked, "/v1/renew") || !slices.Contains(asked, "/v1/prepare") {
+		t.Fatalf("asked %v", asked)
+	}
+	if !s.freeNameStep(ctx) || s.homeAddress(ctx) != nil {
+		t.Fatalf("%+v", s.homeAddress(ctx))
+	}
+	answers = errors.New("away for a moment")
+	stays("") // it leads here already
+
+	// An old home that is gone takes nobody in: there is nothing to wait for.
+	h := s.home()
+	long := time.Now().Add(-time.Hour)
+	h.Term, h.MovedAt = 2, &long
+	s.homeNow.Store(&h)
+	at := func(n uuid.UUID) { s.saveFreeName(ctx, freeNameState{At: &n}) }
+	heard := func(ago time.Duration) {
+		t.Helper()
+		if _, err := x.store.db.Exec(ctx, `UPDATE nodes SET last_seen_at=$2 WHERE id=$1`, x.cp.ID, time.Now().Add(-ago)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at(x.cp.ID)
+	heard(time.Hour)
+	s.startedAt = time.Now()
+	stays("away for a moment") // this control plane has just started: nobody can be connected yet
+	s.startedAt = long
+	stays("")
+	heard(time.Minute) // it restarts, or its connection was cut
+	stays("away for a moment")
+
+	// After a second move the name still leads to the first server, not to the one between.
+	other, err := x.store.CreateNode(ctx, "between", hashToken("between"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.From = &other.ID
+	s.homeNow.Store(&h)
+	if from, err := s.freeNameAt(ctx); err != nil || from == nil || from.ID != x.cp.ID {
+		t.Fatalf("leads to %+v %v", from, err)
+	}
+}
+
 // A private installation whose home moved from a computer to a server keeps its address: visitors come
 // in through the computer until the new home answers for the name itself (ADR 0115).
 func TestTheFreeNameFollowsTheHome(t *testing.T) {
@@ -125,6 +245,7 @@ func TestTheFreeNameFollowsTheHome(t *testing.T) {
 		}
 	}
 	step("no certificate")
+	x.removes(t, x.cp, http.StatusConflict)
 	if a := s.homeAddress(ctx); a == nil || a.Through != "cp" || a.Step != "certificate" {
 		t.Errorf("%+v", a)
 	}

@@ -41,6 +41,12 @@ func TestOnlySystemContainersReachTheServersThemselves(t *testing.T) {
 	if drop < 0 || out < 0 || drop > out {
 		t.Fatalf("the drop is at %d, the way out at %d: %v", drop, out, got)
 	}
+	// What a hub passes on between two servers behind routers comes first (ADR 0085): a service with data
+	// moves between them this way.
+	relay := slices.Index(got, "-i "+MeshInterface+" -o "+MeshInterface+" -s "+MeshRange+" -d "+MeshRange+" -j ACCEPT")
+	if relay < 0 || relay > drop {
+		t.Fatalf("passing on is at %d, the drop at %d: %v", relay, drop, got)
+	}
 }
 
 // `wg show <if> latest-handshakes` lists each peer's key and a Unix time, 0 for never (ADR 0085).

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,12 +35,21 @@ type freeNameState struct {
 	Addresses []string  `json:"addresses,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	Released  bool      `json:"released,omitempty"`
+	// At is the server the name was pointed at last (ADR 0115).
+	At *uuid.UUID `json:"at,omitempty"`
 }
 
 type freeNameKeeper struct {
 	mu    sync.Mutex
 	state freeNameState
 	kick  chan struct{}
+	// waits is set while the name still leads to the server the home moved from, and says what keeps it
+	// there; "" while nothing is wrong.
+	waits *string
+	// prepared is when the names service heard last that the name is still in use, and address what it
+	// said then. Only runFreeName uses them.
+	prepared time.Time
+	address  string
 }
 
 // freeName is the free name while the installation uses it: its names are under it, or its
@@ -97,12 +107,17 @@ func (s *Server) runFreeName(ctx context.Context) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	retry := time.Duration(0)
+	stays := 0 // in a row
 	for {
 		wait := (<-chan time.Time)(nil)
 		if retry > 0 {
 			wait = time.After(retry)
 		}
-		if s.freeNameStep(ctx) {
+		if err := s.freeNameStays(ctx); err != nil {
+			stays++
+			s.freeNameWaits(err, stays)
+			wait = time.After(addressRetry(stays))
+		} else if stays = 0; s.freeNameStep(ctx) {
 			retry = 0
 		} else {
 			retry = min(max(retry*2, time.Minute), time.Hour)
@@ -115,6 +130,126 @@ func (s *Server) runFreeName(ctx context.Context) {
 		case <-wait:
 		case <-s.freeNames.kick:
 		}
+	}
+}
+
+// oldHomeGone: this long without a word from the server the name leads to, and it takes nobody in any
+// more. A restart of either server is shorter.
+const oldHomeGone = 10 * time.Minute
+
+// freeNameAt is the server the free name still leads to after the home moved from one with an address to
+// another: every renewal points it at the server that asks, and the new home has not asked yet. nil when
+// it leads here, or when that server cannot take visitors in any more.
+func (s *Server) freeNameAt(ctx context.Context) (*Node, error) {
+	h := s.home()
+	s.freeNames.mu.Lock()
+	at := s.freeNames.state.At
+	s.freeNames.mu.Unlock()
+	if at == nil { // the release that renewed it last did not say; a database's name leads there too
+		if at = h.TCPNode; at == nil {
+			at = h.From
+		}
+	}
+	if h.Term == 0 || at == nil || s.door() != doorAddress || s.freeName() == "" {
+		return nil, nil
+	}
+	from, err := s.store.GetNode(ctx, *at)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	here, err := s.homeNode(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if from.ID == here.ID {
+		return nil, nil
+	}
+	// Right after a start or a move no server is connected yet.
+	heard := s.startedAt
+	for _, t := range []*time.Time{h.MovedAt, from.LastSeenAt} {
+		if t != nil && t.After(heard) {
+			heard = *t
+		}
+	}
+	if !s.hub.Online(from.ID) && time.Since(heard) > oldHomeGone {
+		return nil, nil
+	}
+	return &from, nil
+}
+
+// errDatabaseStays: something reached by the name does not pass through the old home's edge.
+type errDatabaseStays struct{ name, on string }
+
+func (e errDatabaseStays) Error() string {
+	return e.name + " is still on " + e.on + ", and its clients reach it by this address. Move it first."
+}
+
+// freeNameStays says why the name must not lead here yet: the old home passes visitors on, but only this
+// one's certificate serves them here, and a database's clients are not passed on at all.
+func (s *Server) freeNameStays(ctx context.Context) error {
+	from, err := s.freeNameAt(ctx)
+	if err != nil || from == nil {
+		return err
+	}
+	if time.Since(s.freeNames.prepared) > time.Hour {
+		address, err := s.prepareName(ctx)
+		var old errNamesOld
+		if err != nil && !errors.As(err, &old) {
+			return err
+		}
+		s.freeNames.address, s.freeNames.prepared = address, time.Now()
+	}
+	if name, err := s.store.publicDatabaseOn(ctx, from.ID); err != nil {
+		return err
+	} else if name != "" {
+		return errDatabaseStays{name, from.Name}
+	}
+	here, err := s.homeNode(ctx)
+	if err != nil {
+		return err
+	}
+	address := s.freeNames.address
+	if address == "" {
+		address = serverAddress(here)
+	}
+	fqdn, n := s.freeName(), s.names()
+	for _, host := range []string{n.Panel, n.PrevPanel, n.StagedPanel} {
+		if host == fqdn || strings.HasSuffix(host, "."+fqdn) {
+			if address == "" || s.outsideTLS(host) == "none" {
+				return nil
+			}
+			return s.edgeAnswers(ctx, here.ID, address, host)
+		}
+	}
+	return nil
+}
+
+// freeNameWaits keeps why for the dashboard. A certificate that is on its way is not called a problem.
+func (s *Server) freeNameWaits(err error, times int) {
+	said := ""
+	var db errDatabaseStays
+	if times > addressQuietTries || errors.As(err, &db) {
+		said = err.Error()
+	}
+	s.freeNames.mu.Lock()
+	was := s.freeNames.waits
+	s.freeNames.waits = &said
+	s.freeNames.mu.Unlock()
+	if said != "" && (was == nil || *was != said) {
+		s.log.Warn("the free name cannot lead to the new home yet", "err", err)
+	}
+}
+
+// freeNameHere: the name was pointed at this home.
+func (s *Server) freeNameHere(ctx context.Context) {
+	s.freeNames.mu.Lock()
+	st := s.freeNames.state
+	s.freeNames.mu.Unlock()
+	if here, err := s.homeNode(ctx); err == nil {
+		st.At = &here.ID
+		s.saveFreeName(ctx, st)
 	}
 }
 
@@ -139,13 +274,18 @@ func (s *Server) freeNameStep(ctx context.Context) bool {
 		return true
 	}
 	var addrs, errs []string
-	renewed := false
+	had := slices.IndexFunc(st.Addresses, func(a string) bool { return strings.Contains(a, ".") })
+	renewed, whole := false, true
 	for _, network := range []string{"tcp4", "tcp6"} {
 		var out struct {
 			Address string `json:"address"`
 		}
 		if err := s.namesCall(ctx, network, "/v1/renew", &out); err != nil {
 			errs = append(errs, err.Error())
+			if network == "tcp4" && had >= 0 { // it still leads where it did
+				whole = false
+				addrs = append(addrs, st.Addresses[had])
+			}
 			continue
 		}
 		renewed = true
@@ -155,12 +295,15 @@ func (s *Server) freeNameStep(ctx context.Context) bool {
 	}
 	if renewed {
 		st.RenewedAt, st.Addresses, st.Error = time.Now().UTC(), addrs, ""
+		if here, err := s.homeNode(ctx); err == nil && whole {
+			st.At = &here.ID
+		}
 	} else {
 		st.Error = errs[0]
 		s.log.Warn("free name: renew", "name", st.Name, "err", st.Error)
 	}
 	s.saveFreeName(ctx, st)
-	return renewed
+	return renewed && whole
 }
 
 func (s *Server) saveFreeName(ctx context.Context, st freeNameState) {

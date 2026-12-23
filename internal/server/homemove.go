@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -178,6 +179,17 @@ func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) 
 			add("%s runs version %s and Servera %s. Update it first.", n.Name, n.Version, s.cfg.Version)
 		}
 	}
+	// The others follow the home by themselves, which an older agent cannot. One that is offline is
+	// updated when it is back.
+	nodes, err := s.store.ListNodes(ctx)
+	if err != nil {
+		return c, err
+	}
+	for _, n := range nodes {
+		if n.ID != here.ID && n.ID != target.ID && s.hub.Online(n.ID) && !s.hub.hasFeature(n.ID, protocol.FeatureHome) {
+			add("%s needs an update first.", n.Name)
+		}
+	}
 	if target.MeshIndex == nil || here.MeshIndex == nil || target.WGPublicKey == "" {
 		add("%s is not connected to this installation's private network yet.", target.Name)
 	}
@@ -338,6 +350,32 @@ func (s *Server) endHomeMove(ctx context.Context, attempt, state, why string) {
 // again by itself after a restart of its server.
 const homeMoverSilence = 15 * time.Minute
 
+// arrivedBy: Servera runs where that move took it. The term alone does not say so: "home take" on the
+// old server goes past it.
+func (s *Server) arrivedBy(ctx context.Context, m homeMoveRecord) (bool, error) {
+	n, err := s.homeNode(ctx)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && n.ID == m.ToID && s.home().Term >= m.Term, err
+}
+
+// After a move the old home's server still becomes an ordinary one, and its agent starts anew. Nothing
+// long starts until it has said that it is done, or this long after the move when it never does.
+const holdAfterMove = 10 * time.Minute
+
+func (s *Server) holdUntilFollowed(ctx context.Context) error {
+	m, there, err := s.homeMove(ctx)
+	if err != nil || !there || m.State != homeMoveRunning {
+		return err
+	}
+	arrived, err := s.arrivedBy(ctx, m)
+	if at := s.home().MovedAt; err == nil && arrived && at != nil {
+		s.holdUntil.Store(at.Add(holdAfterMove).UnixNano())
+	}
+	return err
+}
+
 // tendHomeMove looks after a move that nobody reports on any more, and after what an ended one left
 // on the other server. It runs every minute.
 func (s *Server) tendHomeMove(ctx context.Context) {
@@ -345,14 +383,18 @@ func (s *Server) tendHomeMove(ctx context.Context) {
 	if err != nil || !there {
 		return
 	}
+	arrived, err := s.arrivedBy(ctx, m)
+	if err != nil {
+		return
+	}
 	switch {
 	case m.State == homeMoveRunning && time.Since(m.UpdatedAt) > homeMoverSilence && time.Since(s.startedAt) > homeMoverSilence:
-		if s.home().Term >= m.Term { // Servera has moved; the old server went away before it could say so
+		if arrived { // the old server went away before it could say so
 			s.endHomeMove(ctx, m.Attempt, homeMoveDone, "")
 			return
 		}
 		s.endHomeMove(ctx, m.Attempt, homeMoveFailed, "the move went silent on "+m.FromName)
-	case m.State != homeMoveRunning && m.Left && s.home().Term < m.Term && s.hub.Online(m.ToID):
+	case m.State != homeMoveRunning && m.Left && !arrived && s.hub.Online(m.ToID):
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		if err := s.hub.RequestOK(ctx, m.ToID, protocol.RequestHomeCopy, protocol.HomeCopyRequest{Attempt: m.Attempt}, nil, nil); err != nil {
@@ -418,6 +460,9 @@ func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
 		out.Cancelled = true
 	case in.Error != "":
 		s.endHomeMove(context.WithoutCancel(r.Context()), m.Attempt, homeMoveFailed, in.Error)
+	case in.Step == "follow" && m.State == homeMoveDone:
+		// It ended by itself while the old server was away; that one still becomes an ordinary one.
+		out.FromConnected = s.hub.upToDate(m.FromID)
 	case in.Step == "done":
 		s.endHomeMove(context.WithoutCancel(r.Context()), m.Attempt, homeMoveDone, "")
 	default:
@@ -425,6 +470,10 @@ func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
 		if in.Hold {
 			// Asked again every two seconds; without the mover the old home takes work again.
 			s.holdUntil.Store(time.Now().Add(30 * time.Second).UnixNano())
+			if err := s.schedule.keep(r.Context(), s.store); err != nil {
+				s.fail(w, err)
+				return
+			}
 			if waits, err = s.wouldBreak(r.Context()); err != nil {
 				s.fail(w, err)
 				return
@@ -436,7 +485,9 @@ func (s *Server) homeMoverReport(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := s.changeHomeMove(r.Context(), m.Attempt, func(m *homeMoveRecord) {
 			if m.State != homeMoveRunning {
-				out = protocol.HomeMoverAnswer{Cancelled: true, Term: out.Term}
+				if in.Step != "follow" || m.State != homeMoveDone {
+					out = protocol.HomeMoverAnswer{Cancelled: true, Term: out.Term}
+				}
 				return
 			}
 			m.Step, m.WaitsFor = in.Step, waits
@@ -538,6 +589,61 @@ func (s *Server) forgetFormerHome(ctx context.Context, node uuid.UUID) error {
 // held: Servera is about to step aside, and starts nothing that its stop would break.
 func (s *Server) held() bool { return time.Now().UnixNano() < s.holdUntil.Load() }
 
+// scheduleMark is the minute the scheduler has come to. Before Servera steps aside it is kept in the
+// database, so that the new home runs what came due while it moved, once.
+type scheduleMark struct {
+	last atomic.Int64 // Unix; 0 before the scheduler has begun
+	kept atomic.Bool  // it is in the database
+}
+
+const (
+	settingScheduledTo = "scheduledTo"
+	// Older than this it says nothing about a move: what was missed is long over.
+	scheduledToCounts = 3 * time.Hour
+)
+
+func (m *scheduleMark) keep(ctx context.Context, st *Store) error {
+	last := m.last.Load()
+	if last == 0 {
+		return nil
+	}
+	m.kept.Store(true)
+	return st.SetSetting(ctx, settingScheduledTo, time.Unix(last, 0).UTC())
+}
+
+// from is the minute the scheduler begins after.
+func (m *scheduleMark) from(ctx context.Context, st *Store, now time.Time) (time.Time, error) {
+	var at time.Time
+	if err := st.GetSetting(ctx, settingScheduledTo, &at); err != nil && !errors.Is(err, ErrNotFound) {
+		return now, err
+	} else if err == nil {
+		m.kept.Store(true)
+		if at.Before(now) && now.Sub(at) < scheduledToCounts {
+			now = at
+		}
+	}
+	m.last.Store(now.Unix())
+	return now, nil
+}
+
+// goOn is asked before what is due runs: it takes the mark out of the database first, so that nothing
+// of it runs a second time after a restart.
+func (m *scheduleMark) goOn(ctx context.Context, st *Store, now time.Time) error {
+	if m.kept.Load() {
+		if err := forgetScheduledTo(ctx, st); err != nil {
+			return err
+		}
+		m.kept.Store(false)
+	}
+	m.last.Store(now.Unix())
+	return nil
+}
+
+func forgetScheduledTo(ctx context.Context, st *Store) error {
+	_, err := st.db.Exec(ctx, `DELETE FROM settings WHERE key=$1`, settingScheduledTo)
+	return err
+}
+
 // wouldBreak names the work under way that must end before the home moves: what a restart breaks off
 // too, and deployments, whose builds end with the old home's agent.
 func (s *Server) wouldBreak(ctx context.Context) ([]string, error) {
@@ -604,7 +710,7 @@ var longWork = map[string]bool{
 	"DELETE /nodes/{nodeID}":                               true,
 }
 
-const errHeldText = "Servera is about to move to another server. Try again in a few minutes."
+const errHeldText = "Servera is moving to another server. Try again in a few minutes."
 
 // beginLong counts a request that starts long work, or answers that none starts now.
 func (s *Server) beginLong(w http.ResponseWriter, rt route) (end func(), ok bool) {

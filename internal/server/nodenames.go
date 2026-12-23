@@ -157,7 +157,12 @@ func (s *Server) leadsTo(ctx context.Context, v servedName, n Node, from, to str
 				name = "*." + parent
 				continue
 			}
+			ours := slices.ContainsFunc(rs, func(r cfRecord) bool { return r.Type == "A" && (r.Content == from || r.Content == to) })
 			for _, r := range rs {
+				// As below, an IPv6 address beside one of ours. What it should be instead is not known.
+				if ip, err := netip.ParseAddr(r.Content); r.Type == "AAAA" && err == nil && ours && !slices.Contains(s.publicAddrs(ctx), ip) {
+					found = append(found, NodeName{Record: r.Name, Kind: v.kind, Type: r.Type, Value: ip.String()})
+				}
 				if r.Type == "A" && r.Content == from {
 					found = append(found, NodeName{Record: r.Name, Kind: v.kind, Type: r.Type, Value: r.Content, Cloudflare: true, zone: z.ID, id: r.ID})
 				}

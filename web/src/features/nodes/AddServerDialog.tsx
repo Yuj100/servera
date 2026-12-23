@@ -11,7 +11,7 @@ import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api, ApiError, errorMessage } from '@/lib/api'
 import { keys, meQuery, useNodes } from '@/lib/queries'
-import type { NodeJoin } from '@/lib/types'
+import type { ClusterNode, NodeJoin } from '@/lib/types'
 import { MOVE_HOME } from './home'
 import { nextName } from './node'
 import { useServers } from './servers'
@@ -54,9 +54,12 @@ const whyNot = (err: unknown) => (nameTaken(err) ? 'Another server has this name
 function AddServer({ close }: { close: () => void }) {
   const servers = useServers()
   const names = (servers.list ?? []).map((n) => n.name)
-  const byAddress = dials(useQuery(meQuery).data?.door)
   const [address, setAddress] = useState('')
   const [kind, setKind] = useState<Kind>('server')
+  const door = useQuery(meQuery).data?.door
+  const byAddress = dials(door) && kind === 'server'
+  // One behind a router dials the home, which has to have an address for that.
+  const onlyServer = dials(door) && !servers.list?.find((n) => n.controlPlane)?.meshEndpoint
   const [typed, setTyped] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
   const name = typed ?? nextName(names)
@@ -89,29 +92,33 @@ function AddServer({ close }: { close: () => void }) {
     </Field>
   )
 
-  if (byAddress) {
+  const where = byAddress && (
+    <Field
+      label="Public IPv4 address"
+      htmlFor="server-address"
+      wants={!ipv4.test(address.trim()) && 'Enter its address, such as 203.0.113.10'}
+      error={create.error && !nameTaken(create.error) ? errorMessage(create.error) : undefined}
+    >
+      <Input
+        id="server-address"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="203.0.113.10"
+        value={address}
+        onChange={(e) => {
+          setAddress(e.target.value)
+          create.reset()
+        }}
+      />
+    </Field>
+  )
+
+  if (onlyServer) {
     return (
       <DialogContent title="Add Server">
         <Form className="flex flex-col gap-5" onSend={() => create.mutate()}>
-          <Field
-            label="Public IPv4 address"
-            htmlFor="server-address"
-            wants={!ipv4.test(address.trim()) && 'Enter its address, such as 203.0.113.10'}
-            error={create.error && !nameTaken(create.error) ? errorMessage(create.error) : undefined}
-          >
-            <Input
-              id="server-address"
-              inputMode="decimal"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="203.0.113.10"
-              value={address}
-              onChange={(e) => {
-                setAddress(e.target.value)
-                create.reset()
-              }}
-            />
-          </Field>
+          {where}
           {naming}
           <DialogFooter>
             <DialogCancel onClick={close} />
@@ -132,7 +139,16 @@ function AddServer({ close }: { close: () => void }) {
       >
         <Choices label="What it is" className="grid gap-2 sm:grid-cols-3">
           {KINDS.map((k) => (
-            <Choice key={k.id} on={kind === k.id} onSelect={() => setKind(k.id)} title={k.title} text={k.text} />
+            <Choice
+              key={k.id}
+              on={kind === k.id}
+              onSelect={() => {
+                setKind(k.id)
+                create.reset()
+              }}
+              title={k.title}
+              text={k.text}
+            />
           ))}
         </Choices>
         {kind === 'mac' ? (
@@ -141,7 +157,10 @@ function AddServer({ close }: { close: () => void }) {
             <span className="font-medium text-fg">Use This Mac</span>.
           </p>
         ) : (
-          naming
+          <>
+            {where}
+            {naming}
+          </>
         )}
         <DialogFooter>
           <DialogCancel onClick={close} />
@@ -173,9 +192,11 @@ export function JoinDialog({
 }) {
   const navigate = useNavigate()
   const { id, name } = join.node
-  const joined = useNodes(3000).data?.some((n) => n.id === id && n.online)
-  // Joined to somebody's computer, it is there for Servera to move to.
-  const moves = dials(useQuery(meQuery).data?.door)
+  const nodes = useNodes(3000).data
+  const joined = nodes?.some((n) => n.id === id && n.online)
+  // Joined to an installation nobody can reach, on somebody's computer, it is there for Servera to move to.
+  const home = nodes?.find((n): n is ClusterNode => 'capacity' in n && n.controlPlane)
+  const moves = dials(useQuery(meQuery).data?.door) && !!home && !home.meshEndpoint && join.node.public !== false
   return (
     <DialogContent
       size="lg"
@@ -200,7 +221,7 @@ export function JoinDialog({
             </p>
           </>
         )}
-        {joined && moves && <p className="text-body leading-relaxed text-fg-muted">Servera itself still runs on your computer. Move it here, then your projects, and the computer can be switched off.</p>}
+        {joined && moves && <p className="text-body leading-relaxed text-fg-muted">Servera itself still runs on {home.name}. Move it here, then your projects, and {home.name} can be switched off.</p>}
         <DialogFooter>
           <DialogCancel onClick={close}>{!joined ? 'Done' : moves ? 'Not Now' : 'Close'}</DialogCancel>
           {joined && moves && (

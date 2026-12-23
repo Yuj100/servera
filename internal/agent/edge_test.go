@@ -227,3 +227,22 @@ func TestRenderInsideRoute(t *testing.T) {
 		t.Errorf("served to everybody:\n%s", raw)
 	}
 }
+
+// Names still lead to a server that was the home once: it passes the certificate checks for them on, so
+// that the new home has its certificates before they lead there (ADR 0115).
+func TestAFormerHomePassesCertificateChecksOn(t *testing.T) {
+	routes := []protocol.Route{{Host: "panel.example.com", Upstreams: []string{"10.127.0.2:51880"}, TLS: "acme"}, {Host: "k7f3q.servera.run", Upstreams: []string{"a:80"}, TLS: "acme"},
+		{Host: "plain.example.com", Upstreams: []string{"a:80"}, TLS: "none"}}
+	first := func(e *Edge) string {
+		rs := e.render(routes)["apps"].(obj)["http"].(obj)["servers"].(obj)["http"].(obj)["routes"].([]obj)
+		b, _ := json.Marshal(rs[0])
+		return string(b)
+	}
+	const want = `{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"203.0.113.9:80"}]}],"match":[{"host":["panel.example.com"],"path":["/.well-known/acme-challenge/*"]}],"terminal":true}`
+	if got := first(&Edge{ChallengesTo: "203.0.113.9:80", Wildcard: &protocol.WildcardCert{Domain: "k7f3q.servera.run"}}); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if got := first(&Edge{}); got == want {
+		t.Error("an ordinary server passes them on")
+	}
+}

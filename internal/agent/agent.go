@@ -419,7 +419,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if ds.BehindTunnel {
 			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
 		}
-		a.edge.Mark, a.edge.Inside = ds.EdgeMark, nil
+		a.edge.Mark, a.edge.Inside, a.edge.ChallengesTo = ds.EdgeMark, nil, ds.ChallengesTo
 		for _, n := range ds.Networks {
 			if _, err := netip.ParsePrefix(n.Subnet); err == nil {
 				a.edge.Inside = append(a.edge.Inside, n.Subnet)

@@ -377,6 +377,8 @@ func meshFilterRules(m protocol.Mesh, systemSubnet string) [][]string {
 		{"-s", ContainerRange, "-d", "169.254.0.0/16", "-j", "DROP"},
 	}
 	if systemSubnet != "" {
+		// A server that passes on for two behind routers (ADR 0085): from one server itself to another.
+		rules = append(rules, []string{"-i", MeshInterface, "-o", MeshInterface, "-s", MeshRange, "-d", MeshRange, "-j", "ACCEPT"})
 		// The servers' own addresses: the home's door among them (ADR 0115). Servera's own containers
 		// reach them; a build step, whose address the host would replace with its own, does not.
 		rules = append(rules, []string{"-d", MeshRange, "!", "-s", systemSubnet, "-j", "DROP"})

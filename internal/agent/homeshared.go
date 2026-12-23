@@ -448,8 +448,12 @@ func (r *Runtime) bucketCounts(ctx context.Context, adminToken string) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	return storageCounts(ctx, "http://"+ip+":3903", adminToken)
+}
+
+func storageCounts(ctx context.Context, base, adminToken string) (map[string]string, error) {
 	get := func(path string, v any) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ip+":3903/v2/"+path, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v2/"+path, nil)
 		if err != nil {
 			return err
 		}
@@ -463,6 +467,16 @@ func (r *Runtime) bucketCounts(ctx context.Context, adminToken string) (map[stri
 			return fmt.Errorf("the storage answered %s", resp.Status)
 		}
 		return json.NewDecoder(resp.Body).Decode(v)
+	}
+	// The storage gets its layout with the first bucket, and lists none before.
+	var cluster struct {
+		LayoutVersion int64 `json:"layoutVersion"`
+	}
+	if err := get("GetClusterStatus", &cluster); err != nil {
+		return nil, err
+	}
+	if cluster.LayoutVersion == 0 {
+		return map[string]string{"buckets": "0"}, nil
 	}
 	var list []struct {
 		ID string `json:"id"`

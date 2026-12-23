@@ -3,6 +3,9 @@ package agent
 import (
 	"archive/tar"
 	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +119,41 @@ func TestAnOldMacAppKeepsItsHome(t *testing.T) {
 	}
 	if oldMacApp(mac, dir, vendor("Apple Inc.")) {
 		t.Error("an app that knows is held up")
+	}
+}
+
+// An installation that never had a bucket has a storage without a layout, which answers 500 to a
+// question for its buckets. That is none, and no reason to stop a move.
+func TestAStorageThatNeverHadABucket(t *testing.T) {
+	layout := "0"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("Authorization") != "Bearer secret":
+			w.WriteHeader(http.StatusForbidden)
+		case r.URL.Path == "/v2/GetClusterStatus":
+			io.WriteString(w, `{"layoutVersion": `+layout+`, "nodes": [{"role": null}]}`)
+		case layout == "0":
+			http.Error(w, "Internal error: Layout not ready", http.StatusInternalServerError)
+		case r.URL.Path == "/v2/ListBuckets":
+			io.WriteString(w, `[{"id": "b1"}]`)
+		default:
+			io.WriteString(w, `{"globalAliases": ["photos"], "objects": 2, "bytes": 9, "keys": [{"accessKeyId": "GK1"}]}`)
+		}
+	}))
+	defer srv.Close()
+	none, err := storageCounts(t.Context(), srv.URL, "secret")
+	if err != nil || len(none) != 1 || none["buckets"] != "0" {
+		t.Fatalf("without a layout: %v %v", none, err)
+	}
+	layout = "1"
+	one, err := storageCounts(t.Context(), srv.URL, "secret")
+	if err != nil || one["buckets"] != "1" || one["photos b1"] != "2 objects, 9 bytes, keys GK1" {
+		t.Fatalf("with one bucket: %v %v", one, err)
+	}
+	if different(one, none) == "" {
+		t.Fatal("a storage that lost its layout on the way passes for the same")
+	}
+	if _, err := storageCounts(t.Context(), srv.URL, "wrong"); err == nil {
+		t.Fatal("a storage that refuses passes for an empty one")
 	}
 }

@@ -103,6 +103,10 @@ it('reads the JSON in what a program printed, and leaves the rest', () => {
   expect(read('200 OK\n{\n  "sent": 3\n}', 'output')).toEqual(['punct:{', 'key:"sent"', 'punct::', 'number:3', 'punct:}'])
 })
 
+it('reads headers with the line ends of Windows', () => {
+  expect(read('X-Key: 1\r\nX-Team: shop', 'headers')).toEqual(read('X-Key: 1\nX-Team: shop', 'headers'))
+})
+
 it('reads long text quickly, and leaves what is longer still', () => {
   const start = performance.now()
   for (const lang of LANGS) for (const c of ['a', ' ', 'a ', 'a\\\n', '"', "'", '\\', '1', '-', '- ', '=', '&x', '&x ', '! ', '<', '<!--', '/', '/*', ':', '[', '{', '#', '${', '$(', '\r', '\n', ' \n']) tokens(c.repeat(50_000 / c.length), lang)

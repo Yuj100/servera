@@ -90,3 +90,6 @@ network's DNS every 50 ms): the names failed to resolve during every redeploy, r
   `pg_stat_activity` and its logs). Public TCP proxies and the edge reach replicas as before.
 - `scripts/client-matrix-test.sh` is the check for any change to how services start, stop, move or
   are addressed: no name may fail to resolve, and every client must recover on its own.
+- A node where only a cron job or a pre-deploy command of an environment runs holds the environment's
+  addresses too: a cron job's for as long as it is deployed, a pre-deploy command's until it has
+  ended. The agent starts neither before they are in place (it waits 30 seconds at most).

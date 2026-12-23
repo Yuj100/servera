@@ -823,6 +823,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", cfg.Deploy.PreDeployCommand)
 		var res protocol.ExecResult
 		printed := newTailBuffer(cronOutputMax)
+		defer d.srv.bringEnvironment(ctx, nodeID, dep.EnvironmentID)() // until its own containers are there
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
 			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
@@ -853,6 +854,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			}
 			return // cancelled or overtaken: its schedule is not active
 		}
+		d.srv.announceEnvironment(ctx, nodeID, dep.EnvironmentID)
 		if byHand, err := d.srv.store.RunsOnlyByHand(ctx, dep.ID); err == nil && byHand {
 			d.logf(dep.ID, "deploy", "In a preview the request is not sent on its schedule, only with Run Now")
 			return

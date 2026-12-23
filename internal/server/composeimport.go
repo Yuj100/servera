@@ -196,6 +196,11 @@ func (s *Server) readImages(ctx context.Context, plan *compose.Plan) {
 			}
 			continue
 		}
+		if model.ImageByID(sv.Image) {
+			sv.NotCarried = append([]compose.Note{{What: "image " + sv.Image, Why: "it is an image's ID, and the file " +
+				"cannot be imported with it: use its name, such as nginx:1.29"}}, sv.NotCarried...)
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -356,12 +361,17 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 	for _, sv := range existing {
 		names[strings.ToLower(sv.Name)] = true
 	}
-	for _, cs := range order {
-		pos := pv.Positions[cs.Name]
+	// Every one is checked before the first is made: a setting Servera refuses leaves none behind.
+	planned := make([]NewService, len(order))
+	for i, cs := range order {
 		ns, err := s.composeService(p.ID, cs)
 		if err != nil {
-			return nil, err
+			return nil, validationError{fmt.Errorf("%s: %w", cs.Name, err)}
 		}
+		planned[i] = ns
+	}
+	for i, cs := range order {
+		pos, ns := pv.Positions[cs.Name], planned[i]
 		if !cs.Managed && o.Icon != "" {
 			ns.Icon = o.Icon
 		}

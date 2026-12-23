@@ -1092,12 +1092,13 @@ type ShippedLog struct {
 
 // ExecRequest runs a one-off container (pre-deploy command, cron run).
 type ExecRequest struct {
-	Name     string            `json:"name"`
-	Image    string            `json:"image"`
-	PullAuth string            `json:"pullAuth,omitempty"` // as Workload.PullAuth
-	Command  []string          `json:"command"`
-	Env      map[string]string `json:"env"`
-	Network  string            `json:"network"`
+	Name      string            `json:"name"`
+	Image     string            `json:"image"`
+	ServiceID string            `json:"serviceId,omitempty"` // as InspectImageRequest.ServiceID
+	PullAuth  string            `json:"pullAuth,omitempty"`  // as Workload.PullAuth
+	Command   []string          `json:"command"`
+	Env       map[string]string `json:"env"`
+	Network   string            `json:"network"`
 	// Subnet is the network's routable subnet on multi-node installs; the agent creates the
 	// network if this is the environment's first container on the node.
 	Subnet   string  `json:"subnet,omitempty"`
@@ -1302,6 +1303,9 @@ type Result struct {
 
 type InspectImageRequest struct {
 	Image string `json:"image"`
+	// ServiceID is the service that will run the image: the agent refuses it another one's build. An
+	// older control plane leaves it empty.
+	ServiceID string `json:"serviceId,omitempty"`
 	// PullAuth pulls from a private registry (ADR 0050).
 	PullAuth string `json:"pullAuth,omitempty"`
 	// Pull pulls the tag even when the node has an image of that name: the deployment takes the

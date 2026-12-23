@@ -480,7 +480,8 @@ func (r *Runtime) listWorkloads(ctx context.Context) (map[string]container.Summa
 }
 
 func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error {
-	if err := r.ensureImageAuth(ctx, w.Image, w.PullAuth); err != nil {
+	image, err := r.serviceImage(ctx, w.Image, w.PullAuth, w.ServiceID)
+	if err != nil {
 		return err
 	}
 	env := make([]string, 0, len(w.Env))
@@ -515,7 +516,7 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 			Type:   "json-file",
 			Config: map[string]string{"max-size": "20m", "max-file": "5"},
 		},
-		Init: boolPtr(!r.imageIsInit(ctx, w)),
+		Init: boolPtr(!r.imageIsInit(ctx, image, w.Command)),
 		// Hardening defaults: no new privileges, no raw sockets (packet spoofing and sniffing on
 		// the environment network), and a process limit so a fork bomb cannot exhaust the node.
 		SecurityOpt: []string{"no-new-privileges:true"},
@@ -548,7 +549,7 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 	start := func(ep *network.EndpointSettings) error {
 		netCfg := &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{w.Network: ep}}
 		created, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-			Name: w.Name, Config: cfg, HostConfig: host, NetworkingConfig: netCfg, Image: w.Image,
+			Name: w.Name, Config: cfg, HostConfig: host, NetworkingConfig: netCfg, Image: image,
 		})
 		if err != nil {
 			return err
@@ -702,15 +703,15 @@ func boolPtr(b bool) *bool { return &b }
 // imageIsInit reports whether the image's own entrypoint is an init that must run as PID 1:
 // s6-overlay's /init (Paperless-ngx, the linuxserver.io images) refuses to start under Docker's
 // init. Every other workload gets Docker's init, which reaps zombies and forwards signals.
-func (r *Runtime) imageIsInit(ctx context.Context, w protocol.Workload) bool {
-	if len(w.Command) > 0 {
+func (r *Runtime) imageIsInit(ctx context.Context, image string, command []string) bool {
+	if len(command) > 0 {
 		return false // the start command replaces the entrypoint
 	}
-	insp, err := r.docker.ImageInspect(ctx, w.Image)
+	insp, err := r.docker.ImageInspect(ctx, image)
 	if err != nil || insp.Config == nil {
 		return false
 	}
-	return startsInit(w.Command, insp.Config.Entrypoint, insp.Config.Cmd)
+	return startsInit(command, insp.Config.Entrypoint, insp.Config.Cmd)
 }
 
 // startsInit reports whether a container started from an image with this entrypoint and command,

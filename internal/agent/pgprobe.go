@@ -16,6 +16,7 @@ import (
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/client"
 
+	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
@@ -65,7 +66,7 @@ func (r *Runtime) PGProbe(ctx context.Context, req protocol.PGProbeRequest, logf
 		}
 	}
 	// An image can also load libraries from its command: postgres -c shared_preload_libraries=...
-	if insp, err := r.docker.ImageInspect(ctx, req.Image); err == nil && insp.Config != nil {
+	if insp, err := r.docker.ImageInspect(ctx, model.NamedImage(req.Image)); err == nil && insp.Config != nil {
 		for _, a := range insp.Config.Cmd {
 			if v, ok := strings.CutPrefix(strings.TrimPrefix(a, "-c"), "shared_preload_libraries="); ok {
 				res.Preload = splitLibs(v)
@@ -91,7 +92,8 @@ const probeMount = "/servera-probe-volume"
 // reading any file, the volume mounted read-only at probeMount (passed as $1). It returns what the
 // script printed. Nothing is written: probes run before a deployment stops a database.
 func (r *Runtime) runProbe(ctx context.Context, image string, env []string, script, volume string, limit time.Duration) (string, string, error) {
-	if err := r.ensureImage(ctx, image); err != nil {
+	image, err := r.serviceImage(ctx, image, "", "")
+	if err != nil {
 		return "", "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)

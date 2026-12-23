@@ -678,17 +678,18 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	case model.SourceImage:
 		// Whatever wrote the config (the API, an import, servera.ts), another service's build never
 		// runs here (ADR 0042).
-		if othersBuiltImage(cfg.Source.Image, dep.ServiceID) {
-			d.fail(dep, errOthersImage)
+		if err := mayRunImage(cfg.Source.Image, dep.ServiceID); err != nil {
+			d.fail(dep, err)
 			return
 		}
 		ref, pull := d.imageToRun(ctx, dep, sv, cfg.Source.Image)
+		ref = model.NamedImage(ref) // agents before v0.1.0-rc.46 hand it to Docker as it is
 		auth, cred := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), ref)
 		if cred != nil {
 			d.logf(dep.ID, "build", "Signing in to %s as %s", cred.Registry, cred.Username)
 		}
 		var insp protocol.InspectImageResult
-		if err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestInspectImage, protocol.InspectImageRequest{Image: ref, Pull: pull, PullAuth: auth},
+		if err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestInspectImage, protocol.InspectImageRequest{Image: ref, ServiceID: dep.ServiceID.String(), Pull: pull, PullAuth: auth},
 			func(lines []protocol.LogLine) {
 				for _, l := range lines {
 					d.logf(dep.ID, "build", "%s", l.Line)
@@ -702,7 +703,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		}
 		// One exact image for every node, restart and move of this deployment (ADR 0029).
 		dep.Image = pinImage(cfg.Source.Image, insp.Digest)
-		if insp.Digest == "" || d.srv.localImage(ref) {
+		if insp.Digest == "" || d.srv.localImage(ref) || builtImage(ref) {
 			dep.Image = ref
 		}
 		_, digest := splitImage(dep.Image)
@@ -788,7 +789,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		printed := newTailBuffer(cronOutputMax)
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
-			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
+			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
 			Env: env, Network: networkName(dep.EnvironmentID), Subnet: d.srv.envSubnet(ctx, nodeID, dep.EnvironmentID), Timeout: 1800, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 			User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 		}, func(lines []protocol.LogLine) {
@@ -1544,7 +1545,7 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	var res protocol.ExecResult
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 	req := protocol.ExecRequest{
-		Name: s.oneOffName("srv-cron-", *dep.NodeID, dep), SkipIfRunning: true, Image: dep.Image, PullAuth: auth, Command: cmd, Mounts: mounts,
+		Name: s.oneOffName("srv-cron-", *dep.NodeID, dep), SkipIfRunning: true, Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: cmd, Mounts: mounts,
 		Env: env, Network: networkName(dep.EnvironmentID), Subnet: s.envSubnet(ctx, *dep.NodeID, dep.EnvironmentID), Timeout: 24 * 3600, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 		User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 	}

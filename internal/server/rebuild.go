@@ -375,6 +375,10 @@ func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequ
 		if strings.ContainsAny(in.Image, " \t\n") {
 			return Rebuild{}, validationError{errors.New("the image is a reference such as ghcr.io/acme/postgres:18")}
 		}
+		if err := mayRunImage(in.Image, t.sv.ID); err != nil {
+			return Rebuild{}, validationError{err}
+		}
+		in.Image = model.NamedImage(in.Image)
 		probe, err := s.pgProbe(ctx, *t.dep.NodeID, protocol.PGProbeRequest{Image: in.Image})
 		if err != nil {
 			return Rebuild{}, validationError{fmt.Errorf("check %s: %w", in.Image, err)}

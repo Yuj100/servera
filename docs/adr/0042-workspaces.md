@@ -113,3 +113,42 @@ GitHub carries a state), and one the administrator approves in Settings → Git.
 account by name is not affected: naming it is the approval. The credentials never leave the
 installation: a shared app run by Servera would need one private key for every installation, held
 by a service everyone depends on, and is left to a hosted offering.
+
+## Amendment: whose image a name leads to (2026-12-23)
+
+"A service never runs another service's build" was decided by the text of the image source, and Docker
+finds an image in more ways than by that name: by its ID, by the beginning of one, or by a digest.
+Decided:
+
+- **An image source is a name.** `sha256:…` and the 12 or 64 digits Docker prints are refused when the
+  settings are saved and when they are deployed. A shorter word of hex digits (`dead`) can be an image
+  on Docker Hub; it goes to the servers as `docker.io/library/dead`, which Docker reads as a name only.
+- **A build's name is one in every spelling**: with or without `docker.io/`, a tag or a digest.
+- **The server's agent decides again, by what the name leads to.** It is told which service an image is
+  for (`serviceId` in the inspect and one-off run requests; a workload always said it), and refuses
+  an ID, a name of another service's build, and a registry's name that leads to one. For the last it
+  compares digests with every build on the server: the image's own, and with Docker's containerd store
+  those of the images an index holds. A name that was refused is removed again, so it does not hold on
+  to the image. Servera's own images and images loaded from an offline bundle are no service's build
+  and run as before.
+- **Every build gets a label with its service** (`dev.servera.build`). Nothing reads it. Without it a
+  Dockerfile of one `FROM` line can make the very image it starts from, and that public image would
+  be refused to everyone else on the server.
+- **A build of its own is not pinned to a digest.** Its tag is one deployment's and never moves; moves,
+  spare copies and the image cleanup know it by that tag.
+
+An agent and a control plane of different releases work together: the control plane already sends
+names an older agent reads as such, and an agent that is not told the service refuses what no control
+plane ever sent on purpose (an ID, or a build by its digest).
+
+Considered, and not done:
+
+- *Deciding by the label.* It says the same as the tag, and images built before do not have it.
+- *Comparing layers.* A Dockerfile that only sets variables has exactly the layers of its base image, so
+  that public image would be refused to everyone else.
+
+What this leaves: Docker keeps the layers of all images in one store and hands them out by digest, so
+layers stay apart as far as their digests are not known to others. Workspaces that must not depend on
+that belong on servers of their own. A `FROM`-only build made before the label can cause the refusal
+above until its service is deployed again. Docker before 28 with the containerd store (off by default
+there) does not say what an index holds, so on it only the image's own digest is compared.

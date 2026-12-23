@@ -38,7 +38,7 @@ func TestASleepingFunctionAnswersAfterTheAgentRestarted(t *testing.T) {
 		say := func(code int, body string) { w.WriteHeader(code); _, _ = io.WriteString(w, body) }
 		running := `{"Id":"c","State":{"Running":true,"Status":"running"},"NetworkSettings":{"Networks":{"servera-env-1":{"IPAddress":"127.0.0.1"}}}}`
 		switch {
-		case path == "containers/json", r.Method == http.MethodGet && path == "networks":
+		case path == "containers/json", path == "images/json", r.Method == http.MethodGet && path == "networks":
 			say(200, `[]`)
 		case path == "containers/"+self+"/json", path == "containers/srv-nap-1-0/json" && created.Load() > 0:
 			say(200, running)

@@ -29,6 +29,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/dbengine"
+	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/offsite"
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -111,7 +112,8 @@ func splitTimestamp(s string) (time.Time, string) {
 // Exec runs a one-off container to completion (pre-deploy commands, cron runs) and
 // streams its output. The container is removed afterwards.
 func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(protocol.LogLine)) (int, error) {
-	if err := r.ensureImageAuth(ctx, req.Image, req.PullAuth); err != nil {
+	image, err := r.serviceImage(ctx, req.Image, req.PullAuth, req.ServiceID)
+	if err != nil {
 		return -1, err
 	}
 	if req.Network != "" {
@@ -166,7 +168,7 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 	}
 	defer named()
 	created, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Name: req.Name, Config: cfg, HostConfig: host, NetworkingConfig: netCfg, Image: req.Image,
+		Name: req.Name, Config: cfg, HostConfig: host, NetworkingConfig: netCfg, Image: image,
 	})
 	if err != nil {
 		return -1, err
@@ -918,9 +920,15 @@ func parseImportCounts(out string) []protocol.ImportCount {
 	return counts
 }
 
-// InspectImage pulls the image if needed and returns its exposed TCP ports, lowest first.
-func (r *Runtime) InspectImage(ctx context.Context, ref string, pull bool, auth string, logf LogFunc) (*protocol.InspectImageResult, error) {
-	if pull && !strings.Contains(ref, "@") && !localOnly(ref) {
+// InspectImage pulls the image if needed and returns its exposed TCP ports, lowest first. It refuses an
+// image the service may not run (serviceImage).
+func (r *Runtime) InspectImage(ctx context.Context, req protocol.InspectImageRequest, logf LogFunc) (*protocol.InspectImageResult, error) {
+	if model.ImageByID(req.Image) {
+		return nil, model.ErrImageByID
+	}
+	ref, auth := model.NamedImage(req.Image), req.PullAuth
+	had := r.hasImage(ctx, ref)
+	if req.Pull && !strings.Contains(ref, "@") && !localOnly(ref) {
 		// The newest image the tag names, even if the node has an older one (ADR 0029).
 		logf("system", "Pulling "+ref)
 		err := r.pullImage(ctx, ref, auth, func(msg string) { logf("system", msg) })
@@ -931,9 +939,11 @@ func (r *Runtime) InspectImage(ctx context.Context, ref string, pull bool, auth 
 				return nil, pullError(ref, auth != "", err)
 			}
 			logf("system", fmt.Sprintf("Could not pull %s (%v); using the image this server has", ref, err))
+		} else {
+			had = false // the name leads where the registry says now
 		}
 	} else {
-		if _, err := r.docker.ImageInspect(ctx, ref); err != nil {
+		if !had {
 			logf("system", "Pulling "+ref)
 		}
 		if err := r.ensureImageAuth(ctx, ref, auth); err != nil {
@@ -942,6 +952,9 @@ func (r *Runtime) InspectImage(ctx context.Context, ref string, pull bool, auth 
 	}
 	insp, err := r.docker.ImageInspect(ctx, ref)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.refuseOthers(ctx, ref, req.ServiceID, had); err != nil {
 		return nil, err
 	}
 	// An image of one processor only runs on a server of another as far as its first instruction:

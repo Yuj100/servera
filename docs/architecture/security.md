@@ -21,7 +21,7 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   and Dockerfile must resolve inside it.
 - Git credentials are sent only to `https://<host>/<owner>/` of the repository; submodules may only use
   HTTPS; repository URLs with credentials are rejected; GitHub tokens are never sent to other hosts.
-- Build caches (Railpack and Dockerfile cache mounts) are per service.
+- Build caches (Railpack and Dockerfile cache mounts) and the layers of build commands are per service.
 - Only BuildKit's built-in Dockerfile frontend runs (`# syntax=` is ignored).
 - BuildKit is reachable only through a unix socket shared with the agent and runs on its own network,
   so build steps cannot reach the database, the agent or BuildKit's API.

@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Supersedes:** points 1 to 3 of [0098 From your own computer to a server](0098-from-your-computer-to-a-server.md)
-- **Refines:** [0085 A server behind a router](0085-a-server-without-a-public-address.md), [0089 Moves that cannot fail halfway](0089-moves-that-cannot-fail-halfway.md), [0095 Moving the installation's domains](0095-moving-the-installations-domains.md), [0113 Publishing a private installation](0113-publishing-a-private-installation.md)
+- **Refines:** [0085 A server behind a router](0085-servers-without-a-public-address.md), [0089 Moves that cannot fail halfway](0089-moves-that-cannot-fail-halfway.md), [0095 Moving the installation's domains](0095-moving-the-installations-domains.md), [0113 Publishing a private installation](0113-publishing-a-private-installation.md)
 
 ## Context
 
@@ -59,7 +59,9 @@ lost. After it, the old home never runs again, and the mover goes on letting the
 answers. A home can move back: the old copy, its mark included, is deleted before.
 
 Hold is a lease in the control plane's memory that the mover renews. It is never stored: neither a lost
-mover nor the copied database can leave a home that takes no work.
+mover nor the copied database can leave a home that takes no work. The new home holds too, until the
+old one has become an ordinary server, for ten minutes at most: its agent is started anew for that.
+What was scheduled meanwhile runs afterwards, once.
 
 Apps keep running on both servers through all of this, and so do their addresses. What stops with the
 control plane is the dashboard, buckets, domains only members may open, and for a moment functions.
@@ -74,7 +76,7 @@ control plane is the dashboard, buckets, domains only members may open, and for 
   copied while it runs; its records after it stopped. The storage is started on the new server and must
   know every bucket and key of the database, with as many objects and bytes. (Tried with Garage 2.6.0
   from arm64 to arm64 and to amd64.)
-- **Uploads and certificates** are copied as files.
+- **Uploads** are copied as files. Certificates are not copied: every server's edge gets its own.
 - **Settings:** what belongs to a machine stays with it: its name and token in Servera, its images,
   ports, address and build cache. Every other line of the home's `.env` goes over byte for byte, also
   those nobody knows.
@@ -96,6 +98,8 @@ the installation's public address: that may well lead to the old home itself.
 `servera-server home take` makes a copy the home on purpose, with a term above every known one: after
 a restore from a backup older than the move, or when the old home is lost in the moment between the
 mark and the start. The disaster recovery guide names it, and so does a control plane that stopped.
+Taken on the old home in the middle of a move, it ends that move: the mover looks at the mark before
+every step after it, and brings the old home back up when the mark is gone.
 
 The new server ends the move by itself when the old one cannot: two minutes after it was let go, or as
 soon as someone takes the home there. The old server finishes its own side when it comes back, however
@@ -118,8 +122,11 @@ servers that know only the old one find the new one also after a second move.
 
 Servera changes the records it can: the free name through the names service, records at Cloudflare
 where it holds the token. The others are listed, each with the server it leads to now. A name is
-pointed only when the new home's edge answers for it. The old server can be removed when no name leads
-to it, and Servera says which still do.
+pointed only when the new home's edge answers for it; the free name also waits for a database that is
+reached by it and still on the old server. So that the new home can get its certificates before that,
+an old home's edge passes the certificate authority's HTTP checks on to it. The old server can be
+removed when no name leads to it, and Servera says which still do. It is not removed while the
+installation's own address leads through it.
 
 A server that has not been heard from since the move is not counted as lost: it is reported, and its
 services are not started a second time elsewhere.
@@ -132,9 +139,10 @@ server's mesh key and its place in the mesh. The computer opens the connection f
 router, and the server's agent finds the home at its mesh address. Nothing else listens on the server,
 and nothing passes through anyone else.
 
-Such a server joins to become the home: once it is connected, the move starts. Until the installation
-has a public address, only the computer's own edge has routes to its apps, and the server's edge
-listens on the server alone: renting a server publishes nothing.
+Such a server joins to become the home: once it is connected, the dashboard offers the move, and a
+person starts it. Until the installation has a public address, only the computer's own edge has
+routes to its apps, and the server's edge listens on the server alone: renting a server publishes
+nothing.
 
 For this, agents keep the last mesh they were given and set it up again when they start. That also
 closes an old gap: a server that restarted while the control plane was away came back without its
@@ -144,28 +152,38 @@ connections to the others.
 
 They stay. The way in through Cloudflare remains on the computer, whose edge passes everything on,
 until the server answers by itself: the certificate is obtained first (the names service allows the
-challenge for a name that is held), then the record changes in one step, and the old way in closes once
-the new one answers from outside. From then on the limits of the free door no longer apply. The names
-service keeps the term with the name and refuses a lower one, so an old copy cannot take the name back.
-An own domain published through a tunnel keeps its tunnel, which moves to the new home.
+challenge for a name that is held), then the record changes in one step, and the old way in closes
+once the new one answers from outside. From then on the limits of the free door no longer apply. An
+installation that was private is open to everyone at its free name from then on. The names service
+keeps the term with the name and refuses a lower one, so an old copy cannot take the name back. An
+own domain published through a tunnel keeps its tunnel, which moves to the new home.
 
 The computer keeps answering at the address its apps know, 127.0.0.1, and passes that on too.
 
 ### 7. The old server is emptied by its list
 
-Its page shows what still needs it: services, databases, volumes, the only copies of backups, votes on
-automatic takeover, names that lead to it, Servera's own old copy. "Move everything" moves the services one after another, the
-data with them. Removing the server is offered when the list is empty.
+Its page shows what still needs it: services, volumes, names that lead to it, Servera's own old
+copy. **Move Services…** moves the services without data at once, then those with data one after
+another. What could not move is named with the reason and runs on where it was. Removing the server
+is offered when everything has moved and no name leads to it; the question names the backups that
+are nowhere else. The old copy does not hold the removal up.
 
 ## Consequences
 
 - The dashboard is away for about as long as its database takes to copy: under a minute for most
-  installations, told beforehand from the trial copy. Buckets are away as long.
-- Every connected server must run this release before a move, and the new server the home's version.
+  installations, told beforehand from the trial copy. Buckets are away as long. Small installations on
+  virtual machines were away for some 15 seconds.
+- Both servers of a move must run the same version, and every other server that is online an agent
+  that knows terms and the door. Both are checked. One that is offline then, with an older agent,
+  follows by the dashboard's address only.
+- Tried on virtual machines: moves both ways, power cuts and cut lines, cancelling, a move after an
+  upgrade from rc.43, a private home that moved to a server with its free name and certificate,
+  emptying a server, and Servera's own backups afterwards. A home published through Cloudflare has
+  not been moved for real yet.
 - A server that restarts between the mark and the start is waited for.
 - Database addresses of the form `tcp.<domain>` stay with the server they lead to. While a database is
   left on the old server, Servera does not point that name away from it by itself.
-- Servera backs itself up as the first job of every new term.
+- Servera backs itself up about two minutes after the first start of every new term.
 
 ## Alternatives considered
 

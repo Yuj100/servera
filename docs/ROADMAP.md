@@ -102,12 +102,18 @@ change only in ways that keep working, and anything to remove is deprecated for 
 
 Wanted, not held to 1.0, and in none of the milestones below:
 
-- 🚧 From your own computer to a server ([ADR 0098](adr/0098-from-your-computer-to-a-server.md)):
+- ✅ From your own computer to a server ([ADR 0098](adr/0098-from-your-computer-to-a-server.md),
+  [guide](guides/your-own-computer.md#from-your-computer-to-a-server)):
   ✅ **Publish** at its free `servera.run` name, without a domain, or at a domain of your own at
-  Cloudflare ([ADR 0113](adr/0113-publishing-a-private-installation.md)); ○ connect a real server and
-  make it the home; ○ move everything there and switch the computer off
-- ○ Servers behind a router: TCP proxies for their services, published on a public server; more
-  servers in a tunnel installation, and moving it to a public address
+  Cloudflare ([ADR 0113](adr/0113-publishing-a-private-installation.md)); ✅ connect a real server and
+  make it the home ([ADR 0115](adr/0115-moving-the-home.md)); ✅ move everything there and switch the
+  computer off
+- ✅ Servera itself moves between servers, and a server is emptied as a whole
+  ([guide](guides/servers.md#moving-servera-to-another-server), [ADR
+  0115](adr/0115-moving-the-home.md))
+- ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
+  with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved
+  off the tunnel
 - ○ Your own computer as a server on Windows: the guide checked, then one click
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
@@ -203,7 +209,8 @@ in `servera-build/ios`.
   [ADR 0042](adr/0042-workspaces.md)); ✅ members and invitations by link or email
   ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ○ more than one installation administrator
 - Desired-state store and scheduler (which node runs what): node capacity, placement rules,
-  draining a node, moving services and volumes between nodes
+  draining a node, moving services and volumes between nodes; ✅ moving the control plane itself
+  ([ADR 0115](adr/0115-moving-the-home.md))
 - ✅ Control-plane state backed up every day, here and elsewhere, with a tested way back
   ([guide](guides/disaster-recovery.md)); ○ replicated, so that the loss of its own server stops nothing
 - Durable job queue for builds, deploys, backups

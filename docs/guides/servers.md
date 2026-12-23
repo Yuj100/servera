@@ -7,7 +7,8 @@ details: [ADR 0011](../adr/0011-multi-node.md).
 
 1. Prepare a fresh Ubuntu 24.04/26.04 server. It needs:
    - UDP **51820** reachable from your other Servera servers (the encrypted mesh),
-   - TCP 80/443 if you want it to serve traffic directly.
+   - TCP 80/443 if you want it to serve traffic directly, or [Servera to move
+     there](#moving-servera-to-another-server).
 2. **Servers → Add Server** (with one server: in its menu, or the **+** of the bar), choose **Server**
    and press **Add**. Copy the command: it is shown only once.
 3. Run it on the new server:
@@ -20,6 +21,10 @@ details: [ADR 0011](../adr/0011-multi-node.md).
 
 If you reinstall the server, or did not keep its command, use **New Join Command…** in its menu and
 run that one.
+
+An installation without an address of its own, on your computer or behind a Cloudflare Tunnel, asks
+for the new server's public address and connects to it from inside ([From your computer to a
+server](your-own-computer.md#from-your-computer-to-a-server)).
 
 ## A machine behind a router
 
@@ -159,7 +164,64 @@ the move with it once the server is back. A move that failed halfway can be trie
 
 Downtime is the time to copy the volume. Between servers with different processors (an Apple
 computer and an x86 server) an app's image is built again on the target, and that time adds to it.
-A bucket's files stay on the server that runs Servera.
+A bucket's files stay on the server that runs Servera, and go along when
+[Servera itself moves](#moving-servera-to-another-server).
+
+## Moving Servera to another server
+
+Servera runs on one of your servers: the dashboard, its database and the buckets are there. It can
+move to any other server that has joined and has a public address, and back again. Design: [ADR
+0115](../adr/0115-moving-the-home.md).
+
+On the page of the server it should go to: **⋯ → Move Servera Here…**. It asks for your password,
+and says first what is in the way, if anything is: an update that is running, a server that is
+offline, on another version or in need of an update, or less than 1 GB of memory. Too little room on
+the disk ends the move before anything has changed. If the provider of the new server has a firewall,
+let in TCP 80 and 443 there before you point names at it; only an installation that had no address
+of its own checks that for you.
+
+- **What goes over:** projects, accounts, variables, settings and secrets, uploads, and the buckets
+  with their files and keys. Your services stay on the servers they run on.
+- **What is away, and for how long:** the dashboard, the API, buckets, addresses that only members
+  may open, and functions for a moment. In our tests that was some 15 seconds, plus the time the
+  last copy of Servera's own data takes. Everything is copied ahead while Servera runs, and the page
+  then tells how long it will be. Whoever opens the dashboard meanwhile sees that it is moving.
+- **What stays up:** your apps and databases, on every server, at the addresses they have.
+
+The pages of both servers show each step. A deployment or backup that is running may finish first,
+for up to two hours; new ones wait or are refused until the move is over.
+
+- **Cancel** is there until Servera steps aside for the last copy.
+- **If it fails**, or a server loses power or its connection, before the new one takes over, Servera
+  goes on where it was, by itself and with everything it had. The new server's page says why, with
+  **Try Again**. From the moment the new server takes over the move is carried to its end, also when
+  the old one is gone. For the one case that needs you, see [disaster
+  recovery](disaster-recovery.md#when-the-old-server-is-lost-during-a-move).
+
+### After the move
+
+The old server is a server like the others now, and passes on whatever still arrives there for the
+dashboard and the buckets. So no DNS record has to change in a hurry.
+
+- **Names That Lead Here**, on the old server's page, lists the names that still lead to it, each
+  with the record to change. A free `servera.run` name follows by itself and is not among them. With
+  a [Cloudflare token](domains.md#setting-up-with-cloudflare), **Point to …** changes the records at
+  Cloudflare. It first looks whether the new server answers for the dashboard's address with a valid
+  certificate. If it says that there is none yet, try again in a few minutes: the old server passes
+  the check for it on. If it stays so, change the dashboard's own record by hand: the certificate
+  comes once the name leads there.
+- **A database reached from outside** at `tcp.<your apps domain>` keeps that name on the old server
+  while the name leads there. Move the database before you change the record. A free `servera.run`
+  name waits for it by itself, and the page of the server Servera runs on says so.
+- **Backups:** Servera backs itself up on the new server a few minutes after it starts there. Its
+  earlier backups stay on the old server, unless you have [copies
+  elsewhere](backups.md#copies-elsewhere).
+- **`/opt/servera/.env`:** keep a copy of the new server's file outside it, in place of the old one.
+- **Servera's copy from before the move** stays on the old server, secrets included, until you press
+  **Delete…** beside it. It stands still at the moment of the move, so it is no backup. A server that
+  still has such a copy cannot take Servera back until it is deleted.
+
+An update and a move never run at the same time.
 
 ## When a server is lost
 
@@ -180,18 +242,55 @@ Design: [ADR 0031](../adr/0031-surviving-a-node-loss.md).
 
 Nothing is moved while a server is being upgraded from Settings → Updates, or in the first minutes
 after the control plane starts. If the server that runs the control plane is lost, nothing can be
-decided: the others keep running their services until it is back.
+decided: the others keep running their services until it is back. If it is gone for good, bring Servera
+back on a new one ([disaster recovery](disaster-recovery.md)).
 
-## Maintenance: emptying a server
+## Emptying a server
 
-**Move Services…** in a server's menu: it takes no new services from then on, and every service
-without a volume is deployed on the other servers. The ones with a volume are listed, each leading to
-where it is moved; move them one by one (or leave them during a short maintenance). Press **Take New
-Services** when the server is back.
+**⋯ → Move Services…** moves everything on a server to another one, the data included. With several
+servers to choose from it asks where to. Nothing new starts on the server from then on.
 
-A server can be removed (**Remove…** in its menu) once it runs no services and holds no volumes.
-The question names what goes with it: the backups that are nowhere else, and what can then no longer be
-put back.
+- Services without data move at once, without downtime.
+- Services with data go one after the other, the smallest first. Each is moved as in [Moving a
+  service](#moving-a-service): backed up if it is a database, stopped, copied, checked and started.
+  It is away while its data is copied.
+- The server's page shows which one is moving, and how many there are. **Stop** ends it after that
+  one.
+- What could not move keeps running where it was. The page names it with the reason, and leads to
+  where you move it yourself.
+
+It goes on after a restart of Servera, and waits while one of the two servers is offline. From a
+server that is offline only services without data can be moved.
+
+**After maintenance**, press **Take New Services** when the server is back. Nothing moves back on
+its own.
+
+**To give a server up**, press **Remove…** in its menu, once it runs no services, holds no volumes
+and is not the one Servera runs on. The question names what goes with it: the backups that are
+nowhere else, what can then no longer be put back, and the names that still lead there.
+
+## From a small server to a larger one
+
+You started on a small server, rented a larger one, and want to switch the small one off:
+
+1. **Add the large server** ([Adding a server](#adding-a-server)). Its provider's firewall has to
+   let in TCP 80 and 443 and UDP 51820.
+2. **Move Servera:** on the large server's page, **⋯ → Move Servera Here…**
+   ([what happens](#moving-servera-to-another-server)).
+3. **Move everything else:** on the small server's page, **⋯ → Move Services…**
+   ([Emptying a server](#emptying-a-server)).
+4. **Point your domains at the large server.** The small server's page lists them under **Names That
+   Lead Here**, with the address each one needs. A free `servera.run` name follows by itself.
+   Everything keeps answering in the meantime, because the small server passes it on.
+5. **Tell whoever knows the old address.** Apps now reach the internet from the large server's
+   address: an API that accepts only known ones needs it ([Outbound address](#outbound-address)).
+6. **Check the backups:** Settings → Backups shows one of Servera itself from after the move. Save
+   the large server's `/opt/servera/.env` somewhere else.
+7. **Wait a day** if you changed DNS records. Some visitors' networks remember the old ones for a
+   while, and until then they still arrive at the small server, which passes them on.
+8. **Remove the small server.** Press **Delete…** beside Servera's copy from before the move: it
+   holds your secrets. The page offers to remove the server once everything has moved and no name
+   leads there. After that, switch it off.
 
 ## Testing locally
 

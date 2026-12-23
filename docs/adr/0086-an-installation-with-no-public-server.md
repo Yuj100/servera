@@ -86,6 +86,10 @@ changes, and removes it when the installation has no tunnel.
 - **Moving to a public address**: later; reinstalling with a public address and restoring is the
   way today.
 
+*Added 2026-12-23:* both are built in part. A server with a public address joins such an
+installation, which connects to it from inside, and Servera can move there; the domain keeps its
+tunnel, which moves along ([ADR 0115](0115-moving-the-home.md)).
+
 ## Failure modes
 
 | What happens | Effect | Why it is acceptable |

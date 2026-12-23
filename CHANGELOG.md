@@ -17,6 +17,9 @@ How to write an entry:
 
 ### Fixed
 
+- **Cron jobs and pre-deploy commands reach a database on another server.** On a server where nothing
+  else of their environment ran, they could not find its other services by name, and failed with
+  "could not resolve host" or the like. Such a server now knows them before the command starts.
 - **A Compose file is imported whole or not at all.** When a service had a setting Servera refuses,
   such as an image ID as its image, the import ended in "Servera could not do this" and left the
   services before it behind. Every service is checked first now, and the answer names the one and why.

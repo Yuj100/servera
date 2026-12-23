@@ -131,9 +131,11 @@ type planDeployment struct {
 // across every node's desiredState computation. Node-specific lookups and side effects
 // (GetNode, EnsureNodeNetwork, hasFeature, awaitingReport) stay per-node.
 type clusterSnapshot struct {
-	at           time.Time // when reading it began: everything changed before is in it
-	plan         []planDeployment
-	crons        []Deployment
+	at    time.Time // when reading it began: everything changed before is in it
+	plan  []planDeployment
+	crons []Deployment
+	// oneOffs are the environments of the one-off commands about to run on each node.
+	oneOffs      map[uuid.UUID][]uuid.UUID
 	domainsByEnv map[uuid.UUID][]Domain
 	withDomain   map[string]bool
 	volumesBySvc map[[2]uuid.UUID][]Volume
@@ -248,6 +250,7 @@ func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, err
 		at:           began,
 		plan:         plan,
 		crons:        crons,
+		oneOffs:      s.oneOffs.byNode(),
 		domainsByEnv: domainsByEnv,
 		withDomain:   withDomain,
 		volumesBySvc: volumesBySvc,
@@ -368,6 +371,22 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	var guarded map[[2]uuid.UUID]string // database → its primary container on this node
 	if takeovers != nil {
 		guarded = map[[2]uuid.UUID]string{}
+	}
+
+	// A cron job has no container between its runs, and a pre-deploy command comes before its
+	// deployment's. Where nothing else of their environment runs, they would find no other service of
+	// it by name, a database on another node among them.
+	visited := slices.Clone(snap.oneOffs[nodeID])
+	for _, d := range snap.crons {
+		if *d.NodeID == nodeID {
+			visited = append(visited, d.EnvironmentID)
+		}
+	}
+	for _, envID := range visited {
+		if _, err := envNet(envID); err != nil {
+			return ds, err
+		}
+		localEnvs[envID] = true
 	}
 
 	// Workloads on this node.

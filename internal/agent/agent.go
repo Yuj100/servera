@@ -82,6 +82,7 @@ type Agent struct {
 	desired   *protocol.DesiredState
 	applied   int64
 	applyErr  string
+	envsReady map[string]bool // the environment networks the last pass put in place, with their addresses
 	kick      chan struct{}
 
 	reqMu    sync.Mutex
@@ -385,6 +386,35 @@ func (a *Agent) setDesired(ds *protocol.DesiredState) {
 	}
 }
 
+func (a *Agent) setEnvsReady(networks []protocol.Network) {
+	ready := make(map[string]bool, len(networks))
+	for _, n := range networks {
+		ready[n.Name] = true
+	}
+	a.desiredMu.Lock()
+	a.envsReady = ready
+	a.desiredMu.Unlock()
+}
+
+// envWait is how long a one-off command waits for its environment. A pass that pulls a large image for
+// something else can take longer, and the command may not need what is still missing.
+const envWait = 30 * time.Second
+
+// waitForEnv waits until an environment that was just brought to this node is in place: the addresses of
+// its services, and the way to the ones on other nodes. The control plane says so before it asks for a
+// command there; one that says nothing of the network is not waited for.
+func (a *Agent) waitForEnv(ctx context.Context, network string) {
+	for deadline := time.Now().Add(envWait); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
+		a.desiredMu.Lock()
+		coming := a.desired != nil && !a.envsReady[network] &&
+			slices.ContainsFunc(a.desired.Networks, func(n protocol.Network) bool { return n.Name == network })
+		a.desiredMu.Unlock()
+		if !coming {
+			return
+		}
+	}
+}
+
 // kickReconcile applies the desired state again now.
 func (a *Agent) kickReconcile() {
 	select {
@@ -429,6 +459,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 				a.keepMesh(*ds.Mesh, ds.Networks)
 			}
 		}
+		a.setEnvsReady(ds.Networks)
 		if derr := a.runtime.applyFormerDoor(actx, a.cfg.AgentImage, ds.HomeDoor, ds.Mesh); derr != nil {
 			err = errors.Join(err, fmt.Errorf("pass connections on to the home: %w", derr))
 		}
@@ -599,6 +630,7 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestExec:
 		var p protocol.ExecRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			a.waitForEnv(ctx, p.Network)
 			var res protocol.ExecResult
 			res.ExitCode, err = a.runtime.Exec(ctx, p, send)
 			if errors.Is(err, errStillRunning) {

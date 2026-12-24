@@ -42,4 +42,10 @@ test('tells a change from a slip of the hand', () => {
   expect(readProblem('DELETE cannot run read-only: turn on Allow Writes to run it', 'delete from users')).toEqual({ text: 'DELETE cannot run read-only', writes: true })
   expect(readProblem('cannot execute nextval() in a read-only transaction\nThis query changes data: turn on Allow Writes to run it.')).toEqual({ text: 'This query changes data', writes: true })
   expect(readProblem('SELCT cannot run read-only: turn on Allow Writes to run it', 'select 1;\nselct 2')).toEqual({ text: 'There is no statement SELCT', at: { from: 10, to: 15 } })
+  expect(readProblem('the function pg_read_file cannot run read-only: turn on Allow Writes to run it')).toEqual({ text: 'The function pg_read_file cannot run read-only', writes: true })
+  expect(readProblem('a read-only query does not see all of information_schema.triggers, but pg_trigger tells it: turn on Allow Writes to run it')).toEqual({
+    text: 'A read-only query does not see all of information_schema.triggers, but pg_trigger tells it',
+    writes: true,
+  })
+  expect(readProblem('permission denied to examine "data_directory"\nThis query does more than read data: turn on Allow Writes to run it.')).toEqual({ text: 'This query does more than read data', writes: true })
 })

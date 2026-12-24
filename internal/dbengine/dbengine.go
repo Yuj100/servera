@@ -11,6 +11,9 @@ const (
 	Mongo    = "mongo"
 )
 
+// Reader is the login read-only queries run as, which Servera makes in a database (ADR 0119).
+const Reader = "servera_reader"
+
 // Shell expressions for the client an image has, for the engines where its name depends on the image.
 const (
 	MySQLClient   = `$(command -v mysql || command -v mariadb)`

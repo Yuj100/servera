@@ -27,7 +27,9 @@ rotation, over the agent's connection.
    backslash commands always (`\!` runs a shell command), and Redis scripts (`EVAL`, `FCALL`,
    `SCRIPT`, `FUNCTION`; their `_RO` forms may run), whose flags do not say they write. This guards
    against mistakes: a member can already open a shell in the container, so it is not a boundary
-   against one (amended 2026-12-09 after a security review).
+   against one (amended 2026-12-09 after a security review). It is a boundary since: a read-only query
+   runs as a login that can only read, and Valkey runs only commands it marks as reading
+   ([ADR 0119](0119-a-login-that-can-only-read.md), 2026-12-24).
 3. **Bounded.** Every statement has a timeout (30 s for queries, 3 s for counting rows, after which
    the planner's estimate is shown), pages are at most 200 rows, cells are shortened to 2,000
    characters on a page (the row's detail reads them in full by primary key), and output is capped.
@@ -55,7 +57,8 @@ rotation, over the agent's connection.
    scripts run with `--json=relaxed`, their values passed as JSON string literals; documents travel as
    relaxed Extended JSON and are replaced or deleted by `_id`. A query is one expression; a cursor is
    read up to 200 documents. Read-only refuses an expression that calls a writing method, which, like
-   Redis's, guards against mistakes rather than against someone who may open a shell.
+   Redis's, guards against mistakes rather than against someone who may open a shell (since 2026-12-24
+   all three run it as a login that can only read, [ADR 0119](0119-a-login-that-can-only-read.md)).
 
 ## Alternatives considered
 

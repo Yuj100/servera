@@ -58,6 +58,7 @@ approach we would not merge.
 | --- | --- | --- |
 | Unit tests, vet, formatting | `make test`, `make lint`, `gofmt -l ./cmd ./internal` | always |
 | Postgres integration | `scripts/test-db.sh` (needs Docker) | when server queries or migrations change |
+| Read-only queries on real databases | `SERVERA_TEST_DOCKER=docker go test ./internal/server -run TestReadOnlyOnRealDatabases` | when the database browser's queries or a database's versions change |
 | Off-site storage integration | `scripts/test-offsite.sh` (needs Docker) | when off-site storage changes |
 | Dashboard | `cd web && npx tsc -b && npx eslint src && npm test` | when `web/` changes |
 | Scripts | `shellcheck -S warning scripts/*.sh` | when `scripts/` changes |

@@ -24,8 +24,10 @@ import (
 // commands (system, source), so only SQL runs.
 
 // mysqlCmd runs the image's client (mysql or mariadb) as root on the default database.
-func mysqlCmd(template string) []string {
-	return []string{"sh", "-c", `MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec "` + dbengine.Of(template).Client + `" -h 127.0.0.1 -u root --binary-mode --xml --default-character-set=utf8mb4 "$MYSQL_DATABASE"`}
+func mysqlCmd(template string) []string { return mysqlCmdAs(template, "root", "$MYSQL_ROOT_PASSWORD") }
+
+func mysqlCmdAs(template, user, password string) []string {
+	return []string{"sh", "-c", `MYSQL_PWD="` + password + `" exec "` + dbengine.Of(template).Client + `" -h 127.0.0.1 -u ` + user + ` --binary-mode --xml --default-character-set=utf8mb4 "$MYSQL_DATABASE"`}
 }
 
 // mysqlMark separates Servera's statements from the person's in a query's output.
@@ -57,7 +59,11 @@ func (t *dbTarget) mysqlTimeout(d time.Duration) string {
 
 // myRun runs a script and returns the result sets it printed; a failure carries the server's words.
 func (s *Server) myRun(ctx context.Context, t *dbTarget, script string, timeout time.Duration) ([]myResult, bool, error) {
-	res, err := s.dbExec(ctx, t, mysqlCmd(t.sv.Template), nil, script, timeout+15*time.Second)
+	cmd, env := mysqlCmd(t.sv.Template), map[string]string(nil)
+	if t.reader != "" {
+		cmd, env = mysqlCmdAs(t.sv.Template, dbengine.Reader, "$SERVERA_READER"), map[string]string{"SERVERA_READER": t.reader}
+	}
+	res, err := s.dbExec(ctx, t, cmd, env, script, timeout+15*time.Second)
 	if err != nil {
 		return nil, false, err
 	}
@@ -527,10 +533,43 @@ func cutCells(rs *resultRows, limit int) {
 
 // ---- query ----------------------------------------------------------------------------------------
 
-// splitMySQL splits a script into statements at semicolons outside quotes and comments. MySQL's
-// strings take backslash escapes; `#` and `-- ` start comments. exec is true when a /*! … */
-// comment holds SQL the server runs, and open is where a quote or comment begins that is never closed,
-// or -1.
+// skipMySQL is the index just past the quote or comment that begins at i, or i when none does, and
+// whether it is closed. Strings take backslash escapes; `#` and `-- ` start comments.
+func skipMySQL(sql string, i int) (int, bool) {
+	c, rest := sql[i], sql[i+1:]
+	switch {
+	case c == '\'' || c == '"' || c == '`':
+		for i++; i < len(sql); i++ {
+			if c != '`' && sql[i] == '\\' {
+				i++
+				continue
+			}
+			if sql[i] == c {
+				if i+1 < len(sql) && sql[i+1] == c {
+					i++
+					continue
+				}
+				return i + 1, true
+			}
+		}
+		return len(sql), false
+	case c == '#' || c == '-' && strings.HasPrefix(rest, "-") && (len(rest) == 1 || rest[1] <= ' '):
+		if end := strings.IndexByte(rest, '\n'); end >= 0 {
+			return i + 1 + end, true
+		}
+		return len(sql), true
+	case c == '/' && strings.HasPrefix(rest, "*"):
+		if end := strings.Index(rest[1:], "*/"); end >= 0 {
+			return i + 2 + end + 2, true
+		}
+		return len(sql), false
+	}
+	return i, true
+}
+
+// splitMySQL splits a script into statements at semicolons outside quotes and comments. exec is
+// true when a comment holds SQL the server runs (/*! … */, and MariaDB's own /*M! … */), and open is
+// where a quote or comment begins that is never closed, or -1.
 func splitMySQL(sql string) (out []string, exec bool, open int) {
 	start, open := 0, -1
 	flush := func(end int) {
@@ -540,42 +579,14 @@ func splitMySQL(sql string) (out []string, exec bool, open int) {
 		start = end + 1
 	}
 	for i := 0; i < len(sql); i++ {
-		c := sql[i]
-		switch {
-		case c == '\'' || c == '"' || c == '`':
-			from := i
-			for i++; i < len(sql); i++ {
-				if c != '`' && sql[i] == '\\' {
-					i++
-					continue
-				}
-				if sql[i] == c {
-					if i+1 < len(sql) && sql[i+1] == c {
-						i++
-						continue
-					}
-					break
-				}
-			}
-			if i >= len(sql) {
-				open = from
-			}
-		case c == '#' || (c == '-' && i+2 < len(sql) && sql[i+1] == '-' && (sql[i+2] == ' ' || sql[i+2] == '\t' || sql[i+2] == '\n')):
-			for i < len(sql) && sql[i] != '\n' {
-				i++
-			}
-		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
-			if i+2 < len(sql) && sql[i+2] == '!' {
-				exec = true
-			}
-			end := strings.Index(sql[i+2:], "*/")
-			if end < 0 {
+		end, closed := skipMySQL(sql, i)
+		if end > i {
+			exec = exec || strings.HasPrefix(sql[i:], "/*!") || strings.HasPrefix(sql[i:], "/*M!")
+			if !closed {
 				open = i
-				i = len(sql)
-			} else {
-				i += end + 3
 			}
-		case c == ';':
+			i = end - 1
+		} else if sql[i] == ';' {
 			flush(i)
 		}
 	}
@@ -585,47 +596,101 @@ func splitMySQL(sql string) (out []string, exec bool, open int) {
 	return out, exec, open
 }
 
+// myWords are the words of a statement in lower case, and each sign that stands outside of them;
+// strings and comments are left out, and a name in backticks keeps them.
+func myWords(st string) (words []string) {
+	for i := 0; i < len(st); {
+		if end, _ := skipMySQL(st, i); end > i {
+			if st[i] == '`' {
+				words = append(words, strings.ToLower(st[i:end]))
+			}
+			i = end
+			continue
+		}
+		from := i
+		for i < len(st) && isIdentChar(st[i]) {
+			i++
+		}
+		if i == from {
+			i++
+			if st[from] <= ' ' {
+				continue
+			}
+		}
+		words = append(words, strings.ToLower(st[from:i]))
+	}
+	return words
+}
+
 func stripMySQLComments(st string) string {
 	for {
 		st = strings.TrimSpace(st)
-		switch {
-		case strings.HasPrefix(st, "#"), strings.HasPrefix(st, "-- "), strings.HasPrefix(st, "--\t"):
-			i := strings.IndexByte(st, '\n')
-			if i < 0 {
-				return ""
-			}
-			st = st[i+1:]
-		case strings.HasPrefix(st, "/*") && !strings.HasPrefix(st, "/*!"):
-			i := strings.Index(st, "*/")
-			if i < 0 {
-				return ""
-			}
-			st = st[i+2:]
-		default:
+		if st == "" || strings.HasPrefix(st, "/*!") || strings.HasPrefix(st, "/*M!") || strings.IndexByte("'\"`", st[0]) >= 0 {
 			return st
 		}
+		end, _ := skipMySQL(st, 0)
+		if end == 0 {
+			return st
+		}
+		st = st[end:]
 	}
 }
 
-// myReadOnly says why a statement cannot run read-only: only statements that read are let through,
-// and the read-only transaction refuses the rest of what would write.
+// myReadOnly says what of a query cannot run read-only: only statements that read are let through,
+// and of those not the ones the login they run as (asReader) would refuse without saying why.
 func myReadOnly(stmts []string) string {
 	for _, st := range stmts {
-		low := strings.ToLower(stripMySQLComments(st))
-		f := strings.Fields(strings.TrimLeft(low, "("))
-		if len(f) == 0 {
+		w := myWords(st)
+		for len(w) > 0 && w[0] == "(" {
+			w = w[1:]
+		}
+		if len(w) == 0 {
 			continue
 		}
-		switch f[0] {
-		case "select", "with", "show", "describe", "desc", "explain", "table", "values", "help":
+		switch w[0] {
+		case "select", "with", "show", "table", "values", "help":
+		case "describe", "desc", "explain":
+			if kw := explainsWrite(w); kw != "" {
+				return kw
+			}
 		default:
-			return strings.ToUpper(f[0])
+			return strings.ToUpper(w[0])
 		}
-		if strings.Contains(low, "into outfile") || strings.Contains(low, "into dumpfile") {
-			return "SELECT … INTO OUTFILE"
+		for i := range w[1:] {
+			switch two := strings.Trim(w[i], "`") + " " + w[i+1]; two {
+			case "into outfile", "into dumpfile":
+				return "SELECT … " + strings.ToUpper(two)
+			case "load_file (": // it reads a file of the server, and is NULL for who may not
+				return "the function LOAD_FILE"
+			}
+		}
+		if w[0] == "show" && len(w) > 1 && (w[1] == "triggers" || w[1] == "events") {
+			// Only who may change them sees them; for others the list of triggers is empty.
+			return "SHOW " + strings.ToUpper(w[1])
 		}
 	}
 	return ""
+}
+
+// myUnseen is a view of information_schema that is empty for who may not change what it lists.
+func myUnseen(words []string) string {
+	for i := 0; i+2 < len(words); i++ {
+		if view := strings.Trim(words[i+2], "`"); strings.Trim(words[i], "`") == "information_schema" && words[i+1] == "." && (view == "triggers" || view == "events") {
+			return view
+		}
+	}
+	return ""
+}
+
+// myWhole sends a statement of a read-only query. Where one ends is the client's decision and the
+// server's, by settings of their own (what a backslash is in a string). A text with nothing in it that
+// could end it is sent as it is; any other as a value, from which the server prepares a single
+// statement or none.
+func myWhole(st string) string {
+	if !strings.ContainsAny(st, ";\\") && !strings.Contains(strings.ToLower(st), "delimiter") {
+		return ended(st)
+	}
+	return "SET @servera_query = " + myLit(st) + ";\nPREPARE servera_query FROM @servera_query;\nEXECUTE servera_query;\n"
 }
 
 // myQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
@@ -650,6 +715,11 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		if kw := myReadOnly(stmts); kw != "" {
 			return nil, validationError{fmt.Errorf("%s cannot run read-only: turn on Allow Writes to run it", kw)}
 		}
+		for _, st := range stmts {
+			if view := myUnseen(myWords(st)); view != "" {
+				return nil, validationError{fmt.Errorf("a read-only query does not see what is in information_schema.%s: turn on Allow Writes to run it", view)}
+			}
+		}
 	}
 	var b strings.Builder
 	b.WriteString(t.mysqlTimeout(30 * time.Second))
@@ -658,19 +728,37 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 	} else {
 		b.WriteString("SET SESSION TRANSACTION READ ONLY;\nSTART TRANSACTION READ ONLY;\n")
 	}
-	for _, st := range stmts[:len(stmts)-1] {
-		b.WriteString(ended(st))
+	statement := ended
+	if !write {
+		statement = myWhole
 	}
-	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%sSELECT ROW_COUNT() AS %s;\n", mysqlMark, ended(stmts[len(stmts)-1]), mysqlAffected)
+	for _, st := range stmts[:len(stmts)-1] {
+		b.WriteString(statement(st))
+	}
+	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%sSELECT ROW_COUNT() AS %s;\n", mysqlMark, statement(stmts[len(stmts)-1]), mysqlAffected)
 	if write {
 		b.WriteString("COMMIT;\n")
 	} else {
 		b.WriteString("ROLLBACK;\n")
 	}
-	sets, truncated, err := s.myRun(ctx, t, b.String(), 30*time.Second)
+	var sets []myResult
+	var truncated bool
+	run := func(t *dbTarget) (err error) {
+		sets, truncated, err = s.myRun(ctx, t, b.String(), 30*time.Second)
+		return err
+	}
+	var err error
+	if write {
+		err = run(t)
+	} else {
+		err = s.asReader(ctx, t, run)
+	}
 	if err != nil {
 		if me, ok := asMyError(err); !write && ok && me.Code == 1792 {
 			return nil, validationError{errors.New(me.Message + "\nThis query changes data: turn on Allow Writes to run it.")}
+		}
+		if !write {
+			err = readerRefused(err)
 		}
 		return nil, err
 	}

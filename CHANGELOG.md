@@ -25,6 +25,14 @@ identity provider.
   whose address it is when the inviter passes it on. The link in the invitation's email proves it now, and
   so do a code mailed there and a provider's sign-in.
 
+### Added
+
+- **A project saved as a template.** *Save as Template…* in a project's settings saves its services,
+  settings, databases and references for everyone in the workspace; it then stands under **+ → Template**.
+  Secrets are never saved: each new project gets its own, or is asked for them. Data and custom domains
+  are left out. Also `servera templates save`, `servera add -t` and the MCP server's `save-template`
+  ([guide](docs/guides/project-templates.md)).
+
 ### Fixed
 
 - Workspaces that a provider gives by its SCIM groups stay when somebody signs in and the provider sends no
@@ -135,14 +143,6 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   file is not in that list: look at its services' Networking settings.
 - Volumes of apps you moved from Railway earlier have no backups: turn them on under the volume's Backups.
 - New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
-
-### Added
-
-- **A project saved as a template.** *Save as Template…* in a project's settings saves its services,
-  settings, databases and references for everyone in the workspace; it then stands under **+ → Template**.
-  Secrets are never saved: each new project gets its own, or is asked for them. Data and custom domains
-  are left out. Also `servera templates save`, `servera add -t` and the MCP server's `save-template`
-  ([guide](docs/guides/project-templates.md)).
 
 ## v0.1.0-rc.50 (2026-12-24)
 

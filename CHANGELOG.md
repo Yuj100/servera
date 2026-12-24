@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
+  SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
+  providers you choose. It asks for a generated password from the first minute.
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

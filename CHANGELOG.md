@@ -15,10 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.50 (2026-12-24)
+
 ### Security
 
-Update soon if people you do not fully trust are members of a project with a database. Reported by
-REPORTER. Thank you!
+Update soon if people you do not fully trust are members of a project with a database. Thank you to the
+person who reported it!
 
 - **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
   without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its

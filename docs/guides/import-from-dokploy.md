@@ -44,12 +44,14 @@ which is the better choice when an app must not start on an empty database.
 
 ### After the import
 
-**Moving from Dokploy**, at the top left of the project's map, shows how far it is until you finish:
+**Moving from Dokploy**, at the top left of the project's map, shows the import, the check of the
+services and **Finish the move**. It does not follow the data or the domains, so go through these
+yourself:
 
 1. **Copy the data**: load a dump into each database, and copy the files of the volumes by hand.
 2. **Check** each service on its generated address.
 3. **Point the domains here** at your DNS provider ([domains](domains.md)).
-4. **Finish…** once everything works. It takes the steps off the map. Dokploy keeps the
+4. **Finish…**, in the panel, once everything works. It takes the steps off the map. Dokploy keeps the
    project until you delete it there.
 
 ## How things are mapped

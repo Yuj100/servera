@@ -230,7 +230,7 @@ export const canvasQuery = (projectId: UUID, envId: UUID) =>
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
   useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
-/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs. */
+/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs, or a command is waited for. */
 export const useMigration = (projectId: UUID) =>
   useQuery({
     queryKey: keys.migration(projectId),
@@ -239,7 +239,7 @@ export const useMigration = (projectId: UUID) =>
       const m = q.state.data
       if (m === null || m?.finishedAt) return false
       const busy = m?.environments.some(
-        (e) => e.copies.some((c) => c.state === 'running') || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
+        (e) => e.copies.some((c) => c.state === 'running') || (!!e.command && Date.now() < Date.parse(e.command.expiresAt)) || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
       )
       return busy ? 2000 : 15000
     },

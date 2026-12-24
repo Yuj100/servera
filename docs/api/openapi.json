@@ -6499,7 +6499,7 @@
     },
     "/projects/{projectID}/migration/command": {
       "post": {
-        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour.",
+        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place.",
         "operationId": "postMigrationCommand",
         "parameters": [
           {
@@ -25235,7 +25235,7 @@
       "MigrationCommand": {
         "properties": {
           "command": {
-            "description": "Runs once, as root on the server that Dokploy runs on.",
+            "description": "Runs once, as root on the server that Dokploy runs on: with sudo, where there is one.",
             "type": "string"
           },
           "expiresAt": {
@@ -25299,6 +25299,13 @@
               "failed"
             ],
             "type": "string"
+          },
+          "warnings": {
+            "description": "What the copy from Dokploy left out, or may not have whole.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -25323,6 +25330,10 @@
       },
       "MigrationEnv": {
         "properties": {
+          "command": {
+            "$ref": "#/components/schemas/MoveCommand",
+            "description": "The command that copies the data from Dokploy, while more is waited for."
+          },
           "copies": {
             "items": {
               "$ref": "#/components/schemas/MigrationCopy"
@@ -25597,6 +25608,24 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MoveCommand": {
+        "properties": {
+          "expiresAt": {
+            "description": "Until when it is waited for: an hour after it was made, or after something of it last began or ended.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "madeAt",
+          "expiresAt"
+        ],
         "type": "object"
       },
       "MoveProjectRequest": {

@@ -29,8 +29,8 @@ identity provider.
 
 - **Copy the data over from Dokploy.** A project moved from Dokploy has a **Copy the data** step on its map. It
   makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
-  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted
-  ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted. A
+  connection that breaks is tried again ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
 
 ### Fixed
 

@@ -2146,7 +2146,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. */
+        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. */
         post: operations["postMigrationCommand"];
         delete?: never;
         options?: never;
@@ -7296,7 +7296,7 @@ export interface components {
             sourceUrl?: string;
         };
         MigrationCommand: {
-            /** @description Runs once, as root on the server that Dokploy runs on. */
+            /** @description Runs once, as root on the server that Dokploy runs on: with sudo, where there is one. */
             command: string;
             /** Format: date-time */
             expiresAt: string;
@@ -7318,6 +7318,8 @@ export interface components {
             startedAt: string;
             /** @enum {string} */
             state: "running" | "done" | "failed";
+            /** @description What the copy from Dokploy left out, or may not have whole. */
+            warnings?: string[];
         };
         MigrationCopyRequest: {
             /** Format: uuid */
@@ -7325,6 +7327,8 @@ export interface components {
             token?: string;
         };
         MigrationEnv: {
+            /** @description The command that copies the data from Dokploy, while more is waited for. */
+            command?: components["schemas"]["MoveCommand"];
             copies: components["schemas"]["MigrationCopy"][];
             cutover?: components["schemas"]["Cutover"];
             /** Format: uuid */
@@ -7402,6 +7406,15 @@ export interface components {
         };
         MoveBackRequest: {
             token?: string;
+        };
+        MoveCommand: {
+            /**
+             * Format: date-time
+             * @description Until when it is waited for: an hour after it was made, or after something of it last began or ended.
+             */
+            expiresAt: string;
+            /** Format: date-time */
+            madeAt: string;
         };
         MoveProjectRequest: {
             /** Format: uuid */

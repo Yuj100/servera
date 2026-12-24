@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Changed
+
+- **The Immich, Matomo, Navidrome and Trilium templates set the first password out of sight.** On the
+  first start it was in the arguments of the command that sets it, where other processes in the
+  container could read it, as was Matomo's database password. Nothing to do for services you have.
+  Navidrome's admin can have a name or password with quotes in it now.
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

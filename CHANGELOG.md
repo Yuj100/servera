@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Changed
+
+- **An empty project asks for its name.** A dialog has one filled in: press Enter to take it, or type
+  your own. ([guide](docs/guides/new-project.md))
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

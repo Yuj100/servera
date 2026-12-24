@@ -173,6 +173,62 @@ type iacAction struct {
 	source  bool // and from its source: what it deployed last is not what the file says any more
 }
 
+// iacDeploy is a service that is deployed once the actions are done.
+type iacDeploy struct {
+	service         string
+	created, source bool
+}
+
+// deploysOf is what the actions deploy, each service once and in the plan's order.
+func deploysOf(actions []iacAction) []iacDeploy {
+	var out []iacDeploy
+	for _, a := range actions {
+		if !a.deploy {
+			continue
+		}
+		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.service == a.Service })
+		if i < 0 {
+			i = len(out)
+			out = append(out, iacDeploy{service: a.Service})
+		}
+		out[i].created = out[i].created || a.Kind == "create-service"
+		out[i].source = out[i].source || a.source
+	}
+	return out
+}
+
+// needsSource says whether changed settings ask for another image or another build. A redeploy repeats the
+// source of the deployment before it, so only a deployment from the source brings them. sourceType is what
+// the service is made from with the change.
+func needsSource(changed []string, sourceType any) bool {
+	return slices.ContainsFunc(changed, func(path string) bool {
+		section, key, _ := strings.Cut(path, ".")
+		key, _, _ = strings.Cut(key, ".")
+		switch section {
+		case "source":
+			// Not what says when it deploys by itself.
+			return !slices.Contains([]string{"autoDeploy", "autoUpdate", "waitForCI", "watchPaths"}, key)
+		case "build":
+			// An image and a function are not built; without a source it is what `servera up` sent. Where
+			// it is built makes no other image.
+			return key != "buildServer" && (sourceType == "repo" || sourceType == "" || sourceType == nil)
+		}
+		return false
+	})
+}
+
+// ownWhenEmpty are the settings where an empty value is not the same as none: left out, they are on or
+// have a default.
+var ownWhenEmpty = []string{"deploy.pageCheck", "deploy.overlapSeconds", "backup.pitr"}
+
+// unset says whether a value is as good as left out: the server leaves such ones out of the settings it gives.
+func unset(path string, v any) bool {
+	if list, ok := v.([]any); ok {
+		return len(list) == 0
+	}
+	return v == nil || (v == "" || v == false || v == 0.0) && !slices.Contains(ownWhenEmpty, path)
+}
+
 func diffKeys(prefix string, a, b any, out *[]string) {
 	am, aok := a.(map[string]any)
 	bm, bok := b.(map[string]any)
@@ -198,7 +254,7 @@ func diffKeys(prefix string, a, b any, out *[]string) {
 		}
 		return
 	}
-	if !reflect.DeepEqual(a, b) {
+	if !reflect.DeepEqual(a, b) && !(unset(prefix, a) && unset(prefix, b)) {
 		*out = append(*out, prefix)
 	}
 }
@@ -211,9 +267,12 @@ func normalize(v any) any {
 	return out
 }
 
-func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacAction {
+// plan is what turns the live environment into the file. What the file asks for and no apply can do is an
+// error here, before anything is changed.
+func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacAction, error) {
 	tg := live.tg
 	var actions []iacAction
+	var never []error
 	names := make([]string, 0, len(doc.Services))
 	for n := range doc.Services {
 		names = append(names, n)
@@ -257,7 +316,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				}
 			}
 			n := name
-			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
+			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, source: true, apply: func(ctx context.Context) error {
 				var sv Service
 				if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services", body, &sv); err != nil {
 					return err
@@ -266,6 +325,18 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				return nil
 			}})
 			cur = &liveService{name: name, config: map[string]any{}, variables: map[string]string{}}
+			if want.Template != "" && len(want.Volumes) > 0 {
+				// The template makes the service with its volume.
+				var templates []struct{ Key, MountPath string }
+				if err := tg.client.Do(ctx, http.MethodGet, "/templates", nil, &templates); err != nil {
+					return nil, err
+				}
+				for _, t := range templates {
+					if t.Key == templateKey(want.Template) {
+						cur.volumes = []string{t.MountPath}
+					}
+				}
+			}
 		}
 
 		// Configuration: the file is a merge patch over the live configuration.
@@ -279,10 +350,8 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				if !exists {
 					detail = "initial settings"
 				}
-				source := slices.ContainsFunc(changed, func(path string) bool {
-					return path == "source.type" || path == "source.request" || strings.HasPrefix(path, "source.request.")
-				})
-				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, source: source, apply: func(ctx context.Context) error {
+				src, _ := merged.(map[string]any)["source"].(map[string]any)
+				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, source: needsSource(changed, src["type"]), apply: func(ctx context.Context) error {
 					_, err := tg.client.changeConfig(ctx, svcID(), tg.envQ(), normalize(patch))
 					return err
 				}})
@@ -347,18 +416,23 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 			}
 		}
 
-		// Volumes are only ever added.
+		// Volumes are only ever added, and only to a service without one.
+		var missing []string
 		for _, mnt := range want.Volumes {
-			found := false
-			for _, v := range cur.volumes {
-				found = found || v == mnt
+			if !slices.Contains(cur.volumes, mnt) && !slices.Contains(missing, mnt) {
+				missing = append(missing, mnt)
 			}
-			if !found {
-				m := mnt
-				actions = append(actions, iacAction{Service: name, Kind: "add-volume", Detail: m, deploy: true, apply: func(ctx context.Context) error {
-					return tg.client.Do(ctx, http.MethodPost, "/services/"+svcID()+"/volumes"+tg.envQ(), map[string]string{"mountPath": m}, nil)
-				}})
-			}
+		}
+		switch {
+		case len(missing) == 0:
+		case len(cur.volumes) > 0:
+			never = append(never, fmt.Errorf("%s: its volume is at %s, and apply neither moves it nor adds another: take %s out of its volumes", name, strings.Join(cur.volumes, ", "), strings.Join(missing, ", ")))
+		case len(missing) > 1:
+			never = append(never, fmt.Errorf("%s: apply gives a service one volume, and the file lists %s: keep one of them", name, strings.Join(missing, ", ")))
+		default:
+			actions = append(actions, iacAction{Service: name, Kind: "add-volume", Detail: missing[0], deploy: true, apply: func(ctx context.Context) error {
+				return tg.client.Do(ctx, http.MethodPost, "/services/"+svcID()+"/volumes"+tg.envQ(), map[string]string{"mountPath": missing[0]}, nil)
+			}})
 		}
 
 		// TCP proxies.
@@ -387,7 +461,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 			}
 		}
 	}
-	return actions
+	return actions, errors.Join(never...)
 }
 
 // sourceDetail is what a plan says a new service comes from.
@@ -525,6 +599,20 @@ func printPlan(actions []iacAction, live *liveEnv, doc iacDoc) {
 	}
 }
 
+// printDeploys says how an apply deploys the services that are there already.
+func printDeploys(actions []iacAction) {
+	for _, d := range deploysOf(actions) {
+		if d.created {
+			continue
+		}
+		how := "redeployed with its current code"
+		if d.source {
+			how = "deployed from its source"
+		}
+		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.service, dim(how))
+	}
+}
+
 func configCmd() *cobra.Command {
 	var t targetFlags
 	var file string
@@ -609,12 +697,16 @@ func configCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		actions := plan(cmd.Context(), live, doc, prune)
+		actions, err := plan(cmd.Context(), live, doc, prune)
+		if err != nil {
+			return err
+		}
 		if asJSON {
 			return printJSON(actions)
 		}
 		fmt.Printf("Plan for %s/%s from %s:\n", bold(tg.project.Name), tg.env.Name, file)
 		printPlan(actions, live, doc)
+		printDeploys(actions)
 		return nil
 	}}
 	apply := &cobra.Command{Use: "apply", Short: "Apply servera.json to the environment", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -634,44 +726,48 @@ func configCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		actions := plan(ctx, live, doc, prune)
+		actions, err := plan(ctx, live, doc, prune)
+		if err != nil {
+			return err
+		}
 		fmt.Printf("Applying %s to %s/%s:\n", file, bold(tg.project.Name), tg.env.Name)
 		printPlan(actions, live, doc)
 		if len(actions) == 0 {
 			return nil
 		}
+		if !noDeploy {
+			printDeploys(actions)
+		}
 		if err := confirm(fmt.Sprintf("Apply %d change(s)?", len(actions)), yes); err != nil {
 			return err
 		}
-		redeploy, fromSource := map[string]bool{}, map[string]bool{}
 		for _, a := range actions {
 			if err := a.apply(ctx); err != nil {
 				return fmt.Errorf("%s %s (%s): %w", a.Kind, a.Service, a.Detail, err)
 			}
 			fmt.Printf("%s %s %s\n", green("✔"), a.Kind, a.Service)
-			if a.deploy && a.Service != "" {
-				redeploy[a.Service] = true
-				fromSource[a.Service] = fromSource[a.Service] || a.source
-			}
 		}
 		if noDeploy {
 			return nil
 		}
-		for name := range redeploy {
+		for _, deploy := range deploysOf(actions) {
+			name := deploy.service
 			ls := live.services[strings.ToLower(name)]
 			st := &target{cfg: tg.cfg, client: tg.client, project: tg.project, env: tg.env, service: &CanvasService{Service: Service{ID: ls.id, Name: ls.name}}}
 			var d *Deployment
-			if !fromSource[name] {
+			if !deploy.source {
 				if d, err = redeployLatest(ctx, st); err != nil {
 					return fmt.Errorf("redeploy %s: %w", name, err)
 				}
 			}
 			if d == nil {
-				// Never deployed, or from another source: deploy from its source, if it has one.
+				// Never deployed, or another image or build: deploy from its source, if it has one.
 				var nd Deployment
 				if err := tg.client.Do(ctx, http.MethodPost, "/services/"+ls.id+"/deployments"+tg.envQ(), nil, &nd); err != nil {
 					var ae *APIError
-					if errors.As(err, &ae) && ae.Status == http.StatusUnprocessableEntity {
+					var now struct{ Source struct{ Type string } }
+					if errors.As(err, &ae) && ae.Status == http.StatusUnprocessableEntity &&
+						tg.client.Do(ctx, http.MethodGet, "/services/"+ls.id+"/config"+tg.envQ(), nil, &now) == nil && now.Source.Type == "" {
 						fmt.Printf("%s %s has no source yet; deploy it with `servera up`\n", dim("·"), name)
 						continue
 					}

@@ -859,7 +859,7 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	if err != nil || q == nil {
 		return nil, err
 	}
-	return q, s.mayConfigure(r, sv, cur.Config, in.ServiceConfig)
+	return q, s.mayConfigure(r, sv, env.ID, cur.Config, in.ServiceConfig)
 }
 
 // askDiscard: what waits for a deploy is taken back at once, but not going back to any moment, turned on

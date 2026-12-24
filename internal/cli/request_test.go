@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,16 +63,43 @@ func TestAPlanHidesARequestsSecrets(t *testing.T) {
 	}
 }
 
-// A redeploy repeats the code of the last deployment. A service that got another source, or another
-// request, is deployed from what the file says instead.
+// A redeploy repeats the code of the last deployment. A service whose change asks for another image or
+// another build is deployed from what the file says instead, and the plan says which it is.
 func TestApplyDeploysAnotherSource(t *testing.T) {
 	const deploy = `, "deploy": {"cronSchedule": "@daily"}}`
 	const image, request = `{"source": {"type": "image", "image": "nginx"}` + deploy, `{"source": {"type": "http", "request": {"url": "https://a.dev"}}` + deploy
+	const repo = `{"source": {"type": "repo", "repo": "acme/shop", "branch": "main", "autoDeploy": true}, "build": {"builder": "railpack"}` + deploy
+	const code = `{"source": {"type": "code", "runtime": "node", "bundle": "aa", "mode": "http"}` + deploy
+	const upload = `{"source": {"type": "", "autoDeploy": false}` + deploy
+	const fromSource, again = "/services/s1/deployments", "/deployments/d1/redeploy"
+	with := func(cfg, old, new string) string {
+		if !strings.Contains(cfg, old) {
+			t.Fatalf("no %s in %s", old, cfg)
+		}
+		return strings.Replace(cfg, old, new, 1)
+	}
 	for name, tc := range map[string]struct{ live, file, want string }{
-		"a request in place of an image": {image, request, "/services/s1/deployments"},
-		"an image in place of a request": {request, image, "/services/s1/deployments"},
-		"another URL":                    {request, strings.Replace(request, "a.dev", "b.dev", 1), "/services/s1/deployments"},
-		"another schedule":               {request, strings.Replace(request, "@daily", "@hourly", 1), "/deployments/d1/redeploy"},
+		"another image":                   {image, with(image, `"nginx"`, `"nginx:1.28"`), fromSource},
+		"another image and schedule":      {image, with(with(image, `"nginx"`, `"nginx:1.28"`), "@daily", "@hourly"), fromSource},
+		"an image's window for updates":   {image, with(image, `"nginx"`, `"nginx", "autoUpdate": {"startHour": 2, "endHour": 4}`), again},
+		"a build setting beside an image": {image, `{"build": {"buildCommand": "make"}}`, again},
+		"another repository":              {repo, with(repo, "acme/shop", "acme/web"), fromSource},
+		"another branch":                  {repo, with(repo, "main", "next"), fromSource},
+		"another directory":               {repo, with(repo, `"main"`, `"main", "rootDir": "web"`), fromSource},
+		"another builder":                 {repo, with(repo, "railpack", "dockerfile"), fromSource},
+		"built on a build server":         {repo, with(repo, `"railpack"`, `"railpack", "buildServer": true`), again},
+		"no deploy on push":               {repo, with(repo, "true", "false"), again},
+		"a repository's replicas":         {repo, `{"deploy": {"replicas": 2}}`, again},
+		"a function's files":              {code, with(code, "aa", "bb"), fromSource},
+		"a function's runtime":            {code, with(code, "node", "bun"), fromSource},
+		"a function's mode":               {code, with(code, "http", "worker"), fromSource},
+		"a function's schedule":           {code, with(code, "@daily", "@hourly"), again},
+		"another build of an upload":      {upload, `{"build": {"dockerfilePath": "web/Dockerfile"}}`, fromSource},
+		"an upload's schedule":            {upload, with(upload, "@daily", "@hourly"), again},
+		"a request in place of an image":  {image, request, "/services/s1/deployments"},
+		"an image in place of a request":  {request, image, "/services/s1/deployments"},
+		"another URL":                     {request, strings.Replace(request, "a.dev", "b.dev", 1), "/services/s1/deployments"},
+		"another schedule":                {request, strings.Replace(request, "@daily", "@hourly", 1), "/deployments/d1/redeploy"},
 	} {
 		sent := installation(t, func(method, path string, body map[string]any) (int, string) {
 			switch {
@@ -90,9 +118,102 @@ func TestApplyDeploysAnotherSource(t *testing.T) {
 		if err := os.WriteFile(file, []byte(`{"project":"shop","services":{"ping":{"config":`+tc.file+`}}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		says, not := "deployed from its source", "redeployed with its current code"
+		if tc.want == again {
+			says, not = not, says
+		}
+		if out, err := said(t, "config", "plan", "-f", file); err != nil || !strings.Contains(out, says) || strings.Contains(out, not) {
+			t.Errorf("%s: the plan: %v\n%s", name, err, out)
+		}
 		if out, err := said(t, "config", "apply", "-y", "-f", file); err != nil || strings.Join(*sent, ", ") != "PUT /services/s1/config, POST "+tc.want {
 			t.Errorf("%s: sent %q, %v\n%s", name, *sent, err, out)
 		}
+		if out, err := said(t, "config", "apply", "-y", "--no-deploy", "-f", file); err != nil || strings.Contains(out, "deployed") {
+			t.Errorf("%s: without a deployment: %v\n%s", name, err, out)
+		}
+	}
+}
+
+// An empty value says what the server says by leaving the key out: nothing changes, and nothing is
+// deployed. Not so where a setting that is left out is on, or has a default.
+func TestAnEmptyValueChangesNothing(t *testing.T) {
+	const live = `{"source":{"type":"repo","repo":"acme/shop","autoDeploy":false},"build":{},"deploy":{"resources":{}},"networking":{},"backup":{}}`
+	for file, changes := range map[string]bool{
+		`{"source": {"rootDir": "", "branch": "", "watchPaths": []}}`:               false,
+		`{"build": {"spaFallback": false, "buildCommand": ""}}`:                     false,
+		`{"deploy": {"replicas": 0, "resources": {"cpus": 0}, "startCommand": ""}}`: false,
+		`{"source": {"repo": ""}}`:                                                  true,
+		`{"source": {"autoDeploy": true}}`:                                          true,
+		`{"deploy": {"pageCheck": false}}`:                                          true,
+		`{"deploy": {"overlapSeconds": 0}}`:                                         true,
+		`{"backup": {"pitr": false}}`:                                               true,
+		`{"deploy": {"scale": {}}}`:                                                 true,
+	} {
+		sent := configured(t, `{"service":{"id":"s1","name":"web"},"config":`+live+`}`, map[string]string{})
+		out, err := said(t, "config", "apply", "-y", "-f", configFile(t, `{"project":"shop","services":{"web":{"config":`+file+`}}}`))
+		if err != nil || (len(*sent) > 0) != changes {
+			t.Errorf("%s: sent %q, %v\n%s", file, *sent, err, out)
+		}
+	}
+}
+
+// ownWhenEmpty names every plain setting of which the server tells an empty value from none.
+func TestOwnWhenEmpty(t *testing.T) {
+	var own []string
+	var walk func(prefix string, t reflect.Type)
+	walk = func(prefix string, t reflect.Type) {
+		for i := range t.NumField() {
+			key, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+			switch f := t.Field(i).Type; {
+			case f.Kind() == reflect.Struct:
+				walk(prefix+key+".", f)
+			case f.Kind() == reflect.Pointer && f.Elem().Kind() == reflect.Struct:
+				walk(prefix+key+".", f.Elem())
+			case f.Kind() == reflect.Pointer:
+				own = append(own, prefix+key)
+			}
+		}
+	}
+	walk("", reflect.TypeFor[model.ServiceConfig]())
+	slices.Sort(own)
+	if want := slices.Sorted(slices.Values(ownWhenEmpty)); !slices.Equal(own, want) {
+		t.Errorf("the settings have %q, the list %q", own, want)
+	}
+}
+
+// A service without a source is left for an upload. Any other refusal of a deployment is said as it is.
+func TestApplySaysWhyNothingWasDeployed(t *testing.T) {
+	for live, want := range map[string]string{
+		`{"source":{"type":"repo","repo":"acme/shop","branch":"refs/pull/7/head"}}`: "run its commit in the project's settings",
+		`{"source":{"type":""}}`: "",
+	} {
+		installation(t, func(method, path string, body map[string]any) (int, string) {
+			switch {
+			case strings.HasSuffix(path, "/canvas"):
+				return http.StatusOK, `{"services":[{"service":{"id":"s1","name":"web"},"config":` + live + `}]}`
+			case strings.HasSuffix(path, "/tcp-proxies"):
+				return http.StatusOK, `[]`
+			case path == "/services/s1/config":
+				return http.StatusOK, live
+			case method == http.MethodPost && path == "/services/s1/deployments":
+				return http.StatusUnprocessableEntity, `{"error":"run its commit in the project's settings"}`
+			}
+			return shop(method, path, body)
+		})
+		out, err := said(t, "config", "apply", "-y", "-f", configFile(t, `{"project":"shop","services":{"web":{"config":{"build":{"buildCommand":"make"}}}}}`))
+		if want == "" && (err != nil || !strings.Contains(out, "web has no source yet")) ||
+			want != "" && (err == nil || !strings.Contains(err.Error(), want) || strings.Contains(out, "no source yet")) {
+			t.Errorf("%s: %v\n%s", live, err, out)
+		}
+	}
+}
+
+// A variable alone brings no newer image or commit with it.
+func TestApplyAVariableRepeatsTheDeployment(t *testing.T) {
+	sent := configured(t, `{"service":{"id":"s1","name":"web"},"config":{"source":{"type":"image","image":"nginx:1.27"}}}`, map[string]string{})
+	file := configFile(t, `{"project":"shop","services":{"web":{"config":{"source":{"type":"image","image":"nginx:1.27"}},"variables":{"K":"v"}}}}`)
+	if out, err := said(t, "config", "apply", "-y", "-f", file); err != nil || strings.Join(*sent, ", ") != "PATCH /services/s1/variables, POST /deployments/d1/redeploy" {
+		t.Errorf("sent %q, %v\n%s", *sent, err, out)
 	}
 }
 

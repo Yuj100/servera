@@ -1228,8 +1228,9 @@ func (s *Server) deployOnPushWhere(ctx context.Context, match func(repo string) 
 		}
 		d := Deployment{ServiceID: in.ServiceID, EnvironmentID: in.EnvironmentID, Trigger: "push", Config: in.Config,
 			Source: DeploymentSource{Repo: in.Config.Source.Repo, Branch: branch, Commit: commit, AuthorLogin: authorLogin}}
-		if err := s.createPushDeployment(ctx, &d); errors.Is(err, errStalePush) {
-			continue
+		var held conflictError
+		if err := s.createPushDeployment(ctx, &d); errors.Is(err, errStalePush) || errors.As(err, &held) {
+			continue // one whose data is on its way takes the commit after that (checkForNewCommit)
 		} else if err != nil {
 			return n, err
 		}

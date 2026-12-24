@@ -79,7 +79,7 @@ func TestMayConfigureImage(t *testing.T) {
 		strings.Repeat("a", 64): model.ErrImageByID,
 	} {
 		next := model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceImage, Image: image}}
-		err := (&Server{}).mayConfigure(r, Service{ID: own, Kind: "app"}, model.ServiceConfig{}, next)
+		err := (&Server{}).mayConfigure(r, Service{ID: own, Kind: "app"}, uuid.New(), model.ServiceConfig{}, next)
 		var refused validationError
 		if want == nil && err != nil || want != nil && (!errors.As(err, &refused) || refused.error != want) {
 			t.Errorf("%s: %v, want %v", image, err, want)

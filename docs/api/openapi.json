@@ -17815,6 +17815,9 @@
             "type": "integer"
           },
           "retentionDays": {
+            "description": "Days scheduled backups are kept. 0 = 14.",
+            "maximum": 3650,
+            "minimum": 0,
             "type": "integer"
           },
           "schedule": {
@@ -21265,6 +21268,8 @@
             "type": "string"
           },
           "healthcheckTimeout": {
+            "maximum": 86400,
+            "minimum": 0,
             "type": "integer"
           },
           "liveness": {

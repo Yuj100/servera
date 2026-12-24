@@ -78,7 +78,7 @@ of Servera cuts off is listed as failed, and is made again with the schedule or 
 
 Backups → **Back up**: every day (the default, at 03:17 UTC; the page shows it in your time), every 6
 hours, every hour, a custom cron expression in UTC, or never. More often means less to lose when
-something goes wrong. **Keep for** sets how long: 3 to 90 days.
+something goes wrong. **Keep for** sets how long: 3 to 90 days (up to 3650 through the API and `servera.ts`).
 
 Only a project admin can change a schedule that is on, keep fewer days, or turn point-in-time
 recovery or the restore tests off. A member, or an agent with a member's token, can only add to what

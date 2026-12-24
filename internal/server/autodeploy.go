@@ -84,7 +84,7 @@ func (s *Server) checkForNewCommit(ctx context.Context, client *http.Client, in 
 		return
 	}
 	last := deps[0]
-	if slices.Contains(inProgressStatuses(), last.Status) {
+	if last.Status == StatusMoving || slices.Contains(inProgressStatuses(), last.Status) {
 		return // a deployment is already in progress
 	}
 	if last.Source.Commit == "" {

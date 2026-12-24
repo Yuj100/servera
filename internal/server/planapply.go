@@ -929,19 +929,18 @@ func (m *planMaker) deploy(ctx context.Context, sv Service, src DeploymentSource
 	if err != nil {
 		return err
 	}
-	if _, err := m.s.store.MovingDeployment(ctx, sv.ID, m.env.ID); err == nil {
-		return conflictError{fmt.Errorf("%s is moving to another server: deploy it once the move is done", sv.Name)}
-	}
-	d := Deployment{ServiceID: sv.ID, EnvironmentID: m.env.ID, Trigger: trigger, TriggeredBy: &m.by, Config: inst.Config, NodeID: inst.NodeID, Source: src}
-	if err := m.s.store.CreateDeployment(ctx, &d); err != nil {
-		return err
-	}
-	// As enqueueDeployment: a Postgres runs with the start libraries of its extensions, and the
-	// settings stay what they were.
-	if eff := effectiveConfig(sv, inst.Config); eff.Deploy.StartCommand != inst.Config.Deploy.StartCommand {
-		if err := m.s.store.SetDeploymentConfig(ctx, d.ID, eff); err != nil {
+	if src.Upload == "" {
+		if src, err = m.s.sourceToDeploy(ctx, sv.ID, m.env.ID, inst.Config, ""); err != nil {
 			return err
 		}
+	}
+	d := Deployment{ServiceID: sv.ID, EnvironmentID: m.env.ID, Trigger: trigger, TriggeredBy: &m.by, Config: inst.Config, NodeID: inst.NodeID, Source: src}
+	if err := m.s.createDeployment(ctx, &d); err != nil {
+		var c conflictError
+		if errors.As(err, &c) {
+			return conflictError{fmt.Errorf("%s: %w", sv.Name, err)}
+		}
+		return err
 	}
 	m.res.Deployments = append(m.res.Deployments, d.ID)
 	if src.Upload != "" {

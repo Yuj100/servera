@@ -74,7 +74,7 @@ type CronRun struct {
 
 type cronRunsResponse struct {
 	Runs      []CronRun  `json:"runs" nullable:"false"`
-	NextRunAt *time.Time `json:"nextRunAt,omitempty" description:"When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand."`
+	NextRunAt *time.Time `json:"nextRunAt,omitempty" description:"When the deployed schedule next runs it. Absent without one, for one that never comes due, and for a request in a preview, which is sent only by hand."`
 }
 
 func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
@@ -102,8 +102,10 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if sch, err := parser.Parse(dep.Config.Deploy.CronSchedule); err == nil && !byHand {
-			next := sch.Next(time.Now().UTC())
-			out.NextRunAt = &next
+			// The zero time: it never comes due.
+			if next := sch.Next(time.Now().UTC()); !next.IsZero() {
+				out.NextRunAt = &next
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

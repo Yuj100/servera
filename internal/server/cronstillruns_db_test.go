@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/robfig/cron/v3"
 
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
@@ -295,6 +296,54 @@ func TestCronRequestWaitsForAPersonInAPreview(t *testing.T) {
 
 // The image that sends a request is fetched, not built, and a newer one of its tag is no update to offer:
 // a release names it.
+// A schedule that matches no date, such as 30 February, is kept as a way to switch a job off: it never
+// comes due, has no next run, and its backups are not late.
+func TestScheduleThatNeverComesDue(t *testing.T) {
+	never, err := cron.ParseStandard("0 0 30 2 *")
+	hourly, _ := cron.ParseStandard("0 * * * *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (model.ServiceConfig{Deploy: model.DeployConfig{CronSchedule: "0 0 30 2 *"}}).Validate() != nil {
+		t.Error("it is no longer accepted")
+	}
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	if cameDue(never, now.Add(-time.Minute), now) || !cameDue(hourly, now.Add(-time.Minute), now) || cameDue(hourly, now, now.Add(time.Minute)) {
+		t.Error("due: never, or not on the hour, or after it")
+	}
+	if _, late := backupLate(never, now.AddDate(-1, 0, 0), now); late {
+		t.Error("its backups count as late")
+	}
+	if since, late := backupLate(hourly, now.Add(-5*time.Hour), now); !late || !since.Equal(now.Add(-4*time.Hour)) {
+		t.Errorf("hourly backups that stopped five hours ago: late %v since %s", late, since)
+	}
+	if _, late := backupLate(hourly, now.Add(-3*time.Hour), now); late {
+		t.Error("hourly backups are late after three hours")
+	}
+
+	f := newVisitFixture(t)
+	f.requests(t)
+	next := func() *time.Time {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/services/"+f.service.ID.String()+"/cron-runs?environment="+f.env.ID.String(), nil)
+		req.Header.Set("Authorization", "Bearer "+f.token)
+		rec := httptest.NewRecorder()
+		f.s.routes().ServeHTTP(rec, req)
+		var got cronRunsResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return got.NextRunAt
+	}
+	if next() == nil {
+		t.Error("an hourly job has no next run")
+	}
+	f.exec(t, `UPDATE deployments SET config = jsonb_set(config, '{deploy,cronSchedule}', '"0 0 30 2 *"') WHERE id=$1`, f.old.ID)
+	if at := next(); at != nil {
+		t.Errorf("its next run is %s", at)
+	}
+}
+
 func TestCronRequestImageIsServeras(t *testing.T) {
 	f := newVisitFixture(t)
 	f.requests(t)

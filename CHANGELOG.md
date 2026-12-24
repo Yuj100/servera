@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **A schedule that never comes due no longer runs every minute.** A cron job or a backup with a schedule
+  that matches no date, such as `0 0 30 2 *` (30 February), ran every minute. It never runs now, so it
+  works as a way to switch a job off. Its runs show no next run, and its backups do not count as late.
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

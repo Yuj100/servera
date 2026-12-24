@@ -5867,7 +5867,7 @@ export interface components {
         CronRunsResponse: {
             /**
              * Format: date-time
-             * @description When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand.
+             * @description When the deployed schedule next runs it. Absent without one, for one that never comes due, and for a request in a preview, which is sent only by hand.
              */
             nextRunAt?: string;
             runs: components["schemas"]["CronRun"][];

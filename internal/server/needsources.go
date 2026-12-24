@@ -560,6 +560,14 @@ func addSummary(a, b protocol.HTTPSummary) protocol.HTTPSummary {
 	return a
 }
 
+// backupLate says the two backups a schedule asks for after the last good one never came, and when the
+// first was due. A schedule that never comes due asks for none.
+func backupLate(sch cron.Schedule, good, now time.Time) (since time.Time, late bool) {
+	since = sch.Next(good)
+	second := sch.Next(since)
+	return since, !since.IsZero() && !second.IsZero() && second.Add(2*time.Hour).Before(now)
+}
+
 // backupNeeds: backups that fail or stopped coming, and backups that could not be restored.
 func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, sv.kind = 'database' AND sv.standby_of IS NULL, coalesce(i.config->'backup'->>'schedule', ''),
@@ -622,10 +630,12 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			add(row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.
-			if sch, err := parser.Parse(schedule); err == nil && sch.Next(sch.Next(goodAt.UTC())).Add(2*time.Hour).Before(sc.now) {
-				row := sc.service("backup-late", needWaiting, "The last backup of "+name+" is from "+words.Ago(*goodAt, sc.now), service, env, open)
-				row.Since = sch.Next(goodAt.UTC())
-				add(row)
+			if sch, err := parser.Parse(schedule); err == nil {
+				if since, late := backupLate(sch, goodAt.UTC(), sc.now); late {
+					row := sc.service("backup-late", needWaiting, "The last backup of "+name+" is from "+words.Ago(*goodAt, sc.now), service, env, open)
+					row.Since = since
+					add(row)
+				}
 			}
 		}
 		if drill == "failed" {

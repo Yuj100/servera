@@ -244,6 +244,7 @@ belong to their owners and only name the app a template deploys.
 | Docling Serve | its logo from [docling-project/docling-serve](https://github.com/docling-project/docling-serve/blob/main/ui/public/logo.svg) (MIT), without the small bitmap that shades it |
 | PhotoPrism | a generic photos mark, Lucide's [images](https://lucide.dev/icons/images) (ISC): PhotoPrism's [brand guidelines](https://www.photoprism.app/trademark) do not allow its own logo here |
 | Open Notebook | its mark from [lfnovo/open-notebook](https://github.com/lfnovo/open-notebook/blob/main/docs/assets/hero.svg) (MIT) |
+| OpenClaw | its icon from [openclaw/openclaw](https://github.com/openclaw/openclaw/blob/main/ui/public/favicon.svg) (MIT), without its animation |
 
 ## Adding a template
 

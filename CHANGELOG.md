@@ -17,6 +17,9 @@ How to write an entry:
 
 ### Added
 
+- **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
+  generated token from the first minute, and lets a browser in once you approve it
+  ([guide](docs/guides/template-sign-in.md)).
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
 
 ## v0.1.0-rc.53 (2026-12-24)

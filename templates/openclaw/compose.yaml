@@ -1,0 +1,52 @@
+# OpenClaw. A Servera template (templates/README.md); `docker compose up` runs it too (set
+# OPENCLAW_GATEWAY_TOKEN, and change OPENCLAW_PUBLIC_ORIGIN below to http://localhost:18789).
+# A browser needs the generated OPENCLAW_GATEWAY_TOKEN, and is then approved once in the container
+# with `openclaw devices approve`.
+x-servera:
+  name: OpenClaw
+  description: A personal AI assistant that works for you from its web page and your chat apps, on the model provider you choose; needs about 2 GB of memory.
+  category: AI
+  website: https://openclaw.ai
+  license: MIT
+  signIn: { passwordVariable: OPENCLAW_GATEWAY_TOKEN }
+  icon: { full: true }
+
+services:
+  openclaw:
+    image: ghcr.io/openclaw/openclaw:2026.12.20
+    x-servera: { name: OpenClaw }
+    # The web page, its WebSocket and the API.
+    ports: ["18789:18789"]
+    environment:
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      # The only address a browser may connect from.
+      OPENCLAW_PUBLIC_ORIGIN: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      # Set the key of the provider you use, or add one on the web page.
+      ANTHROPIC_API_KEY: ""
+      GEMINI_API_KEY: ""
+      OPENAI_API_KEY: ""
+      OPENROUTER_API_KEY: ""
+    # Without a token OpenClaw ends as if all were well, so the reason is said here.
+    # It reads the two settings from its settings file only, so every start writes them there. The
+    # second one lets it believe the visitor's address that Servera's proxy passes on; without that it
+    # turns everyone away. A visitor whose own address is in the list is turned away too, so it holds
+    # only where the proxy comes from: 10.127.0.0/16 on another server, and the environments' networks,
+    # which are 10.128.0.0/9 without 10.200.0.0/16, where visitors over IPv6 seem to come from.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$OPENCLAW_GATEWAY_TOKEN" ]; then
+          echo "OPENCLAW_GATEWAY_TOKEN is empty: without it anyone could use this assistant" >&2
+          exit 1
+        fi
+        proxies='["10.127.0.0/16","10.128.0.0/10","10.192.0.0/13","10.201.0.0/16","10.202.0.0/15","10.204.0.0/14","10.208.0.0/12","10.224.0.0/11"]'
+        openclaw config set gateway.publicOrigin "$$OPENCLAW_PUBLIC_ORIGIN" &&
+          openclaw config set gateway.trustedProxies "$$proxies" --strict-json &&
+          exec openclaw gateway --allow-unconfigured --port 18789
+    volumes:
+      # Settings, paired browsers, saved provider keys, conversations and the workspace.
+      - data:/home/node/.openclaw
+
+volumes:
+  data:

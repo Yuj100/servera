@@ -217,6 +217,18 @@ func needsSource(changed []string, sourceType any) bool {
 	})
 }
 
+// ownWhenEmpty are the settings where an empty value is not the same as none: left out, they are on or
+// have a default.
+var ownWhenEmpty = []string{"deploy.pageCheck", "deploy.overlapSeconds", "backup.pitr"}
+
+// unset says whether a value is as good as left out: the server leaves such ones out of the settings it gives.
+func unset(path string, v any) bool {
+	if list, ok := v.([]any); ok {
+		return len(list) == 0
+	}
+	return v == nil || (v == "" || v == false || v == 0.0) && !slices.Contains(ownWhenEmpty, path)
+}
+
 func diffKeys(prefix string, a, b any, out *[]string) {
 	am, aok := a.(map[string]any)
 	bm, bok := b.(map[string]any)
@@ -242,7 +254,7 @@ func diffKeys(prefix string, a, b any, out *[]string) {
 		}
 		return
 	}
-	if !reflect.DeepEqual(a, b) {
+	if !reflect.DeepEqual(a, b) && !(unset(prefix, a) && unset(prefix, b)) {
 		*out = append(*out, prefix)
 	}
 }
@@ -753,7 +765,9 @@ func configCmd() *cobra.Command {
 				var nd Deployment
 				if err := tg.client.Do(ctx, http.MethodPost, "/services/"+ls.id+"/deployments"+tg.envQ(), nil, &nd); err != nil {
 					var ae *APIError
-					if errors.As(err, &ae) && ae.Status == http.StatusUnprocessableEntity {
+					var now struct{ Source struct{ Type string } }
+					if errors.As(err, &ae) && ae.Status == http.StatusUnprocessableEntity &&
+						tg.client.Do(ctx, http.MethodGet, "/services/"+ls.id+"/config"+tg.envQ(), nil, &now) == nil && now.Source.Type == "" {
 						fmt.Printf("%s %s has no source yet; deploy it with `servera up`\n", dim("·"), name)
 						continue
 					}

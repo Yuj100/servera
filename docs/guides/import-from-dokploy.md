@@ -65,6 +65,9 @@ which is the better choice when an app must not start on an empty database.
   The services here answer to them too, so a `DATABASE_URL` stays as it is.
 - **`${{project.X}}` and `${{environment.X}}` are filled in** with their values. Changing one later means
   changing it in each service.
+- **Build arguments and build secrets become variables**, as a build here gets every variable of its service
+  ([builds](builds.md)). The running app gets them too, which what comes over says for each secret. Where the app
+  has a variable of the same name with another value, the app's stays.
 
 ## What is not imported
 
@@ -74,7 +77,7 @@ What comes over names each of these on the service it belongs to:
 - Compose files kept in a repository: add those with **+ → Compose File**
 - applications from Bitbucket, Azure DevOps, SSH addresses or an uploaded folder: connect a repository after
   the import
-- build arguments and secrets, build stages, and files written in Dokploy
+- build stages, and files written in Dokploy
 - libSQL databases
 - domains for a path, redirects, and names and passwords in front of an app: **the app is open to anyone with
   its address**, so look at these before you deploy

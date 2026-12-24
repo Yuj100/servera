@@ -356,8 +356,8 @@
     "shmSize": null,
     "args": null,
     "command": null,
-    "buildArgs": "NPM_TOKEN=x",
-    "buildSecrets": null,
+    "buildArgs": "COMMIT=${{environment.LOG_LEVEL}}-1\nSHORT=other\nGREETING='hello # world'",
+    "buildSecrets": "NPM_TOKEN=npm-secret\nVAULTED=${{vault.X}}",
     "ports": [],
     "redirects": [],
     "security": [

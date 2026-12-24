@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -577,6 +578,7 @@ func (p *dkPlanner) application(id string, d dkService, envName string, env map[
 	d.source(&sp)
 	if cfg.Source.Type != model.SourceImage {
 		d.build(&sp)
+		p.buildVars(&sp, d, env)
 	}
 
 	cfg.Deploy.RestartPolicy = model.RestartAlways
@@ -711,8 +713,37 @@ func (d dkService) build(sp *ImportServicePlan) {
 	if d.PublishDir != "" && d.BuildType != "static" {
 		sp.warn("Dokploy served its folder " + d.PublishDir + " after the build: check that it starts a web server")
 	}
-	if strings.TrimSpace(d.BuildArgs+d.BuildSecrets) != "" {
-		sp.warn("Its build arguments and secrets stay on Dokploy: add the ones the build needs as variables")
+}
+
+// buildVars takes over what only the build gets on Dokploy. A build here gets every variable of its
+// service, so they become variables; one the app has already keeps the app's value.
+func (p *dkPlanner) buildVars(sp *ImportServicePlan, d dkService, env map[string]string) {
+	app, _ := dkFill(dkEnv(d.Env), p.project, env, false)
+	args, left := dkFill(dkEnv(d.BuildArgs), p.project, env, false)
+	secrets, leftToo := dkFill(dkEnv(d.BuildSecrets), p.project, env, false)
+	if left = append(left, leftToo...); len(left) > 0 {
+		sp.warn("Set by hand for the build, they lead to a vault or to nothing, or cannot be a variable: " + strings.Join(left, ", "))
+	}
+	var differ, exposed []string
+	add := func(vars map[string]string, secret bool) {
+		for _, key := range slices.Sorted(maps.Keys(vars)) {
+			if _, taken := sp.vars[key]; !taken {
+				sp.vars[key] = vars[key]
+				if app[key] = vars[key]; secret {
+					exposed = append(exposed, key)
+				}
+			} else if app[key] != vars[key] {
+				differ = append(differ, key)
+			}
+		}
+	}
+	add(secrets, true)
+	add(args, false)
+	if len(differ) > 0 {
+		sp.warn("Had another value while building, and has one for both here: " + strings.Join(differ, ", "))
+	}
+	if len(exposed) > 0 {
+		sp.warn("Only the build saw these secrets on Dokploy; here the running app gets them too: " + strings.Join(exposed, ", "))
 	}
 }
 

@@ -101,6 +101,7 @@ func TestDokployPlan(t *testing.T) {
 		"DATABASE_URL": "postgresql://shop:pg-secret@shop-postgres-a1b2c3:5432/shop",
 		"API_URL":      "http://shop-api-q7w8e9:4000", "LOG_LEVEL": "info", "SENTRY_DSN": "https://key@sentry.example.com/1",
 		"GREETING": "hello # world", "SHORT": "abc", "COPY": "${{GREETING}}", "PUBLIC_URL": "https://shop-web-k3x9a1-1-2-3-4.sslip.io/x",
+		"COMMIT": "info-1", "NPM_TOKEN": "npm-secret", // of the build
 	}; !maps.Equal(web.vars, want) {
 		t.Errorf("web's variables: %v", web.vars)
 	}
@@ -111,7 +112,7 @@ func TestDokployPlan(t *testing.T) {
 	if web.VolumeMount != "/app/uploads" || !slices.Equal(web.MoreVolumes, []string{"/app/cache"}) {
 		t.Errorf("web's volumes: %q %v", web.VolumeMount, web.MoreVolumes)
 	}
-	for _, part := range []string{"shop.example.test/old", "docker.sock", "/app/config.json", "user name and password", "Nixpacks", "build arguments"} {
+	for _, part := range []string{"shop.example.test/old", "docker.sock", "/app/config.json", "user name and password", "Nixpacks", "for both here: SHORT", "gets them too: NPM_TOKEN", "or cannot be a variable: VAULTED"} {
 		warns("web", part)
 	}
 	if !slices.Equal(web.Uses, []string{"app-api", "pg-main"}) {

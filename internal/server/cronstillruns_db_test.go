@@ -308,6 +308,15 @@ func TestCronRequestImageIsServeras(t *testing.T) {
 	if deps, err := f.s.store.ImagedDeployments(ctx); err != nil || len(deps) != 0 {
 		t.Errorf("%d images to look for updates of, %v", len(deps), err)
 	}
+	if entries, err := f.s.store.deploymentsOnTheirOwn(ctx, f.project.ID, f.env.ID, nil, 10); err != nil || len(entries) != 2 {
+		t.Errorf("activity: %+v, %v", entries, err)
+	} else {
+		for _, e := range entries {
+			if e.Deployment.Image != "" || e.Deployment.Source.Image != "" {
+				t.Errorf("Activity names the image that sends the request: %+v", e.Deployment)
+			}
+		}
+	}
 	f.exec(t, `UPDATE deployments SET config=jsonb_set(config, '{source}', '{"type":"image","image":"shop:1"}') WHERE id=$1`, f.old.ID)
 	if deps, err := f.s.store.ImagedDeployments(ctx); err != nil || len(deps) != 1 {
 		t.Errorf("of an image source: %d, %v", len(deps), err)

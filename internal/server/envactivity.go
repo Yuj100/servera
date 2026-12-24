@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // What happened in an environment and who did it (docs/design/experience.md, "Health"): changes
@@ -81,7 +83,7 @@ func (s *Server) environmentActivity(w http.ResponseWriter, r *http.Request) {
 // deploymentsOnTheirOwn are the deployments of an environment's services that no change set holds,
 // newest first. Each service's newest are read through its own index.
 func (s *Store) deploymentsOnTheirOwn(ctx context.Context, projectID, envID uuid.UUID, before *time.Time, limit int) ([]activityEntry, error) {
-	rows, err := s.db.Query(ctx, `SELECT d.id, d.service_id, s.name, d.status, d.status_detail, d.trigger, coalesce(nullif(u.name, ''), u.email, ''), d.source, d.image, d.created_at
+	rows, err := s.db.Query(ctx, `SELECT d.id, d.service_id, s.name, d.status, d.status_detail, d.trigger, coalesce(nullif(u.name, ''), u.email, ''), d.source, d.image, coalesce(d.config->'source'->>'type', ''), d.created_at
 		FROM services s
 		CROSS JOIN LATERAL (
 			SELECT * FROM deployments
@@ -98,11 +100,15 @@ func (s *Store) deploymentsOnTheirOwn(ctx context.Context, projectID, envID uuid
 		var d activityDeployment
 		var at time.Time
 		var source []byte
-		if err := r.Scan(&d.ID, &d.ServiceID, &d.Service, &d.Status, &d.StatusDetail, &d.Trigger, &d.Author, &source, &d.Image, &at); err != nil {
+		var kind string
+		if err := r.Scan(&d.ID, &d.ServiceID, &d.Service, &d.Status, &d.StatusDetail, &d.Trigger, &d.Author, &source, &d.Image, &kind, &at); err != nil {
 			return activityEntry{}, err
 		}
 		if err := json.Unmarshal(source, &d.Source); err != nil {
 			return activityEntry{}, err
+		}
+		if kind == model.SourceHTTP { // the image that sends a request is Servera's: nobody chose it
+			d.Image, d.Source.Image = "", ""
 		}
 		if d.Trigger == "push" {
 			d.Author = d.Source.AuthorName

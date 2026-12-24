@@ -47,6 +47,7 @@ var asked = map[string]any{
 	protocol.RequestVolumeRestore:     protocol.VolumeRestoreRequest{},
 	protocol.RequestBinlogShip:        protocol.BinlogShipRequest{},
 	protocol.RequestBinlogReplay:      protocol.BinlogReplayRequest{},
+	protocol.RequestBinlogSearch:      protocol.BinlogSearchRequest{},
 	protocol.RequestImageReceive:      protocol.ImageReceiveRequest{},
 	protocol.RequestImageSend:         protocol.ImageSendRequest{},
 	protocol.RequestShipWAL:           protocol.ShipWALRequest{},

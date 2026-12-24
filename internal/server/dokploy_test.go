@@ -426,6 +426,14 @@ func TestImportDokploy(t *testing.T) {
 	if code := call(mine, http.MethodGet, move, "", &m); code != http.StatusOK || m.Source != sourceDokploy || m.SourceURL != address || m.HasToken || m.RailwayProjectID != "" || m.SourceProjectID != "proj-shop" {
 		t.Errorf("the move: %d %+v", code, m)
 	}
+	// What the copy of the data looks for on Dokploy's server (ADR 0123).
+	found := map[string]string{}
+	for _, ms := range m.Environments[0].Services {
+		found[ms.Name] = strings.Join(append([]string{ms.Container, ms.Engine}, ms.Volumes...), " ")
+	}
+	if found["web"] != "shop-web-k3x9a1  /app/uploads /app/cache" || found["postgres-production"] != "shop-stats-p4q5r6/postgres postgres" || found["cache"] != "shop-cache-d4e5f6 redis" {
+		t.Errorf("copied from %q", found)
+	}
 	kept, err := store.ProjectMigration(ctx, res.Project.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -928,7 +928,15 @@ type ImportDBRequest struct {
 	Engine    string            `json:"engine"`
 	Container string            `json:"container"`
 	Env       map[string]string `json:"env"`
-	SourceURL string            `json:"sourceUrl"`
+	SourceURL string            `json:"sourceUrl,omitempty"`
+	// Upload is a dump that the control plane has received (dbengine.Dump), in place of SourceURL.
+	Upload *Upload `json:"upload,omitempty"`
+}
+
+// Upload is a file on the control plane, which the agent downloads for as long as the request runs.
+type Upload struct {
+	ID     string `json:"id"`
+	SHA256 string `json:"sha256"`
 }
 
 // ExecCaptureRequest runs a command in a running container with the given environment and
@@ -1561,6 +1569,9 @@ const FeatureExecWaits = "exec-waits"
 // and moves the home or takes it in (ADR 0115).
 const FeatureHome = "home"
 
+// FeatureUploads: the agent takes the data of a database or a volume from an Upload (ADR 0123).
+const FeatureUploads = "uploads"
+
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880
 
@@ -1607,6 +1618,8 @@ type VolumeRestoreRequest struct {
 	Location string      `json:"location"`
 	SHA256   string      `json:"sha256"`
 	Offsite  *OffsiteRef `json:"offsite,omitempty"`
+	// Upload is an archive that the control plane has received, in place of a backup's file.
+	Upload *Upload `json:"upload,omitempty"`
 }
 
 // BinlogShipRequest copies a MySQL or MariaDB database's closed binary log files into the node's

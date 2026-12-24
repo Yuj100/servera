@@ -25,6 +25,13 @@ identity provider.
   whose address it is when the inviter passes it on. The link in the invitation's email proves it now, and
   so do a code mailed there and a provider's sign-in.
 
+### Added
+
+- **Copy the data over from Dokploy.** A project moved from Dokploy has a **Copy the data** step on its map. It
+  makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
+  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted
+  ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+
 ### Fixed
 
 - Workspaces that a provider gives by its SCIM groups stay when somebody signs in and the provider sends no
@@ -35,6 +42,8 @@ identity provider.
 - Someone who joined with a link you sent them yourself does not see further invitations in the workspace
   menu: send them each link. Before an identity provider signs them in, they sign in with their password
   once and choose **Connect** in Settings → You.
+- A project you moved from Dokploy with v0.1.0-rc.51 has no **Copy the data** step: import it again to get one.
+- A server takes the data in only once its agent runs this version too.
 
 ## v0.1.0-rc.51 (2026-12-24)
 

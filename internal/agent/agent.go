@@ -263,7 +263,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome, protocol.FeatureUploads},
 	}); err != nil {
 		return err
 	}
@@ -687,7 +687,15 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestImportDB:
 		var p protocol.ImportDBRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.ImportDB(ctx, p)
+			if p.Upload == nil {
+				data, err = a.runtime.ImportDB(ctx, p)
+				break
+			}
+			var file string
+			if file, err = a.builder.fetchUpload(ctx, p.Upload.ID, p.Upload.SHA256, a.cfg.DataDir+"/backups"); err == nil {
+				data, err = a.runtime.LoadDump(ctx, file, p)
+				_ = os.Remove(file)
+			}
 		}
 	case protocol.RequestStartUpgrade:
 		var p protocol.StartUpgradeRequest
@@ -764,6 +772,14 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestVolumeRestore:
 		var p protocol.VolumeRestoreRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			if p.Upload != nil {
+				var file string
+				if file, err = a.builder.fetchUpload(ctx, p.Upload.ID, p.Upload.SHA256, a.cfg.DataDir+"/backups"); err != nil {
+					break
+				}
+				defer os.Remove(file)
+				p.Location, p.SHA256 = filepath.Base(file), p.Upload.SHA256
+			}
 			err = a.runtime.VolumeRestore(ctx, a.cfg.DataDir+"/backups", a.cfg.AgentImage, p)
 		}
 	case protocol.RequestBinlogShip:

@@ -50,6 +50,10 @@ export function toggled(set: ReadonlySet<string>, key: string): Set<string> {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
 
+/** An import brings no files; those on Dokploy are copied afterwards (ADR 0123). */
+const filesOf = (source: ImportPlan['source'], paths: string) =>
+  source === 'dokploy' ? `The files in ${paths} come with Copy the data, on the project’s map once it is here` : `The files in ${paths} stay on ${SOURCES[source].name}`
+
 export function whatComes(plan: ImportPlan, left: LeftOut): { services: Coming[]; databases: Coming[]; domains: ComingDomain[] } {
   const envs = plan.environments.filter((e) => !left.environments.has(e.sourceId))
   const seen = new Map<string, { plan: ImportServicePlan; in: string[]; remarks: Set<string>; uses: Set<string> }>()
@@ -68,7 +72,7 @@ export function whatComes(plan: ImportPlan, left: LeftOut): { services: Coming[]
     name: s.plan.name,
     plan: s.plan,
     only: s.in.length < envs.length ? s.in : [],
-    remarks: [...s.remarks, ...(s.plan.kind === 'app' && s.plan.volumeMount ? [`The files in ${names([s.plan.volumeMount, ...(s.plan.moreVolumes ?? [])])} stay on ${SOURCES[plan.source].name}`] : [])],
+    remarks: [...s.remarks, ...(s.plan.kind === 'app' && s.plan.volumeMount ? [filesOf(plan.source, names([s.plan.volumeMount, ...(s.plan.moreVolumes ?? [])]))] : [])],
     comes: comes(id),
     usedBy: [...seen].filter(([other, o]) => other !== id && comes(other) && o.uses.has(id)).map(([, o]) => o.plan.name),
   }))

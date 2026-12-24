@@ -609,6 +609,7 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 		sp.vars["POSTGRES_INITDB_ARGS"] = pgInitDBArgs(cs.Version, "en_US.UTF-8")
 	}
 	sp.alias(d.AppName)
+	sp.container = d.AppName
 	if d.Command != "" || len(d.Args) > 0 {
 		sp.warn("Its own command stays on Dokploy: it starts with Servera's settings")
 	}
@@ -627,6 +628,7 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 func (p *dkPlanner) application(id string, d dkService, envName string, env map[string]string) ImportServicePlan {
 	sp := p.begin(id, "app", d, envName, env)
 	sp.alias(d.AppName)
+	sp.container = d.AppName
 	cfg := &sp.Config
 	d.source(&sp)
 	if cfg.Source.Type != model.SourceImage {
@@ -1067,7 +1069,7 @@ func (p *dkPlanner) composeServices(id string, d dkService, plan compose.Plan) (
 			continue
 		}
 		sp := ImportServicePlan{SourceID: id + "/" + cs.Name, Name: ns.Name, Kind: ns.Kind, Template: ns.Template, Config: ns.Config,
-			CustomDomains: []string{}, Warnings: []string{}, VolumeMount: ns.VolumeMount, MoreVolumes: ns.MoreVolumes, vars: ns.Variables}
+			CustomDomains: []string{}, Warnings: []string{}, VolumeMount: ns.VolumeMount, MoreVolumes: ns.MoreVolumes, vars: ns.Variables, container: d.AppName + "/" + cs.Name}
 		if sp.vars == nil {
 			sp.vars = map[string]string{}
 		}

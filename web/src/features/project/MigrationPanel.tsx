@@ -15,7 +15,8 @@ import { duration, relativeTime } from '@/lib/format'
 import { useMigration } from '@/lib/queries'
 import type { CanvasService, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
-import { canMoveBack, copies, copiedDatabases, customDomains, envOf, health, leftByHand, readMove, rememberStepsOpen, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
+import { CommandDialog } from './CommandDialog'
+import { canMoveBack, copies, customDomains, envOf, health, leftByHand, readMove, rememberStepsOpen, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
 import { CopyQuestion, FinishQuestion, MoveBackQuestion } from './MoveQuestions'
 import { SwitchDialog } from './SwitchDialog'
 import { useCopyData, useMoveRights } from './useMove'
@@ -77,7 +78,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
       <>
         <ProxyOff env={env} environment={environment} services={services} />
         <p>
-          {m.source === 'dokploy' && 'Copy the data with a dump and point the domains here yourself. '}
+          {m.source === 'dokploy' && domains.length > 0 && 'Point the domains here yourself. '}
           Once {m.environments.length > 1 ? 'every environment' : 'everything'} works here, remove <Ext href={there}>{m.sourceProjectName}</Ext> on {from}
           {m.source === 'railway' && ' so that it stops billing'}
         </p>
@@ -105,7 +106,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
         Switch Now…
       </MenuItem>
     ),
-    rights.manages && !acting && !switched && copiedDatabases(env).length > 0 && now.id !== 'data' && (
+    rights.manages && !acting && !switched && copies(env).length > 0 && now.id !== 'data' && (
       <MenuItem key="copy" icon={<DatabaseZap />} onSelect={ask('copy')}>
         Copy the Data Again…
       </MenuItem>
@@ -189,7 +190,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
       </Unfold>
 
       <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} leads={domains.length > 0} />
-      <CopyQuestion {...about} {...question('copy')} />
+      {m.source === 'dokploy' ? <CommandDialog {...question('copy')} projectId={projectId} env={env} /> : <CopyQuestion {...about} {...question('copy')} />}
       <MoveBackQuestion {...about} {...question('back')} />
       <FinishQuestion {...about} {...question('finish')} elsewhere={domains.flatMap((d) => (d.here ? [] : [d.hostname]))} />
     </section>
@@ -297,8 +298,9 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
   const failed = all.filter((d) => d.state === 'failed')
   const running = all.some((d) => d.state === 'running')
   const copy = useCopyData(projectId, env, onStarted)
-  // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
-  const start = () => (m.hasToken ? copy.mutate({ only: failed.map((d) => d.serviceId) }) : onAsk())
+  // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for. From
+  // Dokploy a person runs a command.
+  const start = () => (m.hasToken && m.source === 'railway' ? copy.mutate({ only: failed.map((d) => d.serviceId) }) : onAsk())
   // Of many, those that are here already need one line together.
   const here = all.filter((d) => d.state === 'done').length
   const together = all.length > 5 && here > 1
@@ -311,7 +313,7 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
         <ul>
           {all.filter((d) => !together || d.state !== 'done').map((d) => (
             <Part
-              key={d.serviceId}
+              key={d.id}
               name={d.name}
               state={partState[d.state]}
               tone={partTone(d.state)}
@@ -326,7 +328,7 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
       {manages && !running && (
         <Actions>
           <Button size="sm" variant="primary" loading={copy.isPending} onClick={start}>
-            {failed.length > 0 ? 'Try Again' : 'Copy'}
+            {(failed.length > 0 ? 'Try Again' : 'Copy') + (m.source === 'dokploy' ? '…' : '')}
           </Button>
         </Actions>
       )}

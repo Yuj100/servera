@@ -2137,6 +2137,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectID}/migration/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. */
+        post: operations["postMigrationCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectID}/migration/copy": {
         parameters: {
             query?: never;
@@ -7278,11 +7295,23 @@ export interface components {
             /** @description Where the source answers, for one that runs at an address of its own (Dokploy). */
             sourceUrl?: string;
         };
+        MigrationCommand: {
+            /** @description Runs once, as root on the server that Dokploy runs on. */
+            command: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        MigrationCommandRequest: {
+            /** @description The services whose data is copied; all of them when empty. */
+            serviceIds?: string[];
+        };
         MigrationCopy: {
             counts: components["schemas"]["ImportCount"][] | null;
             error?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** @description Where the volume is mounted whose files these are; empty for a database. */
+            path?: string;
             /** Format: uuid */
             serviceId: string;
             /** Format: date-time */
@@ -7306,6 +7335,7 @@ export interface components {
             sourceId: string;
         };
         MigrationService: {
+            container?: string;
             /** @enum {string} */
             engine?: "postgres" | "mysql" | "mongo" | "redis";
             /** @enum {string} */
@@ -7315,6 +7345,7 @@ export interface components {
             /** Format: uuid */
             serviceId: string;
             sourceId: string;
+            volumes?: string[];
         };
         MirrorStats: {
             deleted: number;
@@ -14546,6 +14577,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Migration"] | null;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    postMigrationCommand: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MigrationCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationCommand"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {

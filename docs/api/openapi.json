@@ -6497,6 +6497,76 @@
         "x-servera-access": "viewer"
       }
     },
+    "/projects/{projectID}/migration/command": {
+      "post": {
+        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour.",
+        "operationId": "postMigrationCommand",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCommand"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin",
+        "x-servera-asks": true
+      }
+    },
     "/projects/{projectID}/migration/copy": {
       "post": {
         "description": "Copies one database or every database in the environment from Railway. Returns 409 once traffic has moved to Servera.",
@@ -25162,6 +25232,36 @@
         ],
         "type": "object"
       },
+      "MigrationCommand": {
+        "properties": {
+          "command": {
+            "description": "Runs once, as root on the server that Dokploy runs on.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MigrationCommandRequest": {
+        "properties": {
+          "serviceIds": {
+            "description": "The services whose data is copied; all of them when empty.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "MigrationCopy": {
         "properties": {
           "counts": {
@@ -25178,6 +25278,10 @@
           },
           "finishedAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the volume is mounted whose files these are; empty for a database.",
             "type": "string"
           },
           "serviceId": {
@@ -25259,6 +25363,9 @@
       },
       "MigrationService": {
         "properties": {
+          "container": {
+            "type": "string"
+          },
           "engine": {
             "enum": [
               "postgres",
@@ -25287,6 +25394,12 @@
           },
           "sourceId": {
             "type": "string"
+          },
+          "volumes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [

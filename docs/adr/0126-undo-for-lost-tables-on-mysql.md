@@ -74,4 +74,8 @@ holds, and that MySQL commits before and after every statement that changes a ta
 - A table that is filled is written twice, and all that is written goes into the binary log, which is copied: room
   for six times its size is asked for, and for three times that of a table that is made again.
 - `TestUndoOnMySQL` and the other tests whose names end in `OnMySQL` run all of it against two real servers when
-  `SERVERA_TEST_MYSQL` names them.
+  `SERVERA_TEST_MYSQL` names them. They pass on MySQL 8.0, 8.4, 9.6 and 9.7 and on MariaDB 10.4, 10.11, 11.4, 11.8
+  and 12.3.
+- The tests have no agent. `scripts/undo-tables-mysql-test.sh` runs against the dev stack, where one replays the log
+  up to the position: a row written right before the `DROP` is in the copy, the one right after it is not. It passes
+  on every version Servera offers: MySQL 8.4 and 9.7, MariaDB 10.11, 11.4, 11.8 and 12.3.

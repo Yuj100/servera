@@ -26,8 +26,9 @@ import (
 
 // myPair is two real servers, the live one and the one its copy is made on, that a test talks to in the
 // agent's place. SERVERA_TEST_MYSQL has their addresses, "127.0.0.1 127.0.0.2": root with MYSQL_PWD,
-// the binary log on in ROW format, and the clients of that version (bash too) in the PATH. The addresses
-// have to differ: the scripts know no ports.
+// the binary log on in ROW format, and the clients of that version (bash too) in the PATH, of which MySQL's
+// own image lacks mysqlbinlog. The addresses have to differ: the scripts know no ports. The live one's data
+// has to be readable here under its own path.
 type myPair struct {
 	*keptFixture
 	template   string

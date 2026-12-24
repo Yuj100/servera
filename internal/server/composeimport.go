@@ -550,6 +550,7 @@ func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewSer
 		for _, setting := range cs.Settings {
 			cfg.Deploy.StartCommand += " -c " + setting
 		}
+		cfg.Deploy.Resources, cfg.Deploy.ShmSizeMB = model.Resources{CPUs: cs.CPUs, MemoryMB: cs.MemoryMB}, cs.ShmSizeMB
 		ns.Config, ns.Variables = cfg, databaseVariables(t.Key, cs.Slug, vars, cs.Variables)
 		return ns, ns.Config.Validate()
 	}

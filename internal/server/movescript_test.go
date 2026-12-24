@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -121,6 +122,10 @@ func TestMoveScriptTriesAgain(t *testing.T) {
 // A command that is broken off says so, for the item under way only, and leaves nothing behind.
 func TestMoveScriptBrokenOff(t *testing.T) {
 	t.Parallel()
+	// Tests that a script started with & ignore SIGINT, and bash cannot trap what it was started without.
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGINT)
+	t.Cleanup(func() { signal.Stop(c) })
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT} {
 		t.Run(sig.String(), func(t *testing.T) {
 			t.Parallel()

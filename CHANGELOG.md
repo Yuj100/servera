@@ -19,8 +19,8 @@ How to write an entry:
 
 ### Security
 
-Update soon if people you do not fully trust are members of a project with a database. Thank you to the
-person who reported it!
+Update soon if people you do not fully trust are members of a project with a database. Reported by
+Ugur Celik (@ucsurf). Thank you!
 
 - **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
   without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its

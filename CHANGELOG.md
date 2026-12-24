@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **A menu for each project.** A right-click on a project's card, or a finger held on it, opens the project, here
+  or in a new tab, adds it to the favorites or goes to its settings, and its owner can delete it.
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

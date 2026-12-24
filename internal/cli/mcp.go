@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1251,8 +1252,8 @@ func NewMCPServer() *mcp.Server {
 	type searchIn struct {
 		Query string `json:"query,omitempty"`
 	}
-	// allTemplates are the database templates and the app templates (an app with its databases),
-	// each marked with its kind.
+	// allTemplates are the saved projects, the app templates (an app with its databases) and the
+	// database templates, each marked with its kind.
 	allTemplates := func(ctx context.Context, cl *Client) ([]map[string]any, error) {
 		var ts, stacks []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/templates", nil, &ts); err != nil {
@@ -1268,9 +1269,17 @@ func NewMCPServer() *mcp.Server {
 			delete(st, "mark")
 			st["kind"] = "app"
 		}
-		return append(stacks, ts...), nil
+		saved, err := savedTemplates(ctx, cl)
+		if err != nil {
+			return nil, err
+		}
+		out := []map[string]any{}
+		for _, t := range saved {
+			out = append(out, map[string]any{"kind": "saved", "key": t.ID, "name": t.Name, "description": t.Description, "services": t.Services, "asks": t.Asks, "workspaceId": t.WorkspaceID})
+		}
+		return append(append(out, stacks...), ts...), nil
 	}
-	tool(s, "search-templates", "Search one-click templates: apps with their databases (kind app: n8n, Uptime Kuma, Umami…) and databases (kind database).", func(ctx context.Context, in searchIn) (any, error) {
+	tool(s, "search-templates", "Search one-click templates: projects the workspace saved as templates (kind saved), apps with their databases (kind app: n8n, Uptime Kuma, Umami…) and databases (kind database).", func(ctx context.Context, in searchIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
@@ -1291,9 +1300,9 @@ func NewMCPServer() *mcp.Server {
 	}, readOnly)
 
 	type tmplIn struct {
-		Template string `json:"template" jsonschema:"Template key"`
+		Template string `json:"template" jsonschema:"Template key, or the name of a saved one"`
 	}
-	tool(s, "describe-template", "Details of a template: an app's services and license, or a database's image, variables and volumes.", func(ctx context.Context, in tmplIn) (any, error) {
+	tool(s, "describe-template", "Details of a template: a saved project's services and the values it asks for, an app's services and license, or a database's image, variables and volumes.", func(ctx context.Context, in tmplIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
@@ -1312,9 +1321,10 @@ func NewMCPServer() *mcp.Server {
 
 	type deployTmplIn struct {
 		projectIn
-		Template string `json:"template" jsonschema:"Template key, e.g. n8n or postgres"`
-		Name     string `json:"name,omitempty"`
-		Server   string `json:"server,omitempty" jsonschema:"Server its services run on from the start, by name or ID (list-nodes), such as the person's Mac; otherwise Servera picks"`
+		Template string            `json:"template" jsonschema:"Template key, e.g. n8n or postgres, or the name or key of a saved one"`
+		Name     string            `json:"name,omitempty" jsonschema:"Name of a new database"`
+		Answers  map[string]string `json:"answers,omitempty" jsonschema:"For a saved template, the values it asks for, by the id of each (describe-template). An empty one is set later."`
+		Server   string            `json:"server,omitempty" jsonschema:"Server its services run on from the start, by name or ID (list-nodes), such as the person's Mac; otherwise Servera picks"`
 	}
 	type composeIn struct {
 		projectIn
@@ -1344,7 +1354,7 @@ func NewMCPServer() *mcp.Server {
 		return created, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/compose", body, &created)
 	})
 
-	tool(s, "deploy-template", "Provision a template into a project: an app template (kind app) creates the app with its databases, wired, with new secrets and a domain; a database template one database.", func(ctx context.Context, in deployTmplIn) (any, error) {
+	tool(s, "deploy-template", "Provision a template into a project: an app template (kind app) creates the app with its databases, wired, with new secrets and a domain; a database template one database; a saved template (kind saved) the services of the project it was saved from. Ask the person for the values a saved one asks for; never make them up.", func(ctx context.Context, in deployTmplIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
@@ -1363,10 +1373,56 @@ func NewMCPServer() *mcp.Server {
 				return created, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+st.Key, body, &created)
 			}
 		}
+		var databases []struct{ Key string }
+		if err := tg.client.Do(ctx, http.MethodGet, "/templates", nil, &databases); err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(databases, func(d struct{ Key string }) bool { return d.Key == templateKey(in.Template) }) {
+			saved, err := savedFor(ctx, tg, in.Template)
+			if err != nil {
+				return nil, err
+			}
+			if saved != nil {
+				answers, missing, err := saved.answers(in.Answers)
+				if err != nil {
+					return nil, err
+				}
+				if len(missing) > 0 {
+					return nil, fmt.Errorf("%s asks for %s: ask the person for them and pass them in answers; an empty one can be set later", saved.Name, asked(missing))
+				}
+				return saved.use(ctx, tg, answers, in.Server)
+			}
+		}
 		body["template"], body["name"], body["deploy"] = templateKey(in.Template), in.Name, true
 		var sv Service
 		return sv, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services"+tg.envQ(), body, &sv)
 	})
+
+	type saveTmplIn struct {
+		projectIn
+		Name        string            `json:"name,omitempty" jsonschema:"Name of the template; the project's when left out"`
+		Description string            `json:"description,omitempty"`
+		Values      map[string]string `json:"values,omitempty" jsonschema:"What to do with a value, by VARIABLE or service.VARIABLE: keep, generate (a new one each time) or ask (each time). The rest as dryRun suggests; a secret cannot be kept."`
+		DryRun      bool              `json:"dryRun,omitempty" jsonschema:"Return what would become of each value without saving anything"`
+	}
+	tool(s, "save-template", "Save a project as a template of its workspace: its services with their settings, without their data. Secrets are never saved; the other values are. Run with dryRun first, and choose ask or generate for a kept value that is a secret after all.", func(ctx context.Context, in saveTmplIn) (any, error) {
+		tg, err := resolve(ctx, in.flags(), false)
+		if err != nil {
+			return nil, err
+		}
+		ds, err := decisions(ctx, tg, in.Values)
+		if err != nil || in.DryRun {
+			return ds, err
+		}
+		return saveTemplate(ctx, tg, in.Name, in.Description, ds)
+	})
+	tool(s, "delete-template", "Delete a saved template. It cannot be put back; projects made from it stay as they are.", func(ctx context.Context, in tmplIn) (any, error) {
+		t, err := deleteSaved(ctx, in.Template, func(savedTemplate) error { return nil })
+		if err != nil {
+			return nil, err
+		}
+		return "Deleted the template " + t.Name, nil
+	}, destructive)
 
 	registerDatabaseTools(s)
 	registerLossTools(s)

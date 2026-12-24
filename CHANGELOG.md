@@ -20,7 +20,8 @@ How to write an entry:
 - **A project saved as a template.** *Save as Template…* in a project's settings saves its services,
   settings, databases and references for everyone in the workspace; it then stands under **+ → Template**.
   Secrets are never saved: each new project gets its own, or is asked for them. Data and custom domains
-  are left out ([guide](docs/guides/project-templates.md)).
+  are left out. Also `servera templates save`, `servera add -t` and the MCP server's `save-template`
+  ([guide](docs/guides/project-templates.md)).
 
 ## v0.1.0-rc.50 (2026-12-24)
 

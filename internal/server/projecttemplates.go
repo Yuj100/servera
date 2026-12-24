@@ -227,7 +227,7 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 				r.db = v.Key == passwordVariable(engineOf(sv.Template))
 				if t, ok := templateByKey(sv.Template); ok {
 					_, r.given = t.variables(sv.Slug)[v.Key]
-					r.given = r.given || v.Key == "POSTGRES_INITDB_ARGS"
+					r.given = r.given || t.Key == "postgres" && (v.Key == "PGDATA" || v.Key == "POSTGRES_INITDB_ARGS")
 				}
 			}
 		}

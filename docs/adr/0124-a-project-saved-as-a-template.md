@@ -58,5 +58,6 @@ stands under **+ → Template** before the built-in ones.
   variable belongs, goes into the template. Whoever can use the template could read it in the project too.
 - A secret in a variable whose name and value do not tell is offered to be kept, and shown to the admin
   who saves it.
-- The CLI, the MCP server and the apps for iPhone and Mac do not list saved templates yet; the API has
-  what they need.
+- The CLI and the MCP server save, list, add and delete them too. Of two templates with one name, a
+  built-in one goes first there, so that a script does not change its meaning when somebody saves one.
+- The apps for iPhone and Mac do not list saved templates; the API has what they need.

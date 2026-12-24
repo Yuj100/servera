@@ -28,6 +28,23 @@ first; one left empty can be set later in the service's variables.
 Every new project has its own passwords and its own generated domains. Values that named the old
 project's domains lead to the new one's.
 
+## From the CLI and for agents
+
+```bash
+servera templates save Shop              # shows what becomes of each value, then asks
+servera templates save Shop --ask LOG_LEVEL --generate api.SIGNING_KEY -y
+servera add -t Shop                      # asks for what the template was saved without
+servera add -t Shop -v STRIPE_API_KEY=… -v api.REGION=eu   # in a script
+servera templates delete Shop
+```
+
+`--keep`, `--generate` and `--ask` take a variable (`LOG_LEVEL`, in every service) or one of a service
+(`api.LOG_LEVEL`); the rest is as suggested. `-v NAME=` leaves a value to be set later. If a built-in
+template has the same name, `servera templates` shows the ID to add yours with.
+
+Agents have `save-template`, `deploy-template` and `delete-template` in the [MCP server](mcp.md). They
+need an API token of yours that is not limited to one project, and deleting waits for your yes in Servera.
+
 ## What is in it
 
 | Saved | Left out |

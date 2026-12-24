@@ -175,6 +175,7 @@ export function useWorld({
       return create.compose(app?.name ?? 'compose', content, answers(plan.variables, {}))
     },
     railway: () => navigate({ to: '/import/railway' }).then(done),
+    dokploy: () => navigate({ to: '/import/dokploy' }).then(done),
     copyPrompt: async (wish) => {
       try {
         await navigator.clipboard.writeText(agentPrompt(wish, window.location.origin, projectName))

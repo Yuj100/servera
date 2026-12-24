@@ -14,9 +14,12 @@ import (
 )
 
 // Where a project can come from: migrations.source, and a plan's.
-const sourceRailway = "railway"
+const (
+	sourceRailway = "railway"
+	sourceDokploy = "dokploy"
+)
 
-var sourceNames = map[string]string{sourceRailway: "Railway"}
+var sourceNames = map[string]string{sourceRailway: "Railway", sourceDokploy: "Dokploy"}
 
 // A move from Railway (ADR 0025). Importing a project creates it; it remembers which Railway
 // environment and service each Servera one came from, so the data can be copied again and the
@@ -25,7 +28,8 @@ var sourceNames = map[string]string{sourceRailway: "Railway"}
 type Migration struct {
 	ID                 uuid.UUID      `json:"id"`
 	ProjectID          uuid.UUID      `json:"projectId"`
-	Source             string         `json:"source" enum:"railway"`
+	Source             string         `json:"source" enum:"railway,dokploy"`
+	SourceURL          string         `json:"sourceUrl,omitempty" description:"Where the source answers, for one that runs at an address of its own (Dokploy)."`
 	SourceProjectID    string         `json:"sourceProjectId"`
 	SourceProjectName  string         `json:"sourceProjectName"`
 	RailwayProjectID   string         `json:"railwayProjectId,omitempty" description:"The same as sourceProjectId, for a project from Railway."`
@@ -127,19 +131,19 @@ func (e *MigrationEnv) copy(serviceID uuid.UUID) *MigrationCopy {
 	return &e.Copies[len(e.Copies)-1]
 }
 
-var errNoMigration = errors.New("this project was not imported from Railway")
+var errNoMigration = errors.New("this project was not imported from Railway or Dokploy")
 
 // ---- store ----------------------------------------------------------------------------------------
 
 func tokenAAD(id uuid.UUID) []byte { return append(id[:], []byte("railway-token")...) }
 
-const migrationColumns = `id, project_id, source, railway_project_id, railway_project_name, token_enc IS NOT NULL, doc,
+const migrationColumns = `id, project_id, source, source_url, railway_project_id, railway_project_name, token_enc IS NOT NULL, doc,
 	created_by, created_at, finished_at`
 
 func scanMigration(row pgx.Row) (*Migration, error) {
 	m := &Migration{}
 	var doc []byte
-	if err := row.Scan(&m.ID, &m.ProjectID, &m.Source, &m.SourceProjectID, &m.SourceProjectName, &m.HasToken, &doc,
+	if err := row.Scan(&m.ID, &m.ProjectID, &m.Source, &m.SourceURL, &m.SourceProjectID, &m.SourceProjectName, &m.HasToken, &doc,
 		&m.createdBy, &m.CreatedAt, &m.FinishedAt); err != nil {
 		return nil, mapErr(err)
 	}
@@ -184,9 +188,9 @@ func (s *Store) CreateMigration(ctx context.Context, m *Migration, token string)
 		enc = s.box.Seal([]byte(token), tokenAAD(m.ID))
 		m.HasToken = true
 	}
-	return s.db.QueryRow(ctx, `INSERT INTO migrations (id, project_id, source, railway_project_id, railway_project_name, token_enc, doc, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING created_at`,
-		m.ID, m.ProjectID, m.Source, m.SourceProjectID, m.SourceProjectName, enc, doc, m.createdBy).Scan(&m.CreatedAt)
+	return s.db.QueryRow(ctx, `INSERT INTO migrations (id, project_id, source, railway_project_id, railway_project_name, token_enc, doc, created_by, source_url)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING created_at`,
+		m.ID, m.ProjectID, m.Source, m.SourceProjectID, m.SourceProjectName, enc, doc, m.createdBy, m.SourceURL).Scan(&m.CreatedAt)
 }
 
 func (s *Store) ProjectMigration(ctx context.Context, projectID uuid.UUID) (*Migration, error) {

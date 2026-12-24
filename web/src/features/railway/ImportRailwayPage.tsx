@@ -20,7 +20,7 @@ import { arrive, staying } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
-import { api, errorMessage } from '@/lib/api'
+import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { dnsState } from '@/lib/domainState'
 import { pluralize } from '@/lib/format'
@@ -29,30 +29,36 @@ import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { githubQuery, keys, useIsAdmin } from '@/lib/queries'
 import type { ImportPlan, RailwayProject } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
-import { TokenField } from './TokenField'
+import { SOURCES, type Login, type Source } from './sources'
+import { AddressField, TokenField } from './TokenField'
 import { chosen, names, nothingLeftOut, toggled, whatComes, type Coming, type LeftOut } from './whatComes'
 
 /** Lists longer than this get what a long list needs: a search, a way to start from nothing. */
 const LONG = 10
 
+export const ImportRailwayPage = () => <ImportPage from={SOURCES.railway} />
+export const ImportDokployPage = () => <ImportPage from={SOURCES.dokploy} />
+
 /**
- * Moving from Railway, one question at a time: the token, the project, what of it comes over. Each
- * is an entry of the browser's history, so Back asks the one before. Railway is only read, and
- * nothing is made here until Import.
+ * Moving from another platform, one question at a time: what reads it, the project, what of it comes
+ * over. Each is an entry of the browser's history, so Back asks the one before. The platform is only
+ * read, and nothing is made here until Import.
  */
-export function ImportRailwayPage() {
+function ImportPage({ from }: { from: Source }) {
   const { step } = useSearch({ strict: false }) as { step?: 'project' | 'review' }
   const mayAdd = useMayAdd()
+  const isAdmin = useIsAdmin()
+  const dokploy = from === SOURCES.dokploy
   const navigate = useNavigate()
   const router = useRouter()
   const qc = useQueryClient()
 
-  const [token, setToken] = useState('')
+  const [login, setLogin] = useState<Login>({ token: '', url: '' })
   const [project, setProject] = useState<RailwayProject>()
   const [left, setLeft] = useState<LeftOut>(() => nothingLeftOut(undefined))
   const [copyData, setCopyData] = useState(true)
 
-  const ask = (next: 'project' | 'review') => void navigate({ to: '/import/railway', search: { step: next } })
+  const ask = (next: 'project' | 'review') => void navigate({ to: from.path, search: { step: next } })
   const choose = (p: RailwayProject) => {
     if (p.id !== project?.id) {
       setProject(p)
@@ -61,11 +67,11 @@ export function ImportRailwayPage() {
     ask('review')
   }
   const list = useMutation({
-    mutationFn: (t: string) => api.railwayProjects(t),
+    mutationFn: (l: Login) => from.projects(l),
     // The question shows a failure itself.
     meta: { silent: true },
     onSuccess: (ps) => {
-      qc.removeQueries({ queryKey: planKey() })
+      qc.removeQueries({ queryKey: planKey(from) })
       if (ps.length === 1) choose(ps[0])
       else if (ps.length > 0) ask('project')
     },
@@ -76,14 +82,19 @@ export function ImportRailwayPage() {
   // The answers are kept nowhere: a page opened in the middle starts at its first question.
   const lost = !!step && at === 'token'
   useEffect(() => {
-    if (lost) void navigate({ to: '/import/railway', search: {}, replace: true })
-  }, [lost, navigate])
+    if (lost) void navigate({ to: from.path, search: {}, replace: true })
+  }, [lost, navigate, from.path])
 
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  const change = (l: Partial<Login>) => {
+    setLogin((was) => ({ ...was, ...l }))
+    list.reset()
+  }
   const back = () => router.history.back()
   const toAdd = () => void navigate({ to: '/new' })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
-    if (at === 'token') return void (!token && toAdd())
+    if (at === 'token') return void (!login.token && !login.url && toAdd())
     if (!isTypingTarget(e.target)) back()
   })
   useEffect(() => {
@@ -91,33 +102,32 @@ export function ImportRailwayPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!mayAdd) {
+  if (!mayAdd || (dokploy && !isAdmin)) {
     return (
       <Page width="wide">
-        <h1 className="sr-only">Move from Railway</h1>
-        <OnlyLooking />
+        <h1 className="sr-only">Move from {from.name}</h1>
+        {mayAdd ? <p className="px-6 py-10 text-center text-lead text-balance text-fg-muted">Only an administrator of this Servera can move a project from Dokploy</p> : <OnlyLooking />}
       </Page>
     )
   }
   if (at === 'review') {
-    return <Review key={project!.id} token={token} project={project!} left={left} onLeave={setLeft} copyData={copyData} onCopyData={setCopyData} onBack={back} />
+    return <Review key={project!.id} from={from} login={login} project={project!} left={left} onLeave={setLeft} copyData={copyData} onCopyData={setCopyData} onBack={back} />
   }
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
   return (
-    <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow onBack={toAdd}>
+    <Question title={`Move from ${from.name}`} line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <Form
         className="flex flex-col gap-6"
-        onSend={() => list.mutate(token.trim())}
+        onSend={() => list.mutate({ token: login.token.trim(), url: login.url.trim() })}
       >
+        {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} autoFocus={!coarse} />}
         <TokenField
-          value={token}
-          onChange={(v) => {
-            setToken(v)
-            list.reset()
-          }}
-          error={list.error ? errorMessage(list.error) : projects?.length === 0 ? 'This token sees no projects: choose their workspace when you create one' : undefined}
-          note="Kept encrypted, and forgotten when the move is finished"
-          autoFocus={!window.matchMedia('(pointer: coarse)').matches}
+          {...(dokploy && { label: 'API key', create: '', wants: 'Paste the key' })}
+          value={login.token}
+          onChange={(token) => change({ token })}
+          error={list.error ? errorMessage(list.error) : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
+          note={dokploy ? 'From your profile in Dokploy. Kept encrypted, and forgotten when the move is finished' : 'Kept encrypted, and forgotten when the move is finished'}
+          autoFocus={!dokploy && !coarse}
         />
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending}>
           Continue
@@ -201,10 +211,11 @@ function Projects({ projects, onBack, onChoose }: { projects: RailwayProject[]; 
 }
 
 /** The plan of one project, without its token: a key is kept, and shown to tools. */
-const planKey = (projectId?: string) => ['railway-plan', ...(projectId ? [projectId] : [])]
+const planKey = (from: Source, projectId?: string) => ['import-plan', from.name, ...(projectId ? [projectId] : [])]
 
 function Review({
-  token,
+  from,
+  login,
   project,
   left,
   onLeave,
@@ -212,7 +223,8 @@ function Review({
   onCopyData,
   onBack,
 }: {
-  token: string
+  from: Source
+  login: Login
   project: RailwayProject
   left: LeftOut
   onLeave: Dispatch<SetStateAction<LeftOut>>
@@ -224,15 +236,15 @@ function Review({
   const navigate = useNavigate()
   const qc = useQueryClient()
   const plan = useQuery({
-    queryKey: planKey(project.id),
-    queryFn: () => api.railwayPlan({ token, projectId: project.id }),
+    queryKey: planKey(from, project.id),
+    queryFn: () => from.plan(login, project.id),
     retry: false,
     staleTime: 60_000,
   })
   const { history } = useRouter()
   const run = useMutation({
     mutationFn: (deploy: boolean) =>
-      api.railwayImport({ token, projectId: project.id, ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
+      from.run(login, project.id, { ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
     onMutate: () => staying(history),
     onSuccess: (res, _, here) => {
       // What went wrong while it was made was not in the plan.
@@ -256,6 +268,7 @@ function Review({
   const copies = databases.some((d) => d.comes && d.plan.dataCopy)
   // Known before the plan is read; the main one first, as the plan has them.
   const environments = [...project.environments].sort((a, b) => Number(b.name === 'production') - Number(a.name === 'production'))
+  const notes = plan.data?.environments.filter((e) => !left.environments.has(e.sourceId)).flatMap((e) => e.notes ?? []) ?? []
   const leave = (what: keyof LeftOut, key: string) => onLeave((l) => ({ ...l, [what]: toggled(l[what], key) }))
 
   return (
@@ -315,6 +328,7 @@ function Review({
                 {databases.map((s) => (
                   <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
                 ))}
+                {from === SOURCES.dokploy && <Row title="They start empty" note="Copy their data with a dump before you switch" />}
                 {databases.some((d) => d.plan.dataCopy) && (
                   <Row title="Copy the data" note={copyData ? 'Opens each to the internet, behind its password, until it is copied' : 'The databases start empty'}>
                     <Switch checked={copyData && copies} disabled={!copies} onChange={onCopyData} label="Copy the data" />
@@ -333,6 +347,13 @@ function Review({
                     title={d.hostname}
                     value={d.taken ? 'On this Servera already' : dnsState(d.state, d.provider).label}
                   />
+                ))}
+              </Group>
+            )}
+            {notes.length > 0 && (
+              <Group title="To Look At">
+                {[...new Set(notes)].map((n) => (
+                  <Row key={n} title={n} whole />
                 ))}
               </Group>
             )}

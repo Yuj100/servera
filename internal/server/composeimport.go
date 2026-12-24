@@ -30,6 +30,11 @@ type composeRequest struct {
 	Values    map[string]string        `json:"values,omitempty" description:"Values for the file's variables."`
 	Choices   map[string]composeChoice `json:"choices,omitempty" description:"Overrides by Compose service name."`
 	ProjectID *uuid.UUID               `json:"projectId,omitempty" description:"For a preview, the project where the services' names must be available."`
+
+	// suffix is added to a name that is taken, instead of a number; containersOnly makes no bucket of
+	// an S3 server. Both are for the import from Dokploy.
+	suffix         string
+	containersOnly bool
 }
 
 type composeChoice struct {
@@ -124,6 +129,10 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 				base = "service"
 			}
 			sl := base
+			if taken[sl] && in.suffix != "" {
+				base += "-" + in.suffix
+				sl = base
+			}
 			for i := 2; taken[sl]; i++ {
 				sl = fmt.Sprintf("%s-%d", base, i)
 			}
@@ -131,7 +140,7 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 			return sl
 		},
 		Unmanaged: unmanaged,
-		Buckets:   s.storageEnabled(),
+		Buckets:   !in.containersOnly && s.storageEnabled(),
 	})
 	if err != nil {
 		if errors.Is(err, compose.ErrInvalid) {

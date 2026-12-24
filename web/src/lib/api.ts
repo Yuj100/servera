@@ -867,6 +867,9 @@ export const api = {
     request<RailwayProject[]>('POST', '/import/railway/projects', { body: { token } satisfies Schemas['RailwayProjectsRequest'] }),
   railwayPlan: (input: ImportRequest) => request<ImportPlan>('POST', '/import/railway/plan', { body: input }),
   railwayImport: (input: ImportRequest) => request<ImportResult>('POST', '/import/railway', { body: input }),
+  dokployProjects: (input: Schemas['DokployProjectsRequest']) => request<RailwayProject[]>('POST', '/import/dokploy/projects', { body: input }),
+  dokployPlan: (input: Schemas['DokployImportRequest']) => request<ImportPlan>('POST', '/import/dokploy/plan', { body: input }),
+  dokployImport: (input: Schemas['DokployImportRequest']) => request<ImportResult>('POST', '/import/dokploy', { body: input }),
 
   /** Moves a service (and its volume) to another node; returns after a volume copy completes. */
   moveService: (id: UUID, environmentId: UUID, nodeId: UUID) =>

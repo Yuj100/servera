@@ -1039,6 +1039,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/import/dokploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is kept, sealed, until the move is finished. */
+        post: operations["importDokploy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/import/dokploy/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Previews the services and environments to import without their secret values. Dokploy is only read. */
+        post: operations["importDokployPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/import/dokploy/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Lists the projects a Dokploy API key can read. */
+        post: operations["importDokployProjects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/import/railway": {
         parameters: {
             query?: never;
@@ -6130,6 +6181,32 @@ export interface components {
             /** @description Close the notice that the installation was upgraded to this version. */
             seen?: string;
         };
+        DokployImportRequest: {
+            /** @description Whether every service is deployed right away, databases first (default true). */
+            deploy?: boolean;
+            /** @description Environments to import; all of them when empty. */
+            environmentIds?: string[];
+            /** @description A Dokploy API key. */
+            key: string;
+            projectId: string;
+            /** @description Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network. */
+            url: string;
+            /** @description Custom domains to leave out. */
+            withoutDomains?: string[];
+            /** @description Source IDs of services to leave out. */
+            withoutServices?: string[];
+            /**
+             * Format: uuid
+             * @description Where the project is created: your first workspace when empty.
+             */
+            workspaceId?: string;
+        };
+        DokployProjectsRequest: {
+            /** @description A Dokploy API key. */
+            key: string;
+            /** @description Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network. */
+            url: string;
+        };
         Domain: {
             cloudflare?: components["schemas"]["DomainCloudflare"];
             cloudflareZone?: string;
@@ -6828,15 +6905,22 @@ export interface components {
         ImportEnvPlan: {
             checklist: string[];
             name: string;
-            railwayId: string;
+            /** @description What of the environment does not come over, where no service in the plan can say it. */
+            notes?: string[];
+            /** @description The same as sourceId, for a project from Railway. */
+            railwayId?: string;
             services: components["schemas"]["ImportServicePlan"][];
             sharedVariables: string[];
+            /** @description Its ID where it comes from. */
+            sourceId: string;
         };
         ImportPlan: {
             checklist: string[];
             domains: components["schemas"]["ImportDomain"][] | null;
             environments: components["schemas"]["ImportEnvPlan"][];
             projectName: string;
+            /** @enum {string} */
+            source: "railway" | "dokploy";
         };
         ImportRequest: {
             copyData?: boolean;
@@ -6870,13 +6954,18 @@ export interface components {
             domainPort?: number;
             generateDomain: boolean;
             kind: string;
+            /** @description Mount paths of further volumes. */
+            moreVolumes?: string[];
             name: string;
-            railwayId: string;
+            /** @description The same as sourceId, for a project from Railway. */
+            railwayId?: string;
             /** @description Variables that named a *.up.railway.app address and name the service here now; only after the import. */
             repointed?: string[];
+            /** @description Its ID where it comes from. */
+            sourceId: string;
             tcpProxyPorts?: number[];
             template?: string;
-            /** @description Railway IDs of the services this one's variables lead to. */
+            /** @description Source IDs of the services this one's variables lead to. */
             uses?: string[];
             variables: string[];
             volumeMount?: string;
@@ -7126,10 +7215,16 @@ export interface components {
             id: string;
             /** Format: uuid */
             projectId: string;
-            railwayProjectId: string;
-            railwayProjectName: string;
+            /** @description The same as sourceProjectId, for a project from Railway. */
+            railwayProjectId?: string;
+            /** @description The same as sourceProjectName, for a project from Railway. */
+            railwayProjectName?: string;
             /** @enum {string} */
-            source: "railway";
+            source: "railway" | "dokploy";
+            sourceProjectId: string;
+            sourceProjectName: string;
+            /** @description Where the source answers, for one that runs at an address of its own (Dokploy). */
+            sourceUrl?: string;
         };
         MigrationCopy: {
             counts: components["schemas"]["ImportCount"][] | null;
@@ -7154,8 +7249,9 @@ export interface components {
             /** Format: uuid */
             environmentId: string;
             name: string;
-            railwayId: string;
+            railwayId?: string;
             services: components["schemas"]["MigrationService"][];
+            sourceId: string;
         };
         MigrationService: {
             /** @enum {string} */
@@ -7163,9 +7259,10 @@ export interface components {
             /** @enum {string} */
             kind: "app" | "database";
             name: string;
-            railwayId: string;
+            railwayId?: string;
             /** Format: uuid */
             serviceId: string;
+            sourceId: string;
         };
         MirrorStats: {
             deleted: number;
@@ -11774,6 +11871,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckImagesResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importDokploy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DokployImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importDokployPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DokployImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPlan"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importDokployProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DokployProjectsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RailwayProject"][];
                 };
             };
             default: {

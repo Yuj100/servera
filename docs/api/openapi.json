@@ -2844,6 +2844,126 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/import/dokploy": {
+      "post": {
+        "description": "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is kept, sealed, until the move is finished.",
+        "operationId": "importDokploy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/import/dokploy/plan": {
+      "post": {
+        "description": "Previews the services and environments to import without their secret values. Dokploy is only read.",
+        "operationId": "importDokployPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPlan"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/import/dokploy/projects": {
+      "post": {
+        "description": "Lists the projects a Dokploy API key can read.",
+        "operationId": "importDokployProjects",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployProjectsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RailwayProject"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/import/railway": {
       "post": {
         "description": "Requires a member of the target workspace, which defaults to the caller's first workspace. Restricted Servera tokens cannot import projects.",
@@ -21216,6 +21336,74 @@
         },
         "type": "object"
       },
+      "DokployImportRequest": {
+        "properties": {
+          "deploy": {
+            "description": "Whether every service is deployed right away, databases first (default true).",
+            "type": "boolean"
+          },
+          "environmentIds": {
+            "description": "Environments to import; all of them when empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "A Dokploy API key.",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network.",
+            "type": "string"
+          },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Source IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspaceId": {
+            "description": "Where the project is created: your first workspace when empty.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "key",
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "DokployProjectsRequest": {
+        "properties": {
+          "key": {
+            "description": "A Dokploy API key.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "key"
+        ],
+        "type": "object"
+      },
       "Domain": {
         "properties": {
           "cloudflare": {
@@ -23729,7 +23917,15 @@
           "name": {
             "type": "string"
           },
+          "notes": {
+            "description": "What of the environment does not come over, where no service in the plan can say it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "railwayId": {
+            "description": "The same as sourceId, for a project from Railway.",
             "type": "string"
           },
           "services": {
@@ -23743,10 +23939,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "description": "Its ID where it comes from.",
+            "type": "string"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "services",
           "sharedVariables",
@@ -23779,9 +23979,17 @@
           },
           "projectName": {
             "type": "string"
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "dokploy"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "source",
           "projectName",
           "environments",
           "checklist",
@@ -23911,10 +24119,18 @@
           "kind": {
             "type": "string"
           },
+          "moreVolumes": {
+            "description": "Mount paths of further volumes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
           "railwayId": {
+            "description": "The same as sourceId, for a project from Railway.",
             "type": "string"
           },
           "repointed": {
@@ -23923,6 +24139,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "description": "Its ID where it comes from.",
+            "type": "string"
           },
           "tcpProxyPorts": {
             "items": {
@@ -23934,7 +24154,7 @@
             "type": "string"
           },
           "uses": {
-            "description": "Railway IDs of the services this one's variables lead to.",
+            "description": "Source IDs of the services this one's variables lead to.",
             "items": {
               "type": "string"
             },
@@ -23957,7 +24177,7 @@
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "kind",
           "config",
@@ -24770,15 +24990,28 @@
             "type": "string"
           },
           "railwayProjectId": {
+            "description": "The same as sourceProjectId, for a project from Railway.",
             "type": "string"
           },
           "railwayProjectName": {
+            "description": "The same as sourceProjectName, for a project from Railway.",
             "type": "string"
           },
           "source": {
             "enum": [
-              "railway"
+              "railway",
+              "dokploy"
             ],
+            "type": "string"
+          },
+          "sourceProjectId": {
+            "type": "string"
+          },
+          "sourceProjectName": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "description": "Where the source answers, for one that runs at an address of its own (Dokploy).",
             "type": "string"
           }
         },
@@ -24786,8 +25019,8 @@
           "id",
           "projectId",
           "source",
-          "railwayProjectId",
-          "railwayProjectName",
+          "sourceProjectId",
+          "sourceProjectName",
           "hasToken",
           "environments",
           "createdAt"
@@ -24875,10 +25108,13 @@
               "$ref": "#/components/schemas/MigrationService"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "type": "string"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "environmentId",
           "services",
@@ -24913,10 +25149,13 @@
           "serviceId": {
             "format": "uuid",
             "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "serviceId",
           "name",
           "kind"

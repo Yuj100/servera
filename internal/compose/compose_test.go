@@ -294,8 +294,8 @@ func TestShellJoinAndFiles(t *testing.T) {
 		t.Errorf("ShellJoin: %s", got)
 	}
 	for p, want := range map[string]bool{"./data": false, "./nginx.conf": true, "/var/lib/x": false, ".env": true, "./v1.2": false, "./init.sql": true} {
-		if looksLikeFile(p) != want {
-			t.Errorf("looksLikeFile(%s) != %v", p, want)
+		if LooksLikeFile(p) != want {
+			t.Errorf("LooksLikeFile(%s) != %v", p, want)
 		}
 	}
 }

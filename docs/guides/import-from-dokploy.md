@@ -1,0 +1,89 @@
+# Move from Dokploy
+
+Servera can recreate a [Dokploy](https://dokploy.com) project from Dokploy's API: its environments,
+applications, databases, Compose files, variables and domains. It **only reads** from Dokploy: your apps
+keep running there, and nothing on it changes. Dokploy's API gives out every secret of the project, so
+only an administrator of the Servera installation can start the move.
+
+**The data does not come over yet.** Databases and volumes start empty here, and you point the domains
+at Servera yourself ([what is left to do by hand](#after-the-import)).
+
+## What you need
+
+- **The address you open Dokploy at**, over HTTPS. Plain `http://` works only for an address on a private
+  network, as the answers carry the project's secrets. If you open Dokploy at `http://<ip>:3000`, give it
+  a domain first.
+- **An API key**, from your profile in Dokploy. Make one for the move, and delete it there afterwards.
+  Servera keeps it, encrypted, with the move and drops it when you finish
+  ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
+- If your repositories are private: the [GitHub App](github.md) installed on their owner, or your
+  [Git server](git-servers.md) connected.
+
+## Steps
+
+**+ → Move from Dokploy** (the page `/import/dokploy`) asks one thing at a time:
+
+1. **The address and the key.**
+2. **The project.** A key that sees only one goes straight on.
+3. **What Comes Over**: the environments, services, databases and domains, all of them ticked. Untick what
+   should stay behind. A line in amber is something to see to yourself, and **To Look At** names what
+   has no service here at all.
+
+**Import** makes the project and deploys it. **Import Without Deploying**, under **⋯**, only makes it,
+which is the better choice when an app must not start on an empty database.
+
+### After the import
+
+**Moving from Dokploy**, at the top left of the project's map, shows how far it is until you finish:
+
+1. **Copy the data**: load a dump into each database, and copy the files of the volumes by hand.
+2. **Check** each service on its generated address.
+3. **Point the domains here** at your DNS provider ([domains](domains.md)).
+4. **Finish…** once everything works. It drops the key and takes the steps off the map. Dokploy keeps the
+   project until you delete it there.
+
+## How things are mapped
+
+| Dokploy | Servera |
+|---|---|
+| Environment | An environment of the same name |
+| Application from GitHub, GitLab, Gitea or a Git URL over HTTPS | The repository, with its branch, directory and watch paths |
+| Application from an image | The image. For a private one, sign in to its registry first |
+| Nixpacks, Railpack | [Railpack](builds.md) |
+| Dockerfile, static | The same |
+| PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name, empty |
+| Compose file written in Dokploy | Its services, as with a [Compose file](compose.md) |
+| Domain | A custom domain, or a generated one for `*.sslip.io` |
+| Volume, bind mount | A [volume](volumes.md) at the same path, empty |
+| Replicas, CPU and memory limits, command | The same |
+
+- **A service exists only in its own environment**, as on Dokploy. When two environments have a service
+  of the same name, the second gets its environment's name: `web-staging`.
+- **Private names keep working.** Dokploy's apps reach each other by names such as `shop-postgres-a1b2c3`.
+  The services here answer to them too, so a `DATABASE_URL` stays as it is.
+- **`${{project.X}}` and `${{environment.X}}` are filled in** with their values. Changing one later means
+  changing it in each service.
+
+## What is not imported
+
+What comes over names each of these on the service it belongs to:
+
+- the data of databases and volumes, backups and schedules
+- Compose files kept in a repository: add those with **+ → Compose File**
+- applications from Bitbucket, Azure DevOps, SSH addresses or an uploaded folder: connect a repository after
+  the import
+- build arguments and secrets, build stages, and files written in Dokploy
+- libSQL databases
+- domains for a path, redirects, and names and passwords in front of an app: **the app is open to anyone with
+  its address**, so look at these before you deploy
+- published ports and Swarm settings
+
+## Over the API
+
+- `POST /api/v1/import/dokploy/projects {url, key}` lists the projects and their environments.
+- `POST /api/v1/import/dokploy/plan {url, key, projectId, environmentIds?}` shows what will be created, with
+  variable *names* only, and the warnings.
+- `POST /api/v1/import/dokploy {url, key, projectId, environmentIds?, withoutServices?, withoutDomains?, deploy?, workspaceId?}`
+  makes the project. `"deploy": false` only creates it.
+- `GET /api/v1/projects/{id}/migration` and `POST …/migration/finish` are the same as for a
+  [move from Railway](import-from-railway.md). Copying the data and the switch answer 409.

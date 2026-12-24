@@ -189,7 +189,7 @@ type rwService struct {
 // main one (production, else the first) first. A reader makes it from what its platform's API answers;
 // everything after that is the same wherever the project comes from.
 type ImportPlan struct {
-	Source       string           `json:"source" enum:"railway"`
+	Source       string           `json:"source" enum:"railway,dokploy"`
 	ProjectName  string           `json:"projectName"`
 	Environments []*ImportEnvPlan `json:"environments" nullable:"false"`
 	Checklist    []string         `json:"checklist" nullable:"false"`
@@ -220,6 +220,7 @@ type ImportEnvPlan struct {
 	Services        []ImportServicePlan `json:"services" nullable:"false"`
 	SharedVariables []string            `json:"sharedVariables" nullable:"false"`
 	Checklist       []string            `json:"checklist" nullable:"false"`
+	Notes           []string            `json:"notes,omitempty" description:"What of the environment does not come over, where no service in the plan can say it."`
 
 	shared map[string]string
 }
@@ -237,6 +238,7 @@ type ImportServicePlan struct {
 	GenerateURL   bool                `json:"generateDomain"`
 	DomainPort    int                 `json:"domainPort,omitempty"`
 	VolumeMount   string              `json:"volumeMount,omitempty"`
+	MoreVolumes   []string            `json:"moreVolumes,omitempty" description:"Mount paths of further volumes."`
 	TCPProxyPorts []int               `json:"tcpProxyPorts,omitempty"` // application ports
 	DataCopy      bool                `json:"dataCopy" description:"Whether copyData brings this service's data along."`
 	Uses          []string            `json:"uses,omitempty" description:"Source IDs of the services this one's variables lead to."`
@@ -337,9 +339,13 @@ func (p *ImportPlan) writeChecklists() {
 		for _, sp := range ep.Services {
 			repos = repos || sp.Config.Source.Type == model.SourceRepo
 			if sp.Kind == "database" {
-				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q (or let the importer do it); the switch copies it once more.", sp.Name))
+				how := "(or let the importer do it); the switch copies it once more."
+				if p.Source == sourceDokploy {
+					how = "with a dump: it starts empty here."
+				}
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q %s", sp.Name, how))
 			} else if sp.VolumeMount != "" {
-				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, sp.VolumeMount))
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, strings.Join(append([]string{sp.VolumeMount}, sp.MoreVolumes...), ", ")))
 			}
 		}
 	}
@@ -771,7 +777,7 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 			t, _ := templateByKey(sp.Template)
 			ns.Icon, ns.VolumeMount = t.Icon, t.MountPath
 		} else if sp.VolumeMount != "" {
-			ns.VolumeMount = sp.VolumeMount
+			ns.VolumeMount, ns.MoreVolumes = sp.VolumeMount, sp.MoreVolumes
 		}
 		sv, err := s.store.CreateService(ctx, ns)
 		if err != nil {

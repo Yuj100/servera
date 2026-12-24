@@ -376,9 +376,9 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 				note("the Docker socket", "a service on Servera does not control Docker on its server")
 			case src == "/etc/localtime" || src == "/etc/timezone":
 				note(src, "a service has its own clock: set TZ to give it a time zone")
-			case ofTheHost(src):
+			case OfTheHost(src):
 				note("host directory "+src, "a host's directories are not given to services")
-			case looksLikeFile(src) || looksLikeFile(v.Target):
+			case LooksLikeFile(src) || LooksLikeFile(v.Target):
 				note("file "+src, "files are not part of the import: put "+path.Base(v.Target)+" in the image, or its contents in a variable")
 			case strings.HasPrefix(src, "/"):
 				note("host directory "+src, "a host's directories are not given to services; "+v.Target+" gets a volume instead")
@@ -511,9 +511,9 @@ func unsupported(sv *Service, s types.ServiceConfig, note func(what, why string)
 // userRe is what Servera takes as a user (model.userRe): a name or UID, with an optional :group.
 var userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$`)
 
-// ofTheHost says whether a path on the server is of its running system: an empty volume in its
+// OfTheHost says whether a path on the server is of its running system: an empty volume in its
 // place would only hide what a service has there itself.
-func ofTheHost(p string) bool {
+func OfTheHost(p string) bool {
 	p = path.Clean(p)
 	for _, d := range []string{"/proc", "/sys", "/dev", "/run", "/var/run"} {
 		if p == d || strings.HasPrefix(p, d+"/") {
@@ -527,8 +527,8 @@ func ofTheHost(p string) bool {
 var hostFiles = map[string]bool{"/etc/passwd": true, "/etc/group": true, "/etc/shadow": true, "/etc/hosts": true,
 	"/etc/hostname": true, "/etc/machine-id": true, "/etc/os-release": true}
 
-// looksLikeFile says whether a bind mount's path names a file, not a directory.
-func looksLikeFile(p string) bool {
+// LooksLikeFile says whether a bind mount's path names a file, not a directory.
+func LooksLikeFile(p string) bool {
 	base := path.Base(strings.TrimSuffix(p, "/"))
 	if strings.HasPrefix(base, ".") && !strings.Contains(base[1:], ".") {
 		return base == ".env" || base == ".htpasswd"

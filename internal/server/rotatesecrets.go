@@ -461,7 +461,7 @@ func SecretsFromElsewhere(ctx context.Context, db *pgx.Conn) ([]string, error) {
 		{"the client secrets of sign-in providers", `SELECT 1 FROM sign_in_providers WHERE length(client_secret) > 0`},
 		{"the addresses and tokens notifications go to", `SELECT 1 FROM notification_channels`},
 		{"the addresses, headers and signing secrets of webhooks", `SELECT 1 FROM webhooks`},
-		{"the Railway tokens of moves that are not finished", `SELECT 1 FROM migrations WHERE token_enc IS NOT NULL`},
+		{"the Railway tokens and Dokploy keys of moves that are not finished", `SELECT 1 FROM migrations WHERE token_enc IS NOT NULL`},
 	} {
 		var there bool
 		if err := db.QueryRow(ctx, `SELECT EXISTS (`+k.there+`)`).Scan(&there); err != nil {

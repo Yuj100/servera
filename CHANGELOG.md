@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Move a project from Dokploy.** + → Move from Dokploy takes the address of your Dokploy and an API key,
+  shows what comes over and what does not, and makes the project: its environments, services, databases,
+  Compose files, variables and domains. Dokploy is only read and your apps go on running there. Databases and
+  volumes start empty: copying their data and the guided switch are not there yet. Only an administrator of the
+  installation can start it ([guide](docs/guides/import-from-dokploy.md)).
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

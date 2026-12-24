@@ -61,6 +61,9 @@ REPORTER. Thank you!
 - **A PostgreSQL import brings the source's roles whatever its superuser is called.** From PostgreSQL 16
   on, one role being a member of another stopped the import when the two databases' users had different
   names.
+- **A mistake in a Compose file is named as what it is** when a variable of the file has no value yet: it
+  used to ask for the value.
+- **Activity no longer names the image that sends a cron job's request.** It is Servera's own.
 
 ### Upgrade notes
 

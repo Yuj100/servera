@@ -1303,7 +1303,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Requires a dashboard session or a paired app's token. Mails a code to the new address; without an email server, the address changes at once. */
+        /** @description Requires a dashboard session or a paired app's token. Mails a code to the new address. Without an email server only an administrator of the installation can change theirs, at once. */
         post: operations["changeEmail"];
         delete?: never;
         options?: never;

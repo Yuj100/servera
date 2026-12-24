@@ -22,17 +22,18 @@ beside your name ([ADR 0084](../adr/0084-a-persons-picture.md)). An API token ca
 
 **Email** changes the address you sign in with. It asks for your password (and a code with two-step
 sign-in). With [an email server](alerts.md#the-email-server) it then mails a code to the new address, which
-works for 15 minutes; the address changes once you enter it, and the old one is told by email. Without an
-email server it changes at once. Every other browser is signed out. Your workspaces,
+works for 15 minutes; the address changes once you enter it, and the old one is told by email. A new
+password ends a code that was sent before it. Every other browser is signed out. Your workspaces,
 passkeys, tokens and paired apps stay. A notification channel that sends to the old address keeps doing so:
 change it under **Notifications**.
 
-- **Without an email server nobody proves that the address is theirs**, and whoever has an address can join
-  the workspaces it is invited to. Set one up if you do not trust everybody who has an account.
+- **Without an email server only an administrator of the installation can change their address**, and it
+  changes at once. Nobody proves then that an address is theirs, and whoever has one can join the workspaces
+  it is invited to and is the account that an identity provider signs in to.
 - **An address that another account has** is refused. With an email server it is said only once the code
   is entered: until then nothing says that it has an account.
 - **An account that an identity provider made or manages (SCIM)** keeps its address: the provider knows
-  it by that.
+  it by that. So does one that signs in through a provider with SCIM turned on.
 
 The change is in the Activity Log with both addresses. An API token cannot make it.
 

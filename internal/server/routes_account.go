@@ -39,7 +39,7 @@ var accountRoutes = []route{
 		Description: "Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). Signs out the account's other sessions.",
 		Request:     changePasswordRequest{}, Status: http.StatusNoContent, Handler: (*Server).changePassword},
 	{Method: http.MethodPost, Path: "/me/email", Access: accessSignedIn, NoAsk: personOnly,
-		Description: "Requires a dashboard session or a paired app's token. Mails a code to the new address; without an email server, the address changes at once.",
+		Description: "Requires a dashboard session or a paired app's token. Mails a code to the new address. Without an email server only an administrator of the installation can change theirs, at once.",
 		Request:     changeEmailRequest{}, Response: changeEmailResponse{}, Handler: (*Server).changeEmail},
 	{Method: http.MethodPost, Path: "/me/email/confirm", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session or a paired app's token. Changes the address with the code mailed to it, and signs out the account's other sessions.",

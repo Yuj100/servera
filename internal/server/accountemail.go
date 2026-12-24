@@ -15,11 +15,14 @@ import (
 
 // The address an account signs in with. Open invitations for it join without their link, and an identity
 // provider that vouches for it signs in to the account (ADR 0043, 0065): so where there is an email server
-// it is proven with a code. Without one there is nothing to prove it with, and the password is enough.
+// it is proven with a code. Without one there is nothing to prove it with, and only an administrator of the
+// installation, who decides about both anyway, may change their own.
 
 const (
 	emailCodeTTL      = 15 * time.Minute
 	emailCodeAttempts = 5
+
+	tooManyEmails = "too many emails this hour; try again later"
 )
 
 // emailChanges are the new addresses that wait for their code, one for each account: in memory, as a
@@ -31,28 +34,29 @@ type emailChanges struct {
 
 type emailChange struct {
 	email    string
+	hash     string // of the password it was asked for with: another one since then ends it
 	code     []byte
 	expires  time.Time
 	attempts int
 }
 
-func (c *emailChanges) begin(uid uuid.UUID, email string) string {
+func (c *emailChanges) begin(uid uuid.UUID, hash, email string) string {
 	code := newRecoveryCode()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
 		c.m = map[uuid.UUID]*emailChange{}
 	}
-	c.m[uid] = &emailChange{email: email, code: recoveryHash(code), expires: time.Now().Add(emailCodeTTL)}
+	c.m[uid] = &emailChange{email: email, hash: hash, code: recoveryHash(code), expires: time.Now().Add(emailCodeTTL)}
 	return code
 }
 
 // confirm returns the address the code proves, once. waiting is false when there is none left to prove.
-func (c *emailChanges) confirm(uid uuid.UUID, code string) (email string, waiting bool) {
+func (c *emailChanges) confirm(uid uuid.UUID, hash, code string) (email string, waiting bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch := c.m[uid]
-	if ch == nil || time.Now().After(ch.expires) || ch.attempts >= emailCodeAttempts {
+	if ch == nil || ch.hash != hash || time.Now().After(ch.expires) || ch.attempts >= emailCodeAttempts {
 		delete(c.m, uid)
 		return "", false
 	}
@@ -76,7 +80,9 @@ func (s *Server) emailFixed(ctx context.Context, u *User) (why string, mail *smt
 		mail = &st
 	}
 	var managed bool
-	if err := s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users WHERE user_id=$1)`, u.ID).Scan(&managed); err != nil {
+	// Signing in through a provider with SCIM is enough: it finds the account by this address once it lists it.
+	if err := s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users WHERE user_id=$1)
+		OR EXISTS (SELECT 1 FROM user_identities i JOIN sign_in_providers p ON p.id=i.provider_id WHERE i.user_id=$1 AND p.scim_token_hash IS NOT NULL)`, u.ID).Scan(&managed); err != nil {
 		return "", nil, err
 	}
 	switch {
@@ -85,6 +91,8 @@ func (s *Server) emailFixed(ctx context.Context, u *User) (why string, mail *smt
 	case managed:
 		// Its provider reaches it by its address's domain: with another one, it could not deactivate it.
 		why = "An identity provider manages this account and knows it by its address."
+	case mail == nil && !u.Admin:
+		why = "Changing your address needs an email server, which this installation does not have."
 	}
 	return why, mail, nil
 }
@@ -99,9 +107,9 @@ type changeEmailResponse struct {
 	CodeSent bool `json:"codeSent" description:"Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already."`
 }
 
-// changeEmail takes the new address and the password, and mails the address a code when there is an email server. Whether another
-// account has it is then said only to
-// whoever proves it: anybody else would learn who has an account.
+// changeEmail takes the new address and the password, and mails the address a code when there is an email
+// server. Whether another account has it is then said only to whoever proves it: anybody else would learn
+// who has an account.
 func (s *Server) changeEmail(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.ownerPrincipal(w, r)
 	if !ok {
@@ -136,6 +144,10 @@ func (s *Server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, why)
 		return
 	}
+	if mail != nil && s.inviteLimiter.full(u.ID.String()) { // before the two-step code is spent
+		writeError(w, http.StatusTooManyRequests, tooManyEmails)
+		return
+	}
 	if !s.confirmIdentity(w, r, u.ID, in.Password, in.Code) {
 		return
 	}
@@ -146,10 +158,10 @@ func (s *Server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.inviteLimiter.allow(u.ID.String()) {
-		writeError(w, http.StatusTooManyRequests, "too many emails this hour; try again later")
+		writeError(w, http.StatusTooManyRequests, tooManyEmails)
 		return
 	}
-	code := s.emailChanges.begin(u.ID, in.Email)
+	code := s.emailChanges.begin(u.ID, u.hash, in.Email)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	body := fmt.Sprintf("Enter this code in Servera to sign in with %s from now on. It works for 15 minutes:\n\n%s\n\nIf you did not ask for it, ignore this email.\n\n%s\n", in.Email, code, s.publicURL())
@@ -180,7 +192,7 @@ func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	email, waiting := s.emailChanges.confirm(u.ID, in.Code)
+	email, waiting := s.emailChanges.confirm(u.ID, u.hash, in.Code)
 	if !waiting {
 		writeError(w, http.StatusConflict, "the code expired: start again to get a new one")
 		return

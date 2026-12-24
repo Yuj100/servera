@@ -86,7 +86,8 @@ func (b *emailBench) address(id uuid.UUID, want string) {
 	}
 }
 
-// Without an email server the address changes with the password alone.
+// Without an email server an administrator's address changes with the password alone, and nobody else's does:
+// nothing proves that it is theirs.
 func TestChangeEmailWithoutMail(t *testing.T) {
 	t.Parallel()
 	b := newEmailBench(t)
@@ -113,8 +114,9 @@ func TestChangeEmailWithoutMail(t *testing.T) {
 	}
 
 	sess = b.session(member)
-	b.want("a member", b.change(sess, "me@example.com"), http.StatusOK, `"codeSent":false`)
-	b.address(member, "me@example.com")
+	b.want("a member", b.change(sess, "me@example.com"), http.StatusConflict, "needs an email server")
+	b.want("a member is told before", b.call(sess, http.MethodGet, "/me/security", ""), http.StatusOK, "needs an email server")
+	b.address(member, "member@example.com")
 }
 
 // With an email server the new address changes nothing until its code comes back, and the old one is told.
@@ -176,6 +178,12 @@ func TestChangeEmailWithACode(t *testing.T) {
 	b.s.emailChanges.m[id].expires = time.Now().Add(-time.Second)
 	b.want("too late", b.confirm(sess, code), http.StatusConflict, "expired")
 
+	code = ask("before@example.com")
+	b.want("a new password", b.call(sess, http.MethodPost, "/me/password", `{"current":"`+emailBenchPassword+`","new":"another-long-password"}`), http.StatusNoContent, "")
+	b.want("a code from before it", b.confirm(sess, code), http.StatusConflict, "expired")
+	b.address(id, "new@example.com")
+	b.exec(`UPDATE users SET password_hash=$2 WHERE id=$1`, id, hashPassword(emailBenchPassword))
+
 	// What a provider looks after stays, though it took the account over while the code was on its way.
 	code = ask("away@example.com")
 	provider := uuid.New()
@@ -184,14 +192,25 @@ func TestChangeEmailWithACode(t *testing.T) {
 	b.want("provisioned meanwhile", b.confirm(sess, code), http.StatusConflict, "manages this account")
 	b.want("provisioned", b.change(sess, "away@example.com"), http.StatusConflict, "manages this account")
 	b.exec(`DELETE FROM scim_users`)
+	b.exec(`INSERT INTO user_identities (provider_id,subject,user_id,email) VALUES ($1,'me',$2,'new@example.com')`, provider, id)
+	ask("away@example.com") // a provider that only signs in is no reason
+	b.exec(`UPDATE sign_in_providers SET scim_token_hash='x' WHERE id=$1`, provider)
+	b.want("signs in through a provider with SCIM", b.change(sess, "away@example.com"), http.StatusConflict, "manages this account")
+	b.exec(`DELETE FROM user_identities`)
 	b.exec(`UPDATE users SET password_hash='' WHERE id=$1`, id)
 	b.want("no password", b.change(sess, "away@example.com"), http.StatusConflict, "no password")
 	b.address(id, "new@example.com")
 
 	b.exec(`UPDATE users SET password_hash=$2 WHERE id=$1`, id, hashPassword(emailBenchPassword))
 	b.s.inviteLimiter = newLimiter(0, time.Hour)
-	b.want("too many", b.change(sess, "more@example.com"), http.StatusTooManyRequests, "")
+	b.exec(`UPDATE users SET totp_enabled_at=now() WHERE id=$1`, id)
+	b.exec(`INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1,$2)`, id, recoveryHash("aaaaa-aaaaa"))
+	withCode := `{"email":"more@example.com","password":"` + emailBenchPassword + `","code":"aaaaa-aaaaa"}`
+	b.want("too many", b.call(sess, http.MethodPost, "/me/email", withCode), http.StatusTooManyRequests, "")
 	b.s.inviteLimiter = newLimiter(100, time.Hour)
+	b.want("the recovery code still works", b.call(sess, http.MethodPost, "/me/email", withCode), http.StatusOK, `"codeSent":true`)
+	letter("more@example.com")
+	b.exec(`UPDATE users SET totp_enabled_at=NULL WHERE id=$1`, id)
 	st.Password = "wrong"
 	if err := b.s.saveSealed(t.Context(), settingSMTP, st); err != nil {
 		t.Fatal(err)

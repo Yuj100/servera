@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MongoDB databases (ADR 0027) end to end against the local dev stack:
-#   1. MongoDB 7.0: backup, restore drill and restore work
+#   1. MongoDB 7.0: backup, restore drill and restore work, and accounts come back as they were
 #   2. an image that is two steps ahead (9.0) is refused: the database keeps running with its data
 #   3. Upgrade to 8.0 in place, after a backup, and back to 7.0 before the upgrade is finished
 #   4. once it is finished, 7.0 is refused, a backup from before still restores, and 9.0 is next
@@ -68,13 +68,17 @@ M=$(api POST "/projects/$P/services" '{"template":"mongo","name":"mongo","versio
 wait_ready "$M"
 expect "it runs 7.0 and offers 8.0" "$(running)" "('7.0', '7.0', ['8.0'])"
 mongoq 'db.orders.insertMany([{total: 10}, {total: 20}, {total: 30}])' >/dev/null
+mongoq '[db.createRole({role: "shop", privileges: [], roles: ["read"]}), db.createUser({user: "app", pwd: "then", roles: ["shop"]})]' >/dev/null
 B=$(api POST "/services/$M/backups?environment=$ENV&wait=true")
 expect "a backup succeeds" "$(echo "$B" | json 'd["status"]')" "succeeded"
 D=$(api POST "/services/$M/backups/drills?environment=$ENV&wait=true")
 expect "the restore drill succeeds" "$(echo "$D" | json 'd["status"]')" "succeeded"
-mongoq 'db.orders.deleteMany({})' >/dev/null
+mongoq '[db.orders.deleteMany({}), db.updateRole("shop", {roles: []}), db.updateUser("app", {pwd: "now", roles: ["dbOwner"]}), db.createUser({user: "later", pwd: "x", roles: ["read"]})]' >/dev/null
 api POST "/backups/$(echo "$B" | json 'd["id"]')/restore" >/dev/null
 expect "a restore brings the documents back" "$(rows)" "3"
+expect "an account has the roles of the backup" "$(mongoq '[db.getUser("app").roles[0].role, db.getRole("shop").roles[0].role].join()')" '"shop,read"'
+expect "and its password" "$(mongoq 'db.auth("app", "then").ok')" "1"
+expect "a later account stays" "$(mongoq 'db.getUser("later").user')" '"later"'
 
 step "An image two steps ahead is refused"
 set_image "$M" "mongo:9.0"

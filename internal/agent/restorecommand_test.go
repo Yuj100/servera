@@ -23,7 +23,7 @@ func TestRestoreKeepsAnotherEnvironmentsAccounts(t *testing.T) {
 		}
 		return cmd
 	}
-	if got := command(dbengine.Mongo, false)[2]; strings.Contains(got, "--nsExclude") {
+	if got := command(dbengine.Mongo, false)[2]; strings.Contains(got, leftOut) {
 		t.Errorf("into the same database: %s", got)
 	}
 	if got := command(dbengine.Mongo, true)[2]; !strings.Contains(got, leftOut) || !strings.Contains(got, "--drop") {
@@ -76,7 +76,7 @@ func TestMongoAccountsComeAfterTheData(t *testing.T) {
 				t.Errorf("%s, mongorestore exits %s and mongosh %s: %v %s", name, c.restore, c.shell, err, out)
 			}
 			got, _ := os.ReadFile(said)
-			if !strings.Contains(string(got), "--drop --nsFrom admin.system.* --nsTo admin.servera_*") ||
+			if !strings.Contains(string(got), "--nsFrom admin.system.* --nsTo admin.servera_*") ||
 				!strings.Contains(string(got), "\naccounts after "+c.restore+"\n") {
 				t.Errorf("%s, mongorestore exits %s: %s", name, c.restore, got)
 			}

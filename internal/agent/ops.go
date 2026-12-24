@@ -412,7 +412,9 @@ func restoreCommand(engine string, keepAccounts bool) ([]string, error) {
 		if keepAccounts {
 			return []string{"sh", "-c", `mongorestore --archive --gzip --drop --nsExclude 'admin.*' ` + mongoRoot}, nil
 		}
-		return []string{"sh", "-c", "code=0\nmongorestore --archive --gzip " + mongoSetAccountsAside + mongoTakeAccounts}, nil
+		// An image before 5.0 has no mongosh to take the accounts over with: they come in with the data.
+		return []string{"sh", "-c", "command -v mongosh >/dev/null || exec mongorestore --archive --gzip --drop " + mongoRoot +
+			"\ncode=0\nmongorestore --archive --gzip " + mongoSetAccountsAside + mongoTakeAccounts}, nil
 	}
 	return nil, fmt.Errorf("one-click restore is not supported for %q yet", engine)
 }
@@ -423,18 +425,27 @@ const mongoRoot = `-u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSW
 // mongoSetAccountsAside ends a mongorestore that brings another database's accounts along, or those
 // of an earlier password. mongorestore itself would replace the root user it is signed in as: even
 // with the same password it loses its login then, before the indexes are made, and the password the
-// service has stops working. So the users and roles come in as plain collections.
-const mongoSetAccountsAside = `--drop --nsFrom 'admin.system.*' --nsTo 'admin.servera_*' ` + mongoRoot + ` || code=$?
+// service has stops working. So the users and roles come in as plain collections. A backup taken while
+// another restore ran, or after one was killed, holds such collections itself: they are left out, as
+// two of a name cannot be restored.
+const mongoSetAccountsAside = `--drop --nsExclude 'admin.servera_users' --nsExclude 'admin.servera_roles' --nsExclude 'admin.servera_version' --nsFrom 'admin.system.*' --nsTo 'admin.servera_*' ` + mongoRoot + ` || code=$?
 `
 
-// mongoTakeAccounts then takes them over with the command mongorestore uses, all but the root user,
-// and removes the collections, whatever became of either.
+// mongoTakeAccounts then takes them over with the command mongorestore uses, and removes the
+// collections, whatever became of either. An account that is there already gets the password and roles
+// of the backup, for which the command has to replace all of them (drop): so those the backup does not
+// have are added to its own first, and with them the two that stay as they are, the root user and
+// Servera's read-only login.
 const mongoTakeAccounts = `RESTORED=$code mongosh --quiet ` + mongoRoot + ` --eval '
 const admin = db.getSiblingDB("admin");
 try {
   if (process.env.RESTORED === "0") {
-    admin.servera_users.deleteOne({_id: "admin." + process.env.MONGO_INITDB_ROOT_USERNAME});
-    admin.runCommand({_mergeAuthzCollections: 1, tempUsersCollection: "admin.servera_users", tempRolesCollection: "admin.servera_roles", db: "", drop: false});
+    admin.servera_users.deleteMany({_id: {$in: ["admin." + process.env.MONGO_INITDB_ROOT_USERNAME, "admin.` + dbengine.Reader + `"]}});
+    ["users", "roles"].forEach(function (c) {
+      const aside = admin.getCollection("servera_" + c);
+      admin.getCollection("system." + c).find().forEach(function (d) { if (!aside.findOne({_id: d._id})) aside.insertOne(d) });
+    });
+    admin.runCommand({_mergeAuthzCollections: 1, tempUsersCollection: "admin.servera_users", tempRolesCollection: "admin.servera_roles", db: "", drop: true});
   }
 } finally {
   ["users", "roles", "version"].forEach(function (c) { admin.getCollection("servera_" + c).drop() });

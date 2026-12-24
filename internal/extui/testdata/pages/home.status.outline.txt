@@ -1,0 +1,9 @@
+# Status
+(warning) | 1 incident open
+[[New Incident…]]
+## rows | On the Page
+  (success) | storefront | = 99.98% | ... Rename…, Hide…!
+  (warning, busy) | Checkout | ~ Answers in 2.4 s, usually 0.3 s | = 99.99% | [Check Now]
+## rows
+  Public Page | -> link https://status.example.com
+  Past Incidents | = 1,204 | -> page past

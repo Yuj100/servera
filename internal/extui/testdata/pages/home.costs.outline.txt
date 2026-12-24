@@ -1,0 +1,9 @@
+# Costs
+## figures
+  This Month | = €22.50
+  Memory in Use | = 6.4 GB
+  Idle | = 48%
+  Projects | = 4
+## rows | Projects
+  Shop | = €9 | -> project
+  Kept for Peaks | ~ Memory and processor that nothing used | = €11.50

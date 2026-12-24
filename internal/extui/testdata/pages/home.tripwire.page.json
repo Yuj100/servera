@@ -1,0 +1,74 @@
+{
+ "state": {
+  "is": "fine",
+  "text": "Nothing was touched"
+ },
+ "blocks": [
+  {
+   "id": "armed",
+   "kind": "rows",
+   "title": "Services",
+   "add": "add",
+   "rows": [
+    {
+     "id": "a",
+     "title": {
+      "service": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01"
+     },
+     "state": "fine",
+     "value": "Armed",
+     "menu": [
+      "test",
+      "remove"
+     ]
+    },
+    {
+     "id": "b",
+     "title": {
+      "service": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1aff"
+     },
+     "state": "waiting",
+     "value": "At its next deployment",
+     "menu": [
+      "remove"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "seen",
+   "kind": "rows",
+   "title": "Touched",
+   "empty": "Never",
+   "rows": []
+  }
+ ],
+ "actions": {
+  "add": {
+   "label": "Add Service",
+   "submit": "Add",
+   "fields": [
+    {
+     "id": "service",
+     "kind": "choice",
+     "label": "Service",
+     "required": true,
+     "options": [
+      {
+       "value": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01",
+       "label": "storefront"
+      }
+     ]
+    }
+   ]
+  },
+  "test": {
+   "label": "Try It"
+  },
+  "remove": {
+   "label": "Remove",
+   "danger": true,
+   "confirm": "Its variables go with the next deployment. Until then a thief who uses them is still noticed."
+  }
+ }
+}

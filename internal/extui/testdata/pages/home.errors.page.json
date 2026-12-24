@@ -1,0 +1,193 @@
+{
+ "state": {
+  "is": "broken",
+  "text": "1 new error",
+  "note": "since the last deploy"
+ },
+ "blocks": [
+  {
+   "id": "new",
+   "kind": "rows",
+   "title": "New",
+   "rows": [
+    {
+     "id": "e1",
+     "title": "Cannot read properties of undefined (reading 'total')",
+     "state": "broken",
+     "note": "api, 14 times",
+     "value": {
+      "time": "2026-12-25T13:40:00Z"
+     },
+     "opens": {
+      "page": "error.e1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "chart",
+   "kind": "chart",
+   "title": "Errors",
+   "unit": "count",
+   "from": "2026-12-25T12:00:00Z",
+   "step": 300,
+   "series": [
+    {
+     "name": "api",
+     "values": [
+      1,
+      0,
+      2,
+      null,
+      9,
+      14
+     ]
+    },
+    {
+     "name": "worker",
+     "values": [
+      4,
+      3,
+      5,
+      4,
+      3,
+      4
+     ]
+    }
+   ]
+  },
+  {
+   "id": "old",
+   "kind": "rows",
+   "title": "Seen Before",
+   "rows": [
+    {
+     "id": "e2",
+     "title": "connect ECONNREFUSED redis:6379",
+     "state": "waiting",
+     "note": "worker, 96 times today",
+     "opens": {
+      "page": "error.e2"
+     }
+    },
+    {
+     "id": "e3",
+     "title": "Request aborted, number 3",
+     "state": "off",
+     "note": "web, 3 times today",
+     "opens": {
+      "page": "error.e3"
+     }
+    },
+    {
+     "id": "e4",
+     "title": "Request aborted, number 4",
+     "state": "off",
+     "note": "web, 4 times today",
+     "opens": {
+      "page": "error.e4"
+     }
+    },
+    {
+     "id": "e5",
+     "title": "Request aborted, number 5",
+     "state": "off",
+     "note": "web, 5 times today",
+     "opens": {
+      "page": "error.e5"
+     }
+    },
+    {
+     "id": "e6",
+     "title": "Request aborted, number 6",
+     "state": "off",
+     "note": "web, 6 times today",
+     "opens": {
+      "page": "error.e6"
+     }
+    },
+    {
+     "id": "e7",
+     "title": "Request aborted, number 7",
+     "state": "off",
+     "note": "web, 7 times today",
+     "opens": {
+      "page": "error.e7"
+     }
+    },
+    {
+     "id": "e8",
+     "title": "Request aborted, number 8",
+     "state": "off",
+     "note": "web, 8 times today",
+     "opens": {
+      "page": "error.e8"
+     }
+    },
+    {
+     "id": "e9",
+     "title": "Request aborted, number 9",
+     "state": "off",
+     "note": "web, 9 times today",
+     "opens": {
+      "page": "error.e9"
+     }
+    },
+    {
+     "id": "e10",
+     "title": "Request aborted, number 10",
+     "state": "off",
+     "note": "web, 10 times today",
+     "opens": {
+      "page": "error.e10"
+     }
+    },
+    {
+     "id": "e11",
+     "title": "Request aborted, number 11",
+     "state": "off",
+     "note": "web, 11 times today",
+     "opens": {
+      "page": "error.e11"
+     }
+    },
+    {
+     "id": "e12",
+     "title": "Request aborted, number 12",
+     "state": "off",
+     "note": "web, 12 times today",
+     "opens": {
+      "page": "error.e12"
+     }
+    },
+    {
+     "id": "e13",
+     "title": "Request aborted, number 13",
+     "state": "off",
+     "note": "web, 13 times today",
+     "opens": {
+      "page": "error.e13"
+     }
+    },
+    {
+     "id": "e14",
+     "title": "Request aborted, number 14",
+     "state": "off",
+     "note": "web, 14 times today",
+     "opens": {
+      "page": "error.e14"
+     }
+    },
+    {
+     "id": "e15",
+     "title": "Request aborted, number 15",
+     "state": "off",
+     "note": "web, 15 times today",
+     "opens": {
+      "page": "error.e15"
+     }
+    }
+   ]
+  }
+ ]
+}

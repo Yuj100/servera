@@ -1,0 +1,242 @@
+{
+  "page": "home",
+  "title": "Errors",
+  "state": {
+    "tone": "danger",
+    "busy": false,
+    "text": "1 new error",
+    "note": "since the last deploy"
+  },
+  "blocks": [
+    {
+      "id": "new",
+      "kind": "rows",
+      "title": "New",
+      "rows": [
+        {
+          "id": "e1",
+          "title": "Cannot read properties of undefined (reading 'total')",
+          "state": {
+            "tone": "danger",
+            "busy": false
+          },
+          "note": "api, 14 times",
+          "value": {
+            "text": "2026-12-25T13:40:00Z",
+            "at": "2026-12-25T13:40:00Z"
+          },
+          "open": {
+            "page": "error.e1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chart",
+      "kind": "chart",
+      "title": "Errors",
+      "unit": "count",
+      "from": "2026-12-25T12:00:00Z",
+      "step": 300,
+      "series": [
+        {
+          "name": "api",
+          "values": [
+            1,
+            0,
+            2,
+            null,
+            9,
+            14
+          ]
+        },
+        {
+          "name": "worker",
+          "values": [
+            4,
+            3,
+            5,
+            4,
+            3,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "old",
+      "kind": "rows",
+      "title": "Seen Before",
+      "rows": [
+        {
+          "id": "e2",
+          "title": "connect ECONNREFUSED redis:6379",
+          "state": {
+            "tone": "warning",
+            "busy": false
+          },
+          "note": "worker, 96 times today",
+          "open": {
+            "page": "error.e2"
+          }
+        },
+        {
+          "id": "e3",
+          "title": "Request aborted, number 3",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 3 times today",
+          "open": {
+            "page": "error.e3"
+          }
+        },
+        {
+          "id": "e4",
+          "title": "Request aborted, number 4",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 4 times today",
+          "open": {
+            "page": "error.e4"
+          }
+        },
+        {
+          "id": "e5",
+          "title": "Request aborted, number 5",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 5 times today",
+          "open": {
+            "page": "error.e5"
+          }
+        },
+        {
+          "id": "e6",
+          "title": "Request aborted, number 6",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 6 times today",
+          "open": {
+            "page": "error.e6"
+          }
+        },
+        {
+          "id": "e7",
+          "title": "Request aborted, number 7",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 7 times today",
+          "open": {
+            "page": "error.e7"
+          }
+        },
+        {
+          "id": "e8",
+          "title": "Request aborted, number 8",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 8 times today",
+          "open": {
+            "page": "error.e8"
+          }
+        },
+        {
+          "id": "e9",
+          "title": "Request aborted, number 9",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 9 times today",
+          "open": {
+            "page": "error.e9"
+          }
+        },
+        {
+          "id": "e10",
+          "title": "Request aborted, number 10",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 10 times today",
+          "open": {
+            "page": "error.e10"
+          }
+        },
+        {
+          "id": "e11",
+          "title": "Request aborted, number 11",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 11 times today",
+          "open": {
+            "page": "error.e11"
+          }
+        },
+        {
+          "id": "e12",
+          "title": "Request aborted, number 12",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 12 times today",
+          "open": {
+            "page": "error.e12"
+          }
+        },
+        {
+          "id": "e13",
+          "title": "Request aborted, number 13",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 13 times today",
+          "open": {
+            "page": "error.e13"
+          }
+        },
+        {
+          "id": "e14",
+          "title": "Request aborted, number 14",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 14 times today",
+          "open": {
+            "page": "error.e14"
+          }
+        },
+        {
+          "id": "e15",
+          "title": "Request aborted, number 15",
+          "state": {
+            "tone": "neutral",
+            "busy": false
+          },
+          "note": "web, 15 times today",
+          "open": {
+            "page": "error.e15"
+          }
+        }
+      ]
+    }
+  ]
+}

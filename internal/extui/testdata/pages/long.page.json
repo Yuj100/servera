@@ -1,0 +1,27 @@
+{
+ "title": "Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer without a country",
+ "under": "list",
+ "state": {
+  "is": "working",
+  "text": ""
+ },
+ "blocks": [
+  {
+   "id": "r",
+   "kind": "rows",
+   "title": "The one block has a title of its own",
+   "rows": [
+    {
+     "id": "x",
+     "title": "Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer without a country",
+     "state": "broken",
+     "note": "Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer with",
+     "value": "a rather long value that has to give way to the title",
+     "opens": {
+      "page": "home"
+     }
+    }
+   ]
+  }
+ ]
+}

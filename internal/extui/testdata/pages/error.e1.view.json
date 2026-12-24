@@ -1,0 +1,90 @@
+{
+  "page": "error.e1",
+  "title": "Cannot read properties of undefined (reading 'total')",
+  "under": "home",
+  "state": {
+    "tone": "danger",
+    "busy": false,
+    "text": "14 times"
+  },
+  "main": {
+    "action": "resolve",
+    "label": "Resolve",
+    "seen": "xNTMS2mkaTvB"
+  },
+  "second": {
+    "action": "assign",
+    "label": "Assign…",
+    "seen": "nTuNGKHF1rgZ",
+    "submit": "Assign",
+    "fields": [
+      {
+        "id": "who",
+        "kind": "choice",
+        "label": "To",
+        "required": true,
+        "options": [
+          {
+            "value": "u1",
+            "label": "Ada"
+          },
+          {
+            "value": "u2",
+            "label": "Grace"
+          }
+        ]
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "id": "facts",
+      "kind": "rows",
+      "rows": [
+        {
+          "id": "service",
+          "title": "Service",
+          "value": {
+            "text": "storefront"
+          },
+          "open": {
+            "projectId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1b01",
+            "environmentId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1d01",
+            "serviceId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01"
+          }
+        },
+        {
+          "id": "deploy",
+          "title": "Began With",
+          "value": {
+            "text": "Add gift cards to checkout, by Ada"
+          },
+          "open": {
+            "projectId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1b01",
+            "environmentId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1d01",
+            "serviceId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01",
+            "deploymentId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1c01"
+          }
+        },
+        {
+          "id": "last",
+          "title": "Last Seen",
+          "value": {
+            "text": "2026-12-25T14:01:00Z",
+            "at": "2026-12-25T14:01:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trace",
+      "kind": "log",
+      "title": "Trace",
+      "lines": [
+        "TypeError: Cannot read properties of undefined (reading 'total')",
+        "    at priceOf (/app/src/checkout.ts:48:21)",
+        "    at POST /checkout (/app/src/routes.ts:112:9)"
+      ]
+    }
+  ]
+}

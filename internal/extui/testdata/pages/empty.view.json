@@ -1,0 +1,12 @@
+{
+  "page": "empty",
+  "title": "Past Incidents",
+  "under": "home",
+  "blocks": [
+    {
+      "id": "r",
+      "kind": "rows",
+      "empty": "Nothing here"
+    }
+  ]
+}

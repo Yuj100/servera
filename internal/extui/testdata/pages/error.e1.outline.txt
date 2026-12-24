@@ -1,0 +1,11 @@
+# Cannot read properties of undefined (reading 'total') | < home
+(danger) | 14 times
+[[Resolve]] | [Assign…]
+## rows
+  Service | = storefront | -> service
+  Began With | = Add gift cards to checkout, by Ada | -> deployment
+  Last Seen | = 2026-12-25T14:01:00Z
+## log | Trace
+  > TypeError: Cannot read properties of undefined (reading 'total')
+  >     at priceOf (/app/src/checkout.ts:48:21)
+  >     at POST /checkout (/app/src/routes.ts:112:9)

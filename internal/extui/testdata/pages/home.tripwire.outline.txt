@@ -1,0 +1,8 @@
+# Tripwire
+(success) | Nothing was touched
+## rows | Services
+  (success) | storefront | = Armed | ... Try It, Remove…!
+  (warning) | Not there any more | = At its next deployment | ... Remove…!
+  + Add Service…
+## rows | Touched
+  ~ Never

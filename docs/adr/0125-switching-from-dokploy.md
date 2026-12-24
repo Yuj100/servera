@@ -1,6 +1,6 @@
 # 0125. Switching from Dokploy: the cutover there is, with one command
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context

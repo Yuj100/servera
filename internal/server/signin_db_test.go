@@ -89,6 +89,8 @@ func TestSignInWithProvider(t *testing.T) {
 
 	var joinedNote string     // the workspaces the last sign-in joined, as the dashboard reads them
 	var signedIn *http.Cookie // a session the browser already has, when connecting a provider
+	proto := "http"           // how the browser reaches the dashboard
+	var trip *http.Cookie     // what bound the last trip to the browser
 	// signIn walks the browser trip and returns where it ends and the session cookie it got.
 	signIn := func(claims map[string]any, tamper bool) (string, *http.Cookie) {
 		t.Helper()
@@ -96,7 +98,9 @@ func TestSignInWithProvider(t *testing.T) {
 		idp.claims = claims
 		idp.mu.Unlock()
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/auth/sso/"+prov.ID.String()+"/start?redirect=/projects", nil))
+		out := httptest.NewRequest("GET", "/api/v1/auth/sso/"+prov.ID.String()+"/start?redirect=/projects", nil)
+		out.Header.Set("X-Forwarded-Proto", proto)
+		mux.ServeHTTP(rec, out)
 		if rec.Code != http.StatusFound {
 			t.Fatalf("start: %d %s", rec.Code, rec.Body)
 		}
@@ -110,20 +114,29 @@ func TestSignInWithProvider(t *testing.T) {
 		idp.nonce = q.Get("nonce")
 		idp.mu.Unlock()
 		req := httptest.NewRequest("GET", "/api/v1/auth/sso/callback?code=c&state="+url.QueryEscape(q.Get("state")), nil)
+		req.Header.Set("X-Forwarded-Proto", proto)
 		if signedIn != nil {
 			req.AddCookie(signedIn)
 		}
 		for _, c := range rec.Result().Cookies() {
-			if c.Name == ssoStateCookie && !tamper {
-				req.AddCookie(c)
+			if strings.HasSuffix(c.Name, ssoStateCookie) {
+				trip = c
 			}
+		}
+		if tamper { // another site of the domain sets what it can
+			req.AddCookie(&http.Cookie{Name: "servera_sso", Value: ssoBinding("another trip")})
+			if proto == "https" {
+				req.AddCookie(&http.Cookie{Name: "servera_sso", Value: ssoBinding(q.Get("state"))})
+			}
+		} else {
+			req.AddCookie(trip)
 		}
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		var session *http.Cookie
 		joinedNote = ""
 		for _, c := range rec.Result().Cookies() {
-			if c.Name == sessionCookie && c.Value != "" {
+			if strings.HasSuffix(c.Name, sessionCookie) && c.Value != "" {
 				session = c
 			}
 			if c.Name == joinedCookie {
@@ -142,6 +155,20 @@ func TestSignInWithProvider(t *testing.T) {
 	// Another browser's trip (no binding cookie) signs nobody in.
 	loc, session := signIn(map[string]any{"sub": "u1", "email": "owner@example.com", "email_verified": true}, true)
 	refused(loc, session, "another browser")
+	if trip.Name != ssoStateCookie || trip.Secure {
+		t.Errorf("the binding over plain HTTP: %+v", trip)
+	}
+	// Over HTTPS one that another site of the domain could have set does not count.
+	proto = "https"
+	loc, session = signIn(map[string]any{"sub": "u1", "email": "owner@example.com", "email_verified": true}, true)
+	refused(loc, session, "The sign-in link expired")
+	if !hostOnly(trip) {
+		t.Errorf("the binding over HTTPS: %+v", trip)
+	}
+	if loc, _ = signIn(map[string]any{"sub": "u1", "email": "owner@example.com", "email_verified": false}, false); strings.Contains(loc, "another+browser") {
+		t.Errorf("over HTTPS the browser's own trip is not known: %s", loc)
+	}
+	proto = "http"
 	// An address the provider did not check is no one's.
 	loc, session = signIn(map[string]any{"sub": "u1", "email": "owner@example.com", "email_verified": false}, false)
 	refused(loc, session, "did not confirm")

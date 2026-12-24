@@ -42,7 +42,8 @@ and runs the commit shown, and only that commit
 - the preview builds exactly the commit you ran, and a push to the fork deploys nothing;
 - a newer commit leaves the preview on that one, and the row says **New commit**, until
   **Run…** again; the pull request's comment says so;
-- Deploy in the preview builds that commit too.
+- Deploy in the preview builds that commit too, and one that names another commit is refused;
+- only a project admin can change the repository or the branch the preview's services are built from.
 
 The branches of the repository itself run by themselves: anyone who can push one runs code with
 those variables before review. If the base environment holds secrets your repository's

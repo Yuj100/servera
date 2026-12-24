@@ -205,7 +205,7 @@ func (s *Server) createPushDeployment(ctx context.Context, d *Deployment) error 
 			d.Status, d.StatusDetail = StatusWaiting, "Waiting for Checks"
 		}
 	}
-	if err := s.store.CreateDeployment(ctx, d); err != nil {
+	if err := s.createDeployment(ctx, d); err != nil {
 		return err
 	}
 	_, err = s.store.db.Exec(ctx, `UPDATE deployments SET status='skipped', status_detail='A newer commit replaced it', finished_at=now(), updated_at=now()

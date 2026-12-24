@@ -5083,6 +5083,7 @@ export interface components {
             pause?: boolean;
             pitr?: boolean;
             pitrDays?: number;
+            /** @description Days scheduled backups are kept. 0 = 14. */
             retentionDays?: number;
             schedule?: string;
         };

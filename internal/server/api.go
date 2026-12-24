@@ -1604,7 +1604,7 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
+	if err := s.mayConfigure(r, sv, env.ID, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1839,46 +1839,75 @@ func (s *Server) patchSharedVariables(w http.ResponseWriter, r *http.Request) {
 
 // ---- deployments ----------------------------------------------------------------------
 
-// enqueueDeployment freezes the current config and queues a deployment.
-func (s *Server) enqueueDeployment(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID) (Deployment, error) {
-	return s.enqueueDeploymentIn(ctx, serviceID, envID, trigger, by, nil)
+// mayDeploy refuses a deployment of a service whose data is on its way: it would start without it. Whoever
+// changes something before its deployment asks first; createDeployment asks for every one.
+func (s *Server) mayDeploy(ctx context.Context, sv Service, envID uuid.UUID, trigger string) error {
+	// Its data goes to another server (ADR 0090): a deployment now would start it on the old one.
+	if _, err := s.store.MovingDeployment(ctx, sv.ID, envID); err == nil {
+		return conflictError{errors.New("it is moving to another server: deploy it once the move is done")}
+	} else if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	// It would start empty, and write into what is being brought.
+	if sv.RestoringTo != nil && trigger != "restore" {
+		return errDataComing
+	}
+	return nil
 }
 
-// enqueueDeploymentIn is enqueueDeployment for a deployment of a change set (ADR 0056): the set is
-// part of it from the start, so the deployer sees which apps were deployed together.
-func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID, cs *ChangeSet) (Deployment, error) {
+// createDeployment queues a deployment somebody or something asked for; every way to one ends here, so
+// that what holds for a plain deploy holds for all. Only what Servera does to keep a service running
+// (runElsewhere, restorePrevious, a standby) and a move's own deployment are made without it.
+func (s *Server) createDeployment(ctx context.Context, d *Deployment) error {
+	sv, err := s.store.GetService(ctx, d.ServiceID)
+	if err != nil {
+		return err
+	}
+	if err := s.mayDeploy(ctx, sv, d.EnvironmentID, d.Trigger); err != nil {
+		return err
+	}
+	if err := s.store.CreateDeployment(ctx, d); err != nil {
+		return err
+	}
+	// A Postgres deployment runs with the start libraries its declared extensions need (ADR 0027);
+	// the person's settings stay what pending changes compare with.
+	eff := effectiveConfig(sv, d.Config)
+	if eff.Deploy.StartCommand == d.Config.Deploy.StartCommand {
+		return nil
+	}
+	d.Config = eff
+	return s.store.SetDeploymentConfig(ctx, d.ID, eff)
+}
+
+// enqueueDeployment freezes the current config and queues a deployment.
+func (s *Server) enqueueDeployment(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID) (Deployment, error) {
+	return s.enqueueDeploymentOf(ctx, serviceID, envID, trigger, by, "", nil)
+}
+
+// enqueueDeploymentOf is enqueueDeployment for one commit of the service's repository, or for a
+// deployment of a change set (ADR 0056): the set is part of it from the start, so the deployer sees
+// which apps were deployed together.
+func (s *Server) enqueueDeploymentOf(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID, commit string, cs *ChangeSet) (Deployment, error) {
 	inst, err := s.store.GetInstance(ctx, serviceID, envID)
 	if err != nil {
 		return Deployment{}, err
 	}
-	// Its data is on its way to another server (ADR 0090): a deployment now would start it on the old
-	// one, without it.
-	if _, err := s.store.MovingDeployment(ctx, serviceID, envID); err == nil {
-		return Deployment{}, conflictError{errors.New("it is moving to another server: deploy it once the move is done")}
+	sv, err := s.store.GetService(ctx, serviceID)
+	if err != nil {
+		return Deployment{}, err
 	}
-	// Its data is on its way too: it would start empty, and write into what is being brought.
-	if sv, err := s.store.GetService(ctx, serviceID); err == nil && sv.RestoringTo != nil && trigger != "restore" {
-		return Deployment{}, errDataComing
+	if err := s.mayDeploy(ctx, sv, envID, trigger); err != nil { // says more than that it has no source yet
+		return Deployment{}, err
 	}
 	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, TriggeredBy: by, Config: inst.Config, NodeID: inst.NodeID}
 	if cs != nil {
 		d.ChangeSetID, d.ChangeMessage = &cs.ID, cs.Message
 	}
-	if d.Source, err = s.sourceToDeploy(ctx, serviceID, envID, inst.Config); err != nil {
+	if d.Source, err = s.sourceToDeploy(ctx, serviceID, envID, inst.Config, commit); err != nil {
 		return Deployment{}, err
 	}
-	if err := s.store.CreateDeployment(ctx, &d); err != nil {
+	if err := s.createDeployment(ctx, &d); err != nil {
 		return d, err
-	}
-	// A Postgres deployment runs with the start libraries its declared extensions need (ADR 0027);
-	// the person's settings stay what pending changes compare with.
-	if sv, err := s.store.GetService(ctx, serviceID); err == nil {
-		if eff := effectiveConfig(sv, d.Config); eff.Deploy.StartCommand != d.Config.Deploy.StartCommand {
-			if err := s.store.SetDeploymentConfig(ctx, d.ID, eff); err != nil {
-				return d, err
-			}
-			d.Config = eff
-		}
 	}
 	s.deployer.kick()
 	return d, nil
@@ -1886,16 +1915,29 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 
 // sourceToDeploy is what a new deployment of a service's settings builds from, where the settings
 // alone do not say it: a fork's approved commit, or the last upload of a service without a
-// connected source; and what a function's files change. Empty when they do.
-func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig) (DeploymentSource, error) {
+// connected source; and what a function's files change. Empty when they do. commit asks for one commit
+// of the service's repository.
+func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig, commit string) (DeploymentSource, error) {
+	if commit != "" && !cfg.Source.FromRepo() {
+		return DeploymentSource{}, validationError{errors.New("the service is not connected to a repository")}
+	}
 	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
-	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
-	if cfg.Source.Type == model.SourceRepo && isChangeRef(cfg.Source.Branch) {
-		sha, err := s.store.ApprovedCommit(ctx, envID)
-		if err != nil || sha == "" {
+	// (ADR 0059): the change request's ref may be anything since, and so may a commit that is named.
+	sha, err := s.store.ApprovedCommit(ctx, envID)
+	if err != nil {
+		return DeploymentSource{}, err
+	}
+	if cfg.Source.FromRepo() && (isChangeRef(cfg.Source.Branch) || sha != "" && commit != "") {
+		if sha == "" {
 			return DeploymentSource{}, validationError{errors.New("this preview is of a pull request from a fork: run its commit in the project's settings, under Environments")}
 		}
+		if !strings.HasPrefix(sha, strings.ToLower(commit)) {
+			return DeploymentSource{}, conflictError{fmt.Errorf("this preview is of a pull request from a fork, and only its commit %.7s was approved: run another one in the project's settings, under Environments", sha)}
+		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
+	}
+	if commit != "" {
+		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: commit}, nil
 	}
 	if cfg.Source.Bundle != "" {
 		return DeploymentSource{Message: s.codeMessage(ctx, serviceID, envID, cfg.Source.Bundle)}, nil
@@ -1922,6 +1964,8 @@ type deployRequest struct {
 	Commit string `json:"commit,omitempty" pattern:"^[0-9a-fA-F]{7,40}$" description:"A commit of the service's repository to deploy, without pinning it. The body may be left out."`
 }
 
+var commitRe = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
+
 func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -1936,35 +1980,14 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	uid := principal(r.Context()).UserID
-	var d Deployment
-	if in.Commit != "" {
-		// Deploy one specific commit of the configured repository, without pinning it.
-		if !regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`).MatchString(in.Commit) {
-			writeError(w, http.StatusUnprocessableEntity, "commit must be a hexadecimal SHA")
-			return
-		}
-		inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		if !inst.Config.Source.FromRepo() {
-			writeError(w, http.StatusUnprocessableEntity, "the service is not connected to a repository")
-			return
-		}
-		d = Deployment{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: "manual", TriggeredBy: &uid, Config: inst.Config, NodeID: inst.NodeID,
-			Source: DeploymentSource{Repo: inst.Config.Source.Repo, Branch: inst.Config.Source.Branch, Commit: in.Commit}}
-		if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
-			s.fail(w, err)
-			return
-		}
-		s.deployer.kick()
-	} else {
-		d, err = s.enqueueDeployment(r.Context(), sv.ID, env.ID, "manual", &uid)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
+	if in.Commit != "" && !commitRe.MatchString(in.Commit) {
+		writeError(w, http.StatusUnprocessableEntity, "commit must be a hexadecimal SHA")
+		return
+	}
+	d, err := s.enqueueDeploymentOf(r.Context(), sv.ID, env.ID, "manual", &uid, in.Commit, nil)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	s.audit(r, &sv.ProjectID, "deployment.create", "deployment", &d.ID, map[string]string{"commit": in.Commit})
 	writeJSON(w, http.StatusCreated, d)
@@ -2067,8 +2090,8 @@ type redeployRequest struct {
 // redeploy deploys the exact same commit/image and config again (also used for rollback).
 func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	old, sv, err := s.deploymentFromURL(r, routeAccess(r))
-	if err == nil && sv.RestoringTo != nil {
-		err = errDataComing
+	if err == nil {
+		err = s.mayDeploy(r.Context(), sv, old.EnvironmentID, "redeploy") // before a rollback changes the settings
 	}
 	if err != nil {
 		s.fail(w, err)
@@ -2117,7 +2140,7 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 		d.Check = withoutVisit(old, uncheckedWhy)
 		audit["unchecked"] = true
 	}
-	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
+	if err := s.createDeployment(r.Context(), &d); err != nil {
 		s.fail(w, err)
 		return
 	}

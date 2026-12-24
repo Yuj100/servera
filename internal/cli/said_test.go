@@ -159,7 +159,7 @@ func TestLogout(t *testing.T) {
 			if c.url != "" {
 				url = c.url
 			}
-			if err := (&Config{URL: url, Token: c.token}).Save(); err != nil {
+			if err := (&Config{saved: signIn{URL: url, Token: c.token}}).Save(); err != nil {
 				t.Fatal(err)
 			}
 			out, err := said(t, append([]string{"logout"}, c.args...)...)

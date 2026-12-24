@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -410,7 +411,7 @@ func (s *Server) reconcilePreviews(ctx context.Context, projectID uuid.UUID, ano
 		case pr.Fork && (row.ApprovedSHA == "" || row.ApprovedSHA != pr.HeadSHA):
 			row.State = "fork"
 		case pr.Fork && active < ps.limit():
-			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{ref: o.host.changeRef(pr.Number), sha: row.ApprovedSHA}, nil)
+			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{preview: row.ID, ref: o.host.changeRef(pr.Number)}, nil)
 			if err != nil {
 				s.log.Warn("previews: create", "repo", row.Repo, "number", pr.Number, "err", err)
 				row.State = "waiting"
@@ -454,8 +455,11 @@ func sameBranch(branch, base, defaultBranch string) bool {
 }
 
 // forkPin is how a fork's approved pull request is built: from the base repository's ref for the
-// change request, at exactly the approved commit, never following later pushes (ADR 0059).
-type forkPin struct{ ref, sha string }
+// change request, at exactly the commit approved for its preview, never following later pushes (ADR 0059).
+type forkPin struct {
+	preview uuid.UUID
+	ref     string
+}
 
 // createPreview makes a change request's environment: a copy of base whose services built from the
 // change request's repository follow its branch (or, for a fork, build its approved commit), with
@@ -466,12 +470,17 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if pin != nil {
+		// The approval holds in the environment from its start: for what is built, and for who changes it.
+		if _, err := s.store.db.Exec(ctx, `UPDATE previews SET environment_id=$2 WHERE id=$1`, pin.preview, env.ID); err != nil {
+			return env.ID, err
+		}
+	}
 	svcs, err := s.store.ListServices(ctx, p.ID)
 	if err != nil {
 		return env.ID, err
 	}
 	var deploy []Service
-	pinned := map[uuid.UUID]bool{}
 	for _, sv := range svcs {
 		inst, err := s.store.GetInstance(ctx, sv.ID, env.ID)
 		if err != nil {
@@ -484,7 +493,6 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 				if pin != nil {
 					// Pushes to a fork deploy nothing: each commit is approved first.
 					cfg.Source.Branch, cfg.Source.AutoDeploy = pin.ref, false
-					pinned[sv.ID] = true
 				}
 				if err := s.store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
 					return env.ID, err
@@ -550,13 +558,7 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 		}
 	}
 	for _, sv := range now {
-		var err error
-		if pinned[sv.ID] {
-			_, err = s.enqueueCommit(ctx, sv.ID, env.ID, "create", nil, pin.sha)
-		} else {
-			_, err = s.enqueueDeployment(ctx, sv.ID, env.ID, "create", nil)
-		}
-		if err != nil {
+		if _, err := s.enqueueDeployment(ctx, sv.ID, env.ID, "create", nil); err != nil {
 			s.log.Warn("previews: deploy", "service", sv.Name, "err", err)
 		}
 	}
@@ -1051,10 +1053,10 @@ func (s *Server) approvePreview(w http.ResponseWriter, r *http.Request) {
 		svcs, _ := s.store.ListServices(r.Context(), p.ID)
 		for _, sv := range svcs {
 			inst, err := s.store.GetInstance(r.Context(), sv.ID, *row.EnvironmentID)
-			if err != nil || inst.Config.Source.Type != model.SourceRepo || !strings.HasPrefix(inst.Config.Source.Branch, "refs/") || !sameRepo(inst.Config.Source.Repo, row.Repo) {
+			if err != nil || inst.Config.Source.Type != model.SourceRepo || !isChangeRef(inst.Config.Source.Branch) || !sameRepo(inst.Config.Source.Repo, row.Repo) {
 				continue
 			}
-			if _, err := s.enqueueCommit(r.Context(), sv.ID, *row.EnvironmentID, "redeploy", &uid, in.SHA); err != nil {
+			if _, err := s.enqueueDeployment(r.Context(), sv.ID, *row.EnvironmentID, "redeploy", &uid); err != nil {
 				s.log.Warn("previews: deploy approved commit", "service", sv.Name, "err", err)
 			}
 		}
@@ -1079,31 +1081,18 @@ func (s *Server) approvePreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // isChangeRef says a branch is a change request's ref, as a fork's preview builds (ADR 0059).
-func isChangeRef(branch string) bool {
-	return strings.HasPrefix(branch, "refs/pull/") || strings.HasPrefix(branch, "refs/merge-requests/")
-}
+// Git takes it without refs/ too.
+func isChangeRef(branch string) bool { return changeRefRe.MatchString(branch) }
 
-// ApprovedCommit is the approved commit of the fork's pull request whose preview envID is.
+var changeRefRe = regexp.MustCompile(`^(refs/(pull|merge-requests)/|(pull|merge-requests)/[0-9]+/(head|merge)$)`)
+
+// ApprovedCommit is the approved commit of the fork's pull request whose preview envID is; empty for any
+// other environment.
 func (s *Store) ApprovedCommit(ctx context.Context, envID uuid.UUID) (string, error) {
 	var sha string
 	err := s.db.QueryRow(ctx, `SELECT approved_sha FROM previews WHERE environment_id=$1`, envID).Scan(&sha)
-	return sha, mapErr(err)
-}
-
-// enqueueCommit deploys one commit of a service's repository, without following its branch.
-func (s *Server) enqueueCommit(ctx context.Context, serviceID, envID uuid.UUID, trigger string, by *uuid.UUID, sha string) (Deployment, error) {
-	inst, err := s.store.GetInstance(ctx, serviceID, envID)
-	if err != nil {
-		return Deployment{}, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
 	}
-	if inst.Config.Source.Type != model.SourceRepo {
-		return Deployment{}, validationError{errors.New("the service is not built from a repository")}
-	}
-	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, TriggeredBy: by, Config: inst.Config, NodeID: inst.NodeID,
-		Source: DeploymentSource{Repo: inst.Config.Source.Repo, Branch: inst.Config.Source.Branch, Commit: sha}}
-	if err := s.store.CreateDeployment(ctx, &d); err != nil {
-		return d, err
-	}
-	s.deployer.kick()
-	return d, nil
+	return sha, err
 }

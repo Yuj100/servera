@@ -33,10 +33,16 @@ type Link struct {
 	ServiceName     string `json:"serviceName,omitempty"`
 }
 
+// signIn is an installation, and the token to act there with.
+type signIn struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
 type Config struct {
-	URL   string          `json:"url"`
-	Token string          `json:"token"`
-	Links map[string]Link `json:"links,omitempty"` // absolute directory → link
+	signIn                 // what this run uses
+	Links  map[string]Link `json:"links,omitempty"` // absolute directory → link
+	saved  signIn          // what the file holds: only signing in and out changes it
 }
 
 func configPath() string {
@@ -50,7 +56,7 @@ func configPath() string {
 	return filepath.Join(dir, "servera", "config.json")
 }
 
-// LoadConfig reads the config file; SERVERA_URL and SERVERA_TOKEN override it (CI).
+// LoadConfig reads the config file; SERVERA_URL and SERVERA_TOKEN override it for this run (CI).
 func LoadConfig() (*Config, error) {
 	c := &Config{Links: map[string]Link{}}
 	raw, err := os.ReadFile(configPath())
@@ -64,6 +70,7 @@ func LoadConfig() (*Config, error) {
 	if c.Links == nil {
 		c.Links = map[string]Link{}
 	}
+	c.saved = c.signIn
 	if v := os.Getenv("SERVERA_URL"); v != "" {
 		c.URL = v
 	}
@@ -80,7 +87,7 @@ func (c *Config) Save() error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	raw, _ := json.MarshalIndent(c, "", "  ")
+	raw, _ := json.MarshalIndent(Config{signIn: c.saved, Links: c.Links}, "", "  ")
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err

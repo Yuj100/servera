@@ -42,7 +42,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   `Origin` header, the public ones too (signing in and out, setup, accepting an invitation), so
   another site cannot sign a visitor in to its own account. Over HTTPS the cookie is `__Host-servera_session` (Secure, host-only, `Path=/`),
   so apps on sibling subdomains of the dashboard (`*.example.com` next to `app.example.com`) cannot
-  set or overwrite it; `SameSite` alone does not separate them, as they count as the same site. Sessions expire after 30 idle days and at the latest 90 days after sign-in;
+  set or overwrite it; `SameSite` alone does not separate them, as they count as the same site. The
+  cookies that bind a sign-in through an identity provider and one with a passkey to the browser that
+  began it carry the prefix too. Sessions expire after 30 idle days and at the latest 90 days after sign-in;
   expired ones are deleted daily.
 - Sign-in is rate-limited per client address (taken from `X-Forwarded-For` only when the request
   comes from the edge proxy) and failed attempts per account, so guessing from many addresses is

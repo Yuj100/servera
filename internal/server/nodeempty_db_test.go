@@ -226,6 +226,81 @@ func TestEmptyAServer(t *testing.T) {
 	}
 }
 
+// A service that is being deployed, or waits for its checks, is moved once that is over: it does not stay
+// behind for it, and the others do not wait.
+func TestEmptyingWaitsForADeployment(t *testing.T) {
+	t.Parallel()
+	s, small, big, _ := twoServers(t)
+	st, ctx := s.store, t.Context()
+	s.deployer = newDeployer(s)
+	var ws uuid.UUID
+	if err := st.db.QueryRow(ctx, `SELECT id FROM workspaces`).Scan(&ws); err != nil {
+		t.Fatal(err)
+	}
+	p, env, err := st.CreateProject(ctx, ws, "Shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeps := func(sv Service, path string, size int) {
+		t.Helper()
+		vol, err := st.CreateVolume(ctx, p.ID, env.ID, sv.ID, sv.Name+path[1:], path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.db.Exec(ctx, `UPDATE volumes SET node_id=$2, used_bytes=$3 WHERE id=$1`, vol.ID, small.ID, size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	busy, err := st.CreateService(ctx, NewService{ProjectID: p.ID, Name: "busy", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeps(busy, "/a", 1000)
+	double, err := st.CreateService(ctx, NewService{ProjectID: p.ID, Name: "double", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeps(double, "/a", 2000)
+	keeps(double, "/b", 2000)
+	d := Deployment{ServiceID: busy.ID, EnvironmentID: env.ID, Trigger: "push", Status: StatusWaiting}
+	if err := st.CreateDeployment(ctx, &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{small.ID, big.ID} {
+		answeringAgent(t, s.hub, id, nil, func(string) (any, error) { return nil, nil })
+	}
+	if err := st.SetSetting(ctx, settingEmptying, emptyingRecord{NodeEmptying: NodeEmptying{NodeID: small.ID, ToID: big.ID, ToName: "big", State: emptyingRuns, Total: 2, Left: []EmptyingLeft{}}}); err != nil {
+		t.Fatal(err)
+	}
+	tend := func() *emptyingRecord {
+		t.Helper()
+		if err := s.tendEmptying(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e, err := s.emptying(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	for _, status := range []DeploymentStatus{StatusWaiting, StatusBuilding, StatusMoving} {
+		if _, err := st.db.Exec(ctx, `UPDATE deployments SET status=$2 WHERE id=$1`, d.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		if e := tend(); e.State != emptyingRuns || e.Now != "busy" || e.Detail == "" || len(e.Left) != 1 || e.Left[0].Name != "double" {
+			t.Fatalf("%s: %+v", status, e)
+		}
+	}
+	// It is tried again after that: a reason that does not pass is what leaves it behind now.
+	if err := st.SetDeploymentStatus(ctx, d.ID, StatusFailed, ""); err != nil {
+		t.Fatal(err)
+	}
+	keeps(busy, "/b", 1000)
+	if e := tend(); e.State != emptyingDone || e.Now != "" || len(e.Left) != 2 || e.Left[1].Name != "busy" || !strings.Contains(e.Left[1].Why, "more than one volume") {
+		t.Fatalf("afterwards: %+v", e)
+	}
+}
+
 // The records that lead to the server that goes are named, those at Cloudflare changed, and nothing is
 // said to be free of it that could not be looked up (ADR 0115).
 func TestNamesThatLeadToAServer(t *testing.T) {

@@ -7,7 +7,7 @@ export interface Login {
   url: string
 }
 
-type Wanted = Pick<ImportRequest, 'environmentIds' | 'withoutServices' | 'withoutDomains' | 'workspaceId' | 'deploy' | 'copyData'>
+export type Wanted = Pick<ImportRequest, 'environmentIds' | 'withoutServices' | 'withoutDomains' | 'workspaceId' | 'deploy' | 'copyData'>
 
 export interface Source {
   name: string

@@ -17,6 +17,7 @@ import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Me
 import { SearchField } from '@/components/ui/SearchField'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { arrive, staying } from '@/features/add/arrive'
+import { ADMIN_ONLY } from '@/features/add/choices'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
@@ -27,8 +28,9 @@ import { pluralize } from '@/lib/format'
 import { repoProvider } from '@/lib/github'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { githubQuery, keys, useIsAdmin } from '@/lib/queries'
-import type { ImportPlan, ImportResult, RailwayProject } from '@/lib/types'
+import type { ImportPlan, RailwayProject } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
+import { allOrNone, importEach, isAboutKey, stillPicked, type Import } from './importing'
 import { SOURCES, type Login, type Source } from './sources'
 import { AddressField, TokenField } from './TokenField'
 import { chosen, names, nothingLeftOut, toggled, whatComes, type Coming, type LeftOut } from './whatComes'
@@ -55,27 +57,62 @@ function ImportPage({ from }: { from: Source }) {
 
   const [login, setLogin] = useState<Login>({ token: '', url: '' })
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  // Made already, when one after them failed: they are not made twice.
+  // Made already: they are not made twice. Another account has other IDs, so a new token changes nothing.
   const [made, setMade] = useState<ReadonlySet<string>>(new Set())
   const [left, setLeft] = useState<Record<string, LeftOut>>({})
   const [without, setWithout] = useState<ReadonlySet<string>>(new Set())
 
-  const ask = (next: 'project' | 'review') => void navigate({ to: from.path, search: { step: next } })
+  // Held here and not by its step: Back leaves the step, and the import goes on.
+  const run = useMutation({
+    mutationFn: ({ login, each }: { login: Login; projects: RailwayProject[]; each: Import[] }) =>
+      importEach(
+        each,
+        ({ project, plan, wanted }) =>
+          from.run(login, project.id, wanted).then((res) => {
+            // What went wrong while it was made was not in the plan.
+            const known = new Set(remarks(plan))
+            const added = remarks(res.plan).filter((r) => !known.has(r))
+            if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
+            return res
+          }),
+        (id) => setMade((m) => new Set(m).add(id)),
+      ),
+    onMutate: () => staying(router.history),
+    onSuccess: (results, _, here) => {
+      // Under way until they are there, so that nothing is pressed again.
+      const waited = here()
+      const [{ project, environment }] = results
+      return results.length === 1
+        ? arrive(waited, project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: project.id }, search: { env: environment.id }, replace: waited }))
+        : arrive(waited, pluralize(results.length, 'project'), () => navigate({ to: '/', replace: waited }))
+    },
+    onError: (err, _, here) => {
+      if (!here?.()) toast.error(errorMessage(err))
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.projects }),
+    // The pill says a failure itself.
+    meta: { silent: true },
+  })
+
+  const ask = (next: 'project' | 'review') => {
+    // Why the last import failed is not said over the next one.
+    if (run.isError) run.reset()
+    void navigate({ to: from.path, search: { step: next } })
+  }
   const list = useMutation({
     mutationFn: (l: Login) => from.projects(l),
     // The question shows a failure itself.
     meta: { silent: true },
     onSuccess: (ps) => {
       qc.removeQueries({ queryKey: planKey(from) })
-      setPicked(new Set(ps.length === 1 ? [ps[0].id] : []))
-      setMade(new Set())
-      setLeft(Object.fromEntries(ps.map((p) => [p.id, nothingLeftOut(p)])))
-      setWithout(new Set())
-      if (ps.length > 0) ask(ps.length === 1 ? 'review' : 'project')
+      setPicked((was) => stillPicked(ps, was))
+      setLeft((was) => ({ ...Object.fromEntries(ps.map((p) => [p.id, nothingLeftOut(p)])), ...was }))
+      if (ps.length > 0) ask(ps.length === 1 && !made.has(ps[0].id) ? 'review' : 'project')
     },
   })
   const projects = list.data
-  const coming = byName(projects ?? []).filter((p) => picked.has(p.id) && !made.has(p.id))
+  // While an import runs its projects stand as they were, whatever is made or chosen meanwhile.
+  const coming = run.isPending ? run.variables.projects : byName(projects ?? []).filter((p) => picked.has(p.id) && !made.has(p.id))
   const at = step === 'review' && coming.length > 0 ? 'review' : step && projects ? 'project' : 'token'
 
   // The answers are kept nowhere: a page opened in the middle starts at its first question.
@@ -105,7 +142,7 @@ function ImportPage({ from }: { from: Source }) {
     return (
       <Page width="wide">
         <h1 className="sr-only">Move from {from.name}</h1>
-        {mayAdd ? <p className="px-6 py-10 text-center text-lead text-balance text-fg-muted">Only an administrator of this Servera can move a project from Dokploy</p> : <OnlyLooking />}
+        {mayAdd ? <p className="px-6 py-10 text-center text-lead text-balance text-fg-muted">{ADMIN_ONLY}</p> : <OnlyLooking />}
       </Page>
     )
   }
@@ -115,30 +152,33 @@ function ImportPage({ from }: { from: Source }) {
         from={from}
         login={login}
         projects={coming}
+        run={run}
+        onImport={(each) => run.mutate({ login, projects: coming, each })}
         left={left}
         onLeave={(id, change) => setLeft((l) => ({ ...l, [id]: change(l[id]) }))}
         without={without}
         onCopyData={(id) => setWithout((w) => toggled(w, id))}
-        onMade={(id) => setMade((m) => new Set(m).add(id))}
         onBack={back}
       />
     )
   }
-  if (at === 'project') return <Projects projects={projects!} picked={picked} onPick={setPicked} made={made} onBack={back} onDone={() => ask('review')} />
-  // It is about the address, not the key, and has a way out.
-  const plain = dokploy && list.error && errorMessage(list.error).includes('a domain with HTTPS') ? list.variables.url : undefined
+  if (at === 'project') return <Projects projects={projects!} picked={picked} onPick={setPicked} made={made} running={new Set(run.isPending ? run.variables.each.map((i) => i.project.id) : [])} onBack={back} onDone={() => ask('review')} />
+  const failure = list.error ? errorMessage(list.error) : undefined
+  const ofAddress = dokploy && failure && !isAboutKey(failure) ? failure : undefined
+  // This one has a way out.
+  const plain = ofAddress?.includes('a domain with HTTPS') ? list.variables?.url : undefined
   return (
     <Question title={`Move from ${from.name}`} line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <Form
         className="flex flex-col gap-6"
         onSend={() => list.mutate({ token: login.token.trim(), url: login.url.trim() })}
       >
-        {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} plain={plain} autoFocus={!coarse} />}
+        {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} plain={plain} error={plain ? undefined : ofAddress} autoFocus={!coarse} />}
         <TokenField
           {...(dokploy && { label: 'API key', create: '', wants: 'Paste the key' })}
           value={login.token}
           onChange={(token) => change({ token })}
-          error={list.error && !plain ? errorMessage(list.error) : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
+          error={failure && !ofAddress ? failure : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
           note={dokploy ? 'From your profile in Dokploy. Used for the import only, and not kept' : 'Kept encrypted, and forgotten when the move is finished'}
           autoFocus={!dokploy && !coarse}
         />
@@ -201,6 +241,7 @@ function Projects({
   picked,
   onPick,
   made,
+  running,
   onBack,
   onDone,
 }: {
@@ -208,6 +249,8 @@ function Projects({
   picked: ReadonlySet<string>
   onPick: (ids: ReadonlySet<string>) => void
   made: ReadonlySet<string>
+  /** Those of an import that is under way. */
+  running: ReadonlySet<string>
   onBack: () => void
   onDone: () => void
 }) {
@@ -216,34 +259,51 @@ function Projects({
   const shown = all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
   // Two of the same name are told apart by their size.
   const twin = (p: RailwayProject) => all.some((x) => x.id !== p.id && x.name === p.name)
-  const open = all.filter((p) => !made.has(p.id))
-  const count = open.filter((p) => picked.has(p.id)).length
+  const isOpen = (p: RailwayProject) => !made.has(p.id) && !running.has(p.id)
+  const count = all.filter((p) => isOpen(p) && picked.has(p.id)).length
+  // A search hides the others, and what is pressed is about what is seen.
+  const here = shown.filter(isOpen).map((p) => p.id)
   return (
     <Question
       title="Choose Projects"
       onBack={onBack}
       action={
-        <Button variant="ghost" size="sm" onClick={() => onPick(new Set(count > 0 ? [] : open.map((p) => p.id)))}>
-          {count > 0 ? 'Deselect All' : 'Select All'}
-        </Button>
+        here.length > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => onPick(allOrNone(here, picked))}>
+            {here.some((id) => picked.has(id)) ? 'Deselect All' : 'Select All'}
+          </Button>
+        )
       }
     >
-      {all.length > LONG && <SearchField label="Search projects" value={query} onChange={setQuery} className="mb-3" />}
+      {all.length > LONG && (
+        <SearchField
+          label="Search projects"
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || shown.length !== 1 || here.length !== 1) return
+            // Once ticks the only one there is, again goes on.
+            if (picked.has(here[0])) onDone()
+            else onPick(toggled(picked, here[0]))
+          }}
+          className="mb-3"
+        />
+      )}
       <Group>
         {shown.map((p) => (
           <CheckRow
             key={p.id}
-            checked={made.has(p.id) || picked.has(p.id)}
-            disabled={made.has(p.id)}
+            checked={!isOpen(p) || picked.has(p.id)}
+            disabled={!isOpen(p)}
             onChange={() => onPick(toggled(picked, p.id))}
             title={p.name}
-            value={made.has(p.id) ? 'Imported' : twin(p) ? pluralize(p.services, 'service') : undefined}
+            value={made.has(p.id) ? 'Imported' : running.has(p.id) ? 'Importing' : twin(p) ? pluralize(p.services, 'service') : undefined}
           />
         ))}
         {shown.length === 0 && <EmptyRow>No project by that name</EmptyRow>}
       </Group>
-      <Button variant="primary" size="lg" className="mt-6 w-full" disabled={count === 0} onClick={onDone}>
-        {count > 1 ? `Continue with ${count} Projects` : 'Continue'}
+      <Button variant="primary" size="lg" className="mt-6 w-full" disabled={count === 0 && running.size === 0} onClick={onDone}>
+        {count > 1 && running.size === 0 ? `Continue with ${count} Projects` : 'Continue'}
       </Button>
     </Question>
   )
@@ -260,7 +320,8 @@ function Review({
   onLeave,
   without,
   onCopyData,
-  onMade,
+  run,
+  onImport,
   onBack,
 }: {
   from: Source
@@ -271,12 +332,11 @@ function Review({
   onLeave: (projectId: string, change: (l: LeftOut) => LeftOut) => void
   without: ReadonlySet<string>
   onCopyData: (projectId: string) => void
-  onMade: (projectId: string) => void
+  run: { isPending: boolean; error: unknown; reset: () => void }
+  onImport: (each: Import[]) => void
   onBack: () => void
 }) {
   const { current: workspace } = useWorkspace()
-  const navigate = useNavigate()
-  const qc = useQueryClient()
   const plans = useQueries({
     queries: projects.map((p) => ({
       queryKey: planKey(from, p.id),
@@ -297,42 +357,14 @@ function Review({
   const count = wanted.reduce((n, p) => n + p.coming.length, 0)
   const ready = read.length === projects.length
 
-  const { history } = useRouter()
-  const run = useMutation({
-    // One after the other: what fails is said, and what was made before it stays.
-    mutationFn: async (deploy: boolean) => {
-      const results: ImportResult[] = []
-      for (const { project, plan, copies } of wanted) {
-        try {
-          const res = await from.run(login, project.id, { ...chosen(plan, left[project.id]), deploy, copyData: deploy && copies && !without.has(project.id), workspaceId: workspace?.id })
-          // What went wrong while it was made was not in the plan.
-          const known = new Set(remarks(plan))
-          const added = remarks(res.plan).filter((r) => !known.has(r))
-          if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
-          results.push(res)
-        } catch (err) {
-          results.forEach((_, i) => onMade(wanted[i].project.id))
-          throw new Error(`${project.name} was not imported: ${errorMessage(err)}`, { cause: err })
-        }
-      }
-      return results
-    },
-    onMutate: () => staying(history),
-    onSuccess: (made, _, here) => {
-      // Under way until they are there, so that nothing is pressed again.
-      const waited = here()
-      const [{ project, environment }] = made
-      return made.length === 1
-        ? arrive(waited, project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: project.id }, search: { env: environment.id }, replace: waited }))
-        : arrive(waited, pluralize(made.length, 'project'), () => navigate({ to: '/', replace: waited }))
-    },
-    onError: (err, _, here) => {
-      if (!here?.()) toast.error(errorMessage(err))
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: keys.projects }),
-    // The pill says a failure itself.
-    meta: { silent: true },
-  })
+  const start = (deploy: boolean) =>
+    onImport(
+      wanted.map(({ project, plan, copies }) => ({
+        project,
+        plan,
+        wanted: { ...chosen(plan, left[project.id]), deploy, copyData: deploy && copies && !without.has(project.id), workspaceId: workspace?.id },
+      })),
+    )
 
   return (
     <Question
@@ -348,7 +380,7 @@ function Review({
               </IconButton>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem disabled={run.isPending} onSelect={() => run.mutate(false)}>
+              <MenuItem disabled={run.isPending} onSelect={() => start(false)}>
                 Import Without Deploying
               </MenuItem>
             </MenuContent>
@@ -361,7 +393,7 @@ function Review({
             project={projects.length > 1 ? <span className="shrink-0 text-fg-muted">{pluralize(wanted.length, 'project')}</span> : <ProjectName>{read[0].plan.projectName}</ProjectName>}
             count={count}
             run={run}
-            onImport={ready ? () => run.mutate(true) : undefined}
+            onImport={ready ? () => start(true) : undefined}
           />
         )
       }

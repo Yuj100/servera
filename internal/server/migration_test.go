@@ -11,19 +11,19 @@ import (
 
 // The log line says what a copy verified, and says so plainly when the two sides differ.
 func TestCountsSummary(t *testing.T) {
-	same := countsSummary("postgres", []protocol.ImportCount{{Name: "public.users", Source: 3, Target: 3}, {Name: "public.orders", Source: 10, Target: 10}})
+	same := countsSummary("postgres", "Railway", []protocol.ImportCount{{Name: "public.users", Source: 3, Target: 3}, {Name: "public.orders", Source: 10, Target: 10}})
 	if same != "✔ Verified 2 tables, 13 rows: the same as on Railway" {
 		t.Errorf("same: %q", same)
 	}
-	differ := countsSummary("mongo", []protocol.ImportCount{{Name: "shop.orders", Source: 5, Target: 4}})
+	differ := countsSummary("mongo", "Railway", []protocol.ImportCount{{Name: "shop.orders", Source: 5, Target: 4}})
 	if !strings.HasPrefix(differ, "✖ Verified 1 collection, 4 documents: 1 differ from Railway: shop.orders (5 on Railway, 4 here)") {
 		t.Errorf("differ: %q", differ)
 	}
-	unknown := countsSummary("redis", []protocol.ImportCount{{Name: "keys", Source: -1, Target: 7}})
+	unknown := countsSummary("redis", "Railway", []protocol.ImportCount{{Name: "keys", Source: -1, Target: 7}})
 	if unknown != "Verified 1 database, 7 keys: 1 could not be counted on both sides." {
 		t.Errorf("unknown: %q", unknown)
 	}
-	if countsSummary("postgres", nil) != "" {
+	if countsSummary("postgres", "Railway", nil) != "" {
 		t.Error("an older agent's copy (no counts) says nothing")
 	}
 }

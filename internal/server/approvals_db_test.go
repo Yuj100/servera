@@ -275,6 +275,7 @@ func TestAskingRoutesHold(t *testing.T) {
 		"POST /services/{serviceID}/bucket/mirror": {
 			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
 		"POST /projects/{projectID}/migration/copy":     {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},
+		"POST /projects/{projectID}/migration/command":  {{project + "/migration/command" + env, `{}`, "copy the data from Dokploy again over shop / production"}},
 		"POST /projects/{projectID}/migration/cutover":  {{project + "/migration/cutover" + env, `{}`, "move shop / production from Railway to Servera"}},
 		"POST /services/{serviceID}/database/rebuild":   {{db + "/database/rebuild" + env, `{"image":"example.com/mine"}`, "run another image on the data of postgres in shop / production"}},
 		"POST /services/{serviceID}/database/query":     {{db + "/database/query" + env, `{"query":"drop table users","write":true}`, "change the data of postgres in shop / production"}, {db + "/database/query" + env, `{"query":"select dblink_exec('x','drop table users')"}`, "change the data of"}},

@@ -13,6 +13,20 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Added
+
+- **Copy the data over from Dokploy.** A project moved from Dokploy has a **Copy the data** step on its map. It
+  makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
+  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted
+  ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+
+### Upgrade notes
+
+- A project you moved from Dokploy with v0.1.0-rc.51 has no **Copy the data** step: import it again to get one.
+- A server takes the data in only once its agent runs this version too.
+
 ## v0.1.0-rc.51 (2026-12-24)
 
 ### Security

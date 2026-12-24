@@ -159,6 +159,7 @@ type Server struct {
 	holdUntil      atomic.Int64                // nothing long starts before then (Unix ns)
 	empty          emptier                     // a server whose services all move away (nodeempty.go)
 	addressProblem atomic.Pointer[string]      // what keeps the installation's address from moving to the home
+	sends          moveSends                   // commands that copy the data of a move here
 	longRequests   atomic.Int64                // requests under way that start long work
 	schedule       scheduleMark                // how far the scheduler has come, for a home that moves
 	stop           context.CancelCauseFunc     // ends Run

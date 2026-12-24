@@ -59,9 +59,9 @@ func (s *Server) migrationCtx(r *http.Request, instanceAdmin bool) (*Migration, 
 	return m, envID, nil
 }
 
-// errNotYet refuses what a move cannot do yet: copying and switching know only Railway (ADR 0121).
+// errNotYet refuses what a move cannot do yet: switching knows only Railway (ADR 0121).
 func errNotYet(m *Migration) error {
-	return conflictError{errors.New("a move from " + sourceNames[m.Source] + " cannot copy data or switch domains yet: do both by hand")}
+	return conflictError{errors.New("a move from " + sourceNames[m.Source] + " cannot switch domains yet: point them here at your DNS provider")}
 }
 
 // The finish and token routes also validate environment when supplied.
@@ -154,7 +154,7 @@ func (s *Server) postMigrationCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.Source != sourceRailway {
-		s.fail(w, errNotYet(m))
+		s.fail(w, conflictError{errors.New("the data on Dokploy is copied by a command that runs on its server: see POST …/migration/command")})
 		return
 	}
 	var in migrationCopyRequest

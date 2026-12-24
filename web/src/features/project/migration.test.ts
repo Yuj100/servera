@@ -114,6 +114,17 @@ describe('the steps of a move', () => {
     expect(said([])).toEqual({ at: when, detail: [] })
   })
 
+  it('copies volumes from Dokploy too, and tells of differences right away', () => {
+    const e = env({ services: [...env().services.slice(1), { sourceId: 'r1', serviceId: 'web', name: 'web', kind: 'app', volumes: ['/data', '/uploads'] }] })
+    const read = (copies: MigrationCopy[]) => readMove({ ...e, copies }, [web, db], undefined, 'dokploy')
+    const data = [copy('db', 'done', { counts: [{ name: 'public.orders', source: 5, target: 3 }] }), copy('web', 'done', { path: '/data' })]
+    expect(read(data)?.now.id).toBe('data')
+    expect(read([...data, copy('web', 'failed', { path: '/uploads' })])?.tone).toBe('danger')
+    const all = read([...data, copy('web', 'done', { path: '/uploads' })])
+    expect(all?.steps.map((s) => s.id)).toEqual(['import', 'data', 'services', 'finish'])
+    expect(all?.steps[1].result).toEqual({ text: 'orders differs', tone: 'warning', detail: ['orders: 5 on Dokploy, 3 here'] })
+  })
+
   it('knows the domains whose proxy stayed off', () => {
     const at = (proxied: boolean) => ({ ...service('web'), domains: [{ id: 'd', hostname: 'shop.example.test', kind: 'custom', dns: { state: 'live' }, cloudflare: { created: [{ proxied }] } }] }) as unknown as CanvasService
     const switched = env({ cutover: cutover('switched', { steps: [{ id: 'proxy', title: '', state: 'failed' }], domains: [{ domainId: 'd', hostname: 'shop.example.test', mode: 'cloudflare', proxy: true, switched: true }] }) })

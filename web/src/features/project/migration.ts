@@ -1,6 +1,7 @@
 import { names } from '@/features/railway/whatComes'
 import { count, pluralize } from '@/lib/format'
 import { serves, serviceWord } from '@/lib/status'
+import { SOURCES } from '@/features/railway/sources'
 import type { CanvasService, Cutover, CutoverPlan, Migration, MigrationCopy, MigrationEnv } from '@/lib/types'
 
 /*
@@ -34,13 +35,14 @@ export const rememberStepsOpen = (projectId: string, open: boolean) => localStor
 /** The databases whose data the move copies. */
 export const copiedDatabases = (env: MigrationEnv) => env.services.filter((s) => s.engine !== undefined)
 
-const copyOf = (env: MigrationEnv, serviceId: string): MigrationCopy | undefined => env.copies.find((c) => c.serviceId === serviceId)
+const copyOf = (env: MigrationEnv, serviceId: string, path = ''): MigrationCopy | undefined => env.copies.find((c) => c.serviceId === serviceId && (c.path ?? '') === path)
 
-/** Each database with how its copy stands. */
-export function copies(env: MigrationEnv): Array<{ serviceId: string; name: string; state: 'none' | MigrationCopy['state']; since?: string; error?: string }> {
-  return copiedDatabases(env).map((d) => {
-    const c = copyOf(env, d.serviceId)
-    return { serviceId: d.serviceId, name: d.name, state: c?.state ?? 'none', since: c?.startedAt, error: c?.error }
+/** Each database, and each volume that can be copied, with how its copy stands. */
+export function copies(env: MigrationEnv): Array<{ id: string; serviceId: string; name: string; state: 'none' | MigrationCopy['state']; since?: string; error?: string }> {
+  const all = env.services.flatMap((s) => [...(s.engine ? [{ ...s, path: '' }] : []), ...(s.volumes ?? []).map((path) => ({ ...s, path }))])
+  return all.map((d) => {
+    const c = copyOf(env, d.serviceId, d.path)
+    return { id: d.serviceId + d.path, serviceId: d.serviceId, name: `${d.name} ${d.path}`.trim(), state: c?.state ?? 'none', since: c?.startedAt, error: c?.error }
   })
 }
 
@@ -114,7 +116,7 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
 
   const list: Array<Omit<Step, 'state'> & { done: boolean }> = [{ id: 'import', title: 'Import the project', done: true }]
   if (dbs.length > 0) {
-    list.push({ id: 'data', title: 'Copy the data', done: past || dbs.every((d) => d.state === 'done'), result: compared(env) })
+    list.push({ id: 'data', title: 'Copy the data', done: past || dbs.every((d) => d.state === 'done'), result: compared(env, source) })
   }
   list.push({ id: 'services', title: 'Check the services', done: past || (well.problems.length === 0 && !well.busy) })
   // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
@@ -145,24 +147,26 @@ const ITEMS = { postgres: ['row', 'table'], mysql: ['row', 'table'], mongo: ['do
 
 /**
  * What counting on both sides found after the last copy. Railway's apps write on meanwhile, so a
- * difference is worth a look only once they were switched: until then it says when the copy was.
+ * difference is worth a look only once they were switched: until then it says when the copy was. Nothing
+ * switches those on Dokploy, so there it is always told.
  */
-function compared(env: MigrationEnv): Step['result'] {
+function compared(env: MigrationEnv, source: Migration['source']): Step['result'] {
+  const from = SOURCES[source].name
   const all = copiedDatabases(env).flatMap((d) => {
     const c = copyOf(env, d.serviceId)
     return c?.state === 'done' ? [{ name: d.name, items: ITEMS[d.engine!], at: c.finishedAt, counts: (c.counts ?? []).map((n) => ({ ...n, name: n.name.replace(/^public\./, '') })) }] : []
   })
   const differ = all.flatMap((d) => d.counts).filter((c) => c.source >= 0 && c.target >= 0 && c.source !== c.target)
-  if (differ.length > 0 && env.cutover?.state === 'switched') {
-    return { text: `${names(differ.map((c) => c.name), 2)} ${differ.length > 1 ? 'differ' : 'differs'}`, tone: 'warning', detail: differ.map((c) => `${c.name}: ${count(c.source)} on Railway, ${count(c.target)} here`) }
+  if (differ.length > 0 && (source === 'dokploy' || env.cutover?.state === 'switched')) {
+    return { text: `${names(differ.map((c) => c.name), 2)} ${differ.length > 1 ? 'differ' : 'differs'}`, tone: 'warning', detail: differ.map((c) => `${c.name}: ${count(c.source)} on ${from}, ${count(c.target)} here`) }
   }
   const detail = all.flatMap(({ name, items: [item, unit], counts }) => {
     const total = pluralize(counts.reduce((n, c) => n + Math.max(c.target, 0), 0), item)
     return counts.length > 0 ? [`${name}: ${unit ? `${total} in ${pluralize(counts.length, unit)}` : total}`] : []
   })
   const counted = all.length > 0 && all.every((d) => d.counts.length > 0 && d.counts.every((c) => c.source >= 0 && c.target >= 0))
-  if (counted && differ.length === 0) return { text: 'Same as on Railway', detail }
-  return { at: all.map((d) => d.at ?? '').sort().at(-1), detail }
+  if (counted && differ.length === 0) return { text: `Same as on ${from}`, detail }
+  return { at: env.copies.map((c) => c.finishedAt ?? '').sort().at(-1), detail }
 }
 
 // ---- the switch, before it happens --------------------------------------------------------------

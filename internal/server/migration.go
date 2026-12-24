@@ -61,11 +61,16 @@ type MigrationService struct {
 	Name      string    `json:"name"`
 	Kind      string    `json:"kind" enum:"app,database"`
 	Engine    string    `json:"engine,omitempty" enum:"postgres,mysql,mongo,redis"` // present when its data can be copied
+	// Volumes are where the volumes are mounted whose files can be copied, and Container is what the source
+	// calls what it runs: an app's name on Dokploy, with /service for one of a Compose file.
+	Volumes   []string `json:"volumes,omitempty"`
+	Container string   `json:"container,omitempty"`
 }
 
-// MigrationCopy is the latest copy of a database's data from Railway, with what it verified.
+// MigrationCopy is the latest copy of a database's data or a volume's files, with what it verified.
 type MigrationCopy struct {
 	ServiceID  uuid.UUID              `json:"serviceId"`
+	Path       string                 `json:"path,omitempty" description:"Where the volume is mounted whose files these are; empty for a database."`
 	State      string                 `json:"state" enum:"running,done,failed"`
 	StartedAt  time.Time              `json:"startedAt"`
 	FinishedAt *time.Time             `json:"finishedAt,omitempty"`
@@ -121,13 +126,15 @@ func (e *MigrationEnv) switching() bool {
 	return e.Cutover != nil && (e.Cutover.State == "running" || e.Cutover.State == "switched" || e.Cutover.State == "moving-back")
 }
 
-func (e *MigrationEnv) copy(serviceID uuid.UUID) *MigrationCopy {
+func (e *MigrationEnv) copy(serviceID uuid.UUID) *MigrationCopy { return e.copyAt(serviceID, "") }
+
+func (e *MigrationEnv) copyAt(serviceID uuid.UUID, path string) *MigrationCopy {
 	for i := range e.Copies {
-		if e.Copies[i].ServiceID == serviceID {
+		if e.Copies[i].ServiceID == serviceID && e.Copies[i].Path == path {
 			return &e.Copies[i]
 		}
 	}
-	e.Copies = append(e.Copies, MigrationCopy{ServiceID: serviceID})
+	e.Copies = append(e.Copies, MigrationCopy{ServiceID: serviceID, Path: path})
 	return &e.Copies[len(e.Copies)-1]
 }
 

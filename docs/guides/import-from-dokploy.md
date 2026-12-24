@@ -5,8 +5,8 @@ applications, databases, Compose files, variables and domains. It **only reads**
 keep running there, and nothing on it changes. Dokploy's API gives out every secret of the project, so
 only an administrator of the Servera installation can start the move.
 
-**The data does not come over yet.** Databases and volumes start empty here, and you point the domains
-at Servera yourself ([what is left to do by hand](#after-the-import)).
+Databases and volumes start empty here, and one command then [copies their data](#copy-the-data). You point
+the domains at Servera yourself.
 
 ## What you need
 
@@ -44,15 +44,47 @@ which is the better choice when an app must not start on an empty database.
 
 ### After the import
 
-**Moving from Dokploy**, at the top left of the project's map, shows the import, the check of the
-services and **Finish the move**. It does not follow the data or the domains, so go through these
-yourself:
+**Moving from Dokploy**, at the top left of the project's map, shows how far it is until you finish. It does
+not follow the domains, so point those here yourself:
 
-1. **Copy the data**: load a dump into each database, and copy the files of the volumes by hand.
+1. **Copy the data** of the databases and volumes, [with one command](#copy-the-data).
 2. **Check** each service on its generated address.
 3. **Point the domains here** at your DNS provider ([domains](domains.md)).
 4. **Finish…**, in the panel, once everything works. It takes the steps off the map. Dokploy keeps the
    project until you delete it there.
+
+### Copy the data
+
+**Copy…** in the steps makes a command. Run it on the server that Dokploy runs on, as root or with `sudo`. It
+sends every database and every volume of the environment here over HTTPS
+([ADR 0123](../adr/0123-copying-data-from-dokploy.md)):
+
+- **Nothing changes on Dokploy**: nothing is stopped there, and no port is opened.
+- **It replaces what is here.** What a running service holds is backed up first.
+- **The command works once, within the hour.** After a failure, **Try Again…** makes a new one for the
+  services that are missing.
+- Databases that you only imported are started for it. Apps are not, so with **Import Without Deploying** an
+  app finds its data the first time it starts.
+- The panel shows how far it is, and whether both sides hold as many rows. Each service's deploy log has the
+  details.
+
+What is written on Dokploy after the copy stays there. For the last copy, stop the apps on Dokploy, choose
+**⋯ → Copy the Data Again…**, and then change the DNS records.
+
+Dokploy's server needs `curl` and GNU `tar`, and room for 48 MB in `/tmp`. Servera's own server needs room for
+the largest database or volume, compressed; with less than 2 GB free it takes nothing in.
+
+These need your eye:
+
+- **PostgreSQL**: the database that the service is set up with comes over, with its roles. Others on the same
+  server are named in the log.
+- **MySQL, MariaDB**: all databases come over, accounts other than the service's own do not. The log names them.
+- **MongoDB**: all databases come over, with their accounts. The service's own keeps the password it has here.
+  Before version 5.0, the other accounts stay on Dokploy.
+- **An app that keeps a database in its volume**, such as SQLite: stop it on Dokploy before you copy, or the
+  file may be half written. A stopped app's volume is copied like any other; a database has to run.
+- **Several servers**: the command finds only what runs on the server it is run on.
+- A project that was imported before Servera had this has no Copy step: import it again.
 
 ## How things are mapped
 
@@ -63,13 +95,13 @@ yourself:
 | Application from an image | The image. For a private one, sign in to its registry first |
 | Nixpacks, Railpack | [Railpack](builds.md) |
 | Dockerfile, static | The same |
-| PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name, empty |
+| PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name |
 | Compose file, written in Dokploy or kept in a repository | Its services, as with a [Compose file](compose.md) |
 | Domain | A custom domain, or a generated one for `*.sslip.io` |
 | No domain | None: the service stays inside the project |
 | Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
 | Port that a Compose file binds to `127.0.0.1` or a private address | None: it stays private |
-| Volume, bind mount | A [volume](volumes.md) at the same path, empty, backed up daily |
+| Volume, bind mount | A [volume](volumes.md) at the same path, backed up daily |
 | Replicas, CPU and memory limits, command | The same |
 
 - **A service exists only in its own environment**, as on Dokploy. When two environments have a service
@@ -92,7 +124,7 @@ yourself:
 
 What comes over names each of these on the service it belongs to:
 
-- the data of databases and volumes, and backups
+- backups
 - schedules, by name: make their jobs again, as a service with a cron schedule for example. Those that Dokploy
   runs on a server, not in a service, are not looked at
 - applications from Bitbucket, Azure DevOps, SSH addresses or an uploaded folder: connect a repository after
@@ -111,4 +143,5 @@ What comes over names each of these on the service it belongs to:
 - `POST /api/v1/import/dokploy {url, key, projectId, environmentIds?, withoutServices?, withoutDomains?, deploy?, workspaceId?}`
   makes the project. `"deploy": false` only creates it.
 - `GET /api/v1/projects/{id}/migration` and `POST …/migration/finish` are the same as for a
-  [move from Railway](import-from-railway.md). Copying the data and the switch answer 409.
+  [move from Railway](import-from-railway.md). The switch answers 409.
+- `POST …/migration/command?environment= {serviceIds?}` makes the command that copies the data.

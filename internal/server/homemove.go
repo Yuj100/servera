@@ -708,6 +708,7 @@ var longWork = map[string]bool{
 	"POST /projects/{projectID}/migration/cutover":         true,
 	"POST /projects/{projectID}/migration/move-back":       true,
 	"POST /projects/{projectID}/migration/copy":            true,
+	"POST /projects/{projectID}/migration/command":         true,
 	"POST /settings/control-plane-backups":                 true,
 	"POST /settings/domains/move":                          true,
 	"POST /settings/domains/move/commit":                   true,

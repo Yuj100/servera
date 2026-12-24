@@ -447,6 +447,14 @@ func askMigrationCopy(s *Server, r *http.Request) (*question, error) {
 	return s.copiesAgain(r, m, envID, in.ServiceID, "copy the data from Railway again over %s")
 }
 
+func askMigrationCommand(s *Server, r *http.Request) (*question, error) {
+	m, envID, err := s.migrationCtx(r, false)
+	if err != nil {
+		return nil, err
+	}
+	return s.copiesAgain(r, m, envID, nil, "copy the data from Dokploy again over %s")
+}
+
 func askCutover(s *Server, r *http.Request) (*question, error) {
 	m, envID, err := s.migrationCtx(r, true)
 	if err != nil {
@@ -455,7 +463,7 @@ func askCutover(s *Server, r *http.Request) (*question, error) {
 	return s.copiesAgain(r, m, envID, nil, "move %s from Railway to Servera")
 }
 
-// copiesAgain asks before a move from Railway copies its databases once more, over what was written
+// copiesAgain asks before a move copies its databases once more, over what was written
 // here since the last time.
 func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, only *uuid.UUID, what string) (*question, error) {
 	ctx := r.Context()

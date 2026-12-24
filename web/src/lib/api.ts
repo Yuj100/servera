@@ -865,6 +865,8 @@ export const api = {
     }),
   copyFromRailway: (projectId: UUID, environmentId: UUID, input: Schemas['MigrationCopyRequest'] = {}) =>
     request<Migration>('POST', `/projects/${projectId}/migration/copy`, { query: env(environmentId), body: input }),
+  migrationCommand: (projectId: UUID, environmentId: UUID, input: Schemas['MigrationCommandRequest']) =>
+    request<Schemas['MigrationCommand']>('POST', `/projects/${projectId}/migration/command`, { query: env(environmentId), body: input }),
   finishMigration: (projectId: UUID) => request<Migration>('POST', `/projects/${projectId}/migration/finish`),
 
   // Railway import. The token is sent with each call; the import keeps it, sealed, with the move.

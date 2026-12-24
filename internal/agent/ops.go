@@ -783,7 +783,7 @@ public="CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCH
 { echo "BEGIN;"; printf '%s\n' "$roles"; echo "$drops $public"; pg_dump "$SOURCE_URL" --format=plain $own && echo "COMMIT;"; } | t >/dev/null
 # Verification: exact row counts of every table on both sides (a slow source only skips it).
 counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }
-q="select format('%I.%I', n.nspname, c.relname), (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname !~ '^pg_' and n.nspname <> 'information_schema' order by 1"
+q="` + dbengine.PostgresCounts + `"
 tab=$(printf '\t'); src=$(mktemp); tgt=$(mktemp)
 PGOPTIONS='-c statement_timeout=300000' psql "$SOURCE_URL" -X -At -F "$tab" -c "$q" >"$src" 2>/dev/null || : >"$src"
 t -X -At -F "$tab" -c "$q" >"$tgt" 2>/dev/null || : >"$tgt"
@@ -820,7 +820,7 @@ users=$(src "$MYSQL" -N -B -r -e "SELECT GROUP_CONCAT(CONCAT(user, '@', host) OR
 if [ -n "$users" ] && [ "$users" != NULL ]; then printf 'warn\tAccounts other than root are not copied: %s. Create them on this database if an app signs in with them.\n' "$users"; fi
 # Verification: exact row counts of every table on both sides (a slow source only skips it).
 counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }
-q="SET SESSION group_concat_max_len = 67108864; SELECT GROUP_CONCAT(CONCAT('SELECT ', QUOTE(CONCAT(table_schema, '.', table_name)), ', COUNT(*) FROM ', CHAR(96), REPLACE(table_schema, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), '.', CHAR(96), REPLACE(table_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96)) ORDER BY table_schema, table_name SEPARATOR ' UNION ALL ') FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ($system)"
+q="` + dbengine.MySQLCounts + `"
 s=$(mktemp); t=$(mktemp); trap 'rm -f "$dump" "$s" "$t"' EXIT
 uq=$(src "$MYSQL" -N -B -r -e "$q" 2>/dev/null || true)
 to=(); if command -v timeout >/dev/null; then to=(timeout 900); fi
@@ -836,7 +836,7 @@ counts "$s" "$t"
 const mongoImportScript = `set -e -o pipefail
 code=0
 mongodump --archive --uri "$SOURCE_URL" | mongorestore --archive ` + mongoSetAccountsAside + mongoTakeAccounts + `counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }
-js='db.getMongo().getDBNames().filter(function (d) { return ["admin", "local", "config"].indexOf(d) < 0 }).forEach(function (d) { var x = db.getSiblingDB(d); x.getCollectionNames().filter(function (c) { return c.indexOf("system.") !== 0 }).forEach(function (c) { print(d + "." + c + "\t" + x.getCollection(c).countDocuments({})) }) })'
+js='` + dbengine.MongoCounts + `'
 src=$(mktemp); tgt=$(mktemp)
 mongosh --quiet "$SOURCE_URL" --eval "$js" >"$src" 2>/dev/null || : >"$src"
 mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "$js" >"$tgt" 2>/dev/null || : >"$tgt"

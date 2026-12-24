@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -254,6 +255,8 @@ type ImportServicePlan struct {
 	// shown is the service as the preview shows it, where a variable's value is part of its settings
 	// (a Compose file's command: --password ${PASSWORD}): with the variable's name in its place.
 	shown *ImportServicePlan
+	// container is what the source calls what it runs, where its data is copied from there (MigrationService).
+	container string
 }
 
 type railwayProject struct {
@@ -344,11 +347,15 @@ func (p *ImportPlan) writeChecklists() {
 			if sp.Kind == "database" {
 				how := "(or let the importer do it); the switch copies it once more."
 				if p.Source == sourceDokploy {
-					how = "with a dump: it starts empty here."
+					how = "with the command on the project's map: it starts empty here."
 				}
 				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q %s", sp.Name, how))
 			} else if sp.VolumeMount != "" {
-				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, strings.Join(append([]string{sp.VolumeMount}, sp.MoreVolumes...), ", ")))
+				how := ""
+				if p.Source == sourceDokploy {
+					how = " with the command on the project's map"
+				}
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s)%s.", sp.Name, strings.Join(append([]string{sp.VolumeMount}, sp.MoreVolumes...), ", "), how))
 			}
 		}
 	}
@@ -1238,6 +1245,15 @@ func (m *Migration) record(plan *ImportPlan, res *ImportResult, uid uuid.UUID) {
 			ms := MigrationService{SourceID: sp.SourceID, RailwayID: sp.RailwayID, ServiceID: sv.ID, Name: sv.Name, Kind: sp.Kind}
 			if sp.DataCopy {
 				ms.Engine = engineOf(sp.Template)
+			}
+			if ms.Container = sp.container; ms.Container != "" {
+				if sp.Kind == "database" {
+					ms.Engine = engineOf(sp.Template)
+				} else if sp.VolumeMount != "" {
+					for _, at := range append([]string{sp.VolumeMount}, sp.MoreVolumes...) {
+						ms.Volumes = append(ms.Volumes, path.Clean(at))
+					}
+				}
 			}
 			me.Services = append(me.Services, ms)
 		}

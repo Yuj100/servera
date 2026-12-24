@@ -540,6 +540,9 @@ func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, onl
 	}
 	if len(facts) == 0 {
 		facts = []string{"What was written here since the last copy is written over", "What is there now is backed up first"}
+		if !slices.ContainsFunc(menv.Copies, func(c MigrationCopy) bool { return c.State == "done" }) {
+			facts[0] = "What is here is written over"
+		}
 	}
 	return inProject(m.ProjectID, &env.ID, service, routeAccess(r), fmt.Sprintf(what, where), func(ctx context.Context) []string {
 		return append(s.dataIn(ctx, full), facts...)

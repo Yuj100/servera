@@ -513,6 +513,16 @@ func TestAskMoveVolumes(t *testing.T) {
 	if a := f.call(t, f.asking, http.MethodPost, path, `{}`); !a.waits() || !strings.Contains(a.body, "files (/data)") || !strings.Contains(a.body, "postgres") {
 		t.Errorf("all of it: %d %s", a.code, a.body)
 	}
+	// It speaks of a last copy only where there was one.
+	const first, again = "What is here is written over", "What was written here since the last copy is written over"
+	if !strings.Contains(a.body, first) {
+		t.Errorf("before anything was copied: %s", a.body)
+	}
+	f.exec(t, `UPDATE migrations SET doc=jsonb_set(doc, '{0,copies}', $2) WHERE project_id=$1`, f.project.ID, `[{"serviceId":"`+f.files.ID.String()+`","path":"/data","state":"done"}]`)
+	f.exec(t, `DELETE FROM approvals`)
+	if a := f.call(t, f.asking, http.MethodPost, path, only); !strings.Contains(a.body, again) {
+		t.Errorf("after a copy: %s", a.body)
+	}
 }
 
 func TestWritePiece(t *testing.T) {

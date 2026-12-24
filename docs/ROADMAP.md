@@ -63,7 +63,6 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
   ([ADR 0072](adr/0072-internal-security-review.md))
-- ○ An external security review, and its findings fixed
 
 **Adoption**
 - ✅ One-command install, checked on Hetzner, DigitalOcean and Vultr
@@ -93,9 +92,16 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ✅ Contributors' pull requests reviewed and tested end to end ([CONTRIBUTING.md](../CONTRIBUTING.md))
 - ✅ Good first issues open for newcomers: twelve templates, and six guides (a Next.js, a Python and
   a Laravel deploy, moving from Heroku, off-site backup destinations, troubleshooting a deploy)
+- ○ Extensions, as a beta: apps that add to Servera through the API with only the permissions a person agreed
+  to ([#253](https://github.com/servera-build/servera/issues/253)); their API stays outside the promise below
+  until more than one extension has used it
 - ✅ GitHub Discussions for questions ([Discussions](https://github.com/servera-build/servera/discussions))
 - ✅ A regular release cadence: a release candidate every week until 1.0, then a minor release
   every month ([CONTRIBUTING.md](../CONTRIBUTING.md#releases))
+
+An external security review was on this list until 2026-12-25. People from outside have read the code and
+reported what they found, and those findings are fixed; a paid review stays welcome, and 1.0 does not wait for one.
+What it waits for instead: a week on one release candidate, with fixes only and no serious finding.
 
 From 1.0 on, the API (`/api/v1`), the CLI's commands and flags, `servera.ts` and the template format
 change only in ways that keep working, and anything to remove is deprecated for a release first.
@@ -441,5 +447,5 @@ replicas) or back within minutes (without), and Postgres with a replica fails ov
 - ✅ Guides for the major languages and frameworks, and the "move from Railway" guide; ✅ docs site ([docs.servera.build](https://docs.servera.build))
 - ✅ README for the public: what it is, screenshots, install, upgrade, links
 - ✅ Responsible disclosure process ([SECURITY.md](../SECURITY.md)); ✅ internal security review
-  ([ADR 0072](adr/0072-internal-security-review.md)); ○ external security review
+  ([ADR 0072](adr/0072-internal-security-review.md)); an external review is welcome at any time and not held to 1.0
 - 🚧 Launch: public preview with release candidates; the first final release follows M12

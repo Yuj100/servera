@@ -59,7 +59,8 @@ deploy. Then ([ADR 0125](../adr/0125-switching-from-dokploy.md)):
 
 1. You get **one command**. Run it on the server that Dokploy runs on, as root or with `sudo`, within the
    hour. Nothing stops before you do. If you lose it, **New Command…** makes another, and the first stops working.
-2. The apps stop on Dokploy, their databases stay up, and all the data is sent here.
+2. The apps stop on Dokploy, their databases stay up, and all the data is sent here. Leave the command open: it
+   ends with the switch, and until then it can start the apps again if the switch fails.
 3. Servera points the domains here. This needs [Cloudflare connected](domains.md) in Settings; for domains
    elsewhere it shows the records to change yourself.
 4. It waits for the certificates and turns Cloudflare's proxy back on where it was.
@@ -69,12 +70,16 @@ Turn **Pause the apps on Dokploy** off to go without downtime; what is written t
 It starts off when a domain has to be changed by hand, as the site would be down until you did.
 
 - **If anything fails**, or you press **Cancel** or stop the command, DNS is put back and the apps start again on
-  Dokploy, with as many replicas as they had. If Servera itself went away meanwhile, the command starts them.
+  Dokploy, with as many replicas as they had. If Servera cannot start them, as with a key that may not deploy or a
+  Dokploy that does not answer, or if it went away itself, the command starts them. Dokploy may show such an app
+  as stopped although it runs: **Move Back…** with a key that can deploy puts that right.
+- **Stopping the command** ends the switch only until all the data was sent. After that Servera goes on without it.
 - **What was stopped on Dokploy stays stopped.** Only in a Compose file every service starts again, also one
   you had stopped by hand.
 - **What you did not import goes on running there**, and may write to a database that has moved. The switch names
   such applications and Compose files; stop them on Dokploy if they use the same data.
-- **The copy may take 12 hours.** If nothing is heard from the command for five minutes, the switch fails.
+- **The copy may take 12 hours.** If nothing is heard from the command for five minutes while it sends, the switch
+  fails.
 - **Move Back…** does the same later, and asks for the key again. What was written here since stays here.
 - **If all the data is here already**, you can turn the last copy off. There is no command then, and what was
   written on Dokploy since the last copy stays there.
@@ -104,10 +109,11 @@ sends every database and every volume of the environment here over HTTPS
 
 What is written on Dokploy after the copy stays there, until the switch copies once more.
 
-Dokploy's server needs `curl` and GNU `tar`, and room for 48 MB in `/tmp`. Servera's own server needs room for
-the largest database or volume, compressed; with less than 2 GB free it takes nothing in. The server that the
-service runs on needs the same again, and room for the data and the backup of what it replaces. If Servera
-has only one server, that server needs all of it.
+Dokploy's server needs `curl` and GNU `tar`, for a switch also `setsid` and `flock` (both in `util-linux`),
+and room for 48 MB in `/tmp`. Servera's own server needs room for the largest database or volume, compressed;
+with less than 2 GB free it takes nothing in. The server that the service runs on needs the same again, and
+room for the data and the backup of what it replaces. If Servera has only one server, that server needs all of
+it.
 
 These need your eye:
 

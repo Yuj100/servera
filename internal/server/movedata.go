@@ -88,7 +88,7 @@ type moveSends struct {
 	files map[string]uuid.UUID // an upload that a server is told to load, and which one
 	// The switches that a command copies for, by environment (ADR 0125).
 	switches map[uuid.UUID]*moveSwitch
-	past     [][]byte // the scripts of switches that are over: Servera saw to their apps
+	past     []*moveSwitch // those that take nothing in any more: their scripts stay until the apps are seen to
 }
 
 func (it *moveItem) name() string {
@@ -121,9 +121,12 @@ func (m *moveSends) script(token string) string {
 		if sw != nil {
 			var token string
 			token, c.run = newToken("svm_")
-			b.WriteString(strings.Join(slices.Concat(sw.first, []string{"switching " + token}, sw.halt), "\n") + "\n")
+			b.WriteString(strings.Join(slices.Concat(sw.first, []string{"switching " + token + " /run/servera-switch-" + c.env.String()}, sw.halt), "\n") + "\n")
 		}
-		for _, it := range c.items {
+		for i, it := range c.items {
+			if i == len(c.items)-1 {
+				b.WriteString("last=1\n")
+			}
 			var token string
 			token, it.token = newToken("svm_")
 			app, service, _ := strings.Cut(it.ms.Container, "/")
@@ -174,7 +177,7 @@ func (m *moveSends) drop(project, env uuid.UUID) []*moveItem {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if sw := m.switches[env]; sw != nil && sw.send != nil && sw.send.run != nil {
-		m.past = append(m.past, sw.send.run)
+		m.past = append(m.past, sw)
 	}
 	delete(m.switches, env)
 	return m.remove(project, env)
@@ -629,8 +632,8 @@ func (s *Server) finishMoveItem(it *moveItem, counts []protocol.ImportCount, war
 			s.importLog(context.Background(), sv, it.send.env, "✖ Copying data from Dokploy failed: %v", err)
 		}
 	}
-	_ = s.recordMove(it, func(cp *MigrationCopy) {
-		now := time.Now().UTC()
+	now := time.Now().UTC()
+	record := func(cp *MigrationCopy) {
 		cp.ServiceID, cp.Path, cp.FinishedAt, cp.State, cp.Error, cp.Counts, cp.Warnings = it.ms.ServiceID, it.path, &now, "done", "", counts, warnings
 		if cp.StartedAt.IsZero() {
 			cp.StartedAt = now
@@ -641,7 +644,17 @@ func (s *Server) finishMoveItem(it *moveItem, counts []protocol.ImportCount, war
 		if err != nil {
 			cp.State, cp.Error, cp.Warnings = "failed", upperFirst(err.Error()), nil
 		}
-	})
+	}
+	if s.recordMove(it, record) != nil {
+		// Standing as running, it would keep every other copy and switch from starting.
+		go keepTrying(0, func() error {
+			return s.recordMove(it, func(cp *MigrationCopy) {
+				if cp.State == "running" || cp.State == "" {
+					record(cp)
+				}
+			})
+		})
+	}
 }
 
 // recordMove writes down how a copy stands, and with it how long its command is still waited for: until all
@@ -854,27 +867,43 @@ for t in docker curl dd tar find gzip awk; do
 done
 tar --version | grep GNU >/dev/null || { echo "The copy needs GNU tar." >&2; exit 1; }
 tmp=$(mktemp -d) || exit 1
-bad=0; item=""; switch=""; why=""; known=""; beat=""
+bad=0; item=""; last=""; short=""; job=""
+switch=""; why=""; known=""; beat=""; stopping=""; code=""
 # What is broken off says so: else its copy stands as running for as long as Servera waits for more.
 leave() {
-  trap '' INT TERM HUP
+  trap '' INT TERM HUP PIPE USR1
   [ -z "$beat" ] || kill "$beat" 2>/dev/null
+  if [ -n "$job" ]; then kill -- "-$job" 2>/dev/null; wait "$job" 2>/dev/null; fi
+  # One that was still stopping: Servera may have started it before it stopped, which does nothing.
+  [ -z "$stopping" ] || run $stopping
   if [ -n "$item" ]; then
     printf 'failed\tThe command was stopped\n' >"$tmp/report"
     call 3 --data-binary "@$tmp/report" "$url/done"
   fi
-  # A switch starts the apps again.
   if [ -n "$switch" ]; then
     printf '%s' "$why" >"$tmp/report"; cp "$tmp/switch" "$tmp/auth"
-    call 5 -X DELETE --data-binary "@$tmp/report" "$url/switch" || [ -z "$known" ] || again
+    undone || again
   fi
   rm -rf "$tmp"
 }
-trap leave EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+trap leave EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
+trap 'echo "Nothing more is done here: $(head -c 300 "$tmp/ended")" >&2; exit 1' USR1
+# The end of a switch: Servera starts the apps again, and says when it has. 1 when that is to be done here.
+undone() {
+  local n=0
+  while call 5 -X DELETE --data-binary "@$tmp/report" "$url/switch"; do
+    [ "$code" = 202 ] || return 0
+    [ "$n" != 0 ] || echo "Waiting until the apps run again"
+    n=$((n + 1)); [ "$n" -le 30 ] || return 1
+    sleep 2
+  done
+  # 409: it could not. Where it does not know the switch, or does not answer, that may have gone on.
+  [ "$code" != 409 ] && [ -z "$known" ]
+}
 
 # A request to Servera, made again when the connection breaks: curl does that by itself only from 7.71 on.
 call() { # how often at most, and curl's arguments
-  local most=$1 try=1 code; shift
+  local most=$1 try=1; shift
   while :; do
     : >"$tmp/answer"
     code=$(curl -sS -o "$tmp/answer" -w '%{http_code}' --connect-timeout 30 --speed-limit 1 --speed-time 120 -H "@$tmp/auth" "$@" 2>"$tmp/curl") ||
@@ -916,9 +945,12 @@ end() { # status
     [ -n "$why" ] || why=$(grep -v -E "^(count|warn)$(printf '\t')" "$tmp/said" | tail -n 3 | tr '\n\t' '  ' | head -c 600)
     [ -n "$why" ] || why="It could not be read on the Dokploy server"
     printf 'failed\t%s\n' "$why" >"$tmp/report"
+    short=1
   fi
-  # Without an answer Servera may have all of it and go on: the apps are not started here then.
-  call 8 --data-binary "@$tmp/report" "$url/done" || { [ "$1" != 0 ] || known=""; why=${why:-"Servera did not take the end of it: $(refusal)"}; }
+  # With the last of them Servera may have all of it and go on, whatever its answer: the apps are not started
+  # here then, unless it says so.
+  [ -z "$last" ] || [ -n "$short" ] || known=""
+  call 8 --data-binary "@$tmp/report" "$url/done" || why=${why:-"Servera did not take the end of it: $(refusal)"}
   item=""
   if [ -z "$why" ]; then
     echo "  sent"; grep "^warn$(printf '\t')" "$tmp/report" | cut -f 2- | sed 's/^/  /'
@@ -926,6 +958,15 @@ end() { # status
     echo "  failed: $why"; bad=1
   fi
 }
+# What reads is a job of its own, so that whatever ends the script ends it at once, and not when it is through.
+apart() {
+  local ok
+  set -m; "$@" </dev/null & job=$!; set +m
+  wait "$job"; ok=$?; job=""
+  return "$ok"
+}
+dump() { docker exec "$1" "$2" -c "$3" 2>"$tmp/said" </dev/null | send; }
+pack() { files "$1" | gzip -1 | send; }
 container() { # app, service of a Compose file, more for docker ps
   local app=$1 service=$2; shift 2
   if [ -n "$service" ]; then
@@ -940,7 +981,7 @@ database() { # token name app service engine
   local c shell="shell_$5" dump="dump_$5"
   c=$(container "$3" "$4")
   if [ -z "$c" ]; then echo "It does not run on this server" >"$tmp/said"; end 1; return; fi
-  docker exec "$c" "${!shell}" -c "${!dump}" 2>"$tmp/said" </dev/null | send
+  apart dump "$c" "${!shell}" "${!dump}"
   local ok=$?
   grep -E "^(count|warn)$(printf '\t')" "$tmp/said" >"$tmp/report"
   end "$ok"
@@ -953,7 +994,7 @@ volume() { # token name app service path
   if [ -z "$c" ]; then src=$(stopped "$3${4:+_$4}" "$5"); fi
   [ -n "$src" ] || [ -z "$c" ] || src=$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{"\n"}}{{end}}' "$c" | at="$5" awk -F '\t' '{ d = $1; if (d != "/") sub(/\/+$/, "", d) } d == ENVIRON["at"] { print $2; exit }')
   if [ -z "$src" ] || [ ! -d "$src" ]; then echo "Its app has no folder at $5 on this server" >"$tmp/said"; end 1; return; fi
-  files "$src" | gzip -1 | send
+  apart pack "$src"
   local ok=$? changed
   changed=$(grep -c -E 'file changed as we read it|No such file|File removed' "$tmp/said")
   if [ "$changed" -gt 0 ]; then printf 'warn\t%s: %s of its files changed while they were copied. Stop the app on Dokploy and copy again to have them whole.\n' "$5" "$changed" >"$tmp/report"; fi
@@ -997,19 +1038,24 @@ replicas() { # Swarm service; 0 without one
 }
 again() {
   [ -s "$tmp/ran" ] || return
-  echo "Servera cannot start the apps again, so they are started here." >&2
+  echo "Servera could not start all of the apps again, so they are started here." >&2
   local how what
-  while read -r how what; do
-    if [ "$how" = scale ]; then docker service scale -d "$what"; else docker start "$what"; fi </dev/null >/dev/null 2>&1
-  done <"$tmp/ran"
+  while read -r how what; do run "$how" "$what"; done <"$tmp/ran"
+}
+run() { # scale service=replicas, or start container
+  if [ "$1" = scale ]; then docker service scale -d "$2"; else docker start "$2"; fi </dev/null >/dev/null 2>&1
 }
 # Servera stops the apps before anything is read, and starts them again if this ends early.
-switching() { # token
-  command -v setsid >/dev/null || { echo "This server has no setsid, which the switch needs." >&2; exit 1; }
+switching() { # token, a file to hold while this runs
+  command -v setsid >/dev/null && command -v flock >/dev/null || { echo "This server has no setsid or flock, which the switch needs." >&2; exit 1; }
+  # An earlier one may still have to start the apps, which this one would then copy while they write.
+  { exec 9>"$2"; } && flock -n 9 || { echo "An earlier command of this switch has not ended here yet. Stop it, or try again in a minute." >&2; exit 1; }
   printf 'Authorization: Bearer %s\n' "$1" >"$tmp/switch"; cp "$tmp/switch" "$tmp/auth"
   switch=1
-  # While this runs Servera hears from it, also when nothing is sent.
-  (while command sleep 20 && kill -0 $$; do curl -fsS -m 30 -H "@$tmp/switch" "$url/switch"; done) </dev/null >/dev/null 2>&1 &
+  # While this runs Servera hears from it, also when nothing is sent, and says when it is over.
+  (while command sleep 20 && kill -0 $$; do
+    [ "$(curl -sS -m 30 -o "$tmp/ended" -w '%{http_code}' -H "@$tmp/switch" "$url/switch")" != 410 ] || { kill -USR1 $$; exit; }
+  done) </dev/null >/dev/null 2>&1 9>&- &
   beat=$!; disown "$beat"
   echo "Waiting until the apps have stopped"
   while :; do
@@ -1026,19 +1072,22 @@ halt() { # name app service
   local c had n=0 what=$2${3:+_$3}
   may || over
   echo "Stopping $1"
-  # One that stopped after the switch had ended is started here: Servera has done so already.
+  # One that stopped after the switch had ended is started by leave: Servera has done so already.
   had=$(replicas "$what")
   if [ "$had" != 0 ]; then
+    stopping="scale $what=$had"
     docker service scale -d "$what=0" >/dev/null 2>"$tmp/said"
-    may || { docker service scale -d "$what=$had" >/dev/null; over; }
+    may || over
   fi
   if [ -n "$3" ]; then
     # Dokploy does not start one that is still stopping. So Ctrl-C waits until it stopped (setsid).
     for c in $(docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3"); do
+      stopping="start $c"
       setsid docker stop "$c" </dev/null >/dev/null
-      may || { docker start "$c" >/dev/null; over; }
+      may || over
     done
   fi
+  stopping=""
   while [ -n "$(container "$2" "$3")" ]; do
     n=$((n + 1))
     if [ "$n" -gt 60 ]; then why="$1 does not stop on Dokploy's server"; echo "$why" >&2; exit 1; fi
@@ -1047,8 +1096,12 @@ halt() { # name app service
 }
 finish() {
   if [ "$bad" = 0 ]; then
-    switch=""
     echo "All of it was sent. Servera puts it in place now: follow it there, on the map of the project."
+    [ -n "$switch" ] || return 0
+    # Whoever stops it now does not stop the switch.
+    trap 'switch=""; exit 0' INT TERM HUP PIPE; trap 'exit 0' USR1
+    echo "This ends with the switch. If that fails and Servera cannot start the apps again, they are started here."
+    while kill -0 "$beat" 2>/dev/null && [ "$SECONDS" -lt 50000 ]; do sleep 5; done
   else
     why="Not all of the data was sent"
     echo "Not all of it was sent. Servera says what is missing, on the map of the project." >&2; exit 1

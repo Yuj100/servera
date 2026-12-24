@@ -21,7 +21,7 @@ type switchFixture struct {
 
 	dmu   sync.Mutex
 	asked []string          // what Dokploy was told to do
-	deny  string            // a procedure that fails there
+	deny  string            // a procedure that fails there, or "all"
 	code  int               // with what, 500 without one
 	times int               // how often it fails; 0 is always
 	there map[string]string // what Dokploy says of an app or the project, by its ID
@@ -43,11 +43,11 @@ func newSwitchFixture(t *testing.T) *switchFixture {
 			for _, id := range in {
 				f.asked = append(f.asked, do+" "+id)
 			}
-			if do == f.deny {
+			if do == f.deny || f.deny == "all" {
 				if f.times--; f.times == 0 {
 					f.deny = ""
 				}
-				w.WriteHeader(max(f.code, http.StatusInternalServerError))
+				w.WriteHeader(cmp.Or(f.code, http.StatusInternalServerError))
 				return
 			}
 			if id := in["composeId"]; do == "compose.redeploy" {
@@ -62,6 +62,7 @@ func newSwitchFixture(t *testing.T) *switchFixture {
 		said := f.there[q.Get("applicationId")+q.Get("composeId")+q.Get("projectId")]
 		if said == "gone" {
 			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"not found","code":"NOT_FOUND"}`))
 			return
 		}
 		_, _ = w.Write([]byte(cmp.Or(said, "{}")))
@@ -140,8 +141,7 @@ func (f *switchFixture) script(t *testing.T, command string) (token, script stri
 	if !ok {
 		t.Fatalf("not the script of a switch: %s", script)
 	}
-	token, _, _ = strings.Cut(rest, "\n")
-	return token, script
+	return strings.Fields(rest)[0], script
 }
 
 // run fetches the script, and waits as it does until it may read.
@@ -159,6 +159,30 @@ func (f *switchFixture) run(t *testing.T) (token, script string) {
 		t.Fatalf("the script may not read: %d", code)
 	}
 	return token, script
+}
+
+// ended asks as the script does what became of the apps, until Servera knows.
+func (f *switchFixture) ended(t *testing.T, token string) int {
+	t.Helper()
+	for range 200 {
+		if code, _ := f.send(token, http.MethodDelete, "/switch", ""); code != http.StatusAccepted {
+			return code
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("Servera does not say what became of the apps")
+	return 0
+}
+
+// add gives the environment more of what Dokploy runs.
+func (f *switchFixture) add(t *testing.T, more ...MigrationService) {
+	t.Helper()
+	if _, err := f.store.UpdateMigration(t.Context(), f.project.ID, func(m *Migration) error {
+		m.Environments[0].Services = append(more, m.Environments[0].Services...)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A project imported before its data could be copied must not be switched to databases that are empty.
@@ -232,7 +256,7 @@ func TestDokploySwitch(t *testing.T) {
 	if code, _ := f.send(first, http.MethodGet, "/switch", ""); code != http.StatusGone {
 		t.Errorf("two scripts go by one switch: %d", code)
 	}
-	_, script := f.run(t)
+	run, script := f.run(t)
 	if did := f.did(); !slices.Equal(did, []string{"application.stop app-1"}) {
 		t.Errorf("Dokploy was told %v", did)
 	}
@@ -252,6 +276,13 @@ func TestDokploySwitch(t *testing.T) {
 	if !slices.Equal(co.Stopped, []string{"application:app-1", "compose:stack-1"}) {
 		t.Errorf("stopped: %v", co.Stopped)
 	}
+	// Its script stayed for the apps, and may go now without starting them.
+	if code, _ := f.send(run, http.MethodGet, "/switch", ""); code != http.StatusGone {
+		t.Errorf("the script stays after the switch: %d", code)
+	}
+	if code := f.ended(t, run); code != http.StatusNoContent {
+		t.Errorf("the script is told %d after the switch", code)
+	}
 	if code, body := f.call(http.MethodPost, "/command", "{}"); code != http.StatusConflict {
 		t.Errorf("a copy over what was written since: %d %s", code, body)
 	}
@@ -264,7 +295,7 @@ func TestDokploySwitch(t *testing.T) {
 	if co = f.cutover(t, state("moved-back")); len(co.Stopped) > 0 {
 		t.Errorf("still stopped: %v", co.Stopped)
 	}
-	if did := f.did()[1:]; !slices.Equal(did, []string{"application.start app-1", "compose.start stack-1"}) {
+	if did := f.did()[1:]; !slices.Equal(slices.Sorted(slices.Values(did)), []string{"application.start app-1", "compose.start stack-1"}) {
 		t.Errorf("Dokploy was told %v", did)
 	}
 
@@ -282,7 +313,8 @@ func TestDokploySwitch(t *testing.T) {
 func TestDokploySwitchFails(t *testing.T) {
 	t.Parallel()
 	f := newSwitchFixture(t)
-	started := []string{"application.stop app-1", "application.start app-1", "compose.start stack-1"}
+	started := []string{"application.start app-1", "application.stop app-1", "compose.start stack-1"}
+	did := func() []string { return slices.Sorted(slices.Values(f.did())) }
 	reset := func() { f.dmu.Lock(); f.asked, f.deny = nil, ""; f.dmu.Unlock() }
 
 	f.start(t, `{"pause":true,"token":"key"}`)
@@ -297,8 +329,10 @@ func TestDokploySwitchFails(t *testing.T) {
 	f.start(t, `{"pause":true,"token":"key"}`)
 	token, _ := f.run(t)
 	// A zero byte, which Postgres refuses, does not keep the switch from ending.
-	f.send(token, http.MethodDelete, "/switch", "worker does\x00 not stop\n")
-	if co := f.cutover(t, state("failed")); !strings.HasSuffix(co.Error, "Worker does not stop.") || co.Cancelled || !slices.Equal(f.did(), started) {
+	if code, _ := f.send(token, http.MethodDelete, "/switch", "worker does\x00 not stop\n"); code != http.StatusAccepted {
+		t.Errorf("the script is told %d before the apps were started", code)
+	}
+	if co := f.cutover(t, state("failed")); !strings.HasSuffix(co.Error, "Worker does not stop.") || co.Cancelled || !slices.Equal(did(), started) {
 		t.Errorf("the script ended: %q %v", co.Error, f.did())
 	}
 	if code, _ := f.send(token, http.MethodGet, "/switch", ""); code != http.StatusGone {
@@ -317,7 +351,7 @@ func TestDokploySwitchFails(t *testing.T) {
 	_, script := f.run(t)
 	db, vol := itemTokens(t, script)
 	f.send(db, http.MethodPost, "/done", "failed\tconnection\x00 lost\n")
-	if co := f.cutover(t, state("failed")); !strings.Contains(co.Error, "Connection lost") && !strings.Contains(co.Error, "connection lost") || !slices.Equal(f.did(), started) {
+	if co := f.cutover(t, state("failed")); !strings.Contains(co.Error, "Connection lost") && !strings.Contains(co.Error, "connection lost") || !slices.Equal(did(), started) {
 		t.Errorf("a copy failed: %q %v", co.Error, f.did())
 	}
 	if code, _ := f.send(vol, http.MethodPut, "/data/00000", "x"); code != http.StatusGone {
@@ -346,7 +380,7 @@ func TestDokploySwitchFails(t *testing.T) {
 	f.start(t, `{"pause":true,"token":"key"}`)
 	token, _ = f.script(t, f.command(t))
 	f.send(token, http.MethodGet, "/switch", "")
-	if co := f.cutover(t, state("failed")); !strings.Contains(co.Error, "Could not stop web on Dokploy") || !slices.Equal(f.did()[:2], started[:2]) {
+	if co := f.cutover(t, state("failed")); !strings.Contains(co.Error, "Could not stop web on Dokploy") || !slices.Equal(did(), started[:2]) {
 		t.Errorf("Dokploy refused: %q %v", co.Error, f.did())
 	}
 }
@@ -412,7 +446,7 @@ func TestDokploySwitchPutsBackAsItWas(t *testing.T) {
 		t.Errorf("%+v", co)
 	}
 	if did := f.did(); !slices.Equal(did[:1], []string{"application.stop app-1"}) || len(did) != 5 || !slices.Contains(did, "application.reload app-1") ||
-		!slices.Contains(did, "application.reload shop-web") || !slices.Equal(did[3:], []string{"compose.start stack-1", "compose.redeploy swarm"}) {
+		!slices.Contains(did, "application.reload shop-web") || !slices.Contains(did, "compose.start stack-1") || !slices.Contains(did, "compose.redeploy swarm") {
 		t.Errorf("Dokploy was told %v", did)
 	}
 }
@@ -576,5 +610,210 @@ func TestRecoverSwitch(t *testing.T) {
 		if e := f.now(t); e.Cutover.State != "failed" || e.Cutover.Error != "Interrupted by a restart of Servera. "+want {
 			t.Errorf("%+v", e.Cutover)
 		}
+	}
+}
+
+// A key that may read but not deploy. It is no application's stop that finds it out where all apps are in stacks,
+// which the command stops: then only the command can start them.
+func TestDokploySwitchKeyWithoutDeploy(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.deny, f.code = "all", http.StatusForbidden
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ := f.script(t, f.command(t))
+	f.send(token, http.MethodGet, "/switch", "")
+	co := f.cutover(t, state("failed"))
+	if co.Error != "Nothing was switched. Could not stop web on Dokploy: this API key may not stop and start apps there." || len(co.Stopped) > 0 {
+		t.Errorf("%q, stopped %v", co.Error, co.Stopped)
+	}
+	if code := f.ended(t, token); code != http.StatusNoContent {
+		t.Errorf("the script is told %d where nothing stopped", code)
+	}
+
+	if _, err := f.store.UpdateMigration(t.Context(), f.project.ID, func(m *Migration) error {
+		e := &m.Environments[0]
+		e.Services = slices.DeleteFunc(e.Services, func(ms MigrationService) bool { return ms.SourceID == "app-1" })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ = f.run(t)
+	if code := f.ended(t, token); code != http.StatusConflict {
+		t.Errorf("the script is told %d where Servera could not start the apps", code)
+	}
+	co = f.cutover(t, state("failed"))
+	if !strings.HasPrefix(co.Error, "Could not put everything back (worker, mail: this API key may not stop and start apps there)") || !slices.Equal(co.Stopped, []string{"compose:stack-1"}) {
+		t.Errorf("%q, stopped %v", co.Error, co.Stopped)
+	}
+}
+
+// Servera's own database may be away for a moment just when a switch fails, which can be why it fails.
+func TestDokploySwitchWithoutItsDatabase(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, script := f.run(t)
+	db, _ := itemTokens(t, script)
+	f.send(db, http.MethodPut, "/data/00000", "half a dump")
+	f.exec(t, `ALTER TABLE migrations RENAME TO migrations_away`)
+	if code := f.ended(t, token); code != http.StatusNoContent {
+		t.Errorf("the script is told %d", code)
+	}
+	if did := f.did(); len(did) != 3 || !slices.Contains(did, "application.start app-1") || !slices.Contains(did, "compose.start stack-1") {
+		t.Errorf("without the database Dokploy was told %v", did)
+	}
+	time.Sleep(2 * moveSwitchLook)
+	f.exec(t, `ALTER TABLE migrations_away RENAME TO migrations`)
+	if co := f.cutover(t, state("failed")); !strings.HasPrefix(co.Error, "Everything was put back") || len(co.Stopped) > 0 || co.Steps[2].State != "failed" {
+		t.Errorf("%+v", co)
+	}
+	if c := f.copied(t, ""); c.State != "failed" || f.now(t).Command != nil {
+		t.Errorf("the copy under way: %+v, command %+v", c, f.now(t).Command)
+	}
+	f.start(t, `{"pause":true,"token":"key"}`)
+}
+
+// What cannot be written down is not stopped: nothing would start it again.
+func TestDokploySwitchStopsWhatIsWrittenDown(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ := f.script(t, f.command(t))
+	// Only writing fails, as with a full disk.
+	f.exec(t, `CREATE FUNCTION no() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'disk full'; END $$ LANGUAGE plpgsql`)
+	f.exec(t, `CREATE TRIGGER no BEFORE UPDATE ON migrations FOR EACH ROW EXECUTE FUNCTION no()`)
+	f.send(token, http.MethodGet, "/switch", "")
+	for i := 0; f.s.sends.switchIn(f.env.ID) != nil; i++ {
+		if i > 200 {
+			t.Fatal("the switch goes on")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	f.exec(t, `DROP TRIGGER no ON migrations`)
+	if co := f.cutover(t, state("failed")); co.Error != "Nothing was switched. Could not write down that web stops, so it was not stopped." || len(f.did()) > 0 {
+		t.Errorf("%q, Dokploy was told %v", co.Error, f.did())
+	}
+}
+
+// A stack of a Swarm that Dokploy has only queued keeps no other app from starting.
+func TestDokploySwitchStartsEachByItself(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.add(t, MigrationService{SourceID: "a-swarm/api", ServiceID: uuid.New(), Name: "api", Kind: "app", Container: "shop-swarm/api"})
+	says := func(deployments string) {
+		f.dmu.Lock()
+		defer f.dmu.Unlock()
+		f.there["a-swarm"] = `{"composeStatus":"done","composeType":"stack","deployments": [` + deployments + `]}` // the space keeps the stand-in from deploying it
+	}
+	says(`{"deploymentId":"was","status":"done"}`)
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ := f.run(t)
+	f.send(token, http.MethodDelete, "/switch", "")
+	for i := 0; len(f.did()) < 4; i++ {
+		if i > 100 {
+			t.Fatalf("Dokploy was told only %v", f.did())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if code, _ := f.send(token, http.MethodDelete, "/switch", ""); code != http.StatusAccepted {
+		t.Errorf("the script is told %d while one is not there yet", code)
+	}
+	says(`{"deploymentId":"new","status":"done"},{"deploymentId":"was","status":"done"}`)
+	if co := f.cutover(t, state("failed")); !strings.HasPrefix(co.Error, "Everything was put back") || len(co.Stopped) > 0 {
+		t.Errorf("%+v", co)
+	}
+}
+
+// What was deleted on Dokploy since does not keep Move Back from ending. A proxy that knows no Dokploy just now
+// does not count as that.
+func TestMoveBackWithoutWhatWasDeletedThere(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.exec(t, `UPDATE migrations SET doc=jsonb_set(doc, '{0,cutover}', '{"state":"switched","steps":[],"domains":[],"stopped":["application:app-1","compose:stack-1"]}') WHERE project_id=$1`, f.project.ID)
+	f.there["app-1"] = "gone"
+	if code, body := f.call(http.MethodPost, "/move-back", `{"token":"key"}`); code != http.StatusAccepted {
+		t.Fatalf("Move Back: %d %s", code, body)
+	}
+	if co := f.cutover(t, state("moved-back")); len(co.Stopped) > 0 || !slices.Equal(f.did(), []string{"compose.start stack-1"}) {
+		t.Errorf("%+v, Dokploy was told %v", co, f.did())
+	}
+	proxy := httptest.NewServer(http.NotFoundHandler())
+	defer proxy.Close()
+	d, err := newDokployClient(proxy.URL, "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.start(t.Context(), "application:app-1"); err == nil {
+		t.Error("an app that nobody started counts as started")
+	}
+}
+
+// A private installation says so with the plan, before anybody looks for a key.
+func TestCutoverPlanOfAPrivateInstallation(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.s.cfg.Door = doorNone
+	f.s.loadDoor(t.Context())
+	if code, body := f.call(http.MethodGet, "/cutover", ""); code != http.StatusOK || !strings.Contains(body, `"blocker":"This installation is private`) {
+		t.Errorf("the plan: %d %s", code, body)
+	}
+	if code, body := f.call(http.MethodPost, "/cutover", `{"pause":true,"token":"key"}`); code != http.StatusConflict || !strings.Contains(body, "This installation is private") {
+		t.Errorf("the switch: %d %s", code, body)
+	}
+}
+
+// The script of a switch is told what it has to know to stay, to go, and to start the apps.
+func TestMoveSwitchTellsItsScript(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.s.sends.begin(f.env.ID, nil, nil)
+	sw := f.s.sends.switchIn(f.env.ID)
+	token, _ := f.script(t, f.command(t))
+	f.send(token, http.MethodGet, "/switch", "")
+	f.s.sends.mu.Lock()
+	sw.ready = true
+	f.s.sends.mu.Unlock()
+	f.s.sends.drop(f.project.ID, f.env.ID) // all is in place: the domains come next
+	for _, tc := range []struct {
+		apps       movedApps
+		goes, left int
+	}{
+		{appsStay, http.StatusNoContent, http.StatusNoContent},
+		{appsStart, http.StatusGone, http.StatusAccepted},
+		{appsDown, http.StatusGone, http.StatusConflict},
+		{appsDone, http.StatusGone, http.StatusNoContent},
+	} {
+		f.s.sends.tell(sw, tc.apps, nil)
+		goes, _ := f.send(token, http.MethodGet, "/switch", "")
+		if left, _ := f.send(token, http.MethodDelete, "/switch", ""); goes != tc.goes || left != tc.left {
+			t.Errorf("%d: it is told %d and %d, want %d and %d", tc.apps, goes, left, tc.goes, tc.left)
+		}
+	}
+}
+
+// The end of a switch is written down as soon as the database is there, however long that takes: one that stands
+// as running can be neither cancelled nor made again.
+func TestCutoverEndIsKept(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	m, err := f.store.UpdateMigration(t.Context(), f.project.ID, func(m *Migration) error {
+		m.Environments[0].Cutover = &Cutover{State: "running", Steps: []CutoverStep{}, Domains: []CutoverDomain{}, Stopped: []string{}}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `ALTER TABLE migrations RENAME TO migrations_away`)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		f.s.newCutoverJob(f.owner.ID, m, f.env.ID, "key").end(func(co *Cutover) { co.State = "switched" })
+	}()
+	time.Sleep(moveSwitchLook)
+	f.exec(t, `ALTER TABLE migrations_away RENAME TO migrations`)
+	<-ended
+	if co := f.now(t).Cutover; co.State != "switched" {
+		t.Errorf("%+v", co)
 	}
 }

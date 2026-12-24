@@ -28,20 +28,31 @@ there. Its key is not kept.
 5. **The apps of a Compose stack are stopped by the script**, one by one. Dokploy stops only a whole stack,
    with the database that is still to be read. Without a copy the whole stack is stopped.
 6. **The key is typed again for the switch, and for Move Back.** It stays in memory while they run. It is tried
-   with a read before anything starts. It needs the right to deploy.
+   with a read before anything starts. It needs the right to deploy, which only stopping an app shows. One that
+   is refused there has stopped nothing.
 7. **Whatever ends the switch early starts the apps again:** a copy that fails, a certificate that does not
-   come, Cancel, and the end of the script, which says so to Servera also after Ctrl-C. A Dokploy that does not
-   answer is asked for ten minutes. While the script lives it is heard from every 20 seconds; after five
-   minutes without a word the switch fails. Where Servera does not know the switch any more, as after a crash,
-   the script starts the apps as they were by itself.
-8. **A command from before the switch stops working when the switch starts**, and none is made after it: it
+   come, Cancel, and the end of the script, which says so to Servera also after Ctrl-C. Servera starts each app by
+   itself, so that a stack that Dokploy has queued holds up no other, and asks a Dokploy that does not answer for
+   ten minutes. It needs its own database for none of that: what it stopped is in memory too, and an app that
+   could not be written down is not stopped.
+8. **The script stays until the switch is over, as it can always start the apps.** It wrote down how each ran
+   before anything stopped. It asks every 20 seconds whether the switch goes on, and is told so for as long as the
+   data goes in and the domains are pointed. Once it is not, the script breaks off what it reads and asks what
+   became of the apps: Servera starts them (it asks again, for a minute), nothing is left to do, or Servera could
+   not. In the last case, after that minute, and where Servera does not know the switch any more, as after a crash,
+   it starts them as they were. One exception: when the last of the data may have arrived and Servera then does
+   not know the switch, it may have gone on, so nothing is started.
+   Until all is sent, stopping the command ends the switch; after that it only ends the command. Five minutes
+   without a word from it while it sends fail the switch. A second command of the same switch refuses to run there
+   while the first lives (`flock`), or the first could start the apps while the second copies.
+9. **A command from before the switch stops working when the switch starts**, and none is made after it: it
    would write over what was written here since. The switch's own can be made anew until it runs, by whoever
    may switch.
-9. **Everything starts as it was.** Dokploy's `application.start` gives an application one replica, and its
+10. **Everything starts as it was.** Dokploy's `application.start` gives an application one replica, and its
    `compose.start` does nothing for a Swarm stack (read in its source, v0.25 to v0.31). So an application with more
    replicas or Swarm settings is started with `application.reload`, and a Swarm stack with `compose.redeploy`,
-   whose end Servera waits for.
-10. **What was not imported is named**, before the command runs and at the end: it goes on running there, and may
+   whose end Servera waits for. What was deleted there since is nothing left to start.
+11. **What was not imported is named**, before the command runs and at the end: it goes on running there, and may
     write to a database that has moved.
 
 ## Alternatives considered
@@ -52,6 +63,10 @@ there. Its key is not kept.
   production server for days.
 - **Stopping and starting by command alone, without the key:** Move Back, and starting again after a lost
   connection, would need a person on that server while the site is down.
+- **Trying before the switch whether the key may deploy:** we know of no
+  call that tells it and changes nothing.
+- **The script always starts the apps itself:** Dokploy would show them as stopped, and a stack's
+  `compose.start` also puts right what the script does not know of.
 - **Keeping the key until the move is finished:** one question less, for a key that opens all of Dokploy.
 
 ## Consequences
@@ -59,8 +74,12 @@ there. Its key is not kept.
 - The site is down from the moment the command runs until the domains point here: as long as the copy takes, and
   about a minute more.
 - Move Back does not bring back what was written here.
-- After a restart of Servera a switch is over. The script starts the apps if it still runs; otherwise they stay
-  stopped on Dokploy until Move Back, with the key.
+- The command does not come back until the switch is over. Whoever closes its terminal after everything was sent
+  loses only the script's help where Servera cannot start the apps.
+- Where the script started them, Dokploy shows an application as stopped until it is started there too, and Servera
+  says that it could not put everything back. Move Back does that, with a key that may.
+- After a restart of Servera a switch is over. The script starts the apps if it still runs and the last of the
+  data had not been sent; otherwise they stay stopped on Dokploy until Move Back, with the key.
 - A switch may copy for 12 hours. DNS and the certificates have half an hour of their own after that.
 - `application.reload` and `compose.redeploy` also apply settings that were saved there and never deployed.
 - `compose.start` and `compose.redeploy` start a whole stack, also a service of it that somebody had stopped by hand.

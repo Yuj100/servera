@@ -98,6 +98,7 @@ func (c *dokployClient) post(ctx context.Context, procedure string, in any) erro
 type dokployError struct {
 	error
 	status int
+	gone   bool // Dokploy itself says that there is no such thing, and not a proxy in front of it
 }
 
 func (e dokployError) Unwrap() error { return e.error }
@@ -105,6 +106,11 @@ func (e dokployError) Unwrap() error { return e.error }
 // refused says whether the key may not do it, and passes whether it may work in a while.
 func (e dokployError) refused() bool {
 	return e.status == http.StatusUnauthorized || e.status == http.StatusForbidden
+}
+
+func isGone(err error) bool {
+	de := dokployError{}
+	return errors.As(err, &de) && de.gone
 }
 
 func (e dokployError) passes() bool {
@@ -127,7 +133,7 @@ func (c *dokployClient) call(ctx context.Context, client *http.Client, method, p
 		if ue := (*url.Error)(nil); errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, dokployError{validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, 0}
+		return nil, dokployError{validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, 0, false}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -138,6 +144,8 @@ func (c *dokployClient) call(ctx context.Context, client *http.Client, method, p
 		case resp.StatusCode >= 300 && resp.StatusCode < 400:
 			failed.error = validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
 		default:
+			said, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+			failed.gone = resp.StatusCode == http.StatusNotFound && json.Valid(said)
 			failed.error = validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
 		}
 		return nil, failed

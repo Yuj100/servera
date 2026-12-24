@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -25,6 +28,8 @@ type moveTaker struct {
 	got    []string
 	asked  int // how often the script of a switch asked
 	ends   int // after how many of those the switch is over; 0 is never
+	// answers says how a request is answered, by its method and path; 0 is as usual.
+	answers func(what string) int
 }
 
 func newMoveTaker(t *testing.T) *moveTaker {
@@ -45,6 +50,12 @@ func newMoveTaker(t *testing.T) *moveTaker {
 		if m.refuse == r.Method+" "+r.URL.Path {
 			http.Error(w, "not known here", http.StatusGone)
 			return
+		}
+		if m.answers != nil {
+			if code := m.answers(r.Method + " " + r.URL.Path); code != 0 {
+				http.Error(w, "answered", code)
+				return
+			}
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/switch" {
 			if m.asked++; m.ends > 0 && m.asked > m.ends {
@@ -86,11 +97,18 @@ func moveBash(t *testing.T, url, lines string) *exec.Cmd {
 	}
 	functions = strings.Replace(functions, "command sleep 20", "command sleep 0.2", 1)
 	file := filepath.Join(t.TempDir(), "move.sh")
-	script := "set -u -o pipefail\nurl='" + url + "'\npiece=1\ntmp=$(mktemp" + functions + "\nsleep() { :; }\ndd() { [ -e \"$tmp/read\" ] && : >\"$tmp/piece\" || cat >\"$tmp/piece\"; : >\"$tmp/read\"; }\n" + lines
+	script := "set -u -o pipefail\nurl='" + url + "'\npiece=1\ntmp=$(mktemp" + functions + "\nsleep() { :; }\ndd() { [ -e \"$tmp/read\" ] && : >\"$tmp/piece\" || cat >\"$tmp/piece\"; : >\"$tmp/read\"; }\n"
+	script += "setsid() { \"$@\"; }\n"                // it runs the docker of a test, which is a function
+	if _, err := exec.LookPath("flock"); err != nil { // macOS
+		script += `flock() { perl -e 'open(my $f, ">&=", $ARGV[1]) or exit 1; flock($f, 6) or exit 1' -- "$@"; }` + "\n"
+	}
+	script += strings.ReplaceAll(lines, "switching svm_s\n", "switching svm_s "+file+".lock\n")
 	if err := os.WriteFile(file, []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", file)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, "bash", file)
 	cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), "no_proxy=127.0.0.1")
 	return cmd
 }
@@ -181,7 +199,7 @@ func TestMoveScriptBrokenOff(t *testing.T) {
 // The script of a switch says that it ended early, and why; one that sent everything does not.
 func TestMoveScriptOfASwitch(t *testing.T) {
 	t.Parallel()
-	const tools = "setsid() { \"$@\"; }\ndocker() { case \"$1\" in ps) echo c1 ;; service) return 1 ;; esac; }\n"
+	const tools = "docker() { case \"$1\" in ps) echo c1 ;; service) return 1 ;; esac; }\n"
 	const all = "switching svm_s\nbegin svm_a db\nprintf 'a dump' | send\nend $?\n"
 	for name, tc := range map[string]struct {
 		lines, told string
@@ -195,29 +213,31 @@ func TestMoveScriptOfASwitch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := newMoveTaker(t)
+			if tc.sent {
+				m.ends = 5
+			}
 			out, err := moveBash(t, m.URL, tools+tc.lines).CombinedOutput()
 			if (err == nil) != tc.sent {
 				t.Errorf("%v %s", err, out)
 			}
 			all := strings.TrimSpace(m.all())
 			last := all[strings.LastIndex(all, "\n")+1:]
-			if want := strings.TrimSpace("/switch Bearer svm_s " + tc.told); !tc.sent && last != want || tc.sent && !strings.HasPrefix(last, "/done") {
+			if want := strings.TrimSpace("/switch Bearer svm_s " + tc.told); last != want {
 				t.Errorf("it ended with %q", last)
 			}
 		})
 	}
 }
 
-// Where Servera does not know a switch any more, as after a crash, its script starts the apps as they were. It
-// does not where Servera does so itself, or may have all of the data and go on.
-func TestMoveScriptStartsAgain(t *testing.T) {
-	t.Parallel()
-	const tools = `setsid() { "$@"; }
-docker() {
+// startsTools stand in for a server with an application and an app of a stack in two containers, one of which
+// takes a while to stop. What is started or stopped is written to $TMPDIR.log.
+const startsTools = `docker() {
   case "$1 $2" in
     "service inspect") echo 3 ;;
     "ps -aq") echo c1 ;;
     "ps -q") echo c1; echo c2 ;;
+    "stop "*) echo "stopping $2" >>"$TMPDIR.log"; command sleep 1 ;;
+    "exec "*) command sleep 30 ;;
     "service scale" | "start "*) echo "$*" >>"$TMPDIR.log" ;;
   esac
 }
@@ -225,32 +245,247 @@ app web shop-web ''
 app worker shop-stack worker
 switching svm_s
 `
-	const all = "service scale -d shop-web=3\nservice scale -d shop-stack_worker=3\nstart c1\nstart c2\n"
-	for name, tc := range map[string]struct{ refuse, lines, started string }{
-		"Servera does it":           {"", "exit 1\n", ""},
-		"Servera does not know it":  {"DELETE /switch", "exit 1\n", all},
-		"it was never let in":       {"GET /switch", "", ""},
-		"it may have been all":      {"POST /done", "begin svm_a db\nprintf x | send\nend 0\nfinish\n", ""},
-		"it is broken off for good": {"DELETE /switch", "begin svm_a db\nend 1\nfinish\n", all},
+
+const allStarted = "service scale -d shop-web=3\nservice scale -d shop-stack_worker=3\nstart c1\nstart c2\n"
+
+// startsBash runs lines after startsTools; started reads what was started and stopped.
+func startsBash(t *testing.T, url, lines string) (cmd *exec.Cmd, started func() string) {
+	t.Helper()
+	cmd = moveBash(t, url, startsTools+lines)
+	dir := t.TempDir() + "/tmp"
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Env = append(cmd.Env, "TMPDIR="+dir)
+	return cmd, func() string {
+		log, _ := os.ReadFile(dir + ".log")
+		return string(log)
+	}
+}
+
+// Where Servera cannot start the apps, or does not know the switch any more, as after a crash, the script starts
+// them as they were. It does not where Servera does so itself, or may have all of the data and go on.
+func TestMoveScriptStartsAgain(t *testing.T) {
+	t.Parallel()
+	const two = "begin svm_a small\nprintf x | send\nend $?\nrm -f \"$tmp/read\"\nlast=1\nbegin svm_b big\nprintf y | send\nend $?\nfinish\n"
+	always := func(what string, code int) func(string) int {
+		return func(asked string) int {
+			if asked == what {
+				return code
+			}
+			return 0
+		}
+	}
+	// from answers 410 from a request on, as a Servera that restarted.
+	from := func(what string) func(string) int {
+		gone := false
+		return func(asked string) int {
+			if gone = gone || asked == what; gone {
+				return http.StatusGone
+			}
+			return 0
+		}
+	}
+	waits := 0
+	for name, tc := range map[string]struct {
+		answers        func(string) int
+		lines, started string
+	}{
+		"Servera has done it":        {nil, "exit 1\n", ""},
+		"Servera does not know it":   {always("DELETE /switch", http.StatusGone), "exit 1\n", allStarted},
+		"Servera could not":          {always("DELETE /switch", http.StatusConflict), "exit 1\n", allStarted},
+		"Servera takes too long":     {always("DELETE /switch", http.StatusAccepted), "exit 1\n", allStarted},
+		"it was never let in":        {always("GET /switch", http.StatusGone), "", ""},
+		"it may have been all":       {from("POST /done"), "last=1\nbegin svm_a db\nprintf x | send\nend 0\nfinish\n", ""},
+		"it is broken off for good":  {always("DELETE /switch", http.StatusGone), "last=1\nbegin svm_a db\nend 1\nfinish\n", allStarted},
+		"a restart at the first one": {from("POST /done"), two, allStarted},
+		"a restart at its data":      {from("PUT /data/0"), two, allStarted},
+		"Servera is done after a while": {func(asked string) int {
+			if asked == "DELETE /switch" && waits < 5 {
+				waits++
+				return http.StatusAccepted
+			}
+			return 0
+		}, "exit 1\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := newMoveTaker(t)
-			m.refuse = tc.refuse
-			cmd := moveBash(t, m.URL, tools+tc.lines)
-			dir := t.TempDir() + "/tmp"
-			if err := os.Mkdir(dir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			cmd.Env = append(cmd.Env, "TMPDIR="+dir)
+			m.answers = tc.answers
+			cmd, started := startsBash(t, m.URL, tc.lines)
 			out, err := cmd.CombinedOutput()
 			if err == nil {
 				t.Errorf("it went through: %s", out)
 			}
-			if started, _ := os.ReadFile(dir + ".log"); string(started) != tc.started {
-				t.Errorf("started %q, want %q\n%s", started, tc.started, out)
+			if got := started(); got != tc.started {
+				t.Errorf("started %q, want %q\n%s", got, tc.started, out)
 			}
 		})
+	}
+}
+
+// Once all was sent the script stays until the switch is over: its data may still not go in, or a certificate
+// not come. Whoever stops it then does not stop the switch.
+func TestMoveScriptStaysForTheApps(t *testing.T) {
+	t.Parallel()
+	const all = "last=1\nbegin svm_a db\nprintf x | send\nend $?\nfinish\n"
+	for name, tc := range map[string]struct {
+		became  int
+		stop    bool
+		started string
+	}{
+		"it switched":                      {http.StatusNoContent, false, ""},
+		"it failed, and Servera could not": {http.StatusConflict, false, allStarted},
+		"Servera restarted":                {http.StatusGone, false, ""},
+		"Ctrl-C":                           {0, true, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			var over atomic.Bool
+			m.answers = func(asked string) int {
+				switch {
+				case asked == "GET /switch" && over.Load():
+					return http.StatusGone
+				case asked == "DELETE /switch":
+					if !over.Load() {
+						t.Error("it ended the switch")
+					}
+					return tc.became
+				}
+				return 0
+			}
+			cmd, started := startsBash(t, m.URL, all)
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			said := bufio.NewScanner(out)
+			for said.Scan() && !strings.Contains(said.Text(), "ends with the switch") {
+			}
+			time.Sleep(time.Second)
+			if got := started(); got != "" {
+				t.Errorf("started while the switch goes on: %q", got)
+			}
+			if tc.stop {
+				_ = cmd.Process.Signal(syscall.SIGTERM) // of the process that this test started
+			} else {
+				over.Store(true)
+			}
+			for said.Scan() {
+			}
+			if err := cmd.Wait(); err != nil || started() != tc.started {
+				t.Errorf("%v, started %q", err, started())
+			}
+		})
+	}
+}
+
+// Servera's answer to what the script says in the background ends it in the middle of a dump, which can take
+// long to say anything.
+func TestMoveScriptEndsWithItsSwitch(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	m.ends = 3
+	m.answers = func(asked string) int {
+		if asked == "DELETE /switch" {
+			return http.StatusGone
+		}
+		return 0
+	}
+	cmd, started := startsBash(t, m.URL, "shell_postgres=sh\ndump_postgres=x\ndatabase svm_a db shop-db '' postgres\nfinish\n")
+	begun := time.Now()
+	out, err := cmd.CombinedOutput()
+	if took := time.Since(begun); err == nil || took > 10*time.Second || started() != allStarted {
+		t.Errorf("%v after %s, started %q\n%s", err, took, started(), out)
+	}
+	if !strings.Contains(string(out), "Nothing more is done here: it was cancelled") {
+		t.Errorf("it does not say why: %s", out)
+	}
+}
+
+// Cancel in Servera and then Ctrl-C, while an app is stopping: Servera started it before it had stopped, which
+// did nothing.
+func TestMoveScriptStartsWhatWasStopping(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	cmd, started := startsBash(t, m.URL, "replicas() { echo 0; }\nhalt worker shop-stack worker\nfinish\n")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; started() == ""; i++ {
+		if i > 200 {
+			t.Fatal("nothing was stopped")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) // the group that this test has just made
+	if err := cmd.Wait(); err == nil || started() != "stopping c1\nstart c1\n" {
+		t.Errorf("%v: %q", err, started())
+	}
+}
+
+// Nobody reads any more what the script says, as after Ctrl-C with a tee behind it. The apps start all the same.
+func TestMoveScriptWithoutAReader(t *testing.T) {
+	t.Parallel()
+	for name, lines := range map[string]string{"at the end": "command sleep 1\nexit 1\n", "in between": "command sleep 1\necho a\necho b\ncommand sleep 30\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			m.refuse = "DELETE /switch"
+			cmd, started := startsBash(t, m.URL, lines)
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd.Stdout, cmd.Stderr = w, w
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			w.Close()
+			_, _ = r.Read(make([]byte, 5))
+			r.Close()
+			if err := cmd.Wait(); err == nil || !strings.HasSuffix(started(), allStarted) { // an old bash writes there what it could not say
+				t.Errorf("%v: started %q", err, started())
+			}
+		})
+	}
+}
+
+// A second command of a switch waits for the first to be gone: that may still have to start the apps.
+func TestMoveScriptRunsOnce(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	lock := t.TempDir() + "/lock"
+	first := moveBash(t, m.URL, "switching svm_s "+lock+"\napart command sleep 30\n")
+	if err := first.Start(); err != nil {
+		t.Fatal(err)
+	}
+	asked := func() int {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.asked
+	}
+	for i := 0; asked() == 0; i++ {
+		if i > 200 {
+			t.Fatal("the first did not begin")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	second := "switching svm_t " + lock + "\nexit 7\n"
+	if out, err := moveBash(t, m.URL, second).CombinedOutput(); err == nil || !strings.Contains(string(out), "has not ended here yet") || m.all() != "" {
+		t.Errorf("%v: %s, told %q", err, out, m.all())
+	}
+	_ = first.Process.Signal(syscall.SIGTERM) // of the process that this test started
+	_ = first.Wait()
+	// What it left in the background does not hold the file.
+	cmd := moveBash(t, m.URL, second)
+	if out, _ := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 7 {
+		t.Errorf("after the first has ended: %s", out)
 	}
 }
 
@@ -259,20 +494,17 @@ func TestMoveScriptUndoesALateStop(t *testing.T) {
 	t.Parallel()
 	m := newMoveTaker(t)
 	m.ends = 2 // the switch begins, and the application may be stopped
-	out, err := moveBash(t, m.URL, `setsid() { "$@"; }
-docker() { case "$1 $2" in "service inspect") echo 3 ;; "service scale") echo "did $*" >&2 ;; esac; }
-switching svm_s
-halt web shop-web ''
-`).CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "did service scale -d shop-web=3") || !strings.Contains(string(out), "it was cancelled") {
-		t.Errorf("%v: %s", err, out)
+	cmd, started := startsBash(t, m.URL, "halt web shop-web ''\n")
+	out, err := cmd.CombinedOutput()
+	if err == nil || started() != "service scale -d shop-web=0\nservice scale -d shop-web=3\n" || !strings.Contains(string(out), "it was cancelled") {
+		t.Errorf("%v: %q\n%s", err, started(), out)
 	}
 }
 
 // What would go on writing where nobody stops it keeps the command from beginning.
 func TestMoveScriptLooksFirst(t *testing.T) {
 	t.Parallel()
-	const tools = "setsid() { \"$@\"; }\ndocker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; return 0; }\n"
+	const tools = "docker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; return 0; }\n"
 	for name, tc := range map[string]struct{ shows, line, says string }{
 		"a stack elsewhere":     {"", "app worker shop-stack worker", "worker is on another server"},
 		"a stack here":          {"-aq", "app worker shop-stack worker", ""},
@@ -283,10 +515,11 @@ func TestMoveScriptLooksFirst(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := newMoveTaker(t)
+			m.ends = 1
 			cmd := moveBash(t, m.URL, tools+tc.line+"\nswitching svm_s\nfinish\n")
 			cmd.Env = append(cmd.Env, "SHOWS="+tc.shows)
 			out, err := cmd.CombinedOutput()
-			if (err == nil) != (tc.says == "") || !strings.Contains(string(out), tc.says) || (m.asked > 0) != (tc.says == "") || m.all() != "" {
+			if (err == nil) != (tc.says == "") || !strings.Contains(string(out), tc.says) || (m.asked > 0) != (tc.says == "") || tc.says != "" && m.all() != "" {
 				t.Errorf("%v, asked %d times, told %q: %s", err, m.asked, m.all(), out)
 			}
 		})
@@ -297,7 +530,7 @@ func TestMoveScriptLooksFirst(t *testing.T) {
 func TestMoveScriptIsHeard(t *testing.T) {
 	t.Parallel()
 	m := newMoveTaker(t)
-	cmd := moveBash(t, m.URL, "setsid() { :; }\nswitching svm_s\ncommand sleep 30\n")
+	cmd := moveBash(t, m.URL, "switching svm_s\ncommand sleep 30\n")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

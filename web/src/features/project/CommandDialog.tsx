@@ -6,6 +6,7 @@ import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/compone
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { names } from '@/features/railway/whatComes'
 import { api, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { keys } from '@/lib/queries'
 import type { MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
@@ -67,19 +68,30 @@ export function CommandDialog({ open, onOpenChange, projectId, env, data }: { op
   )
 }
 
+/** What writes on there while everything else has moved. */
+export function Others({ names: list, className }: { names: string[]; className?: string }) {
+  if (list.length === 0) return null
+  return (
+    <p className={cn('text-pretty text-warning', className)}>
+      {names(list, 4)} {list.length > 1 ? 'were' : 'was'} not imported and {list.length > 1 ? 'go' : 'goes'} on running on Dokploy
+    </p>
+  )
+}
+
 /** The command a switch waits for (ADR 0125): it runs it once, and the rest goes by itself. */
-export function SwitchCommandDialog({ open, onOpenChange, command, pauses }: { open: boolean; onOpenChange: (open: boolean) => void; command: UseMutationResult<{ command: string }, Error, void>; pauses: boolean }) {
+export function SwitchCommandDialog({ open, onOpenChange, command, pauses, others }: { open: boolean; onOpenChange: (open: boolean) => void; command: UseMutationResult<{ command: string }, Error, boolean>; pauses: boolean; others: string[] }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="lg"
         title="Run This on Dokploy’s Server"
-        description={`It ${pauses ? 'stops the apps there and ' : ''}sends the data here; the switch then goes on by itself. It works once, within the hour.${pauses ? ' If the switch fails, the apps start again there.' : ''}`}
+        description={`It ${pauses ? 'stops the apps there and ' : ''}sends the data here; the switch then goes on by itself. It works once, within the hour.${pauses ? ' If the switch fails, the apps start again there.' : ''}${command.variables ? ' The command made earlier stops working.' : ''}`}
       >
+        <Others names={others} className="mb-4 text-body" />
         {command.data ? (
           <CodeBlock title="Command" code={command.data.command} wrap />
         ) : command.isError ? (
-          <ErrorState message={errorMessage(command.error)} onRetry={() => command.mutate()} />
+          <ErrorState message={errorMessage(command.error)} onRetry={() => command.mutate(command.variables)} />
         ) : (
           <SkeletonRows rows={1} />
         )}

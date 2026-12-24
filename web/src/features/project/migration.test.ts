@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, Cutover, CutoverPlan, MigrationCopy, MigrationEnv, ServiceState } from '@/lib/types'
-import { about, canMoveBack, health, lastCopyTook, leftByHand, missing, pausesAtFirst, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
+import { about, canMoveBack, health, lastCopyTook, leftByHand, missing, pausesAtFirst, puttingBack, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
 
 const service = (id: string, is: ServiceState['is'] = 'online', o: { doing?: ServiceState['doing']; lastFailed?: boolean; domains?: Array<[string, string]>; volumes?: string[] } = {}) =>
   ({
@@ -145,6 +145,9 @@ describe('the steps of a move', () => {
       // A command to copy first is out; that of a switch belongs to the switch.
       expect(ids([], { command })).toEqual(['import', 'data', 'services', 'switch', 'finish'])
       expect(ids([], { command, cutover: cutover('running') })).toEqual(['import', 'services', 'switch', 'finish'])
+      // Nor is what a switch copies a step that was done before it.
+      expect(ids([copy('db', 'running')], { command, cutover: cutover('running') })).toEqual(['import', 'services', 'switch', 'finish'])
+      expect(ids([copy('db')], { cutover: cutover('failed') })).toEqual(['import', 'data', 'services', 'switch', 'finish'])
     })
 
     it('says that it is the same only without a warning', () => {
@@ -210,6 +213,19 @@ describe('the steps of a move', () => {
     expect(health(env(), all)).toEqual({ all: 2, well: 0, busy: true, broken: false, problems: [{ id: 'web', name: 'web' }] })
   })
 
+  it('is not alarmed by a switch that a person cancelled', () => {
+    const e = (o: Partial<Cutover>) => at(env({ copies: [copy('db')], cutover: cutover('failed', o) }), [web, db])
+    expect(e({})).toBe('switch 3/5 danger')
+    expect(e({ cancelled: true })).toBe('switch 3/5')
+  })
+
+  it('knows when a switch undoes what it did', () => {
+    const step = (id: string, state: 'done' | 'failed') => ({ id, title: '', state })
+    expect(puttingBack(cutover('running', { steps: [step('copy', 'failed')] }))).toBe(true)
+    expect(puttingBack(cutover('running', { steps: [step('copy', 'done'), step('proxy', 'failed')] }))).toBe(false)
+    expect(puttingBack(cutover('failed', { steps: [step('copy', 'failed')] }))).toBe(false)
+  })
+
   it('can go back while something of the switch still stands', () => {
     const d = { domainId: 'd', hostname: 'h', mode: 'cloudflare' as const, proxy: false }
     expect(canMoveBack(undefined)).toBe(false)
@@ -231,6 +247,8 @@ describe('the plan of a switch', () => {
     expect(switchSteps(p, true, 1000).map((s) => s.title)).toEqual(['Run one command on Dokploy’s server', 'Pause the apps on Dokploy', 'Copy the data', 'Point the domains here', 'Wait for the certificates'])
     const without = switchSteps({ ...p, copied: true }, true, 1000, false)
     expect(without.map((s) => s.id)).toEqual(['pause', 'copy', 'dns', 'certificate'])
+    // What is turned off keeps its name.
+    expect(without[1].title).toBe(switchSteps({ ...p, copied: true }, true, 1000)[2].title)
     expect(without[1].note).toBe('What was written on Dokploy since the last copy stays there')
   })
 
@@ -250,6 +268,11 @@ describe('the plan of a switch', () => {
     expect(pause.note).toBe('Down for about 12 minutes, so that nothing written there is lost')
     expect(switchSteps(plan(), true, undefined)[0].note).toBe('Down for about 2 minutes, so that nothing written there is lost')
     expect(switchSteps(plan({ databases: [] }), true, undefined)[0].note).toBe('Down for about a minute')
+    // From Dokploy only a copy of everything tells.
+    const dokploy = (copied: boolean, took?: number) => switchSteps(plan({ source: 'dokploy', copied }), true, took)[1].note
+    expect(dokploy(true, 11 * 60_000)).toBe('Down for about 12 minutes, so that nothing written there is lost')
+    expect(dokploy(false, 5000)).toBe('Down for as long as the copy takes, so that nothing written there is lost')
+    expect(dokploy(false)).toBe('Down for as long as the copy takes, so that nothing written there is lost')
     expect(switchSteps(plan({ databases: [] }), false, undefined)[0].note).toBe('No downtime')
     expect(switchSteps(plan({ domains: [domain('c', 'manual')] }), true, 1000)[0].note).toBe('Down until you have changed the records below')
   })

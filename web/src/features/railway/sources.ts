@@ -38,3 +38,6 @@ export const SOURCES: Record<ImportPlan['source'], Source> = {
     run: ({ url, token }, projectId, { copyData: _, ...wanted }) => api.dokployImport({ url, key: token, projectId, ...wanted }),
   },
 }
+
+/** What a key is asked for once the project is here: on Dokploy it stops and starts the apps. */
+export const keyNote = (source: ImportPlan['source']) => `${source === 'dokploy' ? 'It needs the right to deploy. ' : ''}Used for this, and not kept`

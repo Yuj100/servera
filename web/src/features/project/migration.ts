@@ -142,6 +142,9 @@ export function withoutProxy(env: MigrationEnv, services: CanvasService[]): Move
 export const canMoveBack = (co: Cutover | undefined) =>
   !!co && (co.state === 'switched' || co.state === 'failed') && (co.domains.some((d) => d.switched) || co.stopped.length > 0)
 
+/** A switch that runs has failed, or was cancelled, and undoes what it did. */
+export const puttingBack = (co: Cutover) => co.state === 'running' && co.steps.some((s) => s.state === 'failed' && s.id !== 'proxy')
+
 const MINUTE = 60_000
 
 /** The steps of the move for one environment; undefined while its services are not known yet. */
@@ -161,7 +164,7 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
 
   const list: Array<Omit<Step, 'state'> & { done: boolean }> = [{ id: 'import', title: 'Import the project', done: true }]
   // From Dokploy the switch copies too, with the one command it needs anyway: copying first is a choice.
-  const first = source === 'railway' || domains.length === 0 || (waiting && !acting) || dbs.some((d) => d.state !== 'none')
+  const first = source === 'railway' || domains.length === 0 || (!acting && (waiting || dbs.some((d) => d.state !== 'none')))
   if (dbs.length > 0 && first) {
     list.push({ id: 'data', title: 'Copy the data', done: past || (!waiting && dbs.every((d) => d.state === 'done')), result: compared(env, source, dbs) })
   }
@@ -183,7 +186,7 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
     import: undefined,
     data: dbs.some((d) => d.state === 'failed') ? 'danger' : waiting || dbs.some((d) => d.state === 'running') ? 'warning' : undefined,
     services: well.broken ? 'danger' : well.busy ? 'warning' : undefined,
-    switch: co?.state === 'failed' ? 'danger' : acting ? 'warning' : undefined,
+    switch: co?.state === 'failed' && !co.cancelled ? 'danger' : acting ? 'warning' : undefined,
     finish: undefined,
   } as const
   return { steps, now: current, done: at, tone: tone[current.id], data: dbs, waiting }
@@ -256,12 +259,14 @@ export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number 
   const byHand = plan.domains.filter((d) => d.mode === 'manual')
   const proxied = byServera.filter((d) => d.proxy)
   const data = plan.databases.length > 0 && copy
+  // From Dokploy nothing may have been copied before, or only some of it: that tells no time.
+  const unknown = data && plan.source === 'dokploy' && (!plan.copied || copyTook === undefined)
   const steps: SwitchStep[] = []
   if (data && plan.source === 'dokploy') steps.push({ id: 'command', title: 'Run one command on Dokploy’s server', note: 'You get it next. Nothing stops before it runs' })
   if (plan.apps.length > 0) {
     // As long as the copy takes, and a minute for the records and their certificates.
     const minutes = (data ? (copyTook ?? MINUTE) : 0) + (byServera.length > 0 ? MINUTE : 0)
-    const down = byHand.length > 0 ? 'Down until you have changed the records below' : `Down for ${about(minutes)}`
+    const down = byHand.length > 0 ? 'Down until you have changed the records below' : unknown ? 'Down for as long as the copy takes' : `Down for ${about(minutes)}`
     const note = pause
       ? byHand.length > 0 || !data
         ? down
@@ -271,7 +276,7 @@ export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number 
         : 'No downtime'
     steps.push({ id: 'pause', title: `Pause the apps on ${from}`, note })
   }
-  if (plan.databases.length > 0 && !copy) steps.push({ id: 'copy', title: 'Copy the data again', note: `What was written on ${from} since the last copy stays there` })
+  if (plan.databases.length > 0 && !copy) steps.push({ id: 'copy', title: 'Copy the data a last time', note: `What was written on ${from} since the last copy stays there` })
   if (data) steps.push({ id: 'copy', title: plan.copied || plan.source === 'railway' ? 'Copy the data a last time' : 'Copy the data', note: `${names(plan.databases, 4)}, with a backup of what is here first` })
   if (byServera.length > 0) {
     steps.push({ id: 'dns', title: 'Point the domains here', domains: byServera })

@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { Form } from '@/components/ui/Form'
 import { Switch } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { SOURCES } from '@/features/railway/sources'
+import { keyNote, SOURCES } from '@/features/railway/sources'
 import { TokenField } from '@/features/railway/TokenField'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -98,7 +98,7 @@ function Plan({ projectId, environment, env, leads, onDone, onCommand, onCancel 
         <>
           {needsToken && (
             <div className="mb-6">
-              <TokenField {...SOURCES[p.source].field} value={token} onChange={setToken} note="Used for this, and not kept" />
+              <TokenField {...SOURCES[p.source].field} value={token} onChange={setToken} note={keyNote(p.source)} />
             </div>
           )}
           <ol className="pane divide-y divide-border overflow-hidden">

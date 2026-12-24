@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TokenField } from '@/features/railway/TokenField'
-import { SOURCES } from '@/features/railway/sources'
+import { keyNote, SOURCES } from '@/features/railway/sources'
 import { names } from '@/features/railway/whatComes'
 import { api } from '@/lib/api'
 import type { Migration, MigrationEnv, UUID } from '@/lib/types'
@@ -19,8 +19,6 @@ interface Props {
   m: Migration
   env: MigrationEnv
 }
-
-const NOT_KEPT = 'Used for this, and not kept'
 
 export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: Props) {
   const [token, setToken] = useTyped(open)
@@ -40,7 +38,7 @@ export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: 
       loading={copy.isPending}
       onConfirm={() => copy.mutate({ token: token.trim() || undefined })}
     >
-      {!m.hasToken && <TokenField value={token} onChange={setToken} note={NOT_KEPT} />}
+      {!m.hasToken && <TokenField value={token} onChange={setToken} note={keyNote(m.source)} />}
     </ConfirmDialog>
   )
 }
@@ -71,7 +69,7 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
       loading={back.isPending}
       onConfirm={() => back.mutate(undefined)}
     >
-      {needsToken && <TokenField {...SOURCES[m.source].field} value={token} onChange={setToken} note={NOT_KEPT} />}
+      {needsToken && <TokenField {...SOURCES[m.source].field} value={token} onChange={setToken} note={keyNote(m.source)} />}
     </ConfirmDialog>
   )
 }

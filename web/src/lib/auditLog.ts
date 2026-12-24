@@ -131,6 +131,7 @@ const SAYS: Record<string, Says> = {
   'migration.cutover.start': 'started switching {t} over',
   'migration.cutover.done': 'switched {t} over',
   'migration.cutover.fail': 'could not switch {t} over',
+  'migration.cutover.cancel': 'cancelled switching {t} over',
   'migration.move-back': 'moved {t} back',
   'migration.finish': 'finished moving {t} here',
   'migration.token.forget': 'removed the Railway token of {t}',

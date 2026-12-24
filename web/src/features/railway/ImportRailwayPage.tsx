@@ -478,7 +478,7 @@ function ProjectPart({
               {databases.map((s) => (
                 <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
               ))}
-              {from === SOURCES.dokploy && <Row title="They start empty" note="Copy their data from the project’s map once it is here" />}
+              {from === SOURCES.dokploy && <Row title="They start empty" note="One command brings their data afterwards" />}
               {databases.some((d) => d.plan.dataCopy) && (
                 <Row title="Copy the data" note={copyData ? 'Opens each to the internet, behind its password, until it is copied' : 'The databases start empty'}>
                   <Switch checked={copyData && copies} disabled={!copies} onChange={onCopyData} label="Copy the data" />

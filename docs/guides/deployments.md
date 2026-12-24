@@ -14,7 +14,7 @@ Press a row to open it:
 
 - **How it is**: Building, Deploying, Live, or what went wrong. Under it, for a failure, what the app
   printed last and a button to the setting that mends it, such as **Raise Memory** or **Edit
-  Variables**.
+  Variables**. [When a deploy does not go live](troubleshooting.md) goes through the usual ones.
 - **Its steps** and how long each took: Build (Pull for an image), Pre-Deploy when the service has
   such a command, Start until the containers run, Check until they pass their
   [health check](health-checks.md) and the service's addresses lead to them. A press on a step goes to its part of the log.

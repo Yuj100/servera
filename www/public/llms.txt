@@ -12,7 +12,7 @@ domains, previews of pull requests and backups that are test-restored every week
 - [Installation](https://docs.servera.build/guides/installation): one line on Ubuntu 24.04 or 26.04
 - [AI agents](https://docs.servera.build/guides/agents): the CLI and the MCP server
 - [Put an app online](https://docs.servera.build/guides/new-project): repositories, databases, images and templates
-- [The 91 templates](https://servera.build/templates/index.md): apps with the databases they need
+- [The 92 templates](https://servera.build/templates/index.md): apps with the databases they need
 - [Moving from Railway](https://docs.servera.build/guides/import-from-railway)
 
 ## Reference

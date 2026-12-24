@@ -1,6 +1,6 @@
 # Servera templates
 
-91 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+92 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
 dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
 
 - [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
@@ -67,6 +67,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Node-RED](https://servera.build/templates/node-red/) (`node-red`, Automation): Low-code automation that wires devices, APIs and online services together as flows in the browser.
 - [ntfy](https://servera.build/templates/ntfy/) (`ntfy`, Monitoring): Push notifications to your phone and desktop over HTTP.
 - [Odoo](https://servera.build/templates/odoo/) (`odoo`, Business): Open-source business apps (CRM, sales, invoicing, inventory, projects, website) in one suite, on Postgres.
+- [Open Notebook](https://servera.build/templates/open-notebook/) (`open-notebook`, AI): A research notebook in the style of NotebookLM that summarizes your sources, chats with them and makes podcasts of them, on the model providers you choose.
 - [Open WebUI](https://servera.build/templates/open-webui/) (`open-webui`, AI): Chat with AI models that Ollama runs on your server's CPU, where small models suit best.
 - [OpenList](https://servera.build/templates/openlist/) (`openlist`, Productivity): A file list and WebDAV server over your cloud drives (S3, Google Drive, OneDrive and many more); it can mount a Servera bucket as one of them.
 - [Outline](https://servera.build/templates/outline/) (`outline`, Productivity): Team wiki and knowledge base with real-time collaborative editing, signing in through your OpenID Connect provider or emailed links, on Postgres and Redis; files live in a bucket on the control plane's disk.

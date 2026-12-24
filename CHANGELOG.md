@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.53 (2026-12-24)
+
 ### Security
 
 Update soon if you run previews of pull requests from forks, if people you do not fully trust are members

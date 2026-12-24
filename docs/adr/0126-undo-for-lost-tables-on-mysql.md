@@ -27,7 +27,8 @@ holds, and that MySQL commits before and after every statement that changes a ta
 3. **The binary log says when, and whether.** The agent reads the copied log from where the last good look was
    to the first `DROP`, `TRUNCATE`, `CREATE OR REPLACE` or `DROP DATABASE` that names a lost table, and to the
    transaction that deleted most of its rows. A table that is there without its rows is a loss only when the log
-   shows that a statement or a single transaction took them; that is what tells it from a queue. A renamed table is
+   shows that a statement or a single transaction took them; that is what tells it from a queue. So a log that
+   cannot be read is tried again each minute, for five minutes, before anything is decided without it. A renamed table is
    followed: one that was only renamed, rebuilt or given another engine is no loss, and one that was dropped under
    its new name is opened as it was before the renaming.
 4. **Rows that go by `ON DELETE CASCADE` are found through the keys.** InnoDB deletes them by itself, and MySQL

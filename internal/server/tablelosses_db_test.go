@@ -195,6 +195,71 @@ func (f *lossFixture) rows(t *testing.T) []Need {
 
 var shop = []string{"users 14310", "orders 90000", "carts 12", "drafts 0"}
 
+// A table emptied by a DELETE looks like a queue that ran empty, unless the binary log is read. When it cannot
+// be read this minute, the next one looks again, and only after some minutes is it left at that.
+func TestABinaryLogIsReadAgain(t *testing.T) {
+	for _, c := range []struct{ fails, losses int }{{0, 1}, {2, 1}, {100, 0}} {
+		t.Run(fmt.Sprint(c.fails), func(t *testing.T) {
+			f := newLossFixture(t)
+			f.exec(t, `UPDATE services SET template='mysql' WHERE id=$1`, f.service.ID)
+			f.exec(t, `INSERT INTO binlog_files (service_id, environment_id, name, node_id, location, size_bytes, sha256) VALUES ($1,$2,'binlog.000007',$3,'x',1,'')`, f.service.ID, f.deployment.EnvironmentID, *f.deployment.NodeID)
+			f.t.engine, f.t.sv.Template = "mysql", "mysql"
+			start := time.Now().UTC().Add(-time.Hour).Truncate(time.Minute)
+			minute, rows, failed := 0, 90000, 0
+			set := func(columns string, values ...any) string {
+				var b strings.Builder
+				b.WriteString("<resultset><row>")
+				for i, name := range strings.Fields(columns) {
+					fmt.Fprintf(&b, `<field name="%s">%v</field>`, name, values[i])
+				}
+				return b.String() + "</row></resultset>"
+			}
+			fakeAgent(t, f.s, *f.deployment.NodeID, func(kind string, payload json.RawMessage) (any, error) {
+				switch kind {
+				case protocol.RequestBinlogShip:
+					if failed < c.fails {
+						failed++
+						return nil, errors.New("the disk is busy")
+					}
+					return protocol.BinlogShipResult{Enabled: true}, nil
+				case protocol.RequestBinlogSearch:
+					return protocol.BinlogSearchResult{Tables: []protocol.BinlogWent{{File: "binlog.000007", Pos: 500, At: start.Unix(), Share: 1}}}, nil
+				}
+				var req protocol.ExecCaptureRequest
+				if err := json.Unmarshal(payload, &req); err != nil {
+					return nil, err
+				}
+				out := ""
+				switch q := req.Stdin; {
+				case strings.Contains(q, "select version();"):
+					out = set("v", "8.4.13") + set("File Position", "binlog.000007", 100+minute)
+				case strings.Contains(q, "tablestats"):
+					out = set("at cluster version bytes", start.Add(time.Duration(minute)*time.Minute).Format(time.RFC3339Nano), "one", "8.4.13", 1<<20) +
+						set("d", "shop") + set("i n c r b", 11, "shop/orders", 1, rows, 1<<20)
+				case strings.Contains(q, "count(*)"):
+					out = set("i n", 0, rows)
+				}
+				return protocol.ExecCaptureResult{Stdout: `<?xml version="1.0"?>` + out + set("servera_end", "servera_end")}, nil
+			})
+			for ; minute < 12; minute++ {
+				if minute == 3 {
+					rows = 0
+				}
+				if err := f.s.censusRound(t.Context(), f.t); err != nil && c.fails == 0 {
+					t.Fatal(err)
+				}
+			}
+			all := f.all(t)
+			if len(all) != c.losses || c.losses > 0 && !all[0].Exact {
+				t.Fatalf("%d losses, want %d: %+v", len(all), c.losses, all)
+			}
+			if c.fails == 100 && (failed < 4 || failed > 6) {
+				t.Fatalf("the log was tried %d times", failed)
+			}
+		})
+	}
+}
+
 // The card on the map says that the tables are gone, in red, for as long as the list of needs does, which
 // says it once.
 func TestTheCardSaysThatTablesAreGone(t *testing.T) {

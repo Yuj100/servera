@@ -37,6 +37,8 @@ How to write an entry:
   which the minute's copy of the binary log was made. The two wait for each other now.
 - A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
   point-in-time recovery stopped there. The file is copied again now.
+- Turning on point-in-time recovery for a MariaDB older than 10.6 kept it from starting, because it does not know
+  one of the options. It gets one that every version knows.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 

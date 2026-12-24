@@ -24,6 +24,10 @@ const (
 	mysqlCounted = 1000 // rows of such a table that are counted; with more it only "has rows"
 	mysqlLists   = 20   // seconds a list may take
 	mysqlLook    = 5    // … and a look into one table, which passes over all rows deleted lately
+
+	// Without the log a table that was emptied counts as a queue, and is not looked at again. So a log that
+	// could not be read is tried again each minute for this long before anything is decided without it.
+	binlogRetried = 5 * time.Minute
 )
 
 // errNoInnoLists: MySQL before 8.0 has not the lists. Nobody can do anything about it but upgrade.

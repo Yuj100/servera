@@ -433,7 +433,7 @@ func (s *Server) censusRound(ctx context.Context, t *dbTarget) error {
 	v := weigh(good.list, before, doubtSince, now)
 	var losses []newLoss
 	if len(v.lost) > 0 {
-		if losses, err = s.judgeLosses(ctx, t, good.list, &v); err != nil {
+		if losses, err = s.judgeLosses(ctx, t, good.list, &v, now.At); err != nil {
 			return err
 		}
 	}
@@ -482,7 +482,7 @@ type newLoss struct {
 
 // judgeLosses looks up in the log when the tables went. What went at different times is a loss each: only
 // so can every table be opened as it was right before it went.
-func (s *Server) judgeLosses(ctx context.Context, t *dbTarget, was tableCensus, v *verdict) ([]newLoss, error) {
+func (s *Server) judgeLosses(ctx context.Context, t *dbTarget, was tableCensus, v *verdict, now time.Time) ([]newLoss, error) {
 	var found walFindings
 	var err error
 	if t.engine == "mysql" {
@@ -493,7 +493,9 @@ func (s *Server) judgeLosses(ctx context.Context, t *dbTarget, was tableCensus, 
 			// A truncated table has a new number, and so has one that took its place: the log knows which.
 			same[l.key()], l.Unsure = l.Unsure, l.Emptied
 		}
-		found, err = s.searchBinlog(ctx, t, was, v.lost)
+		if found, err = s.searchBinlog(ctx, t, was, v.lost); err != nil && now.Sub(v.lostSince) < binlogRetried {
+			return nil, fmt.Errorf("lost tables: %w", err) // nothing is stored, so the next round looks at the same again
+		}
 		v.lost = slices.DeleteFunc(v.lost, func(l lostTable) bool { return found.meant(l, same[l.key()]) })
 	} else {
 		found, err = s.searchWAL(ctx, t, was, *v.keep, v.lost)

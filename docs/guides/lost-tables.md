@@ -62,7 +62,8 @@ The second comes from the database's own log (Postgres's write-ahead log, MySQL'
 one that took the tables. Tables that a script drops within seconds of each other are opened together, as they
 were before the first of them; the copy says from which second on rows are not in it. When the log does not say
 the time, the copy goes up to the last look that still saw all of them, a minute or two earlier, and the time is
-given as "around".
+given as "around". On MySQL and MariaDB a log that cannot be read is tried again for five minutes first, so the
+notice can come that much later.
 
 ## What is no loss
 

@@ -122,7 +122,7 @@ Wanted, not held to 1.0, and in none of the milestones below:
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ○ A project saved as a template
 - ○ A choice of MongoDB versions
-- ○ `servera logs -i`, a full-screen log viewer
+- ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
 - ○ Certificates shared between servers; network and DNS logs
 
 ---

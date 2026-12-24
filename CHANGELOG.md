@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Logs, full screen in the terminal.** `servera logs -i` opens a service's logs, or a whole project's,
+  as the dashboard's Logs page has them: `/` searches, `space` pauses, `o` leaves only errors,
+  `e` goes to the error before, and Enter shows a line with what its service wrote around it
+  ([guide](docs/guides/cli.md#full-screen)).
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

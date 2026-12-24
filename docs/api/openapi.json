@@ -25533,10 +25533,16 @@
           "expiresAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "madeAt": {
+            "description": "What tells it from one made later: expiresAt moves on once it runs.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
           "command",
+          "madeAt",
           "expiresAt"
         ],
         "type": "object"

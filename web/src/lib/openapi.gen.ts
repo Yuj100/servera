@@ -7380,6 +7380,11 @@ export interface components {
             command: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description What tells it from one made later: expiresAt moves on once it runs.
+             */
+            madeAt: string;
         };
         MigrationCommandRequest: {
             /** @description The services whose data is copied; all of them when empty. */

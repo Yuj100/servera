@@ -306,6 +306,7 @@ type migrationCommandRequest struct {
 
 type migrationCommand struct {
 	Command   string    `json:"command" description:"Runs once, as root on the server that Dokploy runs on: with sudo, where there is one."`
+	MadeAt    time.Time `json:"madeAt" description:"What tells it from one made later: expiresAt moves on once it runs."`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
@@ -407,7 +408,7 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	s.startMovedDatabases(r.Context(), c)
 	s.audit(r, &m.ProjectID, "migration.copy", "project", &m.ProjectID, map[string]any{"environment": env.Name, "services": len(c.items)})
-	writeJSON(w, http.StatusCreated, migrationCommand{ExpiresAt: c.expires,
+	writeJSON(w, http.StatusCreated, migrationCommand{MadeAt: c.made, ExpiresAt: c.expires,
 		Command: "curl -fsSL -H 'Authorization: Bearer " + token + "' " + c.url + "/script | $(command -v sudo) bash"})
 }
 
@@ -1211,7 +1212,7 @@ again() {
 rerun() { # a file of what run takes: says what could not be
   local how what
   [ -s "$1" ] || return 0
-  while read -r how what; do run "$how" "$what" || printf '%s ' "${what%%=*}"; done <"$1"
+  while read -r how what; do run "$how" "$what" || { sleep 2; run "$how" "$what"; } || printf '%s ' "${what%%=*}"; done <"$1"
 }
 run() { # scale service=replicas, or start container
   if [ "$1" = scale ]; then docker service scale -d "$2"; else docker start "$2"; fi </dev/null >/dev/null 2>&1

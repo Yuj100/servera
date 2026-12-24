@@ -72,7 +72,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
     meta: { silent: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.migration(projectId) }),
   })
-  const kept = !!command.data && command.data.expiresAt === env.command?.expiresAt
+  const kept = !!command.data && command.data.madeAt === env.command?.madeAt
   const showCommand = () => {
     if (!kept) command.mutate(!!env.command)
     setAsking('run')

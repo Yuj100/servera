@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, Cutover, CutoverPlan, MigrationCopy, MigrationEnv, ServiceState } from '@/lib/types'
-import { about, canMoveBack, copyingNow, health, lastCopyTook, leftByHand, missing, pausesAtFirst, puttingBack, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
+import { about, canMoveBack, copyingNow, health, lastCopyTook, leftByHand, missing, pausesAtFirst, puttingBack, readMove, replaced, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
 
 const service = (id: string, is: ServiceState['is'] = 'online', o: { doing?: ServiceState['doing']; lastFailed?: boolean; domains?: Array<[string, string]>; volumes?: string[] } = {}) =>
   ({
@@ -293,6 +293,15 @@ describe('the steps of a move', () => {
     expect(canMoveBack(cutover('failed', { domains: [{ ...d, switched: false }] }))).toBe(false)
     expect(canMoveBack(cutover('running', { stopped: ['x'] }))).toBe(false)
   })
+})
+
+describe('the command that is out', () => {
+  const made = { madeAt: '2026-12-22T10:20:00.5Z' }
+  const out = (madeAt?: string) => ({ command: madeAt && { madeAt, expiresAt: '2026-12-22T11:45:00Z' } }) as MigrationEnv
+
+  it('is the same one when it lasts longer', () => expect(replaced(made, out(made.madeAt))).toBe(false))
+  it('is another once a newer was made', () => expect(replaced(made, out('2026-12-22T10:20:05Z'))).toBe(true))
+  it('has not been replaced when all of it is here', () => expect(replaced(made, out())).toBe(false))
 })
 
 describe('the plan of a switch', () => {

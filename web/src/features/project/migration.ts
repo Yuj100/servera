@@ -62,6 +62,9 @@ export function copies(env: MigrationEnv): Copying[] {
 /** A command that was made for Dokploy's server (ADR 0123) has not sent all it is to send. */
 export const commandOut = (env: MigrationEnv, now = Date.now()) => !!env.command && now < Date.parse(env.command.expiresAt)
 
+/** Made since, in another tab or by somebody else: only the last one works. The same one lasts longer once it runs. */
+export const replaced = (made: { madeAt: string }, env: MigrationEnv) => !!env.command && Date.parse(env.command.madeAt) > Date.parse(made.madeAt)
+
 const cleanPath = (path: string) => path.replace(/(.)\/+$/, '$1')
 
 /** The same from Dokploy: without what was deleted here since, and what failed before is waited for again once a new command is out. */

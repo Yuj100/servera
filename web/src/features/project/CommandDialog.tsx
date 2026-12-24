@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn'
 import { keys } from '@/lib/queries'
 import type { MigrationCommand, MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
-import { commandOut, type Copying } from './migration'
+import { commandOut, replaced, type Copying } from './migration'
 
 /**
  * Copies from Dokploy (ADR 0123): its databases are not open to the internet, so a person runs a command
@@ -72,9 +72,6 @@ export function CommandDialog({ open, onOpenChange, projectId, env, data }: { op
 }
 
 const NEWER = 'A newer command took the place of this one.'
-
-/** Made since, in another tab or by somebody else: only the last one works. */
-const replaced = (made: { expiresAt: string }, env: MigrationEnv) => !!env.command && Date.parse(env.command.expiresAt) > Date.parse(made.expiresAt)
 
 /** What writes on there while everything else has moved. */
 export function Others({ names: list, className }: { names: string[]; className?: string }) {

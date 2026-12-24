@@ -101,6 +101,11 @@ func (f *keptFixture) moveCommandLine(t *testing.T) string {
 	if err := json.Unmarshal([]byte(body), &out); err != nil || code != http.StatusCreated {
 		t.Fatalf("command: %d %s", code, body)
 	}
+	// By this the dashboard knows it as its own, also once it lasts longer.
+	m, err := f.store.ProjectMigration(t.Context(), f.service.ProjectID)
+	if err != nil || !slices.ContainsFunc(m.Environments, func(e MigrationEnv) bool { return e.Command != nil && e.Command.MadeAt.Equal(out.MadeAt) }) {
+		t.Fatalf("made at %v, kept as %+v, %v", out.MadeAt, m, err)
+	}
 	return out.Command
 }
 

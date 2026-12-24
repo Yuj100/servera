@@ -33,6 +33,7 @@ type moveSwitch struct {
 	halt  []string // those that see to it that the apps stopped
 	back  string   // what the script says with that it started the apps itself
 	there bool     // it said so
+	not   []string // the services in Docker that it cannot start again: they are not on its server
 	send  *moveSend
 	ran   bool      // the script runs, and asked whether it may read
 	ready bool      // the apps were stopped: the script may read
@@ -152,6 +153,9 @@ func (s *Server) moveSwitchReady(w http.ResponseWriter, r *http.Request) {
 	sw, _ := s.sends.switchOf(bearer(r))
 	goes, ready := sw != nil && sw.ended == nil && sw.apps == appsStay, false
 	if goes {
+		if not := notThere(r); not != nil {
+			sw.not = not
+		}
 		sw.ran, sw.send.begun, sw.seen, ready = true, true, time.Now(), sw.ready
 	}
 	s.sends.mu.Unlock()
@@ -164,6 +168,14 @@ func (s *Server) moveSwitchReady(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// notThere are the services in Docker that a script says it cannot start again.
+func notThere(r *http.Request) []string {
+	if not := r.URL.Query().Get("not"); not != "" {
+		return strings.Split(not, ",")
+	}
+	return nil
 }
 
 // DELETE /api/move/switch: the script stops, and why, and asks what becomes of the apps: 202 Servera starts them,
@@ -271,8 +283,9 @@ func (s *Server) moveSwitchThere(w http.ResponseWriter, r *http.Request) {
 		_, err = s.store.UpdateMigration(r.Context(), env.ProjectID, func(m *Migration) error {
 			co, err := s.cutoverOf(m, envID, bearer(r))
 			if err == nil {
-				s.sends.saidThere(envID) // for a switch that is still being put back, which says it at its end
-				co.sayThere()
+				not := notThere(r)
+				s.sends.saidThere(envID, not) // for a switch that is still being put back, which says it at its end
+				co.sayThere(m.env(envID).Services, not)
 			}
 			return err
 		})
@@ -287,23 +300,27 @@ func (s *Server) moveSwitchThere(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *moveSends) saidThere(env uuid.UUID) {
+func (m *moveSends) saidThere(env uuid.UUID, not []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if sw := m.switches[env]; sw != nil {
-		sw.there = true
+		sw.there, sw.not = true, not
 	}
 	for _, sw := range m.past {
 		if sw.send != nil && sw.send.env == env {
-			sw.there = true
+			sw.there, sw.not = true, not
 		}
 	}
 }
 
-func (m *moveSends) isThere(sw *moveSwitch) bool {
+// isThere says whether the script started the apps itself, and which services in Docker it cannot start.
+func (m *moveSends) isThere(sw *moveSwitch) (there bool, not []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return sw != nil && sw.there
+	if sw == nil {
+		return false, nil
+	}
+	return sw.there, sw.not
 }
 
 // helps says whether the script of a switch is there, and has not started the apps by itself yet.
@@ -635,11 +652,15 @@ const (
 	asIsSaved         // set up from its settings on Dokploy, also those that were saved and never deployed
 )
 
+// errStartedThere: it runs as it did, and to have Dokploy show that would deploy it again. That is for Move Back.
+var errStartedThere = errors.New("Dokploy still shows it as stopped")
+
 // start starts what was stopped, unless it was deleted there since. Dokploy's own start gives an application
 // one replica, and does nothing for a stack of a Swarm. The script of the switch knows how many each had, and where
-// it helps nothing else about them changes. Without it they are set up again from what Dokploy has, without a build.
+// it helps nothing else about them changes. Without it they are set up again from what Dokploy has, without a build,
+// but not where it has started them itself. The apps in not are not on its server.
 // One without a service in Docker never had a deployment that worked: there is nothing to start.
-func (c *dokployClient) start(ctx context.Context, app string, helped bool) (how started, err error) {
+func (c *dokployClient) start(ctx context.Context, app string, helped, there bool, not []string) (how started, err error) {
 	var sv dkService
 	if err := c.one(ctx, app, &sv); isGone(err) {
 		return asItWas, nil
@@ -648,9 +669,14 @@ func (c *dokployClient) start(ctx context.Context, app string, helped bool) (how
 	}
 	kind, id := dokployKind(app)
 	stack := strings.HasPrefix(app, "stack:")
+	if slices.Contains(not, sv.AppName) {
+		helped, there = false, false
+	}
 	if stack || kind == "application" && (sv.Replicas > 1 || sv.swarm) {
 		if how = asIsSaved; helped {
 			how = byScript
+		} else if there {
+			return how, errStartedThere
 		}
 	}
 	switch {

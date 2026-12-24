@@ -948,7 +948,7 @@ done
 tar --version | grep GNU >/dev/null || { echo "The copy needs GNU tar." >&2; exit 1; }
 tmp=$(mktemp -d) || exit 1
 bad=0; item=""; last=""; job=""
-switch=""; back=""; why=""; known=""; beat=""; gone=""; code=""
+switch=""; back=""; why=""; known=""; beat=""; gone=""; code=""; not=""
 # How long a switch goes on without a word from Servera: three times what an update of Servera takes. The site
 # is down meanwhile.
 away=180
@@ -1175,7 +1175,11 @@ app() { # name app service
   fi
   n=$(replicas "$what")
   [ "$n" = 0 ] || printf 'scale %s=%s\n' "$what" "$n" >>"$tmp/ran"
-  [ -z "$3" ] || docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3" | sed 's/^/start /' >>"$tmp/ran"
+  if [ -n "$3" ]; then
+    docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3" | sed 's/^/start /' >>"$tmp/ran"
+  elif ! docker service inspect "$what" >/dev/null 2>&1; then # it runs on another server of Dokploy's, or never ran
+    not=$not${not:+,}$what; printf '%s\n' "$1" >>"$tmp/elsewhere"
+  fi
 }
 idle() { # name app service: it was stopped on Dokploy, so nothing stops it here
   replicated "$1" "$2${3:+_$3}"
@@ -1190,24 +1194,26 @@ replicas() { # Swarm service; 0 without one
   echo "${n:-0}"
 }
 again() {
-  [ -s "$tmp/ran" ] || return
-  local left offers=""
+  local left offers="" rest=""
+  [ -z "$not" ] || rest="$(awk 'NR > 1 { printf ", " } { printf "%s", $0 }' "$tmp/elsewhere") did not run on this server and may still be stopped: press Move Back in Servera."
+  if [ ! -s "$tmp/ran" ]; then [ -z "$rest" ] || echo "$rest" >&2; return; fi
   if [ "$code" = 202 ]; then
     echo "Servera is still starting the apps. They are started here meanwhile." >&2; offers=" if it offers that"
   else
     echo "Servera could not start all of the apps again, so they are started here." >&2
   fi
   left=$(rerun "$tmp/ran")
+  [ -z "$rest" ] || echo "$rest" >&2
   if [ -n "$left" ]; then echo "Not all of them could be started: look at ${left% } on Dokploy." >&2; return; fi
-  echo "The apps run again. Press Move Back in Servera$offers, so that Dokploy shows it too." >&2
+  [ -n "$rest" ] || echo "The apps run again. Press Move Back in Servera$offers, so that Dokploy shows it too." >&2
   [ -n "$back" ] || return
   # Servera cannot see that they run. The site is up, so there is time to wait for it.
   trap 'rm -rf "$tmp"; exit 1' INT TERM
   printf 'Authorization: Bearer %s\n' "$back" >"$tmp/auth"; gone=""
-  call 1 --data '' "$url/switch" && return
+  call 1 --data '' "$url/switch${not:+?not=$not}" && return
   case "$code" in 4*) return ;; esac
   echo "Servera does not answer yet, and is told once it does. Ctrl-C ends this." >&2
-  call 15 --data '' "$url/switch"
+  call 15 --data '' "$url/switch${not:+?not=$not}"
 }
 rerun() { # a file of what run takes: says what could not be
   local how what
@@ -1243,8 +1249,8 @@ switching() { # token, a file to hold while this runs, the token to say with tha
     sleep 2
   done
 }
-may() { # 0 when the apps may be stopped and read, 1 not yet, 2 never
-  call 8 "$url/switch" || return 2
+may() { # 0 when the apps may be stopped and read, 1 not yet, 2 never; says which apps it cannot start again
+  call 8 "$url/switch${not:+?not=$not}" || return 2
   [ ! -s "$tmp/answer" ]
 }
 over() { echo "Nothing more is done here: $(refusal)" >&2; exit 1; }

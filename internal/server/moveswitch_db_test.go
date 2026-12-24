@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -359,7 +360,7 @@ func TestDokploySwitchFails(t *testing.T) {
 		t.Errorf("a script goes on after its switch: %d", code)
 	}
 	// It starts the apps itself only where Servera does not know its switch any more.
-	if code, _ := f.send(token, http.MethodDelete, "/switch", ""); code != http.StatusNoContent {
+	if code, _ := f.send(token, http.MethodDelete, "/switch", ""); code != http.StatusOK {
 		t.Errorf("Servera started the apps, but says: %d", code)
 	}
 	if code, _ := f.send("svm_other", http.MethodDelete, "/switch", ""); code != http.StatusGone {
@@ -484,6 +485,112 @@ func TestDokploySwitchPutsBackAsItWas(t *testing.T) {
 	if did := f.did(); !slices.Equal(did[:1], []string{"application.stop app-1"}) || len(did) != 6 || !slices.Contains(did, "application.reload app-1") ||
 		!slices.Contains(did, "application.reload shop-web") || !slices.Contains(did, "compose.start stack-1") || !slices.Contains(did, "compose.redeploy swarm") {
 		t.Errorf("Dokploy was told %v", did)
+	}
+}
+
+// The script says which apps it cannot start again, as they run on another server of Dokploy's: those are set up
+// from what is saved there. One that ran with more replicas than are saved is left to the script too.
+func TestDokploySwitchOfAnAppElsewhere(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.there["app-1"] = `{"applicationStatus":"done","replicas":3,"appName":"shop-web"}`
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ := f.script(t, f.command(t))
+	f.send(token, http.MethodGet, "/switch?not=shop-web,shop-cron", "")
+	f.cutover(t, func(co *Cutover) bool {
+		return slices.ContainsFunc(co.Steps, func(st CutoverStep) bool { return st.ID == "pause" && st.State == "done" })
+	})
+	f.send(token, http.MethodGet, "/switch", "") // it goes on asking, without saying it again
+	if code := f.ended(t, token); code != http.StatusOK {
+		t.Errorf("the script is told %d", code)
+	}
+	co := f.cutover(t, state("failed"))
+	if !strings.Contains(co.Error, "run again with the settings saved there") || len(co.Stopped) > 0 || !slices.Contains(f.did(), "application.reload app-1") || slices.Contains(f.did(), "application.start app-1") {
+		t.Errorf("%+v, Dokploy was told %v", co, f.did())
+	}
+
+	f.dmu.Lock()
+	f.asked, f.there["app-1"] = nil, `{"applicationStatus":"done","replicas":1,"appName":"shop-web"}`
+	f.dmu.Unlock()
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, _ = f.run(t)
+	if code := f.ended(t, token); code != http.StatusOK || !slices.Contains(f.did(), "application.start app-1") {
+		t.Errorf("the script does not hear that it may put the replicas right: %d %v", code, f.did())
+	}
+	f.cutover(t, state("failed"))
+}
+
+// What the script started itself runs as it did. Dokploy deploys it again only with Move Back, but starts what the
+// script could not.
+func TestDokploySwitchLeavesWhatTheScriptStarted(t *testing.T) {
+	was := startPause
+	t.Cleanup(func() { startPause = was })
+	startPause = 200 * time.Millisecond
+	for name, tc := range map[string]struct{ not, starts, says, stays string }{
+		"it runs":        {"", "", startedByThem + "Could not put everything back (web: Dokploy still shows it as stopped)", "application:app-1"},
+		"it is not here": {"?not=shop-web", "application.reload app-1", "Everything was put back", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSwitchFixture(t)
+			f.there["app-1"] = `{"applicationStatus":"done","replicas":4,"appName":"shop-web"}`
+			f.start(t, `{"pause":true,"token":"key"}`)
+			token, script := f.run(t)
+			f.dmu.Lock()
+			f.deny, f.code, f.asked = "all", http.StatusBadGateway, nil
+			f.dmu.Unlock()
+			f.send(token, http.MethodDelete, "/switch", "")
+			f.cutover(t, (*Cutover).puttingBack)
+			back := strings.Fields(script[strings.Index(script, "\nswitching ")+1:])[3]
+			if code, body := f.send(back, http.MethodPost, "/switch"+tc.not, ""); code != http.StatusNoContent {
+				t.Fatalf("%d %s", code, body)
+			}
+			f.dmu.Lock()
+			f.deny, f.asked = "", nil
+			f.dmu.Unlock()
+			co := f.cutover(t, state("failed"))
+			if !strings.HasPrefix(co.Error, tc.says) || strings.Join(co.Stopped, " ") != tc.stays || tc.starts != "" && !slices.Contains(f.did(), tc.starts) ||
+				tc.starts == "" && slices.ContainsFunc(f.did(), func(d string) bool { return strings.HasPrefix(d, "application.") }) {
+				t.Errorf("%+v, Dokploy was told %v", co, f.did())
+			}
+		})
+	}
+}
+
+// After a restart of Servera the script names the apps it could not start, and the panel does too.
+func TestSayThereNamesWhatIsStillStopped(t *testing.T) {
+	t.Parallel()
+	services := []MigrationService{{SourceID: "a", Name: "web", Kind: "app", Container: "shop-web"}, {SourceID: "b", Name: "api", Kind: "app", Container: "shop-api"},
+		{SourceID: "s/job", Name: "job", Kind: "app", Container: "shop-s/job"}}
+	for not, want := range map[string]string{
+		"":                             startedByThem + "It broke.",
+		"shop-api":                     startedSome + "api, which did not run there. Press Move Back to start what is still stopped. It broke.",
+		"shop-web":                     startedByThem + "It broke.", // Dokploy has started it since
+		"shop-api,shop-s_job,shop-old": startedSome + "api, job, which did not run there. Press Move Back to start what is still stopped. It broke.",
+	} {
+		co := Cutover{State: "failed", Error: "It broke.", Stopped: []string{"application:b", "stack:s"}}
+		for range 2 {
+			if co.sayThere(services, strings.Split(not, ",")); co.Error != want {
+				t.Errorf("%q: %q", not, co.Error)
+			}
+		}
+	}
+}
+
+// Dokploy may take a while to answer what Move Back asks of it: a switch that began meanwhile goes on.
+func TestMoveBackLeavesANewSwitch(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.exec(t, `UPDATE migrations SET doc=jsonb_set(doc, '{0,cutover}', '{"state":"failed","steps":[],"domains":[],"stopped":["application:app-1"]}') WHERE project_id=$1`, f.project.ID)
+	before, err := f.store.ProjectMigration(t.Context(), f.project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, `{"pause":true,"token":"key"}`)
+	if _, err := f.s.startMoveBack(t.Context(), f.owner.ID, before, f.env.ID, "key"); !errors.Is(err, errNothingToMoveBack) {
+		t.Errorf("Move Back takes over a switch that runs: %v", err)
+	}
+	if co := f.now(t).Cutover; co.State != "running" {
+		t.Errorf("%+v", co)
 	}
 }
 
@@ -700,7 +807,7 @@ func TestDokploySwitchWithoutItsDatabase(t *testing.T) {
 	db, _ := itemTokens(t, script)
 	f.send(db, http.MethodPut, "/data/00000", "half a dump")
 	f.exec(t, `ALTER TABLE migrations RENAME TO migrations_away`)
-	if code := f.ended(t, token); code != http.StatusNoContent {
+	if code := f.ended(t, token); code != http.StatusOK {
 		t.Errorf("the script is told %d", code)
 	}
 	if did := f.did(); len(did) != 3 || !slices.Contains(did, "application.start app-1") || !slices.Contains(did, "compose.start stack-1") {
@@ -787,7 +894,7 @@ func TestMoveBackWithoutWhatWasDeletedThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.start(t.Context(), "application:app-1", false); err == nil {
+	if _, err := d.start(t.Context(), "application:app-1", false, false, nil); err == nil {
 		t.Error("an app that nobody started counts as started")
 	}
 }

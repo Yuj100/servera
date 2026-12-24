@@ -564,11 +564,16 @@ func TestParseRenamedDatabaseKeepsItsPassword(t *testing.T) {
 // A long value is read once, not once more for each name in it.
 func TestRenameHostLongValue(t *testing.T) {
 	for _, part := range []string{"db:1 ", "db:", "db,", "?a=db;", "x://db:1,", "db@", "db=db"} {
-		v := "x://?" + strings.Repeat(part, MaxSize/len(part))
-		began := time.Now()
-		renameHost(hostRe("db"), v, "db-2")
-		if took := time.Since(began); took > 5*time.Second {
-			t.Errorf("%q repeated took %s", part, took)
+		took := func(size int) time.Duration {
+			v := "x://?" + strings.Repeat(part, size/len(part))
+			began := time.Now()
+			renameHost(hostRe("db"), v, "db-2")
+			return time.Since(began)
+		}
+		// Eight times as long takes about eight times as long: 64 times when each name reads it all again.
+		// A busy machine is slower, whatever it reads: the shorter one is measured beside it.
+		if short, long := took(MaxSize/16), took(MaxSize/2); long > 32*short+time.Second {
+			t.Errorf("%q repeated took %s, and an eighth of it %s", part, long, short)
 		}
 	}
 }

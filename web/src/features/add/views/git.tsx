@@ -1,6 +1,7 @@
 import { Link2, Settings2 } from 'lucide-react'
 import { repoLabel, repoProvider, repoSource } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
+import { mayUse } from '@/lib/sources'
 import type { GitHubRepo } from '@/lib/types'
 import { findRepos, knownRepo, type FoundRepo } from '../find'
 import { Glyph, RepoMark } from '../marks'
@@ -158,7 +159,7 @@ function githubItems({ github: { data: github }, workspace, workspaceId, connect
   if (!github.app) return []
   if (!github.installations?.length) return [{ id: 'install', mark, name: 'Choose Repositories on GitHub', act: installGitHub }]
   const mine = github.workspaces?.find((x) => x.id === workspaceId)
-  if (mine && !mine.accounts.length) return [{ id: 'sources', mark: <Glyph of={Settings2} />, name: `Choose the Accounts of ${workspace}…`, act: openSources }]
+  if (mine && !github.installations.some((i) => mayUse(mine.accounts, i.account.toLowerCase()))) return [{ id: 'sources', mark: <Glyph of={Settings2} />, name: `Choose the Accounts of ${workspace}…`, act: openSources }]
   // GitHub installs a private app only on the account that owns it.
   return github.app.public
     ? [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', act: installGitHub }]

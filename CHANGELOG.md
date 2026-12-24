@@ -73,6 +73,10 @@ Thank you!
 - An installation built from source that moved to a published version could make no new databases or
   functions: it went on looking for their images on its own servers. They come from the registry now, the
   edge too, and going back to the version before brings the old settings back.
+- **GitHub's repositories show up on a new installation.** The first workspace was given no account, so a GitHub
+  that was connected showed no repository, and with one workspace nothing in Settings could change it. It uses
+  every account now, also on installations made without it. An account connected from another workspace is given
+  to that one.
 - Builds failed until somebody started `servera-buildkit` when Docker could not start it as the server came up,
   which happens in the Ubuntu of WSL2. The next build starts it now. Reported by @Yuj100.
 - When an update brings a new edge, its image is there before the old one stops. Up to now public requests

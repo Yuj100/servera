@@ -6771,6 +6771,11 @@ export interface components {
         GithubInstallLinkRequest: {
             /** @description The page to return to: new (the page that adds a project) or settings. */
             returnTo?: string;
+            /**
+             * Format: uuid
+             * @description The workspace that is to use the account connected on this trip.
+             */
+            workspace?: string;
         };
         GithubInstallLinkResponse: {
             url: string;
@@ -6791,6 +6796,11 @@ export interface components {
             public?: boolean;
             /** @description The page to return to: new (the page that adds a project) or settings. */
             returnTo?: string;
+            /**
+             * Format: uuid
+             * @description The workspace that is to use the account connected on this trip.
+             */
+            workspace?: string;
         };
         GithubManifestResponse: {
             manifest: components["schemas"]["GithubAppManifest"];

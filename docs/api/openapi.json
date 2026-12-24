@@ -23459,6 +23459,11 @@
           "returnTo": {
             "description": "The page to return to: new (the page that adds a project) or settings.",
             "type": "string"
+          },
+          "workspace": {
+            "description": "The workspace that is to use the account connected on this trip.",
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -23523,6 +23528,11 @@
           },
           "returnTo": {
             "description": "The page to return to: new (the page that adds a project) or settings.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "The workspace that is to use the account connected on this trip.",
+            "format": "uuid",
             "type": "string"
           }
         },

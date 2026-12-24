@@ -510,7 +510,11 @@ func (s *Store) CreateOwner(ctx context.Context, email, name, hash string) (*Use
 		if _, err := tx.Exec(ctx, `INSERT INTO workspaces (id,name,slug) VALUES ($1,$2,$3)`, ws.ID, ws.Name, ws.Slug); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'owner')`, ws.ID, u.ID)
+		if _, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'owner')`, ws.ID, u.ID); err != nil {
+			return err
+		}
+		// What is connected later is for the one workspace there is, until its administrator says otherwise.
+		_, err := tx.Exec(ctx, `INSERT INTO github_access (workspace_id,account) VALUES ($1,$2)`, ws.ID, githubAll)
 		return err
 	})
 	if err != nil {

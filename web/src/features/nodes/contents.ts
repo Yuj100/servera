@@ -1,5 +1,5 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { bytes, cores, pluralize } from '@/lib/format'
+import { bytes, cores, listed, pluralize } from '@/lib/format'
 import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/types'
 import { diskUsed, type Measure } from './node'
 
@@ -21,7 +21,7 @@ export interface Taker {
   to?: LinkProps
 }
 
-const belongs = (x: { projectName: string; environmentName: string }) => (x.environmentName === 'production' ? x.projectName : `${x.projectName} · ${x.environmentName}`)
+export const belongs = (x: { projectName: string; environmentName: string }) => (x.environmentName === 'production' ? x.projectName : `${x.projectName} · ${x.environmentName}`)
 
 function wellness(s: NodeService): Taker['trouble'] {
   const again = s.restarts > 0 ? `, restarted ${s.restarts === 1 ? 'once' : `${s.restarts} times`}` : ''
@@ -79,10 +79,23 @@ function volumes(n: ClusterNode, c: NodeContents): Taker[] {
 /** What goes for good when a server that nothing uses any more is removed; nothing when nothing does. */
 export function lostWith({ deleted, onlyBackups }: Pick<NodeContents, 'deleted' | 'onlyBackups'>): string {
   const backups = onlyBackups > 0 && `${pluralize(onlyBackups, 'backup')} without a copy elsewhere ${onlyBackups === 1 ? 'goes' : 'go'} with it`
-  const names = deleted.length > 3 ? `${deleted.length} deleted things` : deleted.join(', ').replace(/, ([^,]*)$/, ' and $1')
+  const names = deleted.length > 3 ? `${deleted.length} deleted things` : listed(deleted)
   const back = names && `${names} can no longer be put back`
   const said = [backups, back].filter(Boolean).join(', and ')
   return said && `${said}.`
+}
+
+/**
+ * What stops deploying when this build server is one no longer, as it is the last: the services that are
+ * set to use one, without their names while they are not known.
+ */
+export function buildsLost(n: ClusterNode, servers: ClusterNode[], c: Pick<NodeContents, 'buildsFor'> | undefined): string {
+  if (!n.buildServer || servers.some((s) => s.buildServer && s.id !== n.id)) return ''
+  if (!c) return 'What is built on it cannot be deployed until there is another build server.'
+  const names = c.buildsFor
+  if (!names.length) return ''
+  const who = listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} others`] : names)
+  return names.length === 1 ? `${who} is built on it. It cannot be deployed until there is another build server.` : `${who} are built on it. They cannot be deployed until there is another build server.`
 }
 
 export const takers = (n: ClusterNode, c: NodeContents, measure: Measure): Taker[] => (measure === 'disk' ? volumes(n, c) : services(n, c, measure))

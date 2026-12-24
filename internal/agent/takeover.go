@@ -31,6 +31,9 @@ import (
 const (
 	guardEvery     = 500 * time.Millisecond
 	heartbeatEvery = 2 * time.Second
+	// heartbeatTimeout: longer than a new connection takes on a slow and lossy link, shorter than
+	// the lease.
+	heartbeatTimeout = 6 * time.Second
 )
 
 type takeoverSvc struct {
@@ -232,7 +235,7 @@ func (s *takeoverSvc) transport() *takeover.HTTPTransport {
 			a, ok := s.cfg.Peers[v]
 			return a, ok
 		},
-		Client: &http.Client{Timeout: 2 * time.Second},
+		Client: &http.Client{Timeout: 8 * time.Second}, // the callers bound their messages
 	}
 }
 
@@ -407,11 +410,38 @@ func (s *takeoverSvc) runGuard(ctx context.Context, reg protocol.TakeoverRegiste
 	g := newGuard()
 	t := time.NewTicker(guardEvery)
 	defer t.Stop()
+	// An operation runs beside the loop: while one waits for a slow majority, the heartbeats go on
+	// and a database cut off from it is still stopped in time.
+	type outcome struct {
+		g    *takeover.Guard // the guard that asked: a later one must not take its answer
+		name string
+		res  takeover.Result
+		err  error
+	}
+	outcomes := make(chan outcome, 1)
+	running := false
 	var lastBeat, lastUnfence time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case o := <-outcomes:
+			running = false
+			if o.err == nil && o.res.Has {
+				_ = s.gate(reg.Key).Observe(o.res.Value.Epoch)
+			}
+			if o.g != g || g.Fenced() {
+				continue
+			}
+			if o.err != nil {
+				g.Failed(time.Now())
+				continue
+			}
+			g.Done(time.Now(), o.res)
+			if o.name != "read" {
+				s.log.Info("takeover: register", "key", reg.Key, "op", o.name, "applied", o.res.Applied, "value", o.res.Value.String())
+			}
+			continue
 		case <-t.C:
 		}
 		c := s.client(reg)
@@ -438,20 +468,16 @@ func (s *takeoverSvc) runGuard(ctx context.Context, reg protocol.TakeoverRegiste
 			}
 			continue
 		}
-		change, name := g.Next(now)
-		if change != nil {
-			res, err := c.Do(ctx, change)
-			if err != nil {
-				g.Failed(time.Now())
-			} else {
-				if res.Has {
-					_ = gate.Observe(res.Value.Epoch)
-				}
-				g.Done(time.Now(), res)
-				if name != "read" {
-					s.log.Info("takeover: register", "key", reg.Key, "op", name, "applied", res.Applied, "value", res.Value.String())
-				}
-			}
+		if running && g.Idle() {
+			continue // a new guard waits for the last one's operation to end
+		}
+		if change, name := g.Next(now); change != nil {
+			running = true
+			asking := g
+			go func() {
+				res, err := c.Do(ctx, change)
+				outcomes <- outcome{g: asking, name: name, res: res, err: err}
+			}()
 		}
 		if st, ok := g.State(); ok && st.Primary == self && !g.Fenced() && now.Sub(lastBeat) >= heartbeatEvery {
 			lastBeat = now
@@ -464,7 +490,7 @@ func (s *takeoverSvc) heartbeat(ctx context.Context, reg protocol.TakeoverRegist
 	t := s.transport()
 	for _, v := range reg.Voters {
 		go func(v string) {
-			hctx, cancel := context.WithTimeout(ctx, time.Second)
+			hctx, cancel := context.WithTimeout(ctx, heartbeatTimeout)
 			defer cancel()
 			_ = t.Heartbeat(hctx, v, reg.Key, s.hb)
 		}(v)
@@ -567,23 +593,29 @@ func (p *pgGuardAdapter) psql(timeout time.Duration, stmts ...string) (string, e
 
 func pgQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// Observe reads, in a new session, whether commits wait for a standby and how the standby follows.
+// Observe reads, in a new session, whether commits wait for a standby, how far the database's own
+// log is, and how the standby follows.
 func (p *pgGuardAdapter) Observe() (takeover.Observation, error) {
 	out, err := p.psql(5*time.Second, `SELECT (current_setting('synchronous_standby_names') <> '')::text || '|' ||
 		coalesce((SELECT (state = 'streaming')::text || '|' || coalesce((flush_lsn - '0/0'::pg_lsn)::bigint, 0)
-			FROM pg_stat_replication WHERE application_name = `+pgQuote(p.standby)+` ORDER BY state = 'streaming' DESC LIMIT 1), 'false|0')`)
+			FROM pg_stat_replication WHERE application_name = `+pgQuote(p.standby)+` ORDER BY state = 'streaming' DESC LIMIT 1), 'false|0') || '|' ||
+		CASE WHEN pg_is_in_recovery() THEN 0 ELSE (pg_current_wal_flush_lsn() - '0/0'::pg_lsn)::bigint END`)
 	if err != nil {
 		return takeover.Observation{}, err
 	}
 	f := strings.Split(strings.TrimSpace(out), "|")
-	if len(f) != 3 {
+	if len(f) != 4 {
 		return takeover.Observation{}, fmt.Errorf("unexpected answer %q", out)
 	}
 	flushed, err := strconv.ParseUint(f[2], 10, 64)
 	if err != nil {
 		return takeover.Observation{}, err
 	}
-	return takeover.Observation{WaitsForStandby: f[0] == "true", Standby: takeover.Standby{Streaming: f[1] == "true", Flushed: flushed}}, nil
+	written, err := strconv.ParseUint(f[3], 10, 64)
+	if err != nil {
+		return takeover.Observation{}, err
+	}
+	return takeover.Observation{WaitsForStandby: f[0] == "true", Written: written, Standby: takeover.Standby{Streaming: f[1] == "true", Flushed: flushed}}, nil
 }
 
 func (p *pgGuardAdapter) StopWaiting() error {

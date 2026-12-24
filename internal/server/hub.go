@@ -152,6 +152,7 @@ type agentConn struct {
 	nodeID    uuid.UUID
 	connected time.Time
 	features  []string
+	witness   bool            // it only votes (ADR 0033)
 	boot      string          // the agent process (protocol.Hello.Boot)
 	knows     map[string]bool // the finite jobs it had when it connected (protocol.Hello.Jobs); nil: it does not say
 	conn      *wire.Conn
@@ -352,6 +353,14 @@ func (h *Hub) hasFeature(nodeID uuid.UUID, feature string) bool {
 	return ok && slices.Contains(ac.features, feature)
 }
 
+// witness reports whether a connected server was installed to vote only (ADR 0033).
+func (h *Hub) witness(nodeID uuid.UUID) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	ac, ok := h.agents[nodeID]
+	return ok && ac.witness
+}
+
 // ErrNodeOffline is returned when a request targets a node without a live agent.
 var ErrNodeOffline = errors.New("the server is offline")
 
@@ -506,7 +515,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
+	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, witness: hello.Witness, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
 	if slices.Contains(hello.Features, protocol.FeatureJobs) {
 		ac.knows = map[string]bool{}
 		for _, id := range hello.Jobs {

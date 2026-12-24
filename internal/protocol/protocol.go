@@ -1455,6 +1455,10 @@ const FeatureUpgrader = "upgrader"
 // FeatureImageCopy: the agent copies images to and from other nodes (ADR 0031).
 const FeatureImageCopy = "image-copy"
 
+// FeatureImageNames: the agent refuses a copied image that brings any name but its own, so it takes one
+// from a build server (ADR 0120).
+const FeatureImageNames = "image-names"
+
 // FeatureSupervised: the agent knows the restart policy "supervised" (Docker's "no", restarted by
 // the agent while desired), which a database with a standby needs (ADR 0032).
 const FeatureSupervised = "supervised"

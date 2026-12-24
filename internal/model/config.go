@@ -278,6 +278,9 @@ type BuildConfig struct {
 	StaticDir string `json:"staticDir,omitempty"`
 	// SPAFallback makes the static builder answer paths with no file with index.html.
 	SPAFallback bool `json:"spaFallback,omitempty"`
+	// BuildServer builds a repository or an upload on a build server instead of the server the
+	// service runs on (ADR 0120).
+	BuildServer bool `json:"buildServer,omitempty"`
 }
 
 // Restart policies, matching Docker's.

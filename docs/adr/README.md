@@ -124,7 +124,9 @@ record supersedes an earlier one.
 | [0116](0116-replacing-the-installations-secrets.md) | Replacing the installation's secrets | Accepted |
 | [0117](0117-the-agent-knows-its-control-plane.md) | The agent knows its control plane | Accepted |
 | [0118](0118-cron-jobs-that-send-a-request.md) | Cron jobs that send a request | Accepted |
-| [0119](0119-moving-from-dokploy.md) | Moving from Dokploy: a reader of its own, one importer | Proposed |
+| [0119](0119-a-login-that-can-only-read.md) | A login that can only read | Accepted |
+| [0120](0120-build-servers.md) | Build servers | Accepted |
+| [0121](0121-moving-from-dokploy.md) | Moving from Dokploy: a reader of its own, one importer | Proposed |
 
 ## Template
 

@@ -1,5 +1,5 @@
 import { brief, settingLabel, settingValue, unsetValue } from '@/lib/changes'
-import { capital, cores, dayTime, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
+import { capital, cores, dayTime, duration, listed, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
 import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
@@ -136,6 +136,8 @@ export type Fix =
   /** The port it listens on: a press sets it and deploys. */
   | { label: string; port: number }
   | { label: string; checks: true }
+  /** Not on a build server: a press turns that off and deploys. */
+  | { label: string; ownServer: true }
 
 export interface Problem {
   /** What happened, as a heading: "It ran out of memory". */
@@ -158,6 +160,7 @@ const PREPARE = settings('Change Pre-Deploy Command', 'deploy', 'deploy.preDeplo
 const PORT = settings('Change Port', 'networking')
 /** The one press that sends requests where the service listens. */
 export const portFix = (port: number) => ({ label: `Use Port ${port}`, port })
+const OWN_SERVER: Fix = { label: 'Build on Its Own Server', ownServer: true }
 const CHECK = settings('Change Health Check', 'deploy', 'deploy.healthcheckPath')
 const MEMORY = settings('Raise Memory', 'scale')
 const VARIABLES: Fix = { label: 'Edit Variables', tab: 'variables' }
@@ -174,7 +177,6 @@ function fixOfLine(line: string | undefined): Fix | undefined {
 }
 
 const exit = (code: string) => `Exit code ${code}.`
-const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 /** The server's own words as a sentence. */
 const sentence = (s: string) => {
   const t = capital(s.trim())
@@ -186,6 +188,14 @@ type Rule = [RegExp, (m: RegExpExecArray) => Problem]
 /** The sentences a deployment ends with (internal/server/deployer.go, internal/agent), and what each means to a person. */
 const rules: Rule[] = [
   [/^the server's disk is full/, () => ({ title: "The server's disk is full", detail: 'Make room on it, then deploy again.', fix: { label: 'Servers', servers: true } })],
+  [/^the disk of (\S+) is full/, ([, server]) => ({ title: `The disk of ${server} is full`, detail: 'Make room on it, then deploy again.', fix: { label: 'Servers', servers: true } })],
+  [/^there is no build server/, () => ({ title: 'There is no build server', fix: OWN_SERVER })],
+  [/^no build server is online/, () => ({ title: 'No build server is online', detail: 'Deploy again when one is back.', fix: settings('Build Settings', 'source', 'build.buildServer') })],
+  [/^no build server has the processor of (\S+) \((\w+)\)/, ([, server, arch]) => ({ title: `No build server fits ${server}`, detail: `${server} is ${arch}.`, fix: OWN_SERVER })],
+  [/^\S+ needs an update before it can build/, () => ({ title: 'The build server needs an update first', fix: { label: 'Updates', pane: 'updates' } })],
+  [/^(\S+) does not reach (\S+): ([\s\S]*)$/, ([, from, to, why]) => ({ title: `${from} does not reach ${to}`, detail: sentence(why) })],
+  [/^copy the image from (\S+): ([\s\S]*)$/, ([, server, why]) => ({ title: `The image could not be copied from ${server}`, detail: sentence(why) })],
+  [/^(\S+): (?:the server is offline|the agent restarted|agent disconnected)/, ([, server]) => ({ title: `${server} does not answer` })],
   [/^build failed: .*process "(?:\/bin\/(?:ba)?sh (?:-o pipefail )?-c )?([\s\S]+?)" did not complete successfully: exit code: (\d+)/, ([, run, code]) => ({ title: 'The build failed', detail: code === '137' ? `“${run}” was killed, usually for lack of memory.` : `“${run}” ended with exit code ${code}.`, fix: BUILD })],
   [/^build failed: (?:failed to solve: )?([\s\S]*)$/, ([, why]) => ({ title: 'The build failed', detail: sentence(why), fix: BUILD })],
   [/^railpack could not determine/, () => ({ title: 'Servera cannot tell how to build this app', detail: 'Add a Dockerfile to it, or set its build and start commands.', fix: BUILD })],
@@ -265,7 +275,9 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   }
   // Its image is Servera's own: there is none to change.
   if (config.source.type === 'http' && p.fix === SOURCE) return { ...p, fix: undefined }
-  if (!p.fix || !('section' in p.fix) || p.fix.section !== 'build' || config.source.type === 'repo') return p
+  if (!p.fix || !('section' in p.fix) || config.source.type === 'repo') return p
+  // Files deployed from a computer have this one of the build's settings too.
+  if (p.fix.target === 'build.buildServer' ? config.source.type === '' : p.fix.section !== 'build') return p
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 
@@ -318,7 +330,7 @@ const isFetched = (d: Deployment) => (d.config.source.type === 'image' || d.conf
 
 /** Its word: "Live", "Building", "Failed"; "Stopped" while the service is stopped with it. An image is not built. */
 export const wordOf = (d: Deployment, current?: Pick<Deployment, 'id'> | null): Word =>
-  isStopped(d, current) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && isFetched(d) && !d.source.commit ? 'deploying' : d.status)
+  isStopped(d, current) ? serviceWords.stopped : deploymentStatusInfo(d.status !== 'building' ? d.status : d.statusDetail.startsWith('Waiting for ') ? 'queued' : isFetched(d) && !d.source.commit ? 'deploying' : 'building')
 
 /** What else its word leaves open: "Cancelled for a newer one", "Removed, live for 20 hr", or when it crashed. */
 export function asideOf(d: Deployment, now = Date.now()): string {
@@ -481,6 +493,7 @@ function named({ source, build, deploy, networking }: ServiceConfig): Record<str
     'build.dockerfilePath': build.dockerfilePath,
     'build.staticDir': build.staticDir,
     'build.buildCommand': build.buildCommand,
+    'build.buildServer': build.buildServer ? 'On' : '',
     'deploy.preDeployCommand': deploy.preDeployCommand,
     'deploy.startCommand': deploy.startCommand,
     'networking.port': networking.port,

@@ -15,6 +15,63 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.50 (2026-12-24)
+
+### Security
+
+Update soon if people you do not fully trust are members of a project with a database. Thank you to the
+person who reported it!
+
+- **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
+  without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its
+  own, `servera_reader`, which has the right to read data and statistics and no other. The database
+  itself holds it to that, whatever the query says. Servera makes the login with the first query, in
+  the databases you have too. Redis and Valkey run only the commands they mark as reading, and a few
+  that only tell something. Some queries therefore need Allow Writes now: your own functions, triggers
+  and events in MySQL and MariaDB, large objects in PostgreSQL, `EXPLAIN` of a statement that writes,
+  and `PUBLISH` in Redis. In PostgreSQL, constraints, triggers and grants are read from `pg_catalog`
+  instead of `information_schema`; a query that asks there is told where to look
+  ([guide](docs/guides/databases.md)).
+
+### Added
+
+- **Build on a server of its own.** A build no longer has to take processor and memory from what runs on
+  your server. Choose **Use as Build Server** in the menu of another server, at any provider or at home, and
+  turn on **Build on a build server** in a service's Source settings: it is built there, and the finished
+  image is copied to the server it runs on ([guide](docs/guides/builds.md#on-a-build-server)).
+
+### Changed
+
+- With the GitHub App, a server that fetches a repository gets a token that can only read code. It used to get
+  the one Servera reports deployments with.
+
+### Fixed
+
+- **Automatic takeover works between servers that are far apart.** With 400 ms or more for a round
+  trip between them, the servers could not agree on anything: the database was stopped, and its
+  standby not started, until the link was faster again. No write was lost.
+- **A database no longer waits minutes for a standby it hardly reaches.** On a link that loses much of
+  what is sent, the standby stayed connected without keeping up, and commits waited up to two minutes
+  for it. Now they stop waiting after about 10 seconds, as for a standby that is gone, and wait again
+  once it keeps up. This is for every PostgreSQL with a standby, with automatic takeover or without.
+- **The agent asks its own server's database whether the standby follows**, never the one that the
+  database's name leads to, which after a takeover is on another server.
+- **A cron job's deployment says that it is live.** Its "Deployed" notification and webhook never came, and
+  the commit on GitHub, GitLab or Gitea stood at "Building".
+- **Which URL? takes web addresses only.** `ftp://…` was read as `https://ftp://…`. Headers pasted with the
+  line ends of Windows are coloured like any others.
+- **A PostgreSQL import brings the source's roles whatever its superuser is called.** From PostgreSQL 16
+  on, one role being a member of another stopped the import when the two databases' users had different
+  names.
+- **A mistake in a Compose file is named as what it is** when a variable of the file has no value yet: it
+  used to ask for the value.
+- **Activity no longer names the image that sends a cron job's request.** It is Servera's own.
+
+### Upgrade notes
+
+- Nothing to do. You will see a user `servera_reader` in your databases; if you remove it, the next
+  read-only query makes it again.
+
 ## v0.1.0-rc.49 (2026-12-24)
 
 ### Added

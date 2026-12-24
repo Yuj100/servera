@@ -728,9 +728,11 @@ t() { PGOPTIONS='-c client_min_messages=warning' psql -h 127.0.0.1 -U "$POSTGRES
 roles=$(pg_dumpall -d "$SOURCE_URL" --roles-only 2>/dev/null || pg_dumpall -d "$SOURCE_URL" --roles-only --no-role-passwords 2>/dev/null || true)
 own=""
 if [ -z "$roles" ]; then own="--no-owner --no-privileges"; fi
-# Every role but the connecting one; CREATE ROLE only where the role is missing.
+# Every role but the connecting one; CREATE ROLE only where the role is missing. A membership is
+# granted by the connecting user: who granted it on the source may be no superuser here, or not exist.
 roles=$(printf '%s\n' "$roles" | grep -v -E "^(CREATE|ALTER) ROLE \"?$POSTGRES_USER\"?( |;)" | grep -E '^(CREATE ROLE|ALTER ROLE|GRANT|COMMENT ON ROLE)' \
-  | sed -E 's/^CREATE ROLE (.*);$/DO $$BEGIN CREATE ROLE \1; EXCEPTION WHEN duplicate_object THEN NULL; END$$;/' || true)
+  | sed -E -e 's/^CREATE ROLE (.*);$/DO $$BEGIN CREATE ROLE \1; EXCEPTION WHEN duplicate_object THEN NULL; END$$;/' \
+    -e 's/^(GRANT .*) GRANTED BY ("([^"]|"")*"|[^" ;]+);$/\1;/' || true)
 drops=$(t -Atc "select coalesce(string_agg(format('DROP SCHEMA %I CASCADE;', nspname), ' '), '') from pg_namespace where nspname !~ '^pg_' and nspname <> 'information_schema'")
 # public is recreated as PostgreSQL creates it (pg_dump leaves a default public schema out).
 public="CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC; COMMENT ON SCHEMA public IS 'standard public schema';"
@@ -772,7 +774,7 @@ src "$MYSQLDUMP" --single-transaction --routines --triggers --events --hex-blob 
 drops=$(tgt "$MYSQL" -N -B -r -e "SELECT CONCAT('DROP DATABASE ', CHAR(96), REPLACE(schema_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ';') FROM information_schema.schemata WHERE schema_name NOT IN ($system)")
 echo loading
 { echo "SET SESSION sql_log_bin = 0;"; printf '%s\n' "$drops"; gunzip -c "$dump"; } | tgt "$MYSQL" --max-allowed-packet=1G
-users=$(src "$MYSQL" -N -B -r -e "SELECT GROUP_CONCAT(CONCAT(user, '@', host) ORDER BY user SEPARATOR ', ') FROM mysql.user WHERE user NOT IN ('root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck')" 2>/dev/null || true)
+users=$(src "$MYSQL" -N -B -r -e "SELECT GROUP_CONCAT(CONCAT(user, '@', host) ORDER BY user SEPARATOR ', ') FROM mysql.user WHERE user NOT IN ('root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck', '` + dbengine.Reader + `')" 2>/dev/null || true)
 if [ -n "$users" ] && [ "$users" != NULL ]; then printf 'warn\tAccounts other than root are not copied: %s. Create them on this database if an app signs in with them.\n' "$users"; fi
 # Verification: exact row counts of every table on both sides (a slow source only skips it).
 counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }

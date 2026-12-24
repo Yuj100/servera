@@ -6,7 +6,9 @@ package secretbox
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -16,7 +18,8 @@ const version1 byte = 1
 
 // Box encrypts and decrypts values with one 32-byte key.
 type Box struct {
-	aead cipher.AEAD
+	aead   cipher.AEAD
+	derive []byte
 }
 
 // New creates a Box from a 32-byte key.
@@ -32,7 +35,7 @@ func New(key []byte) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{aead: aead}, nil
+	return &Box{aead: aead, derive: mac(key, "derive")}, nil
 }
 
 // FromBase64 creates a Box from a base64-encoded (std or URL) 32-byte key.
@@ -65,6 +68,16 @@ func (b *Box) Seal(plaintext, additional []byte) []byte {
 	out = append(out, version1)
 	out = append(out, nonce...)
 	return b.aead.Seal(out, nonce, plaintext, additional)
+}
+
+// Derive makes a secret for one purpose from the key: the same every time, with nothing to store, and
+// of no use for finding the key or another purpose's secret. Another key gives another secret.
+func (b *Box) Derive(purpose string) []byte { return mac(b.derive, purpose) }
+
+func mac(key []byte, text string) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(text))
+	return m.Sum(nil)
 }
 
 // Open decrypts a value produced by Seal.

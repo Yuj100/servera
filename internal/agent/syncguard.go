@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/takeover"
 )
 
 // The sync guard (ADR 0032): a Postgres primary with a standby commits synchronously while the
@@ -31,6 +32,8 @@ type syncGuard struct {
 	mu sync.Mutex
 	// streamingSince is when each primary's standby was last seen to start streaming caught up.
 	streamingSince map[string]time.Time
+	// follow measures how far each primary's standby is behind in time.
+	follow map[string]*takeover.Follow
 	// synced are the containers whose synchronous_standby_names the guard set, so it can clear them
 	// when they no longer have a standby; apps is each one's standby name. Both are kept in file, so
 	// an agent that restarts without a control plane still knows them.
@@ -61,10 +64,11 @@ func (g *syncGuard) save() {
 }
 
 // syncDecision says what synchronous_standby_names should be, from what the primary reports.
-// current is its value now; streaming and lag describe the standby; since is when it started
-// streaming caught up (zero when it is not). It returns the value to set, or current to leave it.
-func syncDecision(want, current string, streaming bool, lag int64, since, now time.Time) string {
-	if want == "" || !streaming || lag > syncMaxLag {
+// current is its value now; streaming, lag (in bytes) and behind (in time) describe the standby;
+// since is when it started streaming caught up (zero when it is not). It returns the value to set,
+// or current to leave it.
+func syncDecision(want, current string, streaming bool, lag int64, behind time.Duration, since, now time.Time) string {
+	if want == "" || !streaming || lag > syncMaxLag || behind >= takeover.StandbyLate {
 		return "" // nothing to wait for: never block on a standby that does not keep up
 	}
 	if current == want || (!since.IsZero() && now.Sub(since) >= syncAfter) {
@@ -74,7 +78,7 @@ func syncDecision(want, current string, streaming bool, lag int64, since, now ti
 }
 
 func (a *Agent) syncGuardLoop(ctx context.Context) {
-	g := &syncGuard{streamingSince: map[string]time.Time{}, synced: map[string]bool{}, file: filepath.Join(a.cfg.DataDir, "sync-guard.json")}
+	g := &syncGuard{streamingSince: map[string]time.Time{}, follow: map[string]*takeover.Follow{}, synced: map[string]bool{}, file: filepath.Join(a.cfg.DataDir, "sync-guard.json")}
 	g.load()
 	t := time.NewTicker(syncGuardEvery)
 	defer t.Stop()
@@ -144,18 +148,26 @@ func (a *Agent) guardOne(ctx context.Context, g *syncGuard, name, want string) {
 		app = "-"
 	}
 	out, err := a.runtime.psqlLocal(ctx, name, `SELECT coalesce((SELECT state || '|' || coalesce(pg_wal_lsn_diff(sent_lsn, replay_lsn), 0)::bigint
+			|| '|' || coalesce((flush_lsn - '0/0'::pg_lsn)::bigint, 0) || '|' || (pg_current_wal_flush_lsn() - '0/0'::pg_lsn)::bigint
 		FROM pg_stat_replication WHERE application_name = '`+app+`' LIMIT 1), '') || '#' || current_setting('synchronous_standby_names')`)
 	if err != nil {
 		return // not running, or not answering: nothing to decide
 	}
 	repl, current, _ := strings.Cut(strings.TrimSpace(out), "#")
-	state, lagS, _ := strings.Cut(repl, "|")
-	lag, _ := strconv.ParseInt(lagS, 10, 64)
+	f := append(strings.Split(repl, "|"), "", "", "")
+	state := f[0]
+	lag, _ := strconv.ParseInt(f[1], 10, 64)
+	flushed, _ := strconv.ParseUint(f[2], 10, 64)
+	written, _ := strconv.ParseUint(f[3], 10, 64)
 	streaming := state == "streaming"
 	now := time.Now()
 	g.mu.Lock()
+	if g.follow[name] == nil {
+		g.follow[name] = &takeover.Follow{}
+	}
+	behind := g.follow[name].Behind(now, streaming, written, flushed)
 	since := g.streamingSince[name]
-	if streaming && lag <= syncMaxLag {
+	if streaming && lag <= syncMaxLag && behind < takeover.StandbyLate/4 {
 		if since.IsZero() {
 			g.streamingSince[name] = now
 			since = now
@@ -165,7 +177,7 @@ func (a *Agent) guardOne(ctx context.Context, g *syncGuard, name, want string) {
 		since = time.Time{}
 	}
 	g.mu.Unlock()
-	next := syncDecision(want, current, streaming, lag, since, now)
+	next := syncDecision(want, current, streaming, lag, behind, since, now)
 	if next == current {
 		return
 	}
@@ -188,7 +200,7 @@ func (a *Agent) guardOne(ctx context.Context, g *syncGuard, name, want string) {
 	g.save()
 	g.mu.Unlock()
 	if next == "" {
-		a.log.Warn("standby not streaming: commits no longer wait for it", "container", name, "state", state, "lag", lag)
+		a.log.Warn("standby not keeping up: commits no longer wait for it", "container", name, "state", state, "lag", lag, "behind", behind)
 	} else {
 		a.log.Info("standby streaming: commits wait for it", "container", name)
 	}
@@ -196,8 +208,12 @@ func (a *Agent) guardOne(ctx context.Context, g *syncGuard, name, want string) {
 
 // psqlLocal runs statements as the database's own superuser inside its container, over the local
 // socket, each in a transaction of its own (ALTER SYSTEM refuses to run inside one with others).
+// The container's PGHOST is the database's name for its clients: it leads to whichever server runs
+// the database, which after a takeover is another one.
+const psqlLocalScript = `unset PGHOST PGHOSTADDR PGSERVICE; exec psql -U "$POSTGRES_USER" -d postgres -X -Atq -v ON_ERROR_STOP=1 "$@"`
+
 func (r *Runtime) psqlLocal(ctx context.Context, container string, stmts ...string) (string, error) {
-	cmd := []string{"sh", "-c", `exec psql -U "$POSTGRES_USER" -d postgres -X -Atq -v ON_ERROR_STOP=1 "$@"`, "sh"}
+	cmd := []string{"sh", "-c", psqlLocalScript, "sh"}
 	for _, st := range stmts {
 		cmd = append(cmd, "-c", st)
 	}

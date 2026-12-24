@@ -193,7 +193,7 @@ const SAYS: Record<string, Says> = {
   'approval.expire': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}, because nobody answered`,
 
   'node.create': 'added {server}',
-  'node.update': (d) => (d.schedulable === false ? 'closed {t} to new services' : 'opened {t} to new services'),
+  'node.update': (d) => (d.schedulable === false ? 'closed {t} to new services' : d.schedulable || d.buildServer == null ? 'opened {t} to new services' : d.buildServer ? 'made {t} a build server' : 'made {t} an ordinary server'),
   'node.delete': 'removed {server}',
   'node.drain': 'moved the services of {t} to other servers',
   'node.token.rotate': 'made a new join command for {t}',
@@ -320,7 +320,7 @@ const VALUES: Record<string, string> = {
   'via server': 'The server’s own command',
 }
 /** Yes or no of these is what the sentence says. */
-const SAID = new Set(['approval.ask asker', 'approval.ask token', 'token.update asks', 'automatic', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable', 'signedOut'])
+const SAID = new Set(['approval.ask asker', 'approval.ask token', 'token.update asks', 'automatic', 'buildServer', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable', 'signedOut'])
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** What else an entry recorded: a line for each fact its sentence does not say, and what is no line (a service's settings) as it is stored. */

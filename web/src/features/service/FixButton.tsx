@@ -6,7 +6,7 @@ import type { Deployment } from '@/lib/types'
 import type { Fix } from './deployment'
 import type { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
-import { useUsePort } from './usePort'
+import { useSetAndDeploy } from './useSetAndDeploy'
 
 interface Props {
   ctx: ServiceContext
@@ -18,7 +18,7 @@ interface Props {
 /** The way to what mends a failed deployment: a place, or the one press that does it. */
 export function FixButton({ ctx, d, fix, actions }: Props) {
   const navigate = useNavigate()
-  const port = useUsePort(ctx, { onStarted: actions.began })
+  const set = useSetAndDeploy(ctx, { onStarted: actions.began })
   if (!fix) return null
   if ('checks' in fix) {
     const checks = checksUrl(d)
@@ -31,7 +31,8 @@ export function FixButton({ ctx, d, fix, actions }: Props) {
   if (!actions.canDeploy) return null
   const go = () => {
     if ('latest' in fix) actions.latest()
-    else if ('port' in fix) port.use(fix.port)
+    else if ('port' in fix) set.use('networking.port', fix.port)
+    else if ('ownServer' in fix) set.use('build.buildServer', false)
     else if ('servers' in fix) void navigate({ to: '/servers' })
     else if ('pane' in fix) void navigate({ to: '/settings/$pane', params: { pane: fix.pane } })
     else
@@ -42,7 +43,7 @@ export function FixButton({ ctx, d, fix, actions }: Props) {
       })
   }
   return (
-    <Button variant="primary" loading={('latest' in fix && actions.pending.latest) || port.isPending} onClick={go}>
+    <Button variant="primary" loading={('latest' in fix && actions.pending.latest) || set.isPending} onClick={go}>
       {fix.label}
     </Button>
   )

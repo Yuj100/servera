@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   'build.buildCommand': 'Build command',
   'build.staticDir': 'Directory to serve',
   'build.spaFallback': 'Single-page app',
+  'build.buildServer': 'Build on a build server',
   'deploy.startCommand': 'Start command',
   'deploy.user': 'User',
   'deploy.workingDir': 'Working directory',
@@ -114,7 +115,7 @@ export const settingLang = (path: string): Lang | undefined => langs[path]
 export const settingIsCode = (path: string) => code.has(path)
 
 // Switches: the server sends an unset one as null, which for them means off.
-const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFallback', 'deploy.liveness'])
+const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFallback', 'build.buildServer', 'deploy.liveness'])
 
 // Choices, as the Settings tab names them. Where leaving one unset is a choice too, that has a name.
 const choices: Record<string, Record<string, string>> = {

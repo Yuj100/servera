@@ -33,7 +33,7 @@ export function diskUsed(n: ClusterNode): number | undefined {
 // ---- what is wrong ----------------------------------------------------------------------------
 
 export interface Trouble {
-  id: 'mesh' | 'disk' | 'disk-soon' | 'memory' | 'failing-disk' | 'raid' | 'version'
+  id: 'mesh' | 'disk' | 'disk-soon' | 'memory' | 'failing-disk' | 'raid' | 'builds' | 'version'
   tone: 'danger' | 'warning'
   title: string
   detail?: string
@@ -87,6 +87,7 @@ export function troubles(n: ClusterNode, told: Told = {}): Trouble[] {
   const row = (id: 'disk-soon' | 'version') => told.rows?.find((r) => r.id === `server-${id}:${n.id}`)
   const soon = row('disk-soon')
   const old = row('version')
+  if (n.buildServer && !n.canBuild) out.push({ id: 'builds', tone: 'warning', title: 'No other server runs what it builds', detail: c.arch && `It is ${c.arch}.` })
   if (soon) out.push({ id: 'disk-soon', tone: 'warning', title: soon.title.replace(`The disk of ${n.name}`, 'The disk'), detail: soon.detail })
   if (old) out.push({ id: 'version', tone: 'warning', title: 'Runs an older Servera', detail: old.detail?.replaceAll('-', '\u2011') })
   return out.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'))
@@ -165,6 +166,7 @@ export function standing(n: ClusterNode, told: Told = {}, now = Date.now()): Sta
   }
   const wrong = troubles(n, told)
   if (wrong.length) return { tone: wrong[0].tone, word: wrong.find((t) => !t.metered)?.title, answers: true }
+  if (n.buildServer) return { tone: 'success', word: 'Build server', answers: true }
   if (!n.schedulable) return { tone: 'success', word: 'Takes no new services', answers: true }
   return { tone: 'success', answers: true }
 }
@@ -182,9 +184,15 @@ export const takesWork = (n: ClusterNode) => n.online && n.schedulable && !behin
  * What becomes of what runs on a server that is away (docs/guides/servers.md, "When a server is
  * lost"): what keeps no data starts on the others, except off a server behind a router.
  */
-export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean): string | undefined {
+export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean, servers: ClusterNode[] = []): string | undefined {
+  // Known also when Servera restarted since: no other build server is there to build instead.
+  const builds = n.buildServer && !!contents?.buildsFor.length && !servers.some((s) => s.id !== n.id && s.buildServer && s.online) && 'What is built on it cannot be deployed until it is back.'
+  return [runsMeanwhile(n, contents, canMove, !!builds), builds].filter(Boolean).join(' ') || undefined
+}
+
+function runsMeanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean, builds: boolean): string | undefined {
   if (!contents?.reported) return undefined
-  if (!contents.services.length) return contents.volumes.length ? undefined : 'Nothing waits for it.'
+  if (!contents.services.length) return contents.volumes.length || builds ? undefined : 'Nothing waits for it.'
   if (behindRouter(n) || !canMove) return 'Its services start again when it is back.'
   const keep = contents.services.filter((s) => contents.volumes.some((v) => v.serviceId === s.serviceId && v.environmentId === s.environmentId)).length
   if (keep === 0) return 'Its services start on your other servers.'
@@ -200,7 +208,7 @@ const order: Record<Tone, number> = { danger: 0, warning: 1, change: 1, neutral:
 export function inOrder(nodes: ClusterNode[], told?: Told): ClusterNode[] {
   const rank = (n: ClusterNode) => {
     const s = standing(n, told)
-    const calm = s.tone === 'success' && !s.word
+    const calm = s.tone === 'success' && (!s.word || n.buildServer)
     return order[s.tone] * 2 + (s.busy || calm ? 1 : 0)
   }
   return [...nodes].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))

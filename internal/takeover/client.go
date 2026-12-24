@@ -24,10 +24,13 @@ type Client struct {
 	Name      string
 	Voters    []string
 	Transport Transport
-	// Timeout bounds one change (default 3 s); an attempt without an answer from a majority is
-	// tried again with a higher ballot after AttemptTimeout (default 800 ms).
-	Timeout        time.Duration
-	AttemptTimeout time.Duration
+	// Timeout bounds one change (default 8 s: less than a guard's FenceAfter). Voters that have not
+	// answered are asked again every ResendAfter (default 800 ms).
+	Timeout     time.Duration
+	ResendAfter time.Duration
+	// Yields: outbid, this client waits until the other one is through. The control plane's does,
+	// whose reads can wait; the agent's has to hear a majority in time to keep its database running.
+	Yields bool
 
 	mu sync.Mutex
 	p  *Proposer
@@ -40,12 +43,12 @@ func (c *Client) Do(ctx context.Context, change Change) (Result, error) {
 	if c.p == nil {
 		c.p = &Proposer{Name: c.Name, Voters: c.Voters}
 	}
-	timeout, attempt := c.Timeout, c.AttemptTimeout
+	timeout, resend := c.Timeout, c.ResendAfter
 	if timeout <= 0 {
-		timeout = 3 * time.Second
+		timeout = 8 * time.Second
 	}
-	if attempt <= 0 {
-		attempt = 800 * time.Millisecond
+	if resend <= 0 {
+		resend = 800 * time.Millisecond
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -54,7 +57,11 @@ func (c *Client) Do(ctx context.Context, change Change) (Result, error) {
 	send := func(msgs []Msg) {
 		for _, m := range msgs {
 			go func(m Msg) {
-				r, err := c.Transport.Send(ctx, m.To, m)
+				// Not cut off when a majority has answered: that would close the connection to a
+				// slower voter, which then needs a new one, and more time, for every message.
+				sctx, done := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+				defer done()
+				r, err := c.Transport.Send(sctx, m.To, m)
 				if err != nil {
 					return
 				}
@@ -65,9 +72,10 @@ func (c *Client) Do(ctx context.Context, change Change) (Result, error) {
 			}(m)
 		}
 	}
-	p := c.p
+	p, outbid := c.p, false
+	asked := time.Now()
 	send(p.Start(c.Key, change))
-	next := time.NewTimer(attempt)
+	next := time.NewTimer(resend)
 	defer next.Stop()
 	for {
 		select {
@@ -77,14 +85,26 @@ func (c *Client) Do(ctx context.Context, change Change) (Result, error) {
 				return *res, nil
 			}
 			send(out)
-			if p.Refused() {
-				// Outbid: again shortly, with a higher ballot, after a random wait so that two
-				// proposers do not keep outbidding each other.
-				next.Reset(time.Duration(5+rand.IntN(55)) * time.Millisecond)
+			if p.Refused() && !outbid {
+				// Outbid: again with a higher ballot, after a random wait so that two proposers do
+				// not keep outbidding each other. How long the other one needs to finish is
+				// measured by how long this refusal took.
+				outbid = true
+				took := min(max(time.Since(asked), 30*time.Millisecond), time.Second)
+				wait := 5*time.Millisecond + rand.N(took)
+				if c.Yields {
+					wait = 2*took + rand.N(2*took)
+				}
+				next.Reset(wait)
 			}
 		case <-next.C:
-			send(p.Retry())
-			next.Reset(attempt)
+			if outbid {
+				outbid, asked = false, time.Now()
+				send(p.Retry())
+			} else {
+				send(p.Resend())
+			}
+			next.Reset(resend)
 		case <-ctx.Done():
 			p.Abandon()
 			return Result{}, ErrNoMajority

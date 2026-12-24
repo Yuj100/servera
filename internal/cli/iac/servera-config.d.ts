@@ -57,6 +57,11 @@ declare module "servera/config" {
     staticDir?: string;
     /** static: answer paths with no file with index.html, for single-page apps (default false). */
     spaFallback?: boolean;
+    /**
+     * Build a repository or an upload on a build server instead of the server it runs on (default
+     * false). Fails when there is none. Nothing changes for what is not built.
+     */
+    buildServer?: boolean;
   }
 
   interface DeployOptions {

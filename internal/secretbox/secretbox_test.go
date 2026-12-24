@@ -20,3 +20,17 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("expected failure on tampered ciphertext")
 	}
 }
+
+func TestDerive(t *testing.T) {
+	key := make([]byte, 32)
+	a, _ := New(key)
+	b, _ := New(key)
+	if string(a.Derive("one")) != string(b.Derive("one")) || len(a.Derive("one")) != 32 {
+		t.Fatal("the same key and purpose give the same secret")
+	}
+	key[0] = 1
+	c, _ := New(key)
+	if string(a.Derive("one")) == string(a.Derive("two")) || string(a.Derive("one")) == string(c.Derive("one")) {
+		t.Fatal("another purpose or key gives another secret")
+	}
+}

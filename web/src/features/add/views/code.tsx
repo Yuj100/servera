@@ -50,6 +50,7 @@ export function starterView(text: string, { runtime }: At<'starter'>, w: World):
 /** A whole address, or one whose https:// was left out. The private network has no certificates. */
 function readURL(text: string): string | undefined {
   const typed = text.trim()
+  if (/^(?!https?:)[^/?]*:\/\//i.test(typed)) return undefined // ftp:// and the like
   const url = /^https?:\/\//i.test(typed) ? typed : `${/^[\w.-]+\.internal(?:[:/]|$)/i.test(typed) ? 'http' : 'https'}://${typed}`
   return /^https?:\/\/[^\s/]+[.:][^\s]+$/i.test(url) && URL.canParse(url) ? url : undefined
 }

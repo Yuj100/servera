@@ -217,12 +217,14 @@ type Server struct {
 	// ownBackup is since when Servera's own database is being backed up; nil while it is not.
 	ownBackup atomic.Pointer[time.Time]
 	cfCache   cloudflareCache
+	builders  buildServers // what is built on build servers (ADR 0120)
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
 	// restores are what is being restored now, and how it ended (restoring.go).
 	restores restores
 	// "serviceID/envID" → time.Time: since when a Postgres' WAL archive is whole, where a part is missing
 	wholeSince sync.Map
+	readers    readerLogins // the logins of read-only queries (dbx_reader.go)
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }

@@ -68,7 +68,30 @@ type Standby struct {
 type Observation struct {
 	// WaitsForStandby: synchronous_standby_names is set.
 	WaitsForStandby bool
+	Written         uint64 // the database's own flush position: what a commit waits for the standby to reach
 	Standby         Standby
+}
+
+// Follow measures how far a standby is behind in time: how long a commit waits for it. It asks
+// whether the standby has reached a position the database had earlier, so it needs no clock of the
+// standby's, and a standby that crawls counts like one that stands still.
+type Follow struct {
+	mark  uint64
+	since time.Time
+}
+
+// Behind takes what the database reports now, and returns how long the standby has not reached a
+// position the database already had; zero for one that keeps up. A standby that does not stream is
+// not measured.
+func (f *Follow) Behind(now time.Time, streaming bool, written, flushed uint64) time.Duration {
+	if !streaming {
+		f.since = time.Time{}
+		return 0
+	}
+	if f.since.IsZero() || flushed >= f.mark {
+		f.mark, f.since = written, now
+	}
+	return now.Sub(f.since)
 }
 
 // Postgres is the guard's view of the primary's database. Every method may fail (the database is
@@ -92,15 +115,21 @@ type Postgres interface {
 // happen.
 type GuardConfig struct {
 	AloneAfter time.Duration // the standby not streaming this long: ask to commit alone
-	SyncAfter  time.Duration // the standby streaming this long: wait for it again
+	LateAfter  time.Duration // the standby streaming, but this far behind: ask to commit alone (0: never)
+	SyncAfter  time.Duration // the standby streaming and keeping up this long: wait for it again
 	FenceAfter time.Duration // no majority reached this long: stop the database
 	ReadEvery  time.Duration // read the register at least this often
 }
 
 // DefaultGuardConfig is ADR 0033's timing: the lease is 15 seconds, fencing comes before it. A
 // standby is seen not streaming only once the primary's wal_sender_timeout (10 s) noticed it, so
-// AloneAfter adds little: commits wait about as long as with ADR 0032's sync guard.
-var DefaultGuardConfig = GuardConfig{AloneAfter: 2 * time.Second, SyncAfter: 10 * time.Second, FenceAfter: 10 * time.Second, ReadEvery: 2 * time.Second}
+// AloneAfter adds little: commits wait about as long as with ADR 0032's sync guard. A connection
+// that carries a little now and then is never noticed by it: LateAfter bounds that wait.
+var DefaultGuardConfig = GuardConfig{AloneAfter: 2 * time.Second, LateAfter: StandbyLate, SyncAfter: 10 * time.Second, FenceAfter: 10 * time.Second, ReadEvery: 2 * time.Second}
+
+// StandbyLate is how long commits wait for a standby that streams but does not keep up. One is
+// waited for again only once it is less than a quarter of that behind.
+const StandbyLate = 8 * time.Second
 
 // Guard runs on the primary's node and keeps the database's waiting for its standby in step with
 // the register, one operation at a time:
@@ -124,6 +153,7 @@ type Guard struct {
 	lastRead     time.Time
 	badSince     time.Time
 	goodSince    time.Time
+	follow       Follow
 	waiting      bool   // waiting for the standby again, to record Sync
 	mark         uint64 // the WAL position when it started waiting
 	state        State  // the register, as last read
@@ -139,6 +169,9 @@ type Guard struct {
 
 // Fenced says whether the guard stopped the database.
 func (g *Guard) Fenced() bool { return g.fenced }
+
+// Idle says whether no operation of this guard is under way.
+func (g *Guard) Idle() bool { return g.pending == "" }
 
 // State is the register as the guard last read it.
 func (g *Guard) State() (State, bool) { return g.state, g.known }
@@ -169,9 +202,13 @@ func (g *Guard) Next(now time.Time) (Change, string) {
 		return nil, ""
 	}
 	sb := obs.Standby
+	behind := g.follow.Behind(now, sb.Streaming, obs.Written, sb.Flushed)
+	late := g.Cfg.LateAfter > 0 && behind >= g.Cfg.LateAfter
 	if sb.Streaming {
 		g.badSince = time.Time{}
-		if g.goodSince.IsZero() {
+		if g.Cfg.LateAfter > 0 && behind >= g.Cfg.LateAfter/4 {
+			g.goodSince = time.Time{}
+		} else if g.goodSince.IsZero() {
 			g.goodSince = now
 		}
 	} else {
@@ -199,8 +236,8 @@ func (g *Guard) Next(now time.Time) (Change, string) {
 	switch {
 	case obs.WaitsForStandby && g.waiting && sb.Flushed >= g.mark && mine && g.state.Mode == Alone:
 		return g.run(RecordSync(g.Self), "record-sync")
-	case obs.WaitsForStandby && !sb.Streaming && now.Sub(g.badSince) >= g.Cfg.AloneAfter:
-		// The standby is gone, also while it was catching up: commits must not wait for it.
+	case obs.WaitsForStandby && (late || !sb.Streaming && now.Sub(g.badSince) >= g.Cfg.AloneAfter):
+		// The standby is gone or too slow, also while it was catching up: commits must not wait for it.
 		return g.run(AskAlone(g.Self), "ask-alone")
 	case obs.WaitsForStandby && !g.waiting && mine && g.state.Mode == Alone:
 		// Allowed to commit alone, yet waiting (the agent restarted between the two, or the
@@ -212,7 +249,7 @@ func (g *Guard) Next(now time.Time) (Change, string) {
 		// Committing alone while the register says the standby may be promoted: only possible if
 		// the register was turned on wrongly. Make the register true at once.
 		return g.run(AskAlone(g.Self), "ask-alone")
-	case !obs.WaitsForStandby && sb.Streaming && now.Sub(g.goodSince) >= g.Cfg.SyncAfter:
+	case !obs.WaitsForStandby && !g.goodSince.IsZero() && now.Sub(g.goodSince) >= g.Cfg.SyncAfter:
 		// Wait for the standby first, then note where the WAL is: everything acknowledged alone
 		// is before the mark.
 		if mark, err := g.PG.WaitAgain(); err == nil {

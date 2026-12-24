@@ -34,6 +34,15 @@ describe('auditSentence', () => {
     expect(says('database.bring_back', 'postgres')).toBe('brought the lost tables back into postgres')
   })
 
+  it('says what became of a server that builds, and of one that is closed', () => {
+    const said = (data: object) => says('node.update', 'hel1', data)
+    expect(said({ buildServer: true })).toBe('made hel1 a build server')
+    expect(said({ buildServer: false })).toBe('made hel1 an ordinary server')
+    expect(said({ schedulable: false })).toBe('closed hel1 to new services')
+    expect(said({ schedulable: true, buildServer: false })).toBe('opened hel1 to new services')
+    expect(auditDetails(entry('node.update', { data: { buildServer: true } })).facts).toEqual([])
+  })
+
   it('names the provider that people sign in with; entries from before it was kept say less', () => {
     expect(says('signin.scim.token.delete', undefined, { provider: 'Okta' })).toBe('turned off SCIM for Okta')
     expect(says('signin.scim.token.delete', undefined, { id: 'p1' })).toBe('turned off SCIM')

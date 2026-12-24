@@ -174,8 +174,9 @@ type Result struct {
 }
 
 // Proposer runs one change at a time on a register, as a state machine: Start sends the
-// prepares, Handle takes the replies, Retry starts again with a higher ballot after a timeout or
-// a refusal. The driver delivers messages and calls Retry when an operation takes too long.
+// prepares, Handle takes the replies, Retry starts again with a higher ballot after a refusal, and
+// Resend asks the voters that have not answered once more. The driver delivers messages and calls
+// Resend when answers take long.
 //
 // Name must be unique among all proposers there ever were, including earlier runs of the same
 // process (Incarnation): a ballot must never be used twice, or two values could be accepted at one
@@ -223,6 +224,31 @@ func (p *Proposer) Start(key string, change Change) []Msg {
 
 // Abandon gives the operation up: its outcome is unknown (it may still apply).
 func (p *Proposer) Abandon() { p.op = nil }
+
+// Resend is the operation's current question, for the voters that have not answered it. The ballot
+// stays, so an answer to an earlier sending still counts: on a slow link the answers always come
+// after the next sending, and an operation that started over each time would never end. A voter
+// answers a repeated message of one ballot as it did the first.
+func (p *Proposer) Resend() []Msg {
+	o := p.op
+	if o == nil || o.refused {
+		return nil
+	}
+	var out []Msg
+	for _, v := range p.Voters {
+		m := Msg{From: p.Name, To: v, Kind: o.phase, Key: o.key, Op: o.id, Ballot: o.ballot}
+		if o.phase == KindAccept {
+			if o.accepts[v] {
+				continue
+			}
+			m.Value, m.HasValue = o.next, true
+		} else if _, ok := o.promises[v]; ok {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
 
 // Retry starts the operation again with a higher ballot.
 func (p *Proposer) Retry() []Msg {

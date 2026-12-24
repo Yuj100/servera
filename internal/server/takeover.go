@@ -257,7 +257,7 @@ func (s *Server) takeoverClient(r TakeoverRegister) *takeover.Client {
 	if c, ok := s.takeovers.clients[r.Key()]; ok {
 		return c
 	}
-	c := &takeover.Client{Key: r.Key(), Name: takeover.Incarnation("cp"), Voters: r.voterNames(), Transport: hubTransport{s}}
+	c := &takeover.Client{Key: r.Key(), Name: takeover.Incarnation("cp"), Voters: r.voterNames(), Transport: hubTransport{s}, Yields: true}
 	s.takeovers.clients[r.Key()] = c
 	return c
 }

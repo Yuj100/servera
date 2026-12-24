@@ -188,10 +188,14 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	}
 	project, left, err := src.load(ctx, env)
 	if err != nil && len(missing) > 0 {
+		before := problem(err)
 		for _, name := range missing {
 			env[name] = ""
 		}
 		if project, left, err = src.load(ctx, env); err != nil {
+			if problem(err) == before { // the same whatever they hold: a mistake in the file itself
+				return nil, fmt.Errorf("%w: %s", ErrInvalid, before)
+			}
 			sort.Strings(missing)
 			return nil, fmt.Errorf("%w: %s (it needs %s)", ErrInvalid, problem(err), strings.Join(missing, ", "))
 		}

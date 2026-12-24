@@ -54,7 +54,8 @@ open on the [roadmap](../ROADMAP.md).
    `VALUES`), as MySQL's already did. mongosh runs JavaScript with Node's `require`, so a read-only
    MongoDB request is a query and nothing else: `db`, its collections, read and cursor methods, and
    values; any other word is refused. Valkey's container commands (`CONFIG`, `ACL`) carry no flags of
-   their own, so the subcommand's flags decide.
+   their own, so the subcommand's flags decide. Since 2026-12-24 a read-only query also runs as a login
+   that can only read ([ADR 0119](0119-a-login-that-can-only-read.md)).
 
 ### Agent
 

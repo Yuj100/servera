@@ -536,12 +536,22 @@ type gitCred struct {
 // github.com (ADR 0042), else the first connection on the repository's host that the workspace was
 // given (ADR 0044). The zero value means none: the repository is read as public.
 func (s *Server) gitCredential(ctx context.Context, workspace uuid.UUID, repo string) gitCred {
+	return s.gitCredentialFor(ctx, workspace, repo, false)
+}
+
+// fetchCredential is the same for a server that fetches the code: GitHub's App gives it a token that
+// reads code and nothing else. What a connection or SERVERA_GITHUB_TOKEN holds is one token for all.
+func (s *Server) fetchCredential(ctx context.Context, workspace uuid.UUID, repo string) gitCred {
+	return s.gitCredentialFor(ctx, workspace, repo, true)
+}
+
+func (s *Server) gitCredentialFor(ctx context.Context, workspace uuid.UUID, repo string, readOnly bool) gitCred {
 	repoURL, err := model.NormalizeRepoURL(repo)
 	if err != nil || workspace == uuid.Nil {
 		return gitCred{}
 	}
 	if strings.HasPrefix(repoURL, "https://github.com/") {
-		if tok := s.tokenForRepo(ctx, workspace, repoURL); tok != "" {
+		if tok := s.repoToken(ctx, workspace, repoURL, readOnly); tok != "" {
 			return gitCred{token: tok, user: "x-access-token"}
 		}
 		return gitCred{}

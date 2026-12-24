@@ -255,6 +255,7 @@ describe('functions and cron jobs', () => {
     expect(rows(cronView(url, w))[0]).toBe(`Call ${url}`)
     expect(rows(cronView('https://github.com/acme/shop', w))[0]).not.toMatch(/^Call/)
     expect(rows(urlView('api.example.com/jobs', w))).toEqual(['Call https://api.example.com/jobs'])
+    expect(rows(urlView('ftp://a.dev', w))).toEqual([])
     expect(urlView('not a url', w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
     void press(urlView(url, w), url)
     expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'request', url, method: 'GET' } })

@@ -222,7 +222,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
   const passkeys = usePasskeys().shown
   const admin = me.data?.user.admin ?? false
   const projects = useProjects()
-  const servers = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: admin })
+  const servers = useQuery({ queryKey: keys.nodes, queryFn: api.nodes })
   const project = useQuery({ ...projectQuery(projectId ?? ''), enabled: !!projectId })
   const environments = project.data?.environments
   const opening = openingEnvironment(environments ?? [])?.id
@@ -237,7 +237,8 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       twoStep: me.data?.user.twoStep,
       passkeys,
       projects: projects.data ?? [],
-      servers: servers.data ?? [],
+      servers: (admin && servers.data) || [],
+      buildServer: servers.data?.some((n) => n.buildServer),
       workspaces,
       workspaceId: current?.id,
       theme: preference,

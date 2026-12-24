@@ -28,6 +28,10 @@ internet, a database took constant writes under random power cuts, network cuts 
 | Commits confirmed to the client | 2.7 million |
 | Of these, lost | none |
 
+Then came a frozen server that wakes, links cut one way, and links that lose 15 % of what is sent and
+take 0.6 seconds for a round trip (`scripts/takeover-faults-test.sh`): no confirmed commit was lost
+there either ([the numbers](../adr/0033-automatic-takeover.md#5f-faults-on-real-servers-a-frozen-server-one-way-cuts-slow-links)).
+
 On the dev stack a takeover confirmed by a person lost no confirmed commit either: the client wrote
 again 80 seconds after the power cut, without a restart (`scripts/failover-test.sh`).
 
@@ -73,9 +77,10 @@ shows up as *to follow its database*.
 
 While the standby follows, **every commit waits for it** (synchronous replication), so a takeover
 loses no committed write. When the standby stops following (its server is gone, the network between
-them drops), the database's own server notices within about 10 seconds and stops waiting: commits
-that were waiting complete, and the database keeps working on its own. Once the standby follows
-again for 10 seconds, commits wait for it again. The Standby row says which it is, and how far
+them drops) or falls behind (the link barely carries anything), the database's own server notices
+within about 10 seconds and stops waiting: commits that were waiting complete, and the database
+keeps working on its own. Once the standby follows and has kept up for 10 seconds, commits wait for
+it again. The Standby row says which it is, and how far
 behind the standby is.
 
 ## When the database loses its server
@@ -179,6 +184,9 @@ How it decides:
   answer it for a while, the database's server gets 15 seconds to be heard before a takeover. So a
   database on the control plane's own server, cut off or out of power with it, comes back with its
   server instead of being taken over the moment the voters answer again.
+- **Slow links between the servers** are fine: a vote takes as long as the servers are apart, up to
+  round trips of half a second and more, also when packets get lost. Every commit waits one round
+  trip for the standby, so servers near each other make a faster database.
 - **The standby's server lost:** the database commits without it after about 12 seconds (the time
   PostgreSQL takes to notice), and waits for it again once it has caught up. Meanwhile the row
   says *Not ready*, and no takeover can happen.
@@ -226,6 +234,8 @@ scripts/takeover-test.sh        # automatic takeover on three servers: the stand
 scripts/takeover-real-test.sh   # the same on three real servers in three countries, over the internet
 scripts/takeover-soak-test.sh   # days under load on those servers: random power cuts, cuts and
                                 # restarts, no acknowledged commit lost, one server runs the database
+scripts/takeover-faults-test.sh # on those servers: a frozen server that wakes, a link cut one way, a
+                                # lossy and slow link
 scripts/tla-check.sh            # the TLA+ models of the protocol (docs/formal)
 go test ./internal/takeover/    # the protocol's code in a fault simulation
 ```

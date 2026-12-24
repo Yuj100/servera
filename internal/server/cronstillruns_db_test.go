@@ -131,6 +131,46 @@ func TestCronRunSendsARequest(t *testing.T) {
 	}
 }
 
+// A cron job has no container to wait for, and its deployment says that it is live as any other does: to
+// the open pages, the notifications and the Git host.
+func TestCronDeploymentSaysItIsLive(t *testing.T) {
+	f := newVisitFixture(t)
+	ctx := t.Context()
+	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, f.new.ID)
+	cfg := f.old.Config
+	cfg.Deploy.CronSchedule = "0 * * * *"
+	inst, err := f.s.store.GetInstance(ctx, f.service.ID, f.env.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(cfg)
+	f.exec(t, `UPDATE service_instances SET config=$2 WHERE id=$1`, inst.ID, raw)
+	oneOffAgent(t, f, nil, protocol.ExecResult{})
+	changes := f.s.live.subscribe()
+	defer f.s.live.unsubscribe(changes)
+	dep := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, NodeID: &f.node.ID, Trigger: "manual", Config: cfg}
+	if err := f.s.store.CreateDeployment(ctx, &dep); err != nil {
+		t.Fatal(err)
+	}
+	if dep, err = f.s.store.ClaimQueuedDeployment(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	f.s.deployer.process(ctx, dep, &buildSlot{d: f.s.deployer})
+	if dep, err = f.s.store.GetDeployment(ctx, dep.ID); err != nil || dep.Status != StatusActive {
+		t.Fatalf("the deployment is %s (%q), %v", dep.Status, dep.StatusDetail, err)
+	}
+	for late := time.After(5 * time.Second); ; {
+		select {
+		case c := <-changes:
+			if c.Action == EventDeploymentSucceeded {
+				return
+			}
+		case <-late:
+			t.Fatal("nobody was told that it is live")
+		}
+	}
+}
+
 // requests makes the fixture's live deployment a cron job that is a request.
 func (f *visitFixture) requests(t *testing.T) {
 	t.Helper()
@@ -267,6 +307,15 @@ func TestCronRequestImageIsServeras(t *testing.T) {
 	}
 	if deps, err := f.s.store.ImagedDeployments(ctx); err != nil || len(deps) != 0 {
 		t.Errorf("%d images to look for updates of, %v", len(deps), err)
+	}
+	if entries, err := f.s.store.deploymentsOnTheirOwn(ctx, f.project.ID, f.env.ID, nil, 10); err != nil || len(entries) != 2 {
+		t.Errorf("activity: %+v, %v", entries, err)
+	} else {
+		for _, e := range entries {
+			if e.Deployment.Image != "" || e.Deployment.Source.Image != "" {
+				t.Errorf("Activity names the image that sends the request: %+v", e.Deployment)
+			}
+		}
 	}
 	f.exec(t, `UPDATE deployments SET config=jsonb_set(config, '{source}', '{"type":"image","image":"shop:1"}') WHERE id=$1`, f.old.ID)
 	if deps, err := f.s.store.ImagedDeployments(ctx); err != nil || len(deps) != 1 {

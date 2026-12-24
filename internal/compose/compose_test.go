@@ -273,6 +273,16 @@ func TestParseInvalid(t *testing.T) {
 			t.Errorf("%.20q: %v", c, err)
 		}
 	}
+	// A variable without a value is blamed for what it causes, not for another mistake.
+	for file, blamed := range map[string]bool{
+		"services:\n  a:\n    image: a\n    environment: {P: \"${DB_PASSWORD}\"}\n    depends_on: [b]\n": false,
+		"services:\n  a:\n    image: a\n    mem_limit: \"${DB_PASSWORD}x\"\n":                            true,
+	} {
+		_, err := Parse(context.Background(), []byte(file), nil, opts())
+		if !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "it needs DB_PASSWORD") != blamed {
+			t.Errorf("blames the variable, want %v: %v", blamed, err)
+		}
+	}
 	// A missing value in a port cannot be shown as itself.
 	if _, err := Parse(context.Background(), []byte("services:\n  a:\n    image: a\n    ports: [\"${PORT}:80\"]\n"), nil, opts()); err != nil {
 		t.Errorf("a missing port value plans as empty: %v", err)

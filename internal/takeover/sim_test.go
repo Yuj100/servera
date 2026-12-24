@@ -21,8 +21,8 @@ import (
 // replication and synchronous commits; clients writing numbered rows; the control plane on the
 // witness, trying takeovers when the lease runs out (and sometimes at any moment). Virtual time,
 // one random seed per run. Faults: partitions in one or both directions, paused nodes, messages
-// lost, duplicated or late, agents restarted mid-operation, the control plane crashing between two
-// steps of a takeover.
+// lost, duplicated or late, a standby that streams without getting further, agents restarted
+// mid-operation, the control plane crashing between two steps of a takeover.
 //
 // After every event it checks the two properties of docs/formal: every acknowledged write is on
 // the node the register names as the primary, and the register's chosen values never fork. At the
@@ -39,7 +39,8 @@ type simCfg struct {
 	flawNoCatchUp  bool // the guard records Sync before the standby caught up
 	flawStale      bool // agents carry out the control plane's commands without the gate
 	noFaults       bool
-	eagerTakeovers bool // the control plane also tries takeovers while the lease holds
+	slow           time.Duration // every message takes about this much longer
+	eagerTakeovers bool          // the control plane also tries takeovers while the lease holds
 }
 
 type event struct {
@@ -85,7 +86,7 @@ func (p *spg) Observe() (Observation, error) {
 	if p.role != "primary" {
 		return Observation{}, fmt.Errorf("%s is not a primary", p.node)
 	}
-	return Observation{WaitsForStandby: p.waits, Standby: Standby{Streaming: p.s.now.Sub(p.lastFlush) < time.Second, Flushed: p.flushed}}, nil
+	return Observation{WaitsForStandby: p.waits, Written: uint64(len(p.wal)), Standby: Standby{Streaming: p.s.now.Sub(p.lastFlush) < time.Second, Flushed: p.flushed}}, nil
 }
 func (p *spg) StopWaiting() error {
 	p.waits = false
@@ -173,6 +174,7 @@ type sim struct {
 	nodes    map[string]*snode
 	cut      map[[2]string]bool // messages from [0] to [1] are lost
 	paused   map[string]time.Time
+	crawl    time.Time // until then no standby gets further, though it streams
 	cp       *cpState
 	nextW    int
 	acked    map[int]string
@@ -221,6 +223,9 @@ func (s *sim) send(from, to string, fn func()) {
 		if !s.cfg.noFaults && s.rng.Float64() < 0.03 {
 			d = s.jitter(200*time.Millisecond, 1500*time.Millisecond) // late
 		}
+		if s.cfg.slow > 0 {
+			d += s.jitter(s.cfg.slow*2/3, s.cfg.slow*4/3)
+		}
 		s.at(d, func() { s.deliver(to, fn) })
 	}
 }
@@ -268,7 +273,7 @@ func (s *sim) newGuard(n string) {
 	}
 	s.incarnation++
 	nd.gprop = &Proposer{Name: fmt.Sprintf("%s#%d", n, s.incarnation), Voters: voterNodes} // a restarted agent never reuses a ballot
-	cfg := GuardConfig{AloneAfter: 2 * time.Second, SyncAfter: 2 * time.Second, FenceAfter: 3 * time.Second, ReadEvery: 500 * time.Millisecond}
+	cfg := GuardConfig{AloneAfter: 2 * time.Second, LateAfter: 2 * time.Second, SyncAfter: 2 * time.Second, FenceAfter: 3 * time.Second, ReadEvery: 500 * time.Millisecond}
 	nd.guard = &Guard{Self: n, Key: simKey, PG: nd.pg, Cfg: cfg, flawAloneOnItsOwn: s.cfg.flawAlone, flawNoCatchUp: s.cfg.flawNoCatchUp}
 }
 
@@ -311,7 +316,7 @@ func (s *sim) guardTick(n string) {
 			nd.gprop.Abandon()
 			nd.guard.Failed(s.now)
 		} else {
-			s.sendAll(n, nd.gprop.Retry(), func(m Msg) { s.guardReply(n, m) })
+			s.sendAll(n, nd.gprop.Resend(), func(m Msg) { s.guardReply(n, m) })
 		}
 	}
 	c, name := nd.guard.Next(s.now)
@@ -368,7 +373,7 @@ func (s *sim) replicate(n string) {
 			if sb.role != "standby" || sb.upstream != n {
 				return
 			}
-			if len(sb.wal) >= start {
+			if len(sb.wal) >= start && !s.now.Before(s.crawl) {
 				for i := len(sb.wal) - start; i < len(entries); i++ {
 					sb.append(entries[i])
 				}
@@ -437,8 +442,10 @@ func (s *sim) cpTick() {
 		case s.now.Sub(cp.opStart) > 3*time.Second:
 			cp.prop.Abandon()
 			cp.op = ""
-		case s.now.Sub(cp.opStart) > 800*time.Millisecond || cp.prop.Refused():
+		case cp.prop.Refused():
 			s.sendAll("w", cp.prop.Retry(), s.cpReply)
+		case s.now.Sub(cp.opStart) > 800*time.Millisecond:
+			s.sendAll("w", cp.prop.Resend(), s.cpReply)
 		}
 		return
 	}
@@ -621,7 +628,7 @@ func (s *sim) chaos() {
 		return
 	}
 	all := voterNodes
-	switch k := s.rng.Intn(10); {
+	switch k := s.rng.Intn(11); {
 	case k < 3: // one link, one way or both
 		a, b := all[s.rng.Intn(3)], all[s.rng.Intn(3)]
 		if a == b {
@@ -663,6 +670,10 @@ func (s *sim) chaos() {
 			s.tracef("chaos: agent on %s restarts", n)
 			s.newGuard(n)
 		}
+	case k < 10: // the standby streams, but gets no further
+		d := s.jitter(time.Second, 10*time.Second)
+		s.tracef("chaos: the standby crawls for %v", d)
+		s.crawl = s.now.Add(d)
 	default: // the control plane crashes, possibly between deciding and promoting
 		d := s.jitter(time.Second, 8*time.Second)
 		s.tracef("chaos: control plane down for %v", d)
@@ -753,6 +764,7 @@ func (s *sim) run() {
 	}
 	// The faults end: within a minute some primary must acknowledge new writes again.
 	s.cut, s.paused, s.cfg.noFaults = map[[2]string]bool{}, map[string]time.Time{}, true
+	s.crawl = time.Time{}
 	before := len(s.acked)
 	settle := s.now.Add(60 * time.Second)
 	for s.q.Len() > 0 && s.q.peekTime().Before(settle) && s.failed == "" {
@@ -889,5 +901,43 @@ func TestSimulationWithoutFaults(t *testing.T) {
 	}
 	if len(s.acked) < 500 {
 		t.Fatalf("only %d writes acknowledged", len(s.acked))
+	}
+}
+
+// The same on links as slow as between two continents: nothing is lost, and what the faults left is
+// put right by a register that takes seconds to answer.
+func TestSimulatedTakeoversOnSlowLinks(t *testing.T) {
+	seed, s := runSeeds(t, seeds(t, 40), simCfg{duration: 90 * time.Second, eagerTakeovers: true, slow: 300 * time.Millisecond})
+	if s != nil {
+		t.Fatalf("seed %d: %s\nevents:\n%s", seed, s.failed, strings.Join(s.trace[max(0, len(s.trace)-60):], "\n"))
+	}
+}
+
+// A standby that streams but gets no further holds commits up for LateAfter, not for as long as it
+// lasts, and is waited for again afterwards.
+func TestSimulationWithACrawlingStandby(t *testing.T) {
+	s := newSim(t, 1, simCfg{duration: 60 * time.Second, noFaults: true})
+	var last time.Time
+	var longest time.Duration
+	n := 0
+	var watch func()
+	watch = func() {
+		if len(s.acked) > n || last.IsZero() {
+			n, last = len(s.acked), s.now
+		}
+		longest = max(longest, s.now.Sub(last))
+		s.at(50*time.Millisecond, watch)
+	}
+	s.at(2*time.Second, watch)
+	s.at(5*time.Second, func() { s.crawl = s.now.Add(20 * time.Second) })
+	s.run()
+	if s.failed != "" {
+		t.Fatal(s.failed)
+	}
+	if longest > 4*time.Second {
+		t.Fatalf("commits waited %v for a standby that got no further", longest)
+	}
+	if s.takeover != 0 || s.latest.Mode != Sync {
+		t.Fatalf("%d takeovers, register %v", s.takeover, s.latest)
 	}
 }

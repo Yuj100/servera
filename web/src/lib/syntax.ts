@@ -263,7 +263,7 @@ function shell(text: string): Token[] {
 // ---- the others ------------------------------------------------------------------------------------
 
 const header = (line: string): Token[] => {
-  const m = /^(\s*[^\s:]+)(\s*:)(.*)$/.exec(line)
+  const m = /^(\s*[^\s:]+)(\s*:)([^]*)$/.exec(line)
   return m ? [{ text: m[1], kind: 'key' }, { text: m[2], kind: 'punct' }, ...value(m[3])] : [{ text: line }]
 }
 const headers = eachLine(header)

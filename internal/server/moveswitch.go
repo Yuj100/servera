@@ -3,6 +3,8 @@ package server
 import (
 	"cmp"
 	"context"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +12,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,6 +31,8 @@ import (
 type moveSwitch struct {
 	first []string // the script's lines that look at the apps while they still run
 	halt  []string // those that see to it that the apps stopped
+	back  string   // what the script says with that it started the apps itself
+	there bool     // it said so
 	send  *moveSend
 	ran   bool      // the script runs, and asked whether it may read
 	ready bool      // the apps were stopped: the script may read
@@ -59,13 +65,13 @@ func (e *MigrationEnv) copiedAll(items []*moveItem) bool {
 
 // begin has a switch wait for its command. One left over from before would write over what is written here
 // after it.
-func (m *moveSends) begin(env uuid.UUID, first, halt []string) {
+func (m *moveSends) begin(env uuid.UUID, first, halt []string, back string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.switches == nil {
 		m.switches = map[uuid.UUID]*moveSwitch{}
 	}
-	m.switches[env] = &moveSwitch{first: first, halt: halt}
+	m.switches[env] = &moveSwitch{first: first, halt: halt, back: back}
 }
 
 // switchIn is the switch of an environment, nil for one without a command.
@@ -182,6 +188,65 @@ func (s *Server) moveSwitchStopped(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// moveBackToken is what the script of a switch says with that it started the apps itself. It is made from the
+// switch and kept nowhere, as this is said above all to a Servera that restarted since.
+func (s *Server) moveBackToken(env uuid.UUID, co *Cutover) string {
+	return "svm_" + env.String() + "_" + hex.EncodeToString(s.store.box.Derive("move switch\x00"+env.String()+"\x00"+co.StartedAt.UTC().Format(time.RFC3339Nano)))
+}
+
+// POST /api/move/switch: the script started the apps itself, where Servera could not, or did not know its switch
+// any more. Dokploy hears nothing of that, so Servera says it.
+func (s *Server) moveSwitchThere(w http.ResponseWriter, r *http.Request) {
+	token := bearer(r)
+	id, _, _ := strings.Cut(strings.TrimPrefix(token, "svm_"), "_")
+	envID, _ := uuid.Parse(id) // any other is no environment's
+	unknown := errors.New("Servera does not know this switch any more")
+	its := func(m *Migration) (*Cutover, error) {
+		if e := m.env(envID); e != nil && e.Cutover != nil && subtle.ConstantTimeCompare([]byte(token), []byte(s.moveBackToken(envID, e.Cutover))) == 1 {
+			return e.Cutover, nil
+		}
+		return nil, unknown
+	}
+	env, err := s.store.GetEnvironment(r.Context(), envID)
+	if err == nil {
+		_, err = s.store.UpdateMigration(r.Context(), env.ProjectID, func(m *Migration) error {
+			co, err := its(m)
+			if err == nil {
+				s.sends.saidThere(envID) // for a switch that is still being put back, which says it at its end
+				co.sayThere()
+			}
+			return err
+		})
+	}
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, unknown) || errors.Is(err, ErrNotFound) || errors.Is(err, errNoMigration):
+		http.Error(w, unknown.Error(), http.StatusGone)
+	default:
+		http.Error(w, "this could not be written down", http.StatusInternalServerError)
+	}
+}
+
+func (m *moveSends) saidThere(env uuid.UUID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if sw := m.switches[env]; sw != nil {
+		sw.there = true
+	}
+	for _, sw := range m.past {
+		if sw.send != nil && sw.send.env == env {
+			sw.there = true
+		}
+	}
+}
+
+func (m *moveSends) isThere(sw *moveSwitch) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return sw != nil && sw.there
+}
+
 // awaitSwitch looks at the switch every second until done says so.
 func (j *cutoverJob) awaitSwitch(ctx context.Context, done func(sw *moveSwitch) (bool, error)) error {
 	for {
@@ -270,6 +335,14 @@ func dokployApp(ms MigrationService) string {
 	return "application:" + ms.SourceID
 }
 
+// stopAtOnce is how many apps stop at the same time, by Servera and by the script: each takes five seconds or
+// more, and all of them at once would have the server write out everything in one moment.
+const stopAtOnce = 4
+
+// stopsWithin is how long an app may go on after Dokploy says that it stopped: Docker ends one that does not
+// listen after ten seconds.
+var stopsWithin = 15 * time.Second
+
 // pauseDokploy stops the environment's apps on Dokploy, recording each one so it can be started again.
 // Stopping a stack there stops its databases too, which the copy still needs: with a command, its script
 // stops the stack's apps instead.
@@ -280,34 +353,73 @@ func (j *cutoverJob) pauseDokploy(ctx context.Context, env MigrationEnv, command
 	}
 	// The stacks last: a key that is refused at an application has stopped nothing of them.
 	services := slices.DeleteFunc(slices.Clone(env.Services), func(ms MigrationService) bool { return ms.Kind != "app" || runs[dokployApp(ms)] == "" })
+	if len(services) == 0 {
+		return 0, nil
+	}
 	slices.SortStableFunc(services, func(a, b MigrationService) int { return strings.Compare(dokployApp(a), dokployApp(b)) })
-	done := map[string]bool{}
-	for n, ms := range services {
+	apps := slices.CompactFunc(slices.Clone(services), func(a, b MigrationService) bool { return dokployApp(a) == dokployApp(b) })
+	stop := func(ms MigrationService) error {
 		app := runs[dokployApp(ms)]
 		if err := j.s.sends.endedBy(j.envID); err != nil {
-			return n, err
+			return err
 		}
-		if done[app] {
-			continue
-		}
-		done[app] = true
 		// Before it stops: one that stopped without an answer is started again too.
 		before := slices.Contains(env.Cutover.Stopped, app)
 		if !before && j.update(func(co *Cutover) { co.Stopped = append(co.Stopped, app) }) != nil {
 			j.forget(app)
-			return n, fmt.Errorf("could not write down that %s stops, so it was not stopped", ms.Name)
+			return fmt.Errorf("could not write down that %s stops, so it was not stopped", ms.Name)
 		}
 		if command && !strings.HasPrefix(app, "application:") {
-			continue
+			return nil
 		}
 		if err := j.d.stop(ctx, app); err != nil {
 			if errors.Is(err, errDokployDeploy) && !before {
 				j.forget(app)
 			}
-			return n, fmt.Errorf("could not stop %s on Dokploy: %w", ms.Name, err)
+			return fmt.Errorf("could not stop %s on Dokploy: %w", ms.Name, err)
+		}
+		return nil
+	}
+	// The first by itself: one that is refused has stopped nothing.
+	if err := stop(apps[0]); err != nil {
+		return 0, err
+	}
+	if err := aFewAtOnce(apps[1:], stop); err != nil {
+		return 0, err
+	}
+	if !command { // whose script sees to it that they did
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(stopsWithin):
 		}
 	}
 	return len(services), nil
+}
+
+// aFewAtOnce does something with each of a list, stopAtOnce at a time. After the first that fails it begins no
+// more, and waits for those under way.
+func aFewAtOnce[T any](list []T, do func(T) error) error {
+	var wg sync.WaitGroup
+	var failed atomic.Pointer[error]
+	turn := make(chan struct{}, stopAtOnce)
+	for _, one := range list {
+		turn <- struct{}{}
+		if failed.Load() != nil {
+			break
+		}
+		wg.Go(func() {
+			if err := do(one); err != nil {
+				failed.CompareAndSwap(nil, &err)
+			}
+			<-turn
+		})
+	}
+	wg.Wait()
+	if err := failed.Load(); err != nil {
+		return *err
+	}
+	return nil
 }
 
 // forget takes back that an app is being stopped.
@@ -481,17 +593,21 @@ func (pr dkProject) others(env *MigrationEnv) (names []string) {
 // haltLines are the script's lines for the apps of an environment: first, which look at each while everything
 // still runs, and halt, which stop those that run, or see that they stopped.
 func haltLines(env *MigrationEnv, runs map[string]string) (first, halt []string) {
+	var stop [][]string
 	for _, ms := range env.Services {
 		if ms.Kind != "app" || ms.Container == "" {
 			continue
 		}
 		app, service, _ := strings.Cut(ms.Container, "/")
-		line := func(do string) string { return compose.ShellJoin([]string{do, ms.Name, app, service}) }
+		one := []string{ms.Name, app, service}
 		if runs[dokployApp(ms)] == "" {
-			first = append(first, line("idle"))
+			first = append(first, compose.ShellJoin(append([]string{"idle"}, one...)))
 			continue
 		}
-		first, halt = append(first, line("app")), append(halt, line("halt"))
+		first, stop = append(first, compose.ShellJoin(append([]string{"app"}, one...))), append(stop, one)
+	}
+	for some := range slices.Chunk(stop, stopAtOnce) {
+		halt = append(halt, compose.ShellJoin(append([]string{"halt"}, slices.Concat(some...)...)))
 	}
 	return first, halt
 }

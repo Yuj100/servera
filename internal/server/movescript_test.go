@@ -96,6 +96,7 @@ func moveBash(t *testing.T, url, lines string) *exec.Cmd {
 		t.Fatal("the script begins otherwise")
 	}
 	functions = strings.Replace(functions, "command sleep 20", "command sleep 0.2", 1)
+	functions = strings.Replace(functions, "\naway=180\n", "\naway=${AWAY:-180}\n", 1)
 	file := filepath.Join(t.TempDir(), "move.sh")
 	script := "set -u -o pipefail\nurl='" + url + "'\npiece=1\ntmp=$(mktemp" + functions + "\nsleep() { :; }\ndd() { [ -e \"$tmp/read\" ] && : >\"$tmp/piece\" || cat >\"$tmp/piece\"; : >\"$tmp/read\"; }\n"
 	script += "setsid() { \"$@\"; }\n"                // it runs the docker of a test, which is a function
@@ -207,7 +208,7 @@ func TestMoveScriptOfASwitch(t *testing.T) {
 	}{
 		"whole":                {all + "finish\n", "", true},
 		"an app does not stop": {"switching svm_s\nhalt web shop-web ''\n" + all, "web does not stop on Dokploy's server", false},
-		"not all of it":        {all + "bad=1\nfinish\n", "Not all of the data was sent", false},
+		"not all of it":        {"switching svm_s\nbegin svm_a db\nend 1\nbegin svm_b files\nprintf more | send\nend $?\nfinish\n", "Not all of the data was sent", false},
 		"it breaks off":        {all + "exit 1\n", "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -225,6 +226,9 @@ func TestMoveScriptOfASwitch(t *testing.T) {
 			if want := strings.TrimSpace("/switch Bearer svm_s " + tc.told); last != want {
 				t.Errorf("it ended with %q", last)
 			}
+			if strings.Contains(all, "svm_b") {
+				t.Errorf("it goes on after one that failed: %s", all)
+			}
 		})
 	}
 }
@@ -236,7 +240,7 @@ const startsTools = `docker() {
     "service inspect") echo 3 ;;
     "ps -aq") echo c1 ;;
     "ps -q") echo c1; echo c2 ;;
-    "stop "*) echo "stopping $2" >>"$TMPDIR.log"; command sleep 1 ;;
+    "stop "*) shift; echo "stopping $*" >>"$TMPDIR.log"; command sleep 1 ;;
     "exec "*) command sleep 30 ;;
     "service scale" | "start "*) echo "$*" >>"$TMPDIR.log" ;;
   esac
@@ -424,7 +428,7 @@ func TestMoveScriptStartsWhatWasStopping(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) // the group that this test has just made
-	if err := cmd.Wait(); err == nil || started() != "stopping c1\nstart c1\n" {
+	if err := cmd.Wait(); err == nil || started() != "stopping c1 c2\nstart c1\nstart c2\n" {
 		t.Errorf("%v: %q", err, started())
 	}
 }
@@ -625,5 +629,91 @@ func TestLoadsUntil(t *testing.T) {
 		if got := loadsUntilOf(tc.template, tc.image).from; got != tc.from {
 			t.Errorf("%s: %q, want %q", tc.image, got, tc.from)
 		}
+	}
+}
+
+// Apps that stop together take as long as one of them.
+func TestMoveScriptStopsTogether(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	cmd, started := startsBash(t, m.URL, "container() { :; }\nhalt web shop-web '' worker shop-stack worker\n")
+	if out, _ := cmd.CombinedOutput(); !strings.HasPrefix(started(), "service scale -d shop-web=0\nservice scale -d shop-stack_worker=0\nstopping c1 c2\n") {
+		t.Errorf("%q\n%s", started(), out)
+	}
+}
+
+// Once the script started the apps it says so to the person and to Servera, which may still be away.
+func TestMoveScriptSaysThatTheyRun(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		away  int  // how often Servera does not take it
+		stays bool // an app does not start
+		says  string
+		told  int
+	}{
+		"at once":              {0, false, "The apps run again. Press Move Back in Servera", 1},
+		"after a while":        {3, false, "is told once it does", 1},
+		"one does not start":   {0, true, "Not all of them could be started: look at c2 on Dokploy", 0},
+		"it knows no such one": {-1, false, "Press Move Back", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			tries := 0
+			m.answers = func(asked string) int {
+				switch {
+				case asked == "DELETE /switch":
+					return http.StatusGone
+				case asked == "POST /switch" && tc.away < 0:
+					tries++
+					return http.StatusGone
+				case asked == "POST /switch" && tries < tc.away:
+					tries++
+					return http.StatusBadGateway
+				}
+				return 0
+			}
+			lines := strings.Replace(startsTools, "switching svm_s\n", "switching svm_s "+t.TempDir()+"/lock svm_back\n", 1)
+			if tc.stays {
+				lines = strings.Replace(lines, "    \"service scale\"", "    \"start c2\") return 1 ;;\n    \"service scale\"", 1)
+			}
+			cmd := moveBash(t, m.URL, lines+"exit 1\n")
+			out, _ := cmd.CombinedOutput()
+			if told := strings.Count(m.all(), "/switch Bearer svm_back"); told != tc.told || !strings.Contains(string(out), tc.says) || tc.away < 0 && tries != 1 {
+				t.Errorf("told %d times, tried %d: %s", told, tries, out)
+			}
+		})
+	}
+}
+
+// A Servera that stays away is given up after a while, whatever the script does then: the site is down. Not once
+// all was sent, as it may have gone on.
+func TestMoveScriptGivesUp(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		lines, started string
+	}{
+		"while it reads": {"apart command sleep 30\n", allStarted},
+		"while it sends": {"begin svm_a db\nsleep() { command sleep \"$@\"; }\nprintf x >\"$tmp/x\"\nput() { send <\"$tmp/x\"; }\napart put\nend $?\n", allStarted},
+		"all was sent":   {"last=1\nbegin svm_a db\nprintf x | send\nend 0\nfor i in 1 2 3 4; do command sleep 1; done\nexit 1\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			let := 0
+			m.answers = func(asked string) int {
+				if let++; tc.started == "" && asked != "GET /switch" && asked != "DELETE /switch" || let == 1 {
+					return 0
+				}
+				return http.StatusBadGateway
+			}
+			cmd, started := startsBash(t, m.URL, tc.lines)
+			cmd.Env = append(cmd.Env, "AWAY=1")
+			begun := time.Now()
+			out, _ := cmd.CombinedOutput()
+			if took := time.Since(begun); took > 15*time.Second || started() != tc.started || strings.Contains(string(out), "Servera did not answer for") != (tc.started != "") {
+				t.Errorf("after %s, started %q\n%s", took, started(), out)
+			}
+		})
 	}
 }

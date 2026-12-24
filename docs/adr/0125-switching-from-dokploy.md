@@ -26,10 +26,12 @@ there. Its key is not kept.
    ([ADR 0123](0123-copying-data-from-dokploy.md)), an app on another server, and an app with the Swarm mode
    Global, of which Dokploy says that it stopped and leaves it running.
 4. **Applications are stopped through Dokploy's API** (`application.stop`), so that Dokploy shows them as
-   stopped. The script sees to it that they did, and gives up after two minutes. What was already stopped there is
+   stopped: the first by itself, as a key that may not has stopped nothing then, and the others four at a time.
+   The script sees to it that they did, and gives up after two minutes. What was already stopped there is
    neither stopped nor started, and the script refuses if it runs all the same.
-5. **The apps of a Compose stack are stopped by the script**, one by one. Dokploy stops only a whole stack,
-   with the database that is still to be read. Without a copy the whole stack is stopped.
+5. **The apps of a Compose stack are stopped by the script**, four at a time. Dokploy stops only a whole stack,
+   with the database that is still to be read. Without a copy the whole stack is stopped, and DNS waits 15
+   seconds after that: Docker ends an app that does not listen after ten, and nobody is there to look.
 6. **The key is typed again for the switch, and for Move Back.** It stays in memory while they run. It is tried
    with a read before anything starts. It needs the right to deploy, which only stopping an app shows. One that
    is refused there has stopped nothing. A key may also see only some of a project's apps: Move Back reads each
@@ -37,7 +39,9 @@ there. Its key is not kept.
 7. **Whatever ends the switch early starts the apps again:** a copy that fails, a certificate that does not
    come, Cancel, and the end of the script, which says so to Servera also after Ctrl-C. Servera starts each app by
    itself, so that a stack that Dokploy has queued holds up no other, and asks a Dokploy that does not answer for
-   ten minutes. It needs its own database for none of that: what it stopped is in memory too, and an app that
+   ten minutes. An error of Dokploy's own, which is JSON with a message and a code, is an answer: it is shown, and
+   asked for three times only. An app that never had a service in Docker is nothing to start. One database or
+   volume that fails ends the switch at once, where a copy by itself goes on with the others. Servera needs its own database for none of that: what it stopped is in memory too, and an app that
    could not be written down is not stopped.
 8. **The script stays until the switch is over, as it can always start the apps.** It wrote down how each ran
    before anything stopped. It asks every 20 seconds whether the switch goes on, and is told so for as long as the
@@ -46,6 +50,8 @@ there. Its key is not kept.
    not. In the last case, after that minute, and where Servera does not know the switch any more, as after a crash,
    it starts them as they were. One exception: when the last of the data may have arrived and Servera then does
    not know the switch, it may have gone on, so nothing is started.
+   A Servera that stays away is given up after three minutes, unless all was sent. The site is down meanwhile, an
+   update of Servera takes about one, and a switch does not outlive a restart anyway.
    Until all is sent, stopping the command ends the switch; after that it only ends the command. Five minutes
    without a word from it while it sends fail the switch. A second command of the same switch refuses to run there
    while the first lives (`flock`), or the first could start the apps while the second copies.
@@ -80,8 +86,10 @@ there. Its key is not kept.
 - Move Back does not bring back what was written here.
 - The command does not come back until the switch is over. Whoever closes its terminal after everything was sent
   loses only the script's help where Servera cannot start the apps.
-- Where the script started them, Dokploy shows an application as stopped until it is started there too, and Servera
-  says that it could not put everything back. Move Back does that, with a key that may.
+- Where the script started them, Dokploy shows an application as stopped until it is started there too. Move Back
+  does that, with a key that may. The script tells Servera that they run, trying for about nine minutes if it is away, and
+  the panel says so. The token for it is made from the switch and the installation's key, so that it also works
+  after a restart; it can do nothing else.
 - After a restart of Servera a switch is over. The script starts the apps if it still runs and the last of the
   data had not been sent; otherwise they stay stopped on Dokploy until Move Back, with the key.
 - A switch may copy for 12 hours. DNS and the certificates have half an hour of their own after that.

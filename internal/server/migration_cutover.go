@@ -259,7 +259,7 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 	}
 	s.failReceiving(s.sends.drop(m.ProjectID, envID), "A switch took its place")
 	if hasStep(co, "command") {
-		s.sends.begin(envID, first, halt)
+		s.sends.begin(envID, first, halt, s.moveBackToken(envID, co))
 	}
 	go s.runCutover(uid, m, envID, token)
 	return m, nil
@@ -414,6 +414,9 @@ func (j *cutoverJob) write() error {
 	defer cancel()
 	_, err := j.s.store.UpdateMigration(ctx, j.projectID, func(m *Migration) error {
 		if e := m.env(j.envID); e != nil && e.Cutover != nil {
+			if j.s.sends.isThere(j.sw) {
+				j.co.sayThere()
+			}
 			e.Cutover = &j.co
 			if j.co.FinishedAt != nil {
 				e.Command = nil
@@ -779,12 +782,32 @@ func (j *cutoverJob) revert() (string, bool) {
 	}
 	problems = append(problems, <-apps...)
 	if len(problems) > 0 {
-		return "Could not put everything back (" + strings.Join(problems, "; ") + "): check DNS and the apps on " + j.from + ".", false
+		return "Could not put everything back (" + strings.Join(problems, "; ") + ")" + lookThere + j.from + ".", false
 	}
 	if did {
 		return "Everything was put back: DNS and the apps on " + j.from + " are as they were.", true
 	}
 	return "Nothing was switched.", true
+}
+
+// What a person is told to do goes once the command on Dokploy's server started the apps itself.
+const (
+	lookThere     = ": check DNS and the apps on "
+	lookOrGoBack  = "Check the domains; Move Back puts DNS and the apps back."
+	startedByThem = "The apps run again: the command on Dokploy's server started them. Press Move Back, so that Dokploy shows it too. "
+)
+
+// sayThere says so where a switch failed and Dokploy still has apps as stopped.
+func (co *Cutover) sayThere() {
+	if co.State != "failed" || len(co.Stopped) == 0 || hasStep(co, "resume") || strings.HasPrefix(co.Error, startedByThem) {
+		return
+	}
+	why := strings.Replace(co.Error, lookThere+sourceNames[sourceDokploy], "", 1)
+	left := ""
+	if hasSwitched(co) {
+		left = "Check the domains."
+	}
+	co.Error = startedByThem + strings.TrimSpace(strings.Replace(why, lookOrGoBack, left, 1))
 }
 
 // startAgain is how long a Dokploy that does not answer is asked to start an app again, every startPause.
@@ -980,7 +1003,7 @@ func (s *Server) recoverMigrations(ctx context.Context) {
 					co.Error = "Interrupted by a restart of Servera. "
 					switch {
 					case hasSwitched(co) || len(co.Stopped) > 0:
-						co.Error += "Check the domains; Move Back puts DNS and the apps back."
+						co.Error += lookOrGoBack
 					case slices.ContainsFunc(co.Steps, func(st CutoverStep) bool { return st.ID == "dns" && st.State == "running" }):
 						co.Error += "Check the domains."
 					default:

@@ -28,6 +28,10 @@ internet, a database took constant writes under random power cuts, network cuts 
 | Commits confirmed to the client | 2.7 million |
 | Of these, lost | none |
 
+Then came a frozen server that wakes, links cut one way, and links that lose 15 % of what is sent and
+take 0.6 seconds for a round trip (`scripts/takeover-faults-test.sh`): no confirmed commit was lost
+there either ([the numbers](../adr/0033-automatic-takeover.md#5f-faults-on-real-servers-a-frozen-server-one-way-cuts-slow-links)).
+
 On the dev stack a takeover confirmed by a person lost no confirmed commit either: the client wrote
 again 80 seconds after the power cut, without a restart (`scripts/failover-test.sh`).
 

@@ -55,8 +55,9 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ✅ Upgrades from the previous release tested on every release (`scripts/upgrade-path-test.sh`);
   ○ from every earlier 1.x once 1.0 is out
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
-  on real servers (✅ 2026-12-21), then the faults only the simulation has met so far, on those servers:
-  a frozen database server, a link cut one way, a lossy and slow link
+  on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
+  database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); ○ the deeper run of the
+  protocol's model (`TakeoverDeep.cfg`) to its end, on a machine large enough
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -398,9 +399,11 @@ Adding servers should mean a lost server does not take the apps down, not only m
   stands for the three-node nemesis on the dev stack, on real networks; it found every takeover
   leaving its previous data behind for good, now one copy per server,
   [ADR 0076](adr/0076-previous-data-retention.md), and a control plane that took a database over
-  as it came back with its server, now given a lease first, ADR 0033 section 3); ○ on those servers, the
-  faults the simulation covers and they have not met: a frozen database server (it must not act as
-  the primary when it wakes), a link cut one way, a lossy and slow link
+  as it came back with its server, now given a lease first, ADR 0033 section 3); ✅ on those servers, the
+  faults only the simulation had met (`scripts/takeover-faults-test.sh`, passed 2026-12-24, three times
+  in a row): a frozen database server (it does not act as the primary when it wakes), a link cut one
+  way, a lossy and slow link; it found the register unusable from about 400 ms for a round trip and
+  commits held by a standby that crawls, both fixed; ○ the deeper model check, then out of beta
 - ○ **Step 2b: highly available MySQL/MariaDB and MongoDB**, after Postgres leaves beta, each with
   its own ADR. MySQL and MariaDB: a semi-synchronous replica that never falls back to asynchronous
   on its own, the fallback decided through the takeover register as Postgres's is. MongoDB: a replica

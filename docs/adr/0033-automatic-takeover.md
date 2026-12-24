@@ -1,7 +1,8 @@
 # 0033. Automatic takeover of a Postgres database, decided by a majority
 
 - **Status:** Accepted (2026-12-10); built as a beta (2026-12-10); tested on real servers
-  (2026-12-10, section 5e); the 72-hour run open
+  (2026-12-10, section 5e), for 72 hours (2026-12-21) and under the simulation's faults (2026-12-24,
+  section 5f); still a beta until `TakeoverDeep.cfg` has run to its end (section 5)
 - **Date:** 2026-12-10
 
 ## Context
@@ -393,6 +394,38 @@ plane refusing a takeover: the database had gone alone during a cut the test had
 the test, fooled by that stale reading, cut the power before the standby caught up. That refusal is
 the rule of section 1 at work.
 
+### 5f. Faults on real servers: a frozen server, one-way cuts, slow links
+
+`scripts/takeover-faults-test.sh` (2026-12-24), on the servers of section 5e: the faults that only the
+simulation had met. Two writers commit through the database's name, and four clients in each
+database's own container commit straight into it, so the times also say which of the two databases
+acknowledged. Each fault three times in a row, on the same code:
+
+| Fault | Result |
+|---|---|
+| every container on the database's server (database, agent, voter, mesh) frozen for 120 s, 9 times: a third of them silent on the mesh, a third with an agent that wakes 15 s after its database | taken over after 28 s, during the freeze; 17 to 20 s between the old database's last acknowledgement and the new one's first; awake, the old one was seen running for up to 8.5 s, acknowledged nothing, and was stopped |
+| the mesh cut one way for 200 s, 12 times: database → standby, standby → database, database → witness, witness → database | no takeover; without its standby the database went on alone after a longest wait of 8.7 s; without the witness 0.8 s |
+| the mesh loses 15 % and adds 150 ± 50 ms each way, for 300 s, 3 times | no takeover; longest wait 9.8 to 10.6 s |
+| the mesh loses 15 % and adds 300 ± 100 ms each way, for 300 s, 3 times | twice no takeover, longest wait 14.8 and 21.6 s; once taken over, 31.8 s between the two databases' acknowledgements |
+
+After each one every acknowledged commit was there (123,488 in all), one server ran the database, and
+it was in sync with a standby again.
+
+The freezes and the one-way cuts passed on the code as it was. The slow links did not, and no commit
+was lost there either, but the database did not serve: 298 s, all of the fault, at 300 ms each way, and
+up to 125 s at 150 ms. Three defects, fixed as section 5c says under *On slow links* and after it:
+
+- a proposer gave each round 800 ms and then started over at a higher ballot, so from about 400 ms for a
+  round trip no answer ever counted: no majority for the guard, which stopped the database as it
+  should, and none for the takeover either;
+- a standby that kept its connection and hardly received anything held every commit, because PostgreSQL
+  counts it as streaming;
+- the guard's `psql` followed the `PGHOST` of its container, which after a takeover leads to the other
+  server's database.
+
+What this does not test: a whole virtual machine paused, with its clocks (here the kernel, Docker and
+SSH went on), and loss on the agents' connections to the control plane, which do not use the mesh.
+
 ## How it is tested (before it is called done)
 
 1. The TLA+ models (section 5), in CI.
@@ -406,6 +439,6 @@ the rule of section 1 at work.
 4. **Real servers**: three cloud servers in three data centres (and two plus a witness), with hard
    power-offs through the provider's API, partitions through its firewall, and reboots. Done
    (section 5e) with two servers and a witness, power cuts by sysrq and a cut at boot, partitions
-   by the servers' own iptables.
+   by the servers' own iptables, and (section 5f) freezes, one-way cuts and slow links.
 5. **72 hours** under load with the nemesis on real servers, then a first release where automatic
    takeover is a beta the person turns on, before it becomes the default.

@@ -33,6 +33,15 @@ REPORTER. Thank you!
 
 ### Fixed
 
+- **Automatic takeover works between servers that are far apart.** With 400 ms or more for a round
+  trip between them, the servers could not agree on anything: the database was stopped, and its
+  standby not started, until the link was faster again. No write was lost.
+- **A database no longer waits minutes for a standby it hardly reaches.** On a link that loses much of
+  what is sent, the standby stayed connected without keeping up, and commits waited up to two minutes
+  for it. Now they stop waiting after about 10 seconds, as for a standby that is gone, and wait again
+  once it keeps up. This is for every PostgreSQL with a standby, with automatic takeover or without.
+- **The agent asks its own server's database whether the standby follows**, never the one that the
+  database's name leads to, which after a takeover is on another server.
 - **A cron job's deployment says that it is live.** Its "Deployed" notification and webhook never came, and
   the commit on GitHub, GitLab or Gitea stood at "Building".
 - **Which URL? takes web addresses only.** `ftp://…` was read as `https://ftp://…`. Headers pasted with the

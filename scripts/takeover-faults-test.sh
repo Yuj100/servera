@@ -196,7 +196,13 @@ setup() {
 # missing: how many of the commits any client was told of are not in the database that runs now.
 missing() {
   local n c
-  { for n in "$PRIMARY" "$STANDBY"; do sure "$n" "sed -n 's/^ok [0-9.]* //p' /run/servera-test-fault/probe.log"; done; acked; } | sort -u > "$WORK/told"
+  : > "$WORK/heard" # one at a time: a server that does not answer must not make the list shorter
+  for n in "$PRIMARY" "$STANDBY"; do
+    sure "$n" "sed -n 's/^ok [0-9.]* //p' /run/servera-test-fault/probe.log" >> "$WORK/heard" || fail "cannot read what $n was told"
+    sure "$n" "for c in \$(docker ps -aq --filter label=dev.servera.service=$WRITER); do docker logs \$c 2>&1; done" > "$WORK/said" || fail "cannot read what the writers on $n were told"
+    sed -n 's/^ok //p' "$WORK/said" >> "$WORK/heard"
+  done
+  sort -u "$WORK/heard" > "$WORK/told"
   c=$(sure "$1" "docker ps -q --filter label=dev.servera.service=$PG | head -1")
   { printf 'create temp table told (id text);\ncopy told from stdin;\n'; cat "$WORK/told"
     printf '\\.\nselect id from told except select id from acks;\n'; } |
@@ -292,7 +298,10 @@ lossy() { # round
   step "Round $1: the mesh loses $LOSS % and adds $DELAY ± $JITTER ms each way, for $LOSSY s"
   setup "$1-lossy"
   for n in "$WITNESS" "$STANDBY" "$PRIMARY"; do fault "$n" lossy "$LOSSY" "$DELAY" "$JITTER" "$LOSS"; done
-  sleep "$LOSSY"
+  sleep 20
+  n=$(sure "$STANDBY" "ip -4 -o addr show servera0 | awk '{ sub(\"/.*\", \"\", \$4); print \$4; exit }'")
+  ok "a ping from $PRIMARY to $STANDBY during it: $(on "$PRIMARY" "ping -q -c 40 -i 0.5 -W 3 $n | tail -2 | paste -sd ' ' -" || true)"
+  sleep $((LOSSY > 80 ? LOSSY - 80 : 0))
   for n in "$WITNESS" "$STANDBY" "$PRIMARY"; do
     undone "$n" 60
     log=$(fault_log "$n")

@@ -276,7 +276,23 @@ is on.
 
 **Several of these run at once** without stepping on each other: one operation per register on the
 agent (the guard and commands take turns), one takeover at a time per register on the control plane,
-and every proposer outbid retries with a higher ballot after a random wait of up to 60 ms.
+and every proposer outbid retries with a higher ballot after a random wait, as long as the refusal
+took; the control plane's waits longer, so that the agent, which must hear a majority to keep its
+database running, gets through first.
+
+**On slow links** (2026-12-24, section 5f). A voter that has not answered is asked the same
+question again every 800 ms, at the same ballot, so that its answer to an earlier asking still counts;
+only a refusal starts an operation over. In the model this is a message delivered twice. An
+operation has 8 seconds, less than the 10 after which the guard stops the database, and runs beside the guard's loop: heartbeats
+go on, and the database is stopped in time, while one waits.
+
+**A standby that streams but crawls** is as good as gone: the guard also asks for `alone` when the
+standby has not reached a position the database had 8 seconds earlier, and waits for it again only
+once it has kept within 2 seconds for 10. PostgreSQL itself notices only a connection that
+carries nothing at all. ADR 0032's sync guard follows the same rule.
+
+**The guard speaks to its own database** over the socket in its container. The name its clients use
+(`PGHOST` in that container) leads to the new primary after a takeover.
 
 ### 6. What a person chooses
 

@@ -176,3 +176,40 @@ func TestLeaseRanOut(t *testing.T) {
 		}
 	}
 }
+
+// The standby streams all along but crawls: commits stop waiting for it after LateAfter, and wait
+// again only once it has kept up for SyncAfter.
+func TestGuardGivesUpOnACrawlingStandby(t *testing.T) {
+	pg := &fakePG{obs: Observation{WaitsForStandby: true, Written: 100, Standby: Standby{Streaming: true, Flushed: 100}}}
+	g, now := newTestGuard(pg)
+	g.Cfg.LateAfter = 8 * time.Second
+	reg := State{Epoch: 1, Primary: "a", Mode: Sync, Version: 1}
+	run := func(seconds int, each func()) {
+		for range seconds {
+			now = now.Add(time.Second)
+			each()
+			step(t, g, now, &reg)
+		}
+	}
+	run(5, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed = pg.obs.Written })
+	run(7, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed++ })
+	if !pg.obs.WaitsForStandby {
+		t.Fatal("gave up on a standby a moment behind")
+	}
+	run(4, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed++ })
+	if pg.obs.WaitsForStandby || reg.Mode != Alone {
+		t.Fatalf("commits still wait for a standby that crawls (register %v)", reg)
+	}
+	run(30, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed++ })
+	if pg.obs.WaitsForStandby || pg.waitCall != 0 {
+		t.Fatal("waits again for a standby that still crawls")
+	}
+	run(9, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed = pg.obs.Written; pg.wal = pg.obs.Written })
+	if pg.waitCall != 0 {
+		t.Fatal("waited again too early")
+	}
+	run(5, func() { pg.obs.Written += 1000; pg.obs.Standby.Flushed = pg.obs.Written; pg.wal = pg.obs.Written })
+	if !pg.obs.WaitsForStandby || reg.Mode != Sync {
+		t.Fatalf("not in step again (register %v)", reg)
+	}
+}

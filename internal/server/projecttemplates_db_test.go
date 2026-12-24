@@ -223,6 +223,12 @@ func TestAProjectIsSavedAndMadeAgain(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM domains WHERE service_id=$1 AND kind='generated'`, now["api"].ID); n != 1 {
 		t.Errorf("%d domains", n)
 	}
+	// Only what had an address gets one: the worker stays inside also when it answers HTTP.
+	for name, open := range map[string]bool{"api": true, "worker": false} {
+		if n := f.count(t, `SELECT count(*) FROM service_instances WHERE service_id=$1 AND auto_domain`, now[name].ID); (n == 1) != open {
+			t.Errorf("%s may be opened by itself: %d", name, n)
+		}
+	}
 	if n := f.count(t, `SELECT count(*) FROM deployments WHERE service_id = ANY($1)`, []uuid.UUID{now["api"].ID, now["worker"].ID, now["Postgres"].ID, now["tick"].ID}); n != 4 {
 		t.Errorf("%d deployments", n)
 	}

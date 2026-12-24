@@ -41,6 +41,7 @@ export function useWorld({
   still,
   chooseFile,
   ask,
+  nameProject,
   done,
 }: {
   step: Step
@@ -56,6 +57,7 @@ export function useWorld({
   chooseFile: () => void
   /** Asks for the values a saved template was saved without. */
   ask: (template: ProjectTemplate) => void
+  nameProject: () => void
   done?: () => void
 }): World {
   const qc = useQueryClient()
@@ -165,6 +167,7 @@ export function useWorld({
 
     create,
     template: (t) => (!t.saved ? create.template(t) : t.saved.asks.length ? ask(t.saved) : create.saved(t.saved, {})),
+    nameProject,
     go,
     pick,
     peek: (repo) => void qc.prefetchQuery(tree(repo)),
@@ -181,6 +184,7 @@ export function useWorld({
       return create.compose(app?.name ?? 'compose', content, answers(plan.variables, {}))
     },
     railway: () => navigate({ to: '/import/railway' }).then(done),
+    dokploy: () => navigate({ to: '/import/dokploy' }).then(done),
     copyPrompt: async (wish) => {
       try {
         await navigator.clipboard.writeText(agentPrompt(wish, window.location.origin, projectName))

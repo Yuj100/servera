@@ -190,7 +190,7 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 				continue
 			}
 			own[d.Hostname] = sv
-			if !ts.Domain || d.Kind == "generated" {
+			if !d.Unasked && (!ts.Domain || d.Kind == "generated") {
 				ts.Domain, ts.Port = true, d.TargetPort
 			}
 		}
@@ -697,7 +697,7 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 		before := make([]Service, len(list)) // the template's services, called as in the template
 		for i, ts := range list {
 			ns := NewService{ProjectID: p.ID, Name: ts.Name, Slug: ts.Slug, Kind: ts.Kind, Template: ts.Template, Icon: ts.Icon,
-				CanvasX: ts.X + offset, CanvasY: ts.Y, Placed: true, Config: ts.Config}
+				CanvasX: ts.X + offset, CanvasY: ts.Y, Placed: true, Config: ts.Config, Private: !ts.Domain}
 			if len(ts.Volumes) > 0 {
 				ns.VolumeMount, ns.MoreVolumes = ts.Volumes[0], ts.Volumes[1:]
 			}

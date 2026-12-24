@@ -537,7 +537,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 			o.Address = "" // that of its own network inside the computer
 		}
 		if len(st.Workloads) > 0 {
-			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
+			services, _, err := s.servicesOn(ctx, n.ID, st)
 			if err != nil {
 				s.fail(w, err)
 				return

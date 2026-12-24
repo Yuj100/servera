@@ -35,7 +35,8 @@ stands under **+ → Template** before the built-in ones.
    also in the requests of cron jobs, and the passwords of its databases. A private name that is written
    out (`http://api:3000`) is written anew when that service is called otherwise.
 4. **What belongs to one project stays with it**: data, custom domains, TCP proxies, the choice of a
-   server, standbys. A service that had a domain gets a generated one.
+   server, standbys. A service that had a domain gets a generated one; one that had none stays inside
+   the project.
 5. **It is the workspace's.** Admins save and delete, since they decide which values everyone gets.
    Members use. An agent's token that asks first asks before it deletes one ([ADR 0108](0108-ask-first.md)).
 6. **All services or none are made**, with their variables, in one transaction. Then they get their

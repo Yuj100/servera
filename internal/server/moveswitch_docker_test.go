@@ -108,8 +108,7 @@ func TestDokploySwitchDocker(t *testing.T) {
 	runs(all)
 	sh(`c=$(docker ps -q --filter label=com.docker.compose.project=sw-stack --filter label=com.docker.compose.service=db); for i in $(seq 60); do docker exec $c psql -h 127.0.0.1 -U shop -d shop -c 'create table if not exists users(id int)' && exit 0; sleep 1; done; exit 1`)
 	command := func() *exec.Cmd {
-		line := strings.Replace(f.moveCommandLine(t), "sudo ", "", 1)
-		c := exec.Command("bash", "-c", line)
+		c := exec.Command("bash", "-c", f.moveCommandLine(t))
 		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		return c
 	}

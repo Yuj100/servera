@@ -19,14 +19,14 @@ import (
 
 // The switch of a move from Dokploy (ADR 0125). It is the cutover of a move from Railway, but the data is
 // read by a command that a person runs on Dokploy's server. Nothing stops there before that command runs:
-// it fetches its script, Servera then stops the apps through Dokploy's API, and the script waits for that
-// before it reads anything.
+// its script asks whether it may read, Servera then stops the apps through Dokploy's API, and the script waits
+// for that. That it was fetched means nothing yet: sudo may still ask for a password.
 
 // moveSwitch is a switch that waits for its command or copies with it. moveSends.mu guards it.
 type moveSwitch struct {
 	halt  []string // the script's lines that see to it that the apps stopped
 	send  *moveSend
-	ran   bool      // the script was fetched
+	ran   bool      // the script runs, and asked whether it may read
 	ready bool      // the apps were stopped: the script may read
 	seen  time.Time // when something last came from the script
 	ended error     // why it goes no further
@@ -34,43 +34,18 @@ type moveSwitch struct {
 
 var errMoveCancelled = errors.New("it was cancelled")
 
-// copied lists what a move copies in an environment: each database, and each volume by its path.
-func (e *MigrationEnv) copied(source string) []MigrationCopy {
-	var out []MigrationCopy
-	for _, ms := range e.Services {
-		if source == sourceDokploy && ms.Container == "" {
-			continue
-		}
-		if ms.Engine != "" {
-			out = append(out, MigrationCopy{ServiceID: ms.ServiceID})
-		}
-		for _, at := range ms.Volumes {
-			out = append(out, MigrationCopy{ServiceID: ms.ServiceID, Path: at})
-		}
-	}
-	return out
-}
-
-// allCopied says whether each of them was copied, and the last time it was tried.
-func (e *MigrationEnv) allCopied(source string) bool {
-	return !slices.ContainsFunc(e.copied(source), func(want MigrationCopy) bool {
+// copiedAll says whether each of them was copied, and the last time it was tried.
+func (e *MigrationEnv) copiedAll(items []*moveItem) bool {
+	return !slices.ContainsFunc(items, func(it *moveItem) bool {
 		return !slices.ContainsFunc(e.Copies, func(c MigrationCopy) bool {
-			return c.ServiceID == want.ServiceID && c.Path == want.Path && c.State == "done"
+			return c.ServiceID == it.ms.ServiceID && c.Path == it.path && c.State == "done"
 		})
 	})
 }
 
-// drop ends the commands that were made for an environment, and the switch that waits for one. A command
-// left over would write over what is written here after the switch.
-func (m *moveSends) drop(env uuid.UUID) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.list = slices.DeleteFunc(m.list, func(c *moveSend) bool { return c.env == env })
-	delete(m.switches, env)
-}
-
+// begin has a switch wait for its command. One left over from before would write over what is written here
+// after it.
 func (m *moveSends) begin(env uuid.UUID, halt []string) {
-	m.drop(env)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.switches == nil {
@@ -103,29 +78,35 @@ func (m *moveSends) waiting(env uuid.UUID) *moveSwitch {
 	return nil
 }
 
-// switchOf finds the switch whose command has this token.
+// switchOf finds the switch whose script has this token, the last one that was fetched.
 func (m *moveSends) switchOf(token string) (uuid.UUID, *moveSwitch) {
 	for env, sw := range m.switches {
-		if sw.ran && isToken(token, sw.send.token) {
+		if sw.send != nil && isToken(token, sw.send.run) {
 			return env, sw
 		}
 	}
 	return uuid.Nil, nil
 }
 
-// GET /api/move/switch: whether the script may read: 202 not yet, 204 yes, 410 never.
+// GET /api/move/switch: whether the script may read: 202 not yet, 204 yes, 410 never. With the first one the
+// switch goes on, and its script is not given out any more.
 func (s *Server) moveSwitchReady(w http.ResponseWriter, r *http.Request) {
 	s.sends.mu.Lock()
 	_, sw := s.sends.switchOf(bearer(r))
-	code := http.StatusGone
-	if sw != nil && sw.ended == nil {
-		sw.seen = time.Now()
-		if code = http.StatusAccepted; sw.ready {
-			code = http.StatusNoContent
-		}
+	goes, ready := sw != nil && sw.ended == nil, false
+	if goes {
+		sw.ran, sw.send.begun, sw.seen, ready = true, true, time.Now(), sw.ready
 	}
 	s.sends.mu.Unlock()
-	w.WriteHeader(code)
+	switch {
+	case !goes:
+		http.Error(w, "the switch ended in Servera, or a newer command took its place", http.StatusGone)
+	case !ready:
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, "not yet")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // DELETE /api/move/switch: the script stopped before it had sent everything, and why.
@@ -133,8 +114,9 @@ func (s *Server) moveSwitchStopped(w http.ResponseWriter, r *http.Request) {
 	said, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 2000))
 	s.sends.mu.Lock()
 	env, sw := s.sends.switchOf(bearer(r))
+	ran := sw != nil && sw.ran
 	s.sends.mu.Unlock()
-	if sw != nil {
+	if ran {
 		why := strings.Join(strings.Fields(string(said)), " ")
 		if why == "" {
 			why = "the command on Dokploy's server was stopped"
@@ -152,8 +134,9 @@ func (j *cutoverJob) awaitSwitch(ctx context.Context, done func(sw *moveSwitch) 
 		err := errMoveCancelled
 		ok := false
 		if sw != nil {
-			if err = sw.ended; err == nil {
-				ok, err = done(sw)
+			// What a copy failed of says more than that the script ended.
+			if ok, err = done(sw); err == nil {
+				err = sw.ended
 			}
 		}
 		j.s.sends.mu.Unlock()
@@ -175,6 +158,9 @@ var moveSwitchLook = time.Second
 func (j *cutoverJob) awaitCommand(ctx context.Context) error {
 	until := time.Now().Add(moveCommandTTL)
 	return j.awaitSwitch(ctx, func(sw *moveSwitch) (bool, error) {
+		if sw.send != nil && sw.send.expires.After(until) {
+			until = sw.send.expires
+		}
 		if !sw.ran && time.Now().After(until) {
 			return false, errors.New("the command was not run within the hour")
 		}
@@ -188,12 +174,10 @@ func (j *cutoverJob) awaitCopies(ctx context.Context) error {
 		sw.ready = true
 		arrived, placed := true, true
 		for _, it := range sw.send.items {
-			it.mu.Lock()
-			err := it.err
-			arrived, placed = arrived && it.ended, placed && it.finished
-			it.mu.Unlock()
-			if err != nil {
-				return false, fmt.Errorf("could not copy %s (%w)", it.name(), err)
+			// Without its lock, which is held for as long as a piece takes to arrive.
+			arrived, placed = arrived && it.ended.Load(), placed && it.finished.Load()
+			if it.finished.Load() && it.err != nil {
+				return false, fmt.Errorf("could not copy %s (%w)", it.name(), it.err)
 			}
 		}
 		if !arrived && time.Since(sw.seen) > moveQuiet {
@@ -201,6 +185,15 @@ func (j *cutoverJob) awaitCopies(ctx context.Context) error {
 		}
 		return placed, nil
 	})
+}
+
+// endCommand ends the command of a switch, and what it is still sending.
+func (j *cutoverJob) endCommand() {
+	if j.c != nil {
+		return
+	}
+	j.s.failReceiving(j.s.sends.drop(j.projectID, j.envID), "The switch ended")
+	j.s.forgetCommand(j.projectID, j.envID, nil)
 }
 
 // dokployApp is what is stopped and started on Dokploy for a service: "application:<id>", or

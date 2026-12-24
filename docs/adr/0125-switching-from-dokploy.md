@@ -19,8 +19,9 @@ there. Its key is not kept.
 2. **One command does it all.** The switch copies the data itself, so copying before it is a choice, for
    whoever wants to try the project with its data first. Where all of it was copied already, the last copy can
    be turned off, and there is no command at all; the dialog says what that leaves behind.
-3. **Nothing stops before the command runs.** The switch waits for it, up to an hour. When it fetches its
-   script, Servera stops the apps and only then lets the script read. A command nobody runs costs no downtime.
+3. **Nothing stops before the command runs.** The switch waits for it, up to an hour. Once its script runs as
+   root and has the tools it needs, it asks whether it may read. Servera then stops the apps, and only then says
+   yes. A command nobody runs, or whose `sudo` still asks for a password, costs no downtime.
 4. **Applications are stopped through Dokploy's API** (`application.stop`), so that Dokploy shows them as
    stopped. The script sees to it that they did, and gives up after two minutes.
 5. **The apps of a Compose stack are stopped by the script**, one by one. Dokploy stops only a whole stack,
@@ -31,7 +32,7 @@ there. Its key is not kept.
 7. **Whatever ends the switch early starts the apps again:** a copy that fails, a certificate that does not
    come, Cancel, and the end of the script, which says so to Servera also after Ctrl-C.
 8. **A command from before the switch stops working when the switch starts**, and none is made after it: it
-   would write over what was written here since.
+   would write over what was written here since. The switch's own can be made anew until it runs.
 
 ## Alternatives considered
 

@@ -111,14 +111,23 @@ func (f *switchFixture) start(t *testing.T, body string) {
 	}
 }
 
+// script fetches what a command runs, and the token it asks with whether it may read.
+func (f *switchFixture) script(t *testing.T, command string) (token, script string) {
+	t.Helper()
+	_, script = f.send(command, http.MethodGet, "/script", "")
+	_, rest, ok := strings.Cut(script, "\nswitching ")
+	if !ok {
+		t.Fatalf("not the script of a switch: %s", script)
+	}
+	token, _, _ = strings.Cut(rest, "\n")
+	return token, script
+}
+
 // run fetches the script, and waits as it does until it may read.
 func (f *switchFixture) run(t *testing.T) (token, script string) {
 	t.Helper()
-	token = f.command(t)
-	code, script := f.send(token, http.MethodGet, "/script", "")
-	if code != http.StatusOK {
-		t.Fatalf("script: %d %s", code, script)
-	}
+	token, script = f.script(t, f.command(t))
+	code := 0
 	for range 200 {
 		if code, _ = f.send(token, http.MethodGet, "/switch", ""); code != http.StatusAccepted {
 			break
@@ -163,12 +172,22 @@ func TestDokploySwitch(t *testing.T) {
 		t.Errorf("without data that never came: %d %s", code, body)
 	}
 	f.start(t, `{"pause":true,"token":"key"}`)
-	if code, _ := f.send(leftover, http.MethodGet, "/script", ""); code != http.StatusGone {
-		t.Errorf("a command from before the switch still works: %d", code)
+	if _, script := f.send(leftover, http.MethodGet, "/script", ""); !strings.Contains(script, moveRefused) {
+		t.Errorf("a command from before the switch still works: %s", script)
 	}
-	f.command(t) // one that was lost
+	if c := f.now(t).Command; c != nil {
+		t.Errorf("it is still waited for: %+v", c)
+	}
+	// One whose sudo asked for a password that was mistyped, and then one that was lost.
+	again := f.command(t)
+	first, _ := f.script(t, again)
+	f.script(t, again)
+	time.Sleep(2 * moveSwitchLook)
 	if did := f.did(); len(did) > 0 {
 		t.Errorf("%v before the command ran", did)
+	}
+	if code, _ := f.send(first, http.MethodGet, "/switch", ""); code != http.StatusGone {
+		t.Errorf("two scripts go by one switch: %d", code)
 	}
 	_, script := f.run(t)
 	if did := f.did(); !slices.Equal(did, []string{"application.stop app-1"}) {
@@ -184,6 +203,9 @@ func TestDokploySwitch(t *testing.T) {
 		f.send(token, http.MethodPost, "/done", "pieces\t1\n")
 	}
 	co := f.cutover(t, state("switched"))
+	if c := f.now(t).Command; c != nil {
+		t.Errorf("the command is waited for after the switch: %+v", c)
+	}
 	if !slices.Equal(co.Stopped, []string{"application:app-1", "compose:stack-1"}) {
 		t.Errorf("stopped: %v", co.Stopped)
 	}
@@ -250,12 +272,52 @@ func TestDokploySwitchFails(t *testing.T) {
 	if code, _ := f.send(vol, http.MethodPut, "/data/00000", "x"); code != http.StatusGone {
 		t.Errorf("more is taken in after the switch failed: %d", code)
 	}
+	if c := f.now(t).Command; c != nil {
+		t.Errorf("the command is waited for after the switch failed: %+v", c)
+	}
+
+	// What was under way does not stand as running, which would keep the next switch from starting.
+	reset()
+	f.start(t, `{"pause":true,"token":"key"}`)
+	token, script = f.run(t)
+	db, _ = itemTokens(t, script)
+	f.send(db, http.MethodPut, "/data/00000", "half a dump")
+	f.send(token, http.MethodDelete, "/switch", "")
+	if co := f.cutover(t, state("failed")); !strings.HasSuffix(co.Error, "The command on Dokploy's server was stopped.") {
+		t.Errorf("stopped: %q", co.Error)
+	}
+	if c := f.copied(t, ""); c.State != "failed" || c.Error != "The switch ended" {
+		t.Errorf("the copy under way: %+v", c)
+	}
 
 	reset()
 	f.deny = "application.stop"
 	f.start(t, `{"pause":true,"token":"key"}`)
-	f.send(f.command(t), http.MethodGet, "/script", "")
+	token, _ = f.script(t, f.command(t))
+	f.send(token, http.MethodGet, "/switch", "")
 	if co := f.cutover(t, state("failed")); !strings.Contains(co.Error, "Could not stop web on Dokploy") || !slices.Equal(f.did()[:2], started[:2]) {
 		t.Errorf("Dokploy refused: %q %v", co.Error, f.did())
+	}
+}
+
+// What was deleted here is neither copied nor missed.
+func TestDokploySwitchWithoutWhatWasDeleted(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	if _, err := f.store.UpdateMigration(t.Context(), f.project.ID, func(m *Migration) error {
+		e := &m.Environments[0]
+		e.Services = append(e.Services, MigrationService{SourceID: "gone", ServiceID: uuid.New(), Name: "gone", Kind: "database", Engine: "redis", Container: "shop-gone"})
+		e.Copies = []MigrationCopy{{ServiceID: f.service.ID, State: "done"}, {ServiceID: f.service.ID, Path: "/data", State: "done"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.store.ProjectMigration(t.Context(), f.project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := f.s.cutoverPlan(t.Context(), m, m.env(f.env.ID))
+	if err != nil || !plan.Copied || !slices.Equal(plan.Databases, []string{"It's db", "It's db /data"}) {
+		t.Errorf("%+v %v", plan, err)
 	}
 }

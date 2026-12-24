@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -31,7 +32,7 @@ type CutoverPlan struct {
 	Apps      []string            `json:"apps" nullable:"false"`      // the apps the pause stops
 	Databases []string            `json:"databases" nullable:"false"` // copied once more; from Dokploy, volumes too
 	Domains   []CutoverPlanDomain `json:"domains" nullable:"false"`
-	// Copied: each of Databases was copied before, so the last copy can be left out.
+	// Copied: each of Databases came from Dokploy before, so the last copy can be left out.
 	Copied bool `json:"copied"`
 	// Blocker says why it cannot start (already switched, a copy running).
 	Blocker string `json:"blocker,omitempty"`
@@ -55,16 +56,26 @@ type CutoverPlanDomain struct {
 }
 
 func (s *Server) cutoverPlan(ctx context.Context, m *Migration, env *MigrationEnv) (*CutoverPlan, error) {
-	p := &CutoverPlan{Environment: env.Name, Source: m.Source, HasToken: m.HasToken, Copied: env.allCopied(m.Source), Apps: []string{}, Databases: []string{}, Domains: []CutoverPlanDomain{}}
+	p := &CutoverPlan{Environment: env.Name, Source: m.Source, HasToken: m.HasToken, Apps: []string{}, Databases: []string{}, Domains: []CutoverPlanDomain{}}
 	names := map[uuid.UUID]string{}
 	for _, ms := range env.Services {
 		names[ms.ServiceID] = ms.Name
 		if ms.Kind == "app" {
 			p.Apps = append(p.Apps, ms.Name)
 		}
+		if ms.Engine != "" && m.Source != sourceDokploy {
+			p.Databases = append(p.Databases, ms.Name)
+		}
 	}
-	for _, c := range env.copied(m.Source) {
-		p.Databases = append(p.Databases, strings.TrimSpace(names[c.ServiceID]+" "+c.Path))
+	if m.Source == sourceDokploy {
+		items, err := s.movable(ctx, m, env)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			p.Databases = append(p.Databases, it.name())
+		}
+		p.Copied = env.copiedAll(items)
 	}
 	switch {
 	// One from before the data could be copied (ADR 0123): nothing says what it left there.
@@ -193,13 +204,17 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 		if e.switching() {
 			return conflictError{errors.New("a switch is already running")}
 		}
-		e.Cutover = co
+		if slices.ContainsFunc(e.Copies, func(c MigrationCopy) bool { return c.State == "running" }) { // begun meanwhile
+			return conflictError{errors.New("data is being copied: switch once that is done")}
+		}
+		e.Cutover, e.Command = co, nil
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if s.sends.drop(envID); hasStep(co, "command") {
+	s.failReceiving(s.sends.drop(m.ProjectID, envID), "A switch took its place")
+	if hasStep(co, "command") {
 		var halt []string
 		if co.Pause {
 			halt = haltLines(env)
@@ -354,7 +369,7 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 	// fail puts back what was done and records why it stopped.
 	fail := func(stepID string, err error) {
 		j.step(stepID, "failed", upperFirst(err.Error())+".")
-		s.sends.drop(envID) // its command sends nothing more
+		j.endCommand()
 		reverted, _ := j.revert(ctx)
 		j.update(func(co *Cutover) {
 			now := time.Now().UTC()
@@ -404,7 +419,7 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 			fail("copy", err)
 			return
 		}
-		s.sends.drop(envID)
+		j.endCommand()
 		j.step("copy", "done", "")
 	}
 
@@ -767,6 +782,9 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 // recoverMigrations ends what a restart interrupted: copies and cutovers say so, and Move Back
 // stays available for what was switched.
 func (s *Server) recoverMigrations(ctx context.Context) {
+	if err := os.RemoveAll(s.moveDir()); err != nil {
+		s.log.Warn("migrations: remove what had arrived", "err", err)
+	}
 	ids, err := s.store.UnfinishedMigrations(ctx)
 	if err != nil {
 		s.log.Warn("migrations: recover", "err", err)
@@ -777,6 +795,7 @@ func (s *Server) recoverMigrations(ctx context.Context) {
 			now := time.Now().UTC()
 			for i := range m.Environments {
 				e := &m.Environments[i]
+				e.Command = nil
 				for k := range e.Copies {
 					if e.Copies[k].State == "running" {
 						e.Copies[k].State, e.Copies[k].FinishedAt = "failed", &now

@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **A preview's MongoDB starts from its backup.** The backup brought the base environment's accounts along
+  and replaced the preview's own password: the restore failed half-way, without some indexes, and the
+  preview's apps could not sign in. The preview's database keeps its own account now, and the others
+  are not copied ([guide](docs/guides/previews.md#starting-databases-from-a-backup)). The database's
+  server has to run this version too.
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

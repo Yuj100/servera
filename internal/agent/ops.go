@@ -400,14 +400,21 @@ const mysqlStripGTID = `awk '/^SET @@SESSION.SQL_LOG_BIN= *0;$/ { next } /^SET @
 // two share, so MySQL's name is tried first for both.
 const mysqlTools = `MYSQL=` + dbengine.MySQLClient + `; MYSQLDUMP=$(command -v mysqldump || command -v mariadb-dump); MYSQLADMIN=$(command -v mysqladmin || command -v mariadb-admin); `
 
-func restoreCommand(engine string) ([]string, error) {
+// restoreCommand returns the command that loads a logical backup from stdin. keepAccounts leaves the
+// database's accounts as they are: of these backups only MongoDB's holds any, and restoring the root
+// user of a database with another password ends the restore's own login half-way.
+func restoreCommand(engine string, keepAccounts bool) ([]string, error) {
 	switch engine {
 	case "postgres":
 		return []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges --single-transaction`}, nil
 	case "mysql":
 		return []string{"sh", "-c", mysqlTools + `gunzip | ` + mysqlStripGTID + ` | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root`}, nil
 	case "mongo":
-		return []string{"sh", "-c", `mongorestore --archive --gzip --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
+		accounts := ""
+		if keepAccounts {
+			accounts = ` --nsExclude 'admin.*'`
+		}
+		return []string{"sh", "-c", `mongorestore --archive --gzip --drop` + accounts + ` -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
 	}
 	return nil, fmt.Errorf("one-click restore is not supported for %q yet", engine)
 }
@@ -489,7 +496,7 @@ func writeBackupFile(backupDir, location string, produce func(io.Writer) error) 
 
 // Restore verifies a backup's checksum and streams it into the database.
 func (r *Runtime) Restore(ctx context.Context, backupDir string, req protocol.RestoreRequest) error {
-	cmd, err := restoreCommand(req.Engine)
+	cmd, err := restoreCommand(req.Engine, req.KeepAccounts)
 	if err != nil {
 		return err
 	}

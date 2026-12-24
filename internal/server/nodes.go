@@ -480,6 +480,9 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, res)
 }
 
+// busyError refuses a move for something that ends by itself: a deployment, or a move, under way.
+type busyError struct{ error }
+
 // doMoveService moves a service to target. One without a volume runs again there at once. One with
 // a volume moves in the background, on a deployment of its own in the status "moving" whose detail
 // says each step (ADR 0090): the target is checked, a database is backed up, the service stops on
@@ -539,9 +542,9 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 		return nil, err
 	}
 	if d, ok := under[sv.ID]; ok && d.Status == StatusMoving {
-		return nil, fmt.Errorf("it is moving already (%s)", d.StatusDetail)
+		return nil, busyError{fmt.Errorf("it is moving already (%s)", d.StatusDetail)}
 	} else if ok {
-		return nil, errors.New("a deployment of it is under way: move it once that is done")
+		return nil, busyError{errors.New("a deployment of it is under way: move it once that is done")}
 	}
 	src, err := s.store.GetNode(ctx, source)
 	if err != nil {

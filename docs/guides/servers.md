@@ -273,7 +273,8 @@ servers to choose from it asks where to. Nothing new starts on the server from t
 - Services without data move at once, without downtime.
 - Services with data go one after the other, the smallest first. Each is moved as in [Moving a
   service](#moving-a-service): backed up if it is a database, stopped, copied, checked and started.
-  It is away while its data is copied.
+  It is away while its data is copied. One that is being deployed, or waits for its checks, moves once
+  that is over.
 - The server's page shows which one is moving, and how many there are. **Stop** ends it after that
   one.
 - What could not move keeps running where it was. The page names it with the reason, and leads to

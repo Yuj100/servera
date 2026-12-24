@@ -1243,6 +1243,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app's token. Mails a code to the new address; without an email server, the address changes at once. */
+        post: operations["changeEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app's token. Changes the address with the code mailed to it, and signs out the account's other sessions. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/invites/{inviteID}/accept": {
         parameters: {
             query?: never;
@@ -4585,6 +4619,8 @@ export interface components {
             name: string;
         };
         AccountSecurity: {
+            /** @description Why the account's email address cannot be changed; empty when it can. */
+            emailFixed: string;
             /** Format: date-time */
             enabledAt: null | string;
             /** @description Whether the account has a password. One made by an identity provider has none, and no second step here. */
@@ -5078,6 +5114,16 @@ export interface components {
             sourceType: string;
             zone: string;
         };
+        ChangeEmailRequest: {
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            code?: string;
+            email: string;
+            password: string;
+        };
+        ChangeEmailResponse: {
+            /** @description Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already. */
+            codeSent: boolean;
+        };
         ChangePasswordRequest: {
             current: string;
             new: string;
@@ -5418,6 +5464,10 @@ export interface components {
             bind?: boolean;
             path: string;
             source?: string;
+        };
+        ConfirmEmailRequest: {
+            /** @description The code mailed to the new address. */
+            code: string;
         };
         ConfirmRequest: {
             /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
@@ -12249,6 +12299,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConfirmResponse"];
                 };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeEmailResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: {
                 headers: {

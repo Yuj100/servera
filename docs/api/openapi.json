@@ -3436,6 +3436,77 @@
         "x-servera-access": "signed-in"
       }
     },
+    "/me/email": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app's token. Mails a code to the new address; without an email server, the address changes at once.",
+        "operationId": "changeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeEmailResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/me/email/confirm": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app's token. Changes the address with the code mailed to it, and signs out the account's other sessions.",
+        "operationId": "confirmEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/me/invites/{inviteID}/accept": {
       "post": {
         "description": "Requires a dashboard session or a paired app's token. Joins the workspace of an open invitation for the account's address.",
@@ -16374,6 +16445,10 @@
       },
       "AccountSecurity": {
         "properties": {
+          "emailFixed": {
+            "description": "Why the account's email address cannot be changed; empty when it can.",
+            "type": "string"
+          },
           "enabledAt": {
             "format": "date-time",
             "type": [
@@ -16406,6 +16481,7 @@
         },
         "required": [
           "password",
+          "emailFixed",
           "twoStep",
           "enabledAt",
           "recoveryCodesLeft",
@@ -17863,6 +17939,38 @@
         ],
         "type": "object"
       },
+      "ChangeEmailRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "ChangeEmailResponse": {
+        "properties": {
+          "codeSent": {
+            "description": "Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "codeSent"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current": {
@@ -18965,6 +19073,18 @@
         },
         "required": [
           "path"
+        ],
+        "type": "object"
+      },
+      "ConfirmEmailRequest": {
+        "properties": {
+          "code": {
+            "description": "The code mailed to the new address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },

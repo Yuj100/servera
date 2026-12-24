@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Change the email address you sign in with.** **Settings → You → Email** takes a new one for your password.
+  When an email server is set up, a code sent to the new address confirms it
+  ([guide](docs/guides/account-security.md#your-email-address)).
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

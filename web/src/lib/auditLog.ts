@@ -166,6 +166,7 @@ const SAYS: Record<string, Says> = {
   'auth.two_step.disable': 'turned off two-step sign-in',
   'auth.two_step.reset': (_, e) => `turned off two-step sign-in for ${e.person || 'someone'}`,
   'auth.recovery_codes.renew': 'made new recovery codes',
+  'auth.email.change': (d) => `changed their email address from ${text(d.from)} to ${text(d.to)}`,
   'auth.password.change': 'changed their password',
   'auth.password.reset': (_, e) => `gave ${e.person || 'someone'} a new password`,
   'auth.session.end': 'signed out a browser',

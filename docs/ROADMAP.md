@@ -124,7 +124,7 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ A project saved as a template
 - ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
   ([guide](guides/databases.md#mongodb-versions))
-- ○ `servera logs -i`, a full-screen log viewer
+- ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
 - ○ Certificates shared between servers; network and DNS logs
 
 ---

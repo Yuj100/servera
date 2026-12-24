@@ -48,6 +48,10 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   installation can start it ([guide](docs/guides/import-from-dokploy.md)).
 - **Several projects in one move.** Moving from Railway or Dokploy, tick the projects that come, and in each its
   environments, services and domains. They are imported one after the other.
+- **Logs, full screen in the terminal.** `servera logs -i` opens a service's logs, or a whole project's,
+  as the dashboard's Logs page has them: `/` searches, `space` pauses, `o` leaves only errors,
+  `e` goes to the error before, and Enter shows a line with what its service wrote around it
+  ([guide](docs/guides/cli.md#full-screen)).
 
 ### Changed
 

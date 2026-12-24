@@ -21,6 +21,9 @@ import (
 	"github.com/servera-build/servera/internal/wire"
 )
 
+// printed is an answer of an agent that prints these lines before it is done.
+type printed []protocol.LogLine
+
 // fakeAgent puts an agent on a server that answers every request with what the test says.
 func fakeAgent(t *testing.T, s *Server, node uuid.UUID, answer func(kind string, payload json.RawMessage) (any, error)) {
 	t.Helper()
@@ -44,6 +47,10 @@ func fakeAgent(t *testing.T, s *Server, node uuid.UUID, answer func(kind string,
 				if out, err := answer(req.Kind, req.Payload); err != nil {
 					res.Error = err.Error()
 				} else {
+					if lines, ok := out.(printed); ok {
+						_ = c.Send(bg, protocol.TypeProgress, env.ID, lines)
+						out = struct{}{}
+					}
 					res.OK = true
 					res.Data, _ = json.Marshal(out)
 				}
@@ -61,6 +68,12 @@ func fakeAgent(t *testing.T, s *Server, node uuid.UUID, answer func(kind string,
 			env, err := ac.conn.Recv(bg)
 			if err != nil {
 				return
+			}
+			var lines []protocol.LogLine
+			if env.Type == protocol.TypeProgress && json.Unmarshal(env.Data, &lines) == nil {
+				if p := ac.get(env.ID); p != nil && p.progress != nil {
+					p.progress(lines)
+				}
 			}
 			var res protocol.Result
 			if env.Type == protocol.TypeResult && json.Unmarshal(env.Data, &res) == nil {

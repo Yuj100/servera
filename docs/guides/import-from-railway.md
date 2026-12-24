@@ -20,8 +20,9 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 **+ → Move from Railway** (the page `/import/railway`) asks one thing at a time:
 
 1. **The token.**
-2. **The project.** A token that sees only one goes straight on.
-3. **What Comes Over**: the project's environments, services, databases and domains, all of them
+2. **The projects.** Tick one, several or all; each becomes a project of its own here. A token that sees
+   only one goes straight on.
+3. **What Comes Over**: the environments, services, databases and domains of each project, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
    one that a service here already has cannot come again. One that could not be added by hand

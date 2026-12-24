@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { Ellipsis } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CheckRow } from '@/components/CheckRow'
 import { Page } from '@/components/Page'
@@ -27,7 +27,7 @@ import { pluralize } from '@/lib/format'
 import { repoProvider } from '@/lib/github'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { githubQuery, keys, useIsAdmin } from '@/lib/queries'
-import type { ImportPlan, RailwayProject } from '@/lib/types'
+import type { ImportPlan, ImportResult, RailwayProject } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 import { SOURCES, type Login, type Source } from './sources'
 import { AddressField, TokenField } from './TokenField'
@@ -40,7 +40,7 @@ export const ImportRailwayPage = () => <ImportPage from={SOURCES.railway} />
 export const ImportDokployPage = () => <ImportPage from={SOURCES.dokploy} />
 
 /**
- * Moving from another platform, one question at a time: what reads it, the project, what of it comes
+ * Moving from another platform, one question at a time: what reads it, the projects, what of them comes
  * over. Each is an entry of the browser's history, so Back asks the one before. The platform is only
  * read, and nothing is made here until Import.
  */
@@ -54,30 +54,29 @@ function ImportPage({ from }: { from: Source }) {
   const qc = useQueryClient()
 
   const [login, setLogin] = useState<Login>({ token: '', url: '' })
-  const [project, setProject] = useState<RailwayProject>()
-  const [left, setLeft] = useState<LeftOut>(() => nothingLeftOut(undefined))
-  const [copyData, setCopyData] = useState(true)
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  // Made already, when one after them failed: they are not made twice.
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set())
+  const [left, setLeft] = useState<Record<string, LeftOut>>({})
+  const [without, setWithout] = useState<ReadonlySet<string>>(new Set())
 
   const ask = (next: 'project' | 'review') => void navigate({ to: from.path, search: { step: next } })
-  const choose = (p: RailwayProject) => {
-    if (p.id !== project?.id) {
-      setProject(p)
-      setLeft(nothingLeftOut(p))
-    }
-    ask('review')
-  }
   const list = useMutation({
     mutationFn: (l: Login) => from.projects(l),
     // The question shows a failure itself.
     meta: { silent: true },
     onSuccess: (ps) => {
       qc.removeQueries({ queryKey: planKey(from) })
-      if (ps.length === 1) choose(ps[0])
-      else if (ps.length > 0) ask('project')
+      setPicked(new Set(ps.length === 1 ? [ps[0].id] : []))
+      setMade(new Set())
+      setLeft(Object.fromEntries(ps.map((p) => [p.id, nothingLeftOut(p)])))
+      setWithout(new Set())
+      if (ps.length > 0) ask(ps.length === 1 ? 'review' : 'project')
     },
   })
   const projects = list.data
-  const at = step === 'review' && project ? 'review' : step && projects ? 'project' : 'token'
+  const coming = byName(projects ?? []).filter((p) => picked.has(p.id) && !made.has(p.id))
+  const at = step === 'review' && coming.length > 0 ? 'review' : step && projects ? 'project' : 'token'
 
   // The answers are kept nowhere: a page opened in the middle starts at its first question.
   const lost = !!step && at === 'token'
@@ -111,9 +110,21 @@ function ImportPage({ from }: { from: Source }) {
     )
   }
   if (at === 'review') {
-    return <Review key={project!.id} from={from} login={login} project={project!} left={left} onLeave={setLeft} copyData={copyData} onCopyData={setCopyData} onBack={back} />
+    return (
+      <Review
+        from={from}
+        login={login}
+        projects={coming}
+        left={left}
+        onLeave={(id, change) => setLeft((l) => ({ ...l, [id]: change(l[id]) }))}
+        without={without}
+        onCopyData={(id) => setWithout((w) => toggled(w, id))}
+        onMade={(id) => setMade((m) => new Set(m).add(id))}
+        onBack={back}
+      />
+    )
   }
-  if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
+  if (at === 'project') return <Projects projects={projects!} picked={picked} onPick={setPicked} made={made} onBack={back} onDone={() => ask('review')} />
   return (
     <Question title={`Move from ${from.name}`} line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <Form
@@ -181,31 +192,57 @@ function Question({
   )
 }
 
-function Projects({ projects, onBack, onChoose }: { projects: RailwayProject[]; onBack: () => void; onChoose: (p: RailwayProject) => void }) {
+const byName = (projects: RailwayProject[]) => [...projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+
+function Projects({
+  projects,
+  picked,
+  onPick,
+  made,
+  onBack,
+  onDone,
+}: {
+  projects: RailwayProject[]
+  picked: ReadonlySet<string>
+  onPick: (ids: ReadonlySet<string>) => void
+  made: ReadonlySet<string>
+  onBack: () => void
+  onDone: () => void
+}) {
   const [query, setQuery] = useState('')
-  const all = [...projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+  const all = byName(projects)
   const shown = all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
   // Two of the same name are told apart by their size.
   const twin = (p: RailwayProject) => all.some((x) => x.id !== p.id && x.name === p.name)
+  const open = all.filter((p) => !made.has(p.id))
+  const count = open.filter((p) => picked.has(p.id)).length
   return (
-    <Question title="Choose a Project" onBack={onBack}>
-      {all.length > LONG && (
-        <SearchField
-          label="Search projects"
-          value={query}
-          onChange={setQuery}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && shown.length === 1) onChoose(shown[0])
-          }}
-          className="mb-3"
-        />
-      )}
+    <Question
+      title="Choose Projects"
+      onBack={onBack}
+      action={
+        <Button variant="ghost" size="sm" onClick={() => onPick(new Set(count > 0 ? [] : open.map((p) => p.id)))}>
+          {count > 0 ? 'Deselect All' : 'Select All'}
+        </Button>
+      }
+    >
+      {all.length > LONG && <SearchField label="Search projects" value={query} onChange={setQuery} className="mb-3" />}
       <Group>
         {shown.map((p) => (
-          <Row key={p.id} title={p.name} value={twin(p) ? pluralize(p.services, 'service') : undefined} onPress={() => onChoose(p)} />
+          <CheckRow
+            key={p.id}
+            checked={made.has(p.id) || picked.has(p.id)}
+            disabled={made.has(p.id)}
+            onChange={() => onPick(toggled(picked, p.id))}
+            title={p.name}
+            value={made.has(p.id) ? 'Imported' : twin(p) ? pluralize(p.services, 'service') : undefined}
+          />
         ))}
         {shown.length === 0 && <EmptyRow>No project by that name</EmptyRow>}
       </Group>
+      <Button variant="primary" size="lg" className="mt-6 w-full" disabled={count === 0} onClick={onDone}>
+        {count > 1 ? `Continue with ${count} Projects` : 'Continue'}
+      </Button>
     </Question>
   )
 }
@@ -216,67 +253,92 @@ const planKey = (from: Source, projectId?: string) => ['import-plan', from.name,
 function Review({
   from,
   login,
-  project,
+  projects,
   left,
   onLeave,
-  copyData,
+  without,
   onCopyData,
+  onMade,
   onBack,
 }: {
   from: Source
   login: Login
-  project: RailwayProject
-  left: LeftOut
-  onLeave: Dispatch<SetStateAction<LeftOut>>
-  copyData: boolean
-  onCopyData: (v: boolean) => void
+  projects: RailwayProject[]
+  /** What of each project stays, by its ID; so is whose data does. */
+  left: Record<string, LeftOut>
+  onLeave: (projectId: string, change: (l: LeftOut) => LeftOut) => void
+  without: ReadonlySet<string>
+  onCopyData: (projectId: string) => void
+  onMade: (projectId: string) => void
   onBack: () => void
 }) {
   const { current: workspace } = useWorkspace()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const plan = useQuery({
-    queryKey: planKey(from, project.id),
-    queryFn: () => from.plan(login, project.id),
-    retry: false,
-    staleTime: 60_000,
+  const plans = useQueries({
+    queries: projects.map((p) => ({
+      queryKey: planKey(from, p.id),
+      queryFn: () => from.plan(login, p.id),
+      retry: false,
+      staleTime: 60_000,
+    })),
   })
+  const read = projects.flatMap((project, i) => {
+    const plan = plans[i].data
+    if (!plan) return []
+    const { services, databases } = whatComes(plan, left[project.id])
+    const coming = [...services, ...databases].filter((s) => s.comes)
+    return [{ project, plan, coming, copies: databases.some((d) => d.comes && d.plan.dataCopy) }]
+  })
+  // A project of which nothing comes is not made.
+  const wanted = read.filter((p) => p.coming.length > 0)
+  const count = wanted.reduce((n, p) => n + p.coming.length, 0)
+  const ready = read.length === projects.length
+
   const { history } = useRouter()
   const run = useMutation({
-    mutationFn: (deploy: boolean) =>
-      from.run(login, project.id, { ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
+    // One after the other: what fails is said, and what was made before it stays.
+    mutationFn: async (deploy: boolean) => {
+      const results: ImportResult[] = []
+      for (const { project, plan, copies } of wanted) {
+        try {
+          const res = await from.run(login, project.id, { ...chosen(plan, left[project.id]), deploy, copyData: deploy && copies && !without.has(project.id), workspaceId: workspace?.id })
+          // What went wrong while it was made was not in the plan.
+          const known = new Set(remarks(plan))
+          const added = remarks(res.plan).filter((r) => !known.has(r))
+          if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
+          results.push(res)
+        } catch (err) {
+          results.forEach((_, i) => onMade(wanted[i].project.id))
+          throw new Error(`${project.name} was not imported: ${errorMessage(err)}`, { cause: err })
+        }
+      }
+      return results
+    },
     onMutate: () => staying(history),
-    onSuccess: (res, _, here) => {
-      // What went wrong while it was made was not in the plan.
-      const known = new Set(remarks(plan.data!))
-      const added = remarks(res.plan).filter((r) => !known.has(r))
-      if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
-      void qc.invalidateQueries({ queryKey: keys.projects })
-      // Under way until the project is there, so that nothing is pressed again.
+    onSuccess: (made, _, here) => {
+      // Under way until they are there, so that nothing is pressed again.
       const waited = here()
-      return arrive(waited, res.project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: waited }))
+      const [{ project, environment }] = made
+      return made.length === 1
+        ? arrive(waited, project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: project.id }, search: { env: environment.id }, replace: waited }))
+        : arrive(waited, pluralize(made.length, 'project'), () => navigate({ to: '/', replace: waited }))
     },
     onError: (err, _, here) => {
-      if (!here?.()) toast.error(`${project.name} was not imported: ${errorMessage(err)}`)
+      if (!here?.()) toast.error(errorMessage(err))
     },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.projects }),
     // The pill says a failure itself.
     meta: { silent: true },
   })
-
-  const { services, databases, domains } = plan.data ? whatComes(plan.data, left) : { services: [], databases: [], domains: [] }
-  const coming = [...services, ...databases].filter((s) => s.comes)
-  const copies = databases.some((d) => d.comes && d.plan.dataCopy)
-  // Known before the plan is read; the main one first, as the plan has them.
-  const environments = [...project.environments].sort((a, b) => Number(b.name === 'production') - Number(a.name === 'production'))
-  const notes = plan.data?.environments.filter((e) => !left.environments.has(e.sourceId)).flatMap((e) => e.notes ?? []) ?? []
-  const leave = (what: keyof LeftOut, key: string) => onLeave((l) => ({ ...l, [what]: toggled(l[what], key) }))
 
   return (
     <Question
       title="What Comes Over"
       onBack={onBack}
       action={
-        coming.length > 0 && (
+        ready &&
+        count > 0 && (
           <MenuRoot>
             <MenuTrigger asChild>
               <IconButton label="More" tooltip={false}>
@@ -292,80 +354,133 @@ function Review({
         )
       }
       foot={
-        plan.data &&
-        plan.data.environments.some((e) => e.services.length > 0) && (
-          <ImportPill project={<ProjectName>{plan.data.projectName}</ProjectName>} count={coming.length} run={run} onImport={() => run.mutate(true)} />
+        read.some((p) => p.plan.environments.some((e) => e.services.length > 0)) && (
+          <ImportPill
+            project={projects.length > 1 ? <span className="shrink-0 text-fg-muted">{pluralize(wanted.length, 'project')}</span> : <ProjectName>{read[0].plan.projectName}</ProjectName>}
+            count={count}
+            run={run}
+            onImport={ready ? () => run.mutate(true) : undefined}
+          />
         )
       }
     >
-      {plan.isError ? (
-        <PageError title="The project could not be read" error={plan.error} onRetry={() => void plan.refetch()} />
-      ) : (
-        <div inert={run.isPending}>
-          <Groups>
-            {environments.length > 1 && (
-              <Group title="Environments">
-                {environments.map((e) => (
-                  <CheckRow key={e.id} checked={!left.environments.has(e.id)} onChange={() => leave('environments', e.id)} title={e.name} />
-                ))}
-              </Group>
-            )}
-            {plan.isPending && (
-              <Group title="Services" className="animate-appear">
-                <SkeletonRows rows={Math.min(Math.max(project.services, 1), 8)} mark />
-              </Group>
-            )}
-            {services.length > 0 && (
-              <Group title="Services" action={<AllOrNone list={services} onLeave={onLeave} />}>
-                {services.map((s) => (
-                  <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
-                ))}
-                {coming.some((s) => s.plan.config.source.type === 'repo' && repoProvider(s.plan.config.source.repo) === 'github') && <GitHubRow />}
-              </Group>
-            )}
-            {databases.length > 0 && (
-              <Group title="Databases">
-                {databases.map((s) => (
-                  <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
-                ))}
-                {from === SOURCES.dokploy && <Row title="They start empty" note="Copy their data with a dump before you switch" />}
-                {databases.some((d) => d.plan.dataCopy) && (
-                  <Row title="Copy the data" note={copyData ? 'Opens each to the internet, behind its password, until it is copied' : 'The databases start empty'}>
-                    <Switch checked={copyData && copies} disabled={!copies} onChange={onCopyData} label="Copy the data" />
-                  </Row>
-                )}
-              </Group>
-            )}
-            {domains.length > 0 && (
-              <Group title="Domains">
-                {domains.map((d) => (
-                  <CheckRow
-                    key={d.hostname}
-                    checked={d.comes}
-                    disabled={d.fixed}
-                    onChange={() => leave('domains', d.hostname)}
-                    title={d.hostname}
-                    value={d.taken ? 'On this Servera already' : dnsState(d.state, d.provider).label}
-                  />
-                ))}
-              </Group>
-            )}
-            {notes.length > 0 && (
-              <Group title="To Look At">
-                {[...new Set(notes)].map((n) => (
-                  <Row key={n} title={n} whole />
-                ))}
-              </Group>
-            )}
-            {plan.data && !plan.data.environments.some((e) => e.services.length > 0) && (
-              <Group>
-                <EmptyRow>{plan.data.projectName} has no services</EmptyRow>
-              </Group>
-            )}
-          </Groups>
-        </div>
-      )}
+      <div inert={run.isPending} className="flex flex-col gap-16">
+        {projects.map((p, i) => (
+          <ProjectPart
+            key={p.id}
+            from={from}
+            project={p}
+            named={projects.length > 1}
+            plan={plans[i]}
+            left={left[p.id]}
+            onLeave={(change) => onLeave(p.id, change)}
+            copyData={!without.has(p.id)}
+            onCopyData={() => onCopyData(p.id)}
+          />
+        ))}
+      </div>
     </Question>
+  )
+}
+
+/** What of one project comes over. */
+function ProjectPart({
+  from,
+  project,
+  named,
+  plan,
+  left,
+  onLeave,
+  copyData,
+  onCopyData,
+}: {
+  from: Source
+  project: RailwayProject
+  /** There are others beside it. */
+  named: boolean
+  plan: UseQueryResult<ImportPlan>
+  left: LeftOut
+  onLeave: (change: (l: LeftOut) => LeftOut) => void
+  copyData: boolean
+  onCopyData: () => void
+}) {
+  const { services, databases, domains } = plan.data ? whatComes(plan.data, left) : { services: [], databases: [], domains: [] }
+  const coming = [...services, ...databases].filter((s) => s.comes)
+  const copies = databases.some((d) => d.comes && d.plan.dataCopy)
+  // Known before the plan is read; the main one first, as the plan has them.
+  const environments = [...project.environments].sort((a, b) => Number(b.name === 'production') - Number(a.name === 'production'))
+  const notes = plan.data?.environments.filter((e) => !left.environments.has(e.sourceId)).flatMap((e) => e.notes ?? []) ?? []
+  const leave = (what: keyof LeftOut, key: string) => onLeave((l) => ({ ...l, [what]: toggled(l[what], key) }))
+
+  return (
+    <section aria-label={project.name}>
+      {named && <h2 className="mb-6 px-1 text-title font-semibold tracking-[-0.02em] break-words">{project.name}</h2>}
+      {plan.isError ? (
+        <PageError title={named ? `${project.name} could not be read` : 'The project could not be read'} error={plan.error} onRetry={() => void plan.refetch()} />
+      ) : (
+        <Groups>
+          {environments.length > 1 && (
+            <Group title="Environments">
+              {environments.map((e) => (
+                <CheckRow key={e.id} checked={!left.environments.has(e.id)} onChange={() => leave('environments', e.id)} title={e.name} />
+              ))}
+            </Group>
+          )}
+          {plan.isPending && (
+            <Group title="Services" className="animate-appear">
+              <SkeletonRows rows={Math.min(Math.max(project.services, 1), 8)} mark />
+            </Group>
+          )}
+          {services.length > 0 && (
+            <Group title="Services" action={<AllOrNone list={services} onLeave={onLeave} />}>
+              {services.map((s) => (
+                <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
+              ))}
+              {coming.some((s) => s.plan.config.source.type === 'repo' && repoProvider(s.plan.config.source.repo) === 'github') && <GitHubRow />}
+            </Group>
+          )}
+          {databases.length > 0 && (
+            <Group title="Databases">
+              {databases.map((s) => (
+                <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
+              ))}
+              {from === SOURCES.dokploy && <Row title="They start empty" note="Copy their data with a dump before you switch" />}
+              {databases.some((d) => d.plan.dataCopy) && (
+                <Row title="Copy the data" note={copyData ? 'Opens each to the internet, behind its password, until it is copied' : 'The databases start empty'}>
+                  <Switch checked={copyData && copies} disabled={!copies} onChange={onCopyData} label="Copy the data" />
+                </Row>
+              )}
+            </Group>
+          )}
+          {domains.length > 0 && (
+            <Group title="Domains">
+              {domains.map((d) => (
+                <CheckRow
+                  key={d.hostname}
+                  checked={d.comes}
+                  disabled={d.fixed}
+                  onChange={() => leave('domains', d.hostname)}
+                  title={d.hostname}
+                  value={d.taken ? 'On this Servera already' : dnsState(d.state, d.provider).label}
+                />
+              ))}
+            </Group>
+          )}
+          {notes.length > 0 && (
+            <Group title="To Look At">
+              {[...new Set(notes)].map((n) => (
+                <Row key={n} title={n} whole />
+              ))}
+            </Group>
+          )}
+          {plan.data && !plan.data.environments.some((e) => e.services.length > 0) && (
+            <Group>
+              <EmptyRow>{plan.data.projectName} has no services</EmptyRow>
+            </Group>
+          )}
+        </Groups>
+      )}
+    </section>
   )
 }
 
@@ -385,7 +500,7 @@ function ServiceRow({ of: s, onChange }: { of: Coming; onChange: () => void }) {
 }
 
 /** Of a long list, a person may want only two. */
-function AllOrNone({ list, onLeave }: { list: Coming[]; onLeave: Dispatch<SetStateAction<LeftOut>> }) {
+function AllOrNone({ list, onLeave }: { list: Coming[]; onLeave: (change: (l: LeftOut) => LeftOut) => void }) {
   if (list.length <= LONG) return null
   const none = list.every((s) => !s.comes)
   const press = () =>

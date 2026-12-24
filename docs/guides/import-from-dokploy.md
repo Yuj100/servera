@@ -24,12 +24,14 @@ at Servera yourself ([what is left to do by hand](#after-the-import)).
 **+ → Move from Dokploy** (the page `/import/dokploy`) asks one thing at a time:
 
 1. **The address and the key.**
-2. **The project.** A key that sees only one goes straight on.
-3. **What Comes Over**: the environments, services, databases and domains, all of them ticked. Untick what
-   should stay behind. A line in amber is something to see to yourself, and **To Look At** names what
+2. **The projects.** Tick one, several or all; each becomes a project of its own here. A key that sees only one
+   goes straight on.
+3. **What Comes Over**: the environments, services, databases and domains of each project, all of them ticked.
+   Untick what should stay behind. A project of which nothing is ticked is not made. A line in amber is something to see to yourself, and **To Look At** names what
    has no service here at all.
 
-**Import** makes the project and deploys it. **Import Without Deploying**, under **⋯**, only makes it,
+**Import** makes the projects, one after the other, and deploys them. If one fails, those before it stay, and
+pressing Import again goes on with the rest. **Import Without Deploying**, under **⋯**, only makes them,
 which is the better choice when an app must not start on an empty database.
 
 ### After the import

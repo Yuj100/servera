@@ -411,7 +411,7 @@ func (s *Server) reconcilePreviews(ctx context.Context, projectID uuid.UUID, ano
 		case pr.Fork && (row.ApprovedSHA == "" || row.ApprovedSHA != pr.HeadSHA):
 			row.State = "fork"
 		case pr.Fork && active < ps.limit():
-			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{ref: o.host.changeRef(pr.Number), sha: row.ApprovedSHA}, nil)
+			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{preview: row.ID, ref: o.host.changeRef(pr.Number)}, nil)
 			if err != nil {
 				s.log.Warn("previews: create", "repo", row.Repo, "number", pr.Number, "err", err)
 				row.State = "waiting"
@@ -455,8 +455,11 @@ func sameBranch(branch, base, defaultBranch string) bool {
 }
 
 // forkPin is how a fork's approved pull request is built: from the base repository's ref for the
-// change request, at exactly the approved commit, never following later pushes (ADR 0059).
-type forkPin struct{ ref, sha string }
+// change request, at exactly the commit approved for its preview, never following later pushes (ADR 0059).
+type forkPin struct {
+	preview uuid.UUID
+	ref     string
+}
 
 // createPreview makes a change request's environment: a copy of base whose services built from the
 // change request's repository follow its branch (or, for a fork, build its approved commit), with
@@ -467,12 +470,17 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if pin != nil {
+		// The approval holds in the environment from its start: for what is built, and for who changes it.
+		if _, err := s.store.db.Exec(ctx, `UPDATE previews SET environment_id=$2 WHERE id=$1`, pin.preview, env.ID); err != nil {
+			return env.ID, err
+		}
+	}
 	svcs, err := s.store.ListServices(ctx, p.ID)
 	if err != nil {
 		return env.ID, err
 	}
 	var deploy []Service
-	pinned := map[uuid.UUID]bool{}
 	for _, sv := range svcs {
 		inst, err := s.store.GetInstance(ctx, sv.ID, env.ID)
 		if err != nil {
@@ -485,7 +493,6 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 				if pin != nil {
 					// Pushes to a fork deploy nothing: each commit is approved first.
 					cfg.Source.Branch, cfg.Source.AutoDeploy = pin.ref, false
-					pinned[sv.ID] = true
 				}
 				if err := s.store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
 					return env.ID, err
@@ -551,13 +558,7 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 		}
 	}
 	for _, sv := range now {
-		var err error
-		if pinned[sv.ID] {
-			err = s.deployApproved(ctx, sv.ID, env.ID, pin.sha)
-		} else {
-			_, err = s.enqueueDeployment(ctx, sv.ID, env.ID, "create", nil)
-		}
-		if err != nil {
+		if _, err := s.enqueueDeployment(ctx, sv.ID, env.ID, "create", nil); err != nil {
 			s.log.Warn("previews: deploy", "service", sv.Name, "err", err)
 		}
 	}
@@ -1085,25 +1086,13 @@ func isChangeRef(branch string) bool { return changeRefRe.MatchString(branch) }
 
 var changeRefRe = regexp.MustCompile(`^(refs/(pull|merge-requests)/|(pull|merge-requests)/[0-9]+/(head|merge)$)`)
 
-// ApprovedCommit is the approved commit of the fork's pull request whose preview envID is.
+// ApprovedCommit is the approved commit of the fork's pull request whose preview envID is; empty for any
+// other environment.
 func (s *Store) ApprovedCommit(ctx context.Context, envID uuid.UUID) (string, error) {
 	var sha string
 	err := s.db.QueryRow(ctx, `SELECT approved_sha FROM previews WHERE environment_id=$1`, envID).Scan(&sha)
-	return sha, mapErr(err)
-}
-
-// deployApproved deploys the approved commit to a service of a fork's preview while that is being made:
-// its environment is not known as the preview's yet, which is where sourceToDeploy finds the commit.
-func (s *Server) deployApproved(ctx context.Context, serviceID, envID uuid.UUID, sha string) error {
-	inst, err := s.store.GetInstance(ctx, serviceID, envID)
-	if err != nil {
-		return err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
 	}
-	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: "create", Config: inst.Config, NodeID: inst.NodeID,
-		Source: DeploymentSource{Repo: inst.Config.Source.Repo, Branch: inst.Config.Source.Branch, Commit: sha}}
-	if err := s.createDeployment(ctx, &d); err != nil {
-		return err
-	}
-	s.deployer.kick()
-	return nil
+	return sha, err
 }

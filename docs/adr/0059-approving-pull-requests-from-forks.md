@@ -23,7 +23,8 @@ project, whose contributions mostly come from forks, could not see them run befo
    commit and is listed as New Commit, and its comment says so; **Run New Commit…** approves the
    head again. Any deploy of the preview's pinned services, whoever presses Deploy, builds the
    approved commit; with none approved, or when it names another commit, it is refused. Only an
-   earlier deployment of the preview can be deployed again as it was.
+   earlier deployment of the preview can be deployed again as it was. The repository and the branch
+   that the preview's services are built from are a project admin's to change.
 4. **A server that gives no commit by its id** (some Gitea and Forgejo setups) is asked for the ref
    instead, and the build goes on only if the ref's head is the approved commit.
 5. The approval, with the commit and who gave it, is in the audit log.
@@ -37,6 +38,8 @@ project, whose contributions mostly come from forks, could not see them run befo
 
 ## Consequences
 
+- The approval guards what the preview builds from the pull request. It is no boundary against the
+  project's own members: they may run code of their own in the project, as anywhere in it.
 - A preview from a fork is never newer than what an admin read. Reviewing the diff before approving
   stays the admin's job: Servera cannot tell good code from bad.
 - Previews still copy variables from the base environment; a project whose base holds secrets no

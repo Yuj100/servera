@@ -1601,7 +1601,7 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
+	if err := s.mayConfigure(r, sv, env.ID, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1919,10 +1919,13 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 		return DeploymentSource{}, validationError{errors.New("the service is not connected to a repository")}
 	}
 	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
-	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
-	if cfg.Source.FromRepo() && isChangeRef(cfg.Source.Branch) {
-		sha, err := s.store.ApprovedCommit(ctx, envID)
-		if err != nil || sha == "" {
+	// (ADR 0059): the change request's ref may be anything since, and so may a commit that is named.
+	sha, err := s.store.ApprovedCommit(ctx, envID)
+	if err != nil {
+		return DeploymentSource{}, err
+	}
+	if cfg.Source.FromRepo() && (isChangeRef(cfg.Source.Branch) || sha != "" && commit != "") {
+		if sha == "" {
 			return DeploymentSource{}, validationError{errors.New("this preview is of a pull request from a fork: run its commit in the project's settings, under Environments")}
 		}
 		if !strings.HasPrefix(sha, strings.ToLower(commit)) {

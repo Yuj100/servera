@@ -89,7 +89,6 @@ func TestNothingDeploysWhileDataIsOnItsWay(t *testing.T) {
 			m := &planMaker{planJob: &planJob{s: f.s, by: f.owner.ID}, env: f.env, res: &planResult{}}
 			return m.deploy(ctx, sv, DeploymentSource{}, "create")
 		},
-		"a fork's preview": func() error { return f.s.deployApproved(ctx, sv.ID, f.env.ID, approvedCommit) },
 	}
 	for _, c := range []struct{ name, begin, end, why string }{
 		{"moving", `INSERT INTO deployments (id,service_id,environment_id,status,trigger,config,source) VALUES ('00000000-0000-7000-8000-000000000001',$1,$2,'moving','move','{}','{}')`,
@@ -171,7 +170,18 @@ func TestForkPreviewDeploysOnlyTheApprovedCommit(t *testing.T) {
 	if rec := f.ask(t, http.MethodPost, "/deployments/"+old.ID.String()+"/redeploy?rollback=true", ``); rec.Code != http.StatusCreated || f.newest(t, sv).Source.Commit != otherCommit {
 		t.Errorf("put back: %d %s", rec.Code, rec.Body)
 	}
-	// Any commit of a repository's own branch, as before; the branch's name alone makes no change request.
+	// The approval is the preview's, whatever branch its settings say.
+	for _, branch := range []string{"main", "merge-requests/7/train", otherCommit} {
+		cfg.Source.Branch = branch
+		if err := f.store.UpdateInstanceConfig(t.Context(), sv.ID, f.env.ID, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if code, said := deploy(`{"commit":"` + otherCommit + `"}`); code != http.StatusConflict {
+			t.Errorf("%s in the preview: %d %s", branch, code, said)
+		}
+	}
+	// Elsewhere any commit of a repository's own branch, as before; the branch's name alone makes no change request.
+	f.exec(t, `DELETE FROM previews`)
 	for _, branch := range []string{"main", "pull/7/fix"} {
 		cfg.Source.Branch = branch
 		if err := f.store.UpdateInstanceConfig(t.Context(), sv.ID, f.env.ID, cfg); err != nil {
@@ -187,6 +197,93 @@ func TestForkPreviewDeploysOnlyTheApprovedCommit(t *testing.T) {
 	}
 	if code, said := deploy(`{"commit":"` + otherCommit + `"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("a commit of an image: %d %s", code, said)
+	}
+}
+
+// What a fork's preview is built from is an admin's to change: from its first moment, whichever way the
+// settings come. The rest of its settings is a member's, and so are the other environments.
+func TestForkPreviewKeepsItsSource(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	cfg := model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceRepo, Repo: "acme/shop", Branch: "main", AutoDeploy: true}}
+	from := DeploymentSource{Repo: "acme/shop", Branch: "main", Commit: otherCommit}
+	web, _ := f.deployed(t, NewService{Name: "web", Kind: "app"}, cfg, from)
+	docs := cfg
+	docs.Source.Branch = "docs"
+	site, _ := f.deployed(t, NewService{Name: "site", Kind: "app"}, docs, from)
+	preview := uuid.New()
+	f.exec(t, `INSERT INTO previews (id,project_id,repo,number,head_ref,base_ref,state,head_sha,approved_sha) VALUES ($1,$2,'acme/shop',7,'x','main','fork',$3,$3)`,
+		preview, f.project.ID, approvedCommit)
+	env, err := f.s.createPreview(ctx, f.project, f.env, "acme/shop", changeRequest{Number: 7, HeadRef: "x", BaseRef: "main", DefaultBranch: "main", Fork: true},
+		&forkPin{preview: preview, ref: "refs/pull/7/head"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sv, want := range map[*Service]DeploymentSource{&web: {Repo: "acme/shop", Branch: "refs/pull/7/head", Commit: approvedCommit}, &site: {}} {
+		ds, err := f.store.ListDeployments(ctx, sv.ID, env, 5)
+		if err != nil || len(ds) != 1 || ds[0].Source != want {
+			t.Errorf("%s was made from %+v, %v", sv.Name, ds, err)
+		}
+	}
+
+	token := func(role string) string {
+		full, hash := newToken(tokenPrefix)
+		if _, err := f.store.CreateAPIToken(ctx, f.owner.ID, role, hash, full[:8]); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, `UPDATE api_tokens SET role=$2 WHERE token_hash=$1`, hash, role)
+		return full
+	}
+	member, admin := token("member"), token("admin")
+	ask := func(token, method, path string, body any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		f.mux.ServeHTTP(rec, req)
+		return rec
+	}
+	settings := func(sv Service, env uuid.UUID) model.ServiceConfig {
+		inst, err := f.store.GetInstance(ctx, sv.ID, env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inst.Config
+	}
+	put := func(token string, sv Service, env uuid.UUID, cfg model.ServiceConfig) *httptest.ResponseRecorder {
+		return ask(token, http.MethodPut, "/services/"+sv.ID.String()+"/config?environment="+env.String(), cfg)
+	}
+	for _, sv := range []Service{web, site} {
+		for name, change := range map[string]func(*model.SourceConfig){
+			"another branch":     func(c *model.SourceConfig) { c.Branch = "next" },
+			"a commit as branch": func(c *model.SourceConfig) { c.Branch = otherCommit },
+			"another repository": func(c *model.SourceConfig) { c.Repo = "someone/shop" },
+			"a function of it":   func(c *model.SourceConfig) { c.Type, c.Runtime = model.SourceCode, "node" },
+		} {
+			next := settings(sv, env)
+			change(&next.Source)
+			if rec := put(member, sv, env, next); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "from a fork: only a project admin") {
+				t.Errorf("%s, %s: %d %s", sv.Name, name, rec.Code, rec.Body)
+			}
+		}
+	}
+	sync := envSyncRequest{From: f.env.ID, To: env, Services: []serviceSyncItems{{ServiceID: web.ID, Paths: []string{"source.branch"}}}}
+	if rec := ask(member, http.MethodPost, "/projects/"+f.project.ID.String()+"/environments/sync", sync); rec.Code != http.StatusForbidden {
+		t.Errorf("copied from another environment: %d %s", rec.Code, rec.Body)
+	}
+	other := settings(web, env)
+	other.Deploy.StartCommand, other.Source.RootDir = "npm start", "web"
+	if rec := put(member, web, env, other); rec.Code != http.StatusOK {
+		t.Errorf("other settings: %d %s", rec.Code, rec.Body)
+	}
+	other.Source.Branch = "next"
+	if rec := put(member, web, f.env.ID, other); rec.Code != http.StatusOK {
+		t.Errorf("another environment: %d %s", rec.Code, rec.Body)
+	}
+	if rec := put(admin, web, env, other); rec.Code != http.StatusOK {
+		t.Errorf("an admin: %d %s", rec.Code, rec.Body)
 	}
 }
 

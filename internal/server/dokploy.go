@@ -656,7 +656,7 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 	cs := compose.Service{Name: sp.Name, Slug: model.Slugify(sp.Name), Managed: true, Database: engine, Variables: vars,
 		CPUs: limits.CPUs, MemoryMB: limits.MemoryMB, ShmSizeMB: shm}
 	if len(tpl.Versions) > 0 {
-		cs.Version = importSeries(tpl, d.Image)
+		cs.Version = compose.Series(d.Image, tpl.Versions)
 	}
 	ns, err := p.s.composeService(uuid.Nil, cs)
 	if err != nil {

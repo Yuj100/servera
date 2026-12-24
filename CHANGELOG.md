@@ -33,6 +33,8 @@ How to write an entry:
 
 ### Fixed
 
+- A Redis that comes from a Compose file, Railway or Dokploy no longer gets an older version than it was:
+  `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12.
 - An installation built from source that moved to a published version could make no new databases or
   functions: it went on looking for their images on its own servers. They come from the registry now, the
   edge too, and going back to the version before brings the old settings back.

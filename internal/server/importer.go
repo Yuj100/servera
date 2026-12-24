@@ -535,14 +535,14 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 			if t == "mysql" || t == "mariadb" || t == "mongo" {
 				// The same series as on Railway: a newer one can drop what apps use (MySQL 9
 				// removed MD5() and SHA1()); upgrading later is one checked step.
-				v := importSeries(tpl, rs.Source.Image)
+				v := compose.Series(rs.Source.Image, tpl.Versions)
 				sp.Config.Source.Image = t + ":" + v
 				sp.Becomes = tpl.Name + " " + v
 			}
 			if t == "redis" {
 				// The same series: the copy replicates, and a server loads only what the same or an
 				// older version wrote.
-				v := importSeries(tpl, rs.Source.Image)
+				v := compose.Series(rs.Source.Image, tpl.Versions)
 				sp.Config.Source.Image = redisImage(v)
 				sp.Becomes = tpl.Name + " " + v
 			}
@@ -1259,65 +1259,6 @@ func (m *Migration) record(plan *ImportPlan, res *ImportResult, uid uuid.UUID) {
 		}
 		m.Environments = append(m.Environments, me)
 	}
-}
-
-var pgTag = regexp.MustCompile(`(?:^|-)pg(\d+)`)
-
-// importSeries is the offered version of a database template nearest to an image's tag:
-// the newest of the same major (mysql:8 is 8.4, mariadb:10.6 is 10.11), else the oldest offered
-// for an older major and the newest for a newer one or a tag without a version.
-func importSeries(t Template, image string) string {
-	tag := ""
-	image = strings.SplitN(image, "@", 2)[0] // a digest is not the tag
-	if i := strings.LastIndex(image, ":"); i >= 0 && !strings.Contains(image[i:], "/") {
-		tag = image[i+1:]
-	}
-	if t.Key == "postgres" {
-		// An extension's image says its own version first, if any: pgvector:0.8.0-pg17, timescaledb-ha:pg16.
-		if m := pgTag.FindStringSubmatch(tag); m != nil {
-			tag = m[1]
-		}
-	}
-	major := func(v string) int {
-		if i := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
-			v = v[:i] // 7 of 7-jammy
-		}
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return -1
-		}
-		return n
-	}
-	want := major(tag)
-	if want < 0 {
-		return t.Versions[0]
-	}
-	// The same series (8.12 for 8.12.1), else the newest of the same major: data never moves to
-	// an older server.
-	for _, v := range t.Versions {
-		if tag == v || strings.HasPrefix(tag, v+".") || strings.HasPrefix(tag, v+"-") {
-			return v
-		}
-	}
-	best := ""
-	for _, v := range t.Versions {
-		if major(v) == want && (best == "" || versionBefore(best, v)) {
-			best = v
-		}
-	}
-	if best != "" {
-		return best
-	}
-	// An older series than any offered: the oldest offered that is newer (the smallest step up).
-	for _, v := range t.Versions {
-		if want < major(v) && (best == "" || versionBefore(v, best)) {
-			best = v
-		}
-	}
-	if best != "" {
-		return best
-	}
-	return t.Versions[0]
 }
 
 // railwayFunctionCode is a Railway function's source: a service on Railway's function runtime image

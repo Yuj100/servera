@@ -49,7 +49,7 @@ reaches.
 |---|---|
 | `image` | an image service |
 | `build` | a service without a source: connect it to its repository afterwards (the root directory is the build context) |
-| an official `postgres`, `mysql`, `mariadb`, `redis`/`valkey` or `mongo` image (also `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`) | a managed database of the same major, or the nearest newer one Servera offers |
+| an official `postgres`, `mysql`, `mariadb`, `redis`/`valkey` or `mongo` image (also `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`) | a managed database of the newest version offered of the same major, or of the nearest newer major; without a version in the tag, the newest of all |
 | an S3 server (`minio/minio`, `quay.io/minio/minio`, `bitnami/minio`, `pgsty/silo`, `rustfs/rustfs`) the other services use as one bucket | a [bucket](buckets.md#from-a-compose-file); a `minio/mc` service that creates the bucket is left out |
 | `environment` | variables |
 | `ports` | the first published HTTP port gets a generated domain; a database or other TCP port is offered a TCP proxy |

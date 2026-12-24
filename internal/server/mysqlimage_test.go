@@ -1,12 +1,13 @@
 package server
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/servera-build/servera/internal/catalog"
-
+	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
@@ -57,6 +58,7 @@ func TestMySQLVersionOf(t *testing.T) {
 	}
 }
 
+// What a database of a project from elsewhere becomes: never an older version than it was, where there is one.
 func TestImportSeries(t *testing.T) {
 	my, _ := templateByKey("mysql")
 	ma, _ := templateByKey("mariadb")
@@ -74,14 +76,46 @@ func TestImportSeries(t *testing.T) {
 		{ma, "mariadb:lts", "12.3"}, {ma, "mariadb:13", "12.3"},
 		// Railway's redis:8.2 stays 8.2; a newer series is never moved to an older one.
 		{rd, "redis:8.2", "8.2"}, {rd, "redis:8.12.1-alpine", "8.12"}, {rd, "redis:8", "8.12"}, {rd, "redis:7.2", "8.2"},
-		{rd, "redis", "8.2"},
+		{rd, "redis", "8.12"}, {rd, "redis:latest", "8.12"}, {rd, "redis:alpine", "8.12"}, {rd, "redis:8-alpine", "8.12"}, {rd, "redis:8.2.1-bookworm", "8.2"},
 		{mo, "mongo:8", "8.3"}, {mo, "mongo:8.0.12", "8.0"}, {mo, "mongo:7", "7.0"}, {mo, "mongo:8.2", "8.3"}, {mo, "mongo:4.4", "7.0"}, {mo, "mongo", "9.0"},
 		{mo, "mongo:7-jammy", "7.0"}, {mo, "mongo:8-noble", "8.3"}, {mo, "mongo:latest", "9.0"}, {my, "mysql:8-debian", "8.4"},
 		{pg, "postgres:17-alpine", "17"}, {pg, "postgis/postgis:16-3.4", "16"}, {pg, "pgvector/pgvector:pg16", "16"},
 		{pg, "pgvector/pgvector:0.8.0-pg17", "17"}, {pg, "timescale/timescaledb:2.17.2-pg17", "17"}, {pg, "timescale/timescaledb-ha:pg16", "16"},
+		{pg, "timescale/timescaledb-ha:pg17.2-ts2.17", "17"}, {pg, "timescale/timescaledb:2.17.2", "18"}, {pg, "postgres:12", "16"}, {pg, "postgres:alpine", "18"},
 	} {
-		if got := importSeries(c.t, c.image); got != c.want {
+		if got := compose.Series(c.image, c.t.Versions); got != c.want {
 			t.Errorf("%s: %s, want %s", c.image, got, c.want)
+		}
+	}
+	// Whatever the catalog offers, and in whichever order: each version is itself, and no version is the newest.
+	for _, e := range []string{"postgres", "mysql", "mariadb", "valkey", "redis", "mongo"} {
+		offered := catalog.Offered(e)
+		newest := slices.MaxFunc(offered, func(a, b string) int {
+			if versionBefore(a, b) {
+				return -1
+			}
+			return 1
+		})
+		slices.Reverse(offered)
+		for _, list := range [][]string{catalog.Offered(e), offered} {
+			for _, v := range list {
+				for _, tag := range []string{v, v + "-alpine", v + "@sha256:abc"} {
+					if got := compose.Series(e+":"+tag, list); got != v {
+						t.Errorf("%s:%s of %v: %s", e, tag, list, got)
+					}
+				}
+			}
+			for _, image := range []string{e, e + ":latest", e + ":alpine", e + ":99.1"} {
+				if got := compose.Series(image, list); got != newest {
+					t.Errorf("%s of %v: %s, want %s", image, list, got, newest)
+				}
+			}
+		}
+		// A new database is still of the default, which need not be the newest.
+		tpl, _ := templateByKey(e)
+		cfg, _, err := (&Server{}).instantiate(tpl, "", e, "")
+		if got := compose.ImageVersion(cfg.Source.Image); err != nil || got != catalog.Offered(e)[0] {
+			t.Errorf("a new %s is of %s (%s), want %s: %v", e, got, cfg.Source.Image, catalog.Offered(e)[0], err)
 		}
 	}
 }

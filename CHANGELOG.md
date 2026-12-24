@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **The installer says at the start when port 8080 is taken.** A first server needs that port on the server
+  itself, and the installer found out only after it had installed Docker and downloaded Servera. It now stops
+  before it changes anything and names the program that has the port. In WSL2 on Windows, where a container
+  of Docker Desktop can have it, it says so.
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

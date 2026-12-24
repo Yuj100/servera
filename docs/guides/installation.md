@@ -11,6 +11,8 @@ Servera runs on one Ubuntu server to start with; more can be added later.
   more for chatty services. Builds keep a cache of up to 20 GB, less when the disk runs low
   ([build cache](builds.md#build-cache))
 - Ports 80 and 443 reachable from the internet, root access over SSH
+- Port 8080 free on the server itself: a first server uses it at `127.0.0.1`, and nothing has to reach
+  it from outside
 - A domain is optional: without one the installer gets [a free name](#no-domain-yet-a-free-name)
 
 ## Install
@@ -223,6 +225,7 @@ virtual machine exactly as on a server: firewall, Docker, secrets, the stack wit
 then deploys an app and fetches it over HTTPS, runs the installer again, upgrades with `upgrade.sh`
 and reboots the machine to check that everything comes back on its own.
 `scripts/vm-private-install-test.sh` does the same for a private installation.
+`scripts/install-port-test.sh` (needs Docker) checks what the installer says about port 8080; CI runs it.
 
 ## Upgrading
 

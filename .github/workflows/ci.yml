@@ -95,6 +95,8 @@ jobs:
         run: scripts/check-migrations.sh
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh
+      - name: The installer's check of port 8080
+        run: scripts/install-port-test.sh
       - name: Validate production compose files
         run: |
           printf 'SERVERA_DB_PASSWORD=x\nSERVERA_SECRET_KEY=x\nSERVERA_NODE_TOKEN=x\nSERVERA_BASE_DOMAIN=a.example.com\nSERVERA_PANEL_DOMAIN=p.example.com\nSERVERA_SERVER_URL=wss://p.example.com/api/agent/connect\nSERVERA_SERVER_IMAGE=s:1\nSERVERA_AGENT_IMAGE=a:1\nSERVERA_MESH_ENDPOINT=192.0.2.1:51820\nSERVERA_STORAGE_RPC_SECRET=x\nSERVERA_STORAGE_ADMIN_TOKEN=x\n' > /tmp/env

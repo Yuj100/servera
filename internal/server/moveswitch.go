@@ -262,7 +262,10 @@ func (s *Server) moveBackToken(env uuid.UUID, co *Cutover) string {
 // moveBackEnv is the environment that a moveBackToken names, uuid.Nil in any other token.
 func moveBackEnv(token string) uuid.UUID {
 	id, _, _ := strings.Cut(strings.TrimPrefix(token, "svm_"), "_")
-	env, _ := uuid.Parse(id)
+	env, err := uuid.Parse(id)
+	if err != nil {
+		return uuid.Nil // of a random token whose first "_" comes after 32 letters, it returns what it read
+	}
 	return env
 }
 

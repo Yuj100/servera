@@ -576,6 +576,19 @@ func TestSayThereNamesWhatIsStillStopped(t *testing.T) {
 	}
 }
 
+// The random token of a script names no environment, also where it looks a little like one that does.
+func TestMoveBackTokenIsNoOther(t *testing.T) {
+	t.Parallel()
+	if env := uuid.New(); moveBackEnv("svm_"+env.String()+"_ab12") != env {
+		t.Error("it does not say its environment")
+	}
+	for _, token := range []string{"", "svm_", "svm_" + strings.Repeat("f1Zx", 8) + "_0123456789", "svm_" + strings.Repeat("Q", 43)} {
+		if env := moveBackEnv(token); env != uuid.Nil {
+			t.Errorf("%s names %s", token, env)
+		}
+	}
+}
+
 // Dokploy may take a while to answer what Move Back asks of it: a switch that began meanwhile goes on.
 func TestMoveBackLeavesANewSwitch(t *testing.T) {
 	t.Parallel()

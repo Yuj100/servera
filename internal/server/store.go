@@ -2406,7 +2406,9 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 		AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(coalesce(p.previews->'seeds', '[]'::jsonb)) sd
 			WHERE p.deleted_at IS NULL AND sd->>'backupId' = b.id::text)
 		AND (
-			b.created_at < now() - make_interval(days => coalesce((si.config->'backup'->>'retentionDays')::int, 14))
+			-- Whatever was saved, one service's setting never ends the query for all: one that is no number of
+			-- days is the default.
+			b.created_at < now() - make_interval(days => coalesce(nullif(least(greatest((si.config->'backup'->>'retentionDays')::numeric, 0), $1), 0)::int, 14))
 			-- More than one a day (hourly, every 6 hours): all of the last 48 hours stay, then the
 			-- newest of each day (UTC).
 			OR (b.status = 'succeeded' AND b.created_at < now() - interval '48 hours' AND EXISTS (
@@ -2419,7 +2421,7 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
 				AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.status = 'succeeded' AND n.created_at > b.created_at
 				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
-					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
+					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`, model.MaxRetentionDays)
 	if err != nil {
 		return nil, err
 	}

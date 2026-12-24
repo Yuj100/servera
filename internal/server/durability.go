@@ -302,7 +302,7 @@ func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uu
 func (s *Server) pruneBackups(ctx context.Context) {
 	expired, err := s.store.ExpiredBackups(ctx)
 	if err != nil {
-		return
+		s.log.Error("prune backups", "err", err)
 	}
 	target, _ := s.backupTarget(ctx)
 	for _, b := range expired {

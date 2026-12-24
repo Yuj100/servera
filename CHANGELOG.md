@@ -81,6 +81,10 @@ Thank you!
   which happens in the Ubuntu of WSL2. The next build starts it now. Reported by @Yuj100.
 - When an update brings a new edge, its image is there before the old one stops. Up to now public requests
   were refused for as long as it was fetched.
+- **The installer says at the start when port 8080 is taken.** A first server needs that port on the server
+  itself, and the installer found out only after it had installed Docker and downloaded Servera. It now stops
+  before it changes anything and names the program that has the port. In WSL2 on Windows, where a container
+  of Docker Desktop can have it, it says so.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 

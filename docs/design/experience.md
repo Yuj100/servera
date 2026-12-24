@@ -182,7 +182,9 @@ stopped one is faint. A map names all of its services, or, where one name has no
 stand alone. Pointing at a service
 names it and its state; pressing it goes straight to that service. A finger opens the project, and the
 keyboard goes from project to project, not through their services. A project's own picture shows beside its name;
-without one there is none, since the same mark on every card says nothing.
+without one there is none, since the same mark on every card says nothing. A right-click on a card,
+or a finger held on it, offers what can be done: open it, here or in a new tab, star it, go to its
+settings and, for an owner, delete it.
 
 Starred projects stand first, then the ones that changed last. They keep their places while one looks:
 the order is made new when one comes back. One or two stand in the middle of the

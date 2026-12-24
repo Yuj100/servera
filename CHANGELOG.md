@@ -21,6 +21,8 @@ How to write an entry:
   (`mongo({ version: "8.0" })` in config as code). Settings → Version offers the newer releases an
   existing one can move to. The deploy backs it up first, and you can go back until you press **Finish…**
   ([guide](docs/guides/databases.md#mongodb-versions)).
+- **A menu for each project.** A right-click on a project's card, or a finger held on it, opens the project, here
+  or in a new tab, adds it to the favorites or goes to its settings, and its owner can delete it.
 
 ### Changed
 

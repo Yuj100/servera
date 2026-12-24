@@ -20,7 +20,7 @@ func configured(t *testing.T, services string, volumes map[string]string) *[]str
 		case strings.HasSuffix(path, "/canvas"):
 			return http.StatusOK, `{"services":[` + services + `]}`
 		case path == "/templates":
-			return http.StatusOK, `[{"key":"postgres","mountPath":"/var/lib/postgresql"},{"key":"valkey","mountPath":"/data"}]`
+			return http.StatusOK, `[{"key":"postgres","mountPath":"/var/lib/postgresql"},{"key":"valkey","mountPath":"/data"},{"key":"redis","mountPath":"/data"}]`
 		case strings.HasSuffix(path, "/tcp-proxies") && method == http.MethodGet:
 			return http.StatusOK, `[]`
 		case method == http.MethodPost && path == "/projects/p1/services":
@@ -72,6 +72,15 @@ func TestTheGuidesConfigApplies(t *testing.T) {
 	for _, id := range []string{"new1", "new2"} { // Postgres and api
 		if !strings.Contains(strings.Join(*sent, ", "), "POST /services/"+id+"/deployments") {
 			t.Errorf("%s was not deployed: %q", id, *sent)
+		}
+	}
+}
+
+// A pulled Redis names its template "redis", which add -d takes for Valkey.
+func TestConfigMakesTheDatabaseItNames(t *testing.T) {
+	for file, want := range map[string]string{"redis": "redis", "valkey": "valkey", "postgresql": "postgres"} {
+		if got := fileTemplate(file); got != want {
+			t.Errorf("template %q makes %q, not %q", file, got, want)
 		}
 	}
 }

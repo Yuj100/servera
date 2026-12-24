@@ -18,7 +18,7 @@ How to write an entry:
 ### Security
 
 Update soon if you run previews of pull requests from forks, if people you do not fully trust are members
-of a project, or if people sign in through an identity provider. Reported by Ömer Şeran (@omersrnone).
+of a project, or if people sign in through an identity provider. Reported by @omersrnone.
 Thank you!
 
 - **A preview of a fork's pull request builds the commit an admin approved.** Only an admin can change the
@@ -53,6 +53,7 @@ Thank you!
   old image again, and the next plan showed nothing to do. The plan says how each service is deployed.
 - `servera config apply` no longer deploys a service again for an empty value in the file, such as
   `"rootDir": ""`, that changes nothing. When the server refuses a deployment, it says why.
+- `servera config apply` makes a Redis where the file names one. It made a Valkey.
 - An installation built from source that moved to a published version could make no new databases or
   functions: it went on looking for their images on its own servers. They come from the registry now, the
   edge too, and going back to the version before brings the old settings back.

@@ -259,6 +259,15 @@ func diffKeys(prefix string, a, b any, out *[]string) {
 	}
 }
 
+// fileTemplate is the template a file names. Its "redis" is Redis itself, as pull writes it: only where a
+// person asks for a database by its name (templateKey) does that mean Valkey.
+func fileTemplate(name string) string {
+	if strings.EqualFold(name, "redis") {
+		return "redis"
+	}
+	return templateKey(name)
+}
+
 // normalize round-trips a value through JSON so maps from the file and the API compare equal.
 func normalize(v any) any {
 	raw, _ := json.Marshal(v)
@@ -302,7 +311,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 			body := map[string]any{"name": name, "deploy": false}
 			detail := "empty service"
 			if want.Template != "" {
-				body["template"], detail = templateKey(want.Template), "template "+want.Template
+				body["template"], detail = fileTemplate(want.Template), "template "+want.Template
 				if want.Version != "" {
 					body["version"], detail = want.Version, detail+" "+want.Version
 				}
@@ -332,7 +341,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 					return nil, err
 				}
 				for _, t := range templates {
-					if t.Key == templateKey(want.Template) {
+					if t.Key == fileTemplate(want.Template) {
 						cur.volumes = []string{t.MountPath}
 					}
 				}

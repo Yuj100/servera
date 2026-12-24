@@ -13,7 +13,7 @@ import (
 	"github.com/servera-build/servera/internal/words"
 )
 
-// Tables that disappeared from a Postgres database, and the way back (ADR 0107).
+// Tables that disappeared from a database, and the way back (ADR 0107, 0125).
 
 type dataLoss struct {
 	ID         string    `json:"id"`
@@ -109,14 +109,14 @@ func (t *target) unwatched(ctx context.Context) string {
 		return ""
 	}
 	var r struct {
-		PITR      bool           `json:"pitr"`
-		Archiving *bool          `json:"archiving"`
-		Binlog    map[string]any `json:"binlog"` // MySQL's
+		PITR      bool                    `json:"pitr"`
+		Archiving *bool                   `json:"archiving"`
+		Binlog    *struct{ Enabled bool } `json:"binlog"` // MySQL's
 	}
-	if err := t.client.Do(ctx, http.MethodGet, "/services/"+t.service.Service.ID+"/recovery"+t.envQ(), nil, &r); err != nil || r.PITR && r.Binlog == nil && (r.Archiving == nil || *r.Archiving) {
+	if err := t.client.Do(ctx, http.MethodGet, "/services/"+t.service.Service.ID+"/recovery"+t.envQ(), nil, &r); err != nil || r.Binlog != nil && r.Binlog.Enabled || r.PITR && r.Binlog == nil && (r.Archiving == nil || *r.Archiving) {
 		return ""
 	}
-	return "Servera does not watch the tables of " + t.service.Service.Name + ": only those of Postgres databases with point-in-time recovery"
+	return "Servera does not watch the tables of " + t.service.Service.Name + ": only those of Postgres, MySQL and MariaDB databases with point-in-time recovery"
 }
 
 // missing: nobody has dealt with it yet.
@@ -174,7 +174,7 @@ func (t *target) followLoss(ctx context.Context, l dataLoss, done func(dataLoss)
 }
 
 func dbCmd() *cobra.Command {
-	c := &cobra.Command{Use: "db", Short: "Find tables that disappeared from a Postgres database, and open them again"}
+	c := &cobra.Command{Use: "db", Short: "Find tables that disappeared from a Postgres, MySQL or MariaDB database, and open them again"}
 	c.AddCommand(dbMissingCmd(), dbReopenCmd(), dbBringBackCmd())
 	return c
 }
@@ -343,7 +343,7 @@ func printBackPlan(l dataLoss, plan backPlan) {
 	rows := [][]string{{"TABLE", "WHAT", ""}}
 	for _, t := range plan.Tables {
 		name := t.Name
-		if t.Schema != "public" {
+		if t.Schema != "public" && t.Schema != "" { // MySQL has none
 			name = t.Schema + "." + name
 		}
 		rows = append(rows, []string{name, what[t.Action], t.Why})

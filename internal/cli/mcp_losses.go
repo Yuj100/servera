@@ -15,7 +15,7 @@ func registerLossTools(s *mcp.Server) {
 		return resolve(ctx, in.flags(), in.Service != "")
 	}
 
-	tool(s, "list-missing-tables", "Tables that disappeared from Postgres databases, or were emptied, in the last 30 days: which, about how many rows, when (to the second when exact is true), what else happened then, until when they can be opened again, and what became of each. Look here first when an app says that a relation does not exist, or when a table is suddenly empty.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "list-missing-tables", "Tables that disappeared from Postgres, MySQL and MariaDB databases, or were emptied, in the last 30 days: which, about how many rows, when (to the second when exact is true), what else happened then, until when they can be opened again, and what became of each. Look here first when an app says that a relation or table does not exist, or when a table is suddenly empty.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := at(ctx, in)
 		if err != nil {
 			return nil, err

@@ -7,6 +7,9 @@ import type { BackPlan, DataLoss } from '@/lib/types'
 /** What the server says, with its full stop. */
 const whole = (text = '') => text.replace(/[^.!?…]$/, '$&.')
 
+/** Whether Servera notices that tables of such a database disappear (MariaDB's engine is mysql too). */
+export const losesTables = (engine?: string) => engine === 'postgres' || engine === 'mysql'
+
 export type Step = 'reopen' | 'back'
 
 export interface LossRow {
@@ -62,7 +65,7 @@ export function lossRow(l: DataLoss, now?: number, elsewhere = false): LossRow {
 
 /** "users", "audit.entries"; with the database's name where there is more than one. */
 export function tableName(t: BackPlan['tables'][number], plan: BackPlan): string {
-  const name = t.schema === 'public' ? t.name : `${t.schema}.${t.name}`
+  const name = t.schema === 'public' || !t.schema ? t.name : `${t.schema}.${t.name}`
   return new Set(plan.tables.map((x) => x.database)).size > 1 ? `${t.database}: ${name}` : name
 }
 
@@ -75,8 +78,11 @@ export function planWords(plan: BackPlan, service: string): string {
   const all = [made > 0 && `${pluralize(made, 'table')} ${made === 1 ? 'is' : 'are'} created again`, filled > 0 && `${made > 0 ? filled : pluralize(filled, 'empty table')} ${filled === 1 ? 'is' : 'are'} filled`].filter(Boolean).join(' and ')
   // A key to or from a table that stayed is checked against its rows, which must not change meanwhile.
   const keys = plan.others.some((o) => o.kind === 'foreign key')
+  // MySQL, which has no schemas, cannot take the making of a table back: they come first, at once, and the rows after.
+  const inTwo = made > 0 && filled > 0 && plan.tables.some((t) => !t.schema)
+  const how = inTwo ? 'Those that are gone come back first, all or none, and the empty ones are filled right after' : 'It is all or nothing'
   return [
-    `${all || 'What belongs to them is made again'}, with everything ${made + filled === 1 ? 'it' : 'they'} held then. It is all or nothing${keys ? '' : `, and nothing else in ${service} changes`}.`,
+    `${all || 'What belongs to them is made again'}, with everything ${made + filled === 1 ? 'it' : 'they'} held then. ${how}${keys ? '' : `, and nothing else in ${service} changes`}.`,
     keys && `${made + filled === 1 ? 'Its' : 'Their'} foreign keys to and from other tables come back too, and writes to those wait until it is done.`,
     filled > 0 && `Writes to ${filled === 1 ? 'the table that is' : 'the tables that are'} filled wait until it is done.`,
   ]

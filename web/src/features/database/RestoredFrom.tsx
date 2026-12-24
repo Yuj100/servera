@@ -12,7 +12,7 @@ import { serves } from '@/lib/status'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { sinceThen } from '../backups/words'
 import type { ServiceContext } from '../service/ServicePage'
-import { backIn, endedByCopy, lossOfCopy } from './losses'
+import { backIn, endedByCopy, losesTables, lossOfCopy } from './losses'
 import { Loss } from './LostTables'
 import { usersOf } from './restored'
 
@@ -43,8 +43,8 @@ function Users({ ctx }: { ctx: ServiceContext }) {
   // Whether they were pointed here is among the changes that wait, by the names of the variables.
   const mayWait = !!canvas?.services.some((s) => pendingChanges(s).variables && canvas.connections.some((c) => c.from === s.service.id && c.to === id))
   const changes = useEnvironmentChanges(projectId, environment.id, mayWait)
-  const postgres = node.service.database?.engine === 'postgres'
-  const { data: losses } = useLosses(projectId, environment.id, postgres)
+  const watched = losesTables(node.service.database?.engine)
+  const { data: losses } = useLosses(projectId, environment.id, watched)
   const navigate = useNavigate()
   const admin = useIsProjectAdmin(projectId)
   const [deleting, setDeleting] = useState(false)
@@ -55,7 +55,7 @@ function Users({ ctx }: { ctx: ServiceContext }) {
   })
   const deploy = useDeployChanges(projectId, environment.id)
   // What it is for is not known without them; LostTables says when they cannot be read.
-  if (!canvas || !restoredFrom || (postgres && !losses)) return null
+  if (!canvas || !restoredFrom || (watched && !losses)) return null
   const { other, using, waiting } = usersOf(canvas, id, restoredFrom, mayWait ? changes.data?.services : undefined)
   const names = (of: typeof using) => `${who(of.map((s) => s.name))} ${of.length === 1 ? 'uses' : 'use'}`
   // Until the deployment started here is live they still use the other.

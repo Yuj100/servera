@@ -22,7 +22,7 @@ import { lossRow, openLosses, planWords, tableName } from './losses'
 import { useLossNews } from './useLossNews'
 
 /**
- * On a Postgres database whose tables disappeared: one line that says so, with the way back
+ * On a database whose tables disappeared: one line that says so, with the way back
  * (ADR 0107). First they are opened in a copy, then brought back from it.
  */
 export function LostTables({ ctx }: { ctx: ServiceContext }) {

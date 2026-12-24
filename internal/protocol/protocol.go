@@ -1177,6 +1177,9 @@ type RestoreRequest struct {
 	SHA256    string            `json:"sha256"`
 	// Offsite is used when the local file is missing (e.g. the node was replaced).
 	Offsite *OffsiteRef `json:"offsite,omitempty"`
+	// KeepAccounts leaves the database's own accounts as they are: the backup is another
+	// environment's, and its accounts have other passwords. An older agent ignores it.
+	KeepAccounts bool `json:"keepAccounts,omitempty"`
 }
 
 // RestoreDrillRequest restores a backup into a throwaway container of the same image.

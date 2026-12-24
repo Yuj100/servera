@@ -188,6 +188,15 @@ as `root` with the password the import carried over:
 The copy goes MySQL to MySQL and MariaDB to MariaDB, as the import maps them; a newer release on the
 Servera side (Railway's `mysql:8` to MySQL 9.7) is fine, as the copy is logical.
 
+### MongoDB
+
+A MongoDB copy takes every database the source's user can read. A collection that is here already is
+replaced by the source's; others stay. The source's accounts and roles come along with their
+passwords, so apps that sign in with an account of their own keep working. The exception is the account
+with the name of this database's own (`MONGO_INITDB_ROOT_USERNAME`): it keeps the password in its
+variables. A source user that may not read the accounts, as with one database only, brings the data
+alone.
+
 Volume files of non-database services still have to be copied by hand (for example
 `railway ssh` + `tar`), an automated volume copy is planned.
 

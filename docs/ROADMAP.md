@@ -57,8 +57,8 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
   on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
   database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); the protocol's
-  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again on the code
-  that takes over on slow links
+  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again, on
+  v0.1.0-rc.52
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -122,7 +122,7 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),
-  [guide](guides/project-templates.md)); ○ in the iPhone and Mac apps
+  [guide](guides/project-templates.md)), also in the iPhone and Mac apps
 - ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
   ([guide](guides/databases.md#mongodb-versions))
 - ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))

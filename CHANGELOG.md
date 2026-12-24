@@ -22,6 +22,19 @@ How to write an entry:
   right before, and **Bring Them Back…** copies them into the live database. It works by itself where
   point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
   [Guide](docs/guides/lost-tables.md)
+- **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
+  SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
+  providers you choose. It asks for a generated password from the first minute.
+
+### Fixed
+
+- An installation built from source that moved to a published version could make no new databases or
+  functions: it went on looking for their images on its own servers. They come from the registry now, the
+  edge too, and going back to the version before brings the old settings back.
+- When an update brings a new edge, its image is there before the old one stops. Up to now public requests
+  were refused for as long as it was fetched.
+- **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
+  local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 
 ## v0.1.0-rc.52 (2026-12-24)
 

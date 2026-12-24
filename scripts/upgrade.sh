@@ -100,8 +100,25 @@ env_get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 # repository moved to the servera-build organization (ADR 0074) at the organization's registry:
 # new databases, functions and the edge would otherwise look there for versions that exist only
 # in the new one. Containers that run keep the image they were made with; the old images stay.
+#
+# An installation built from source names images its servers built (servera/postgres:…). Moved to a
+# published version it has none of that version's, and nothing builds them any more: they come from the
+# registry then too, the edge as the new stack file names it.
 move_registry() {
-  local k v
+  local k v from=""
+  case $NEW_AGENT in
+    local/*) ;; # copied to a witness, which runs none of them
+    */servera-agent[:@]*) from=${NEW_AGENT%-agent[:@]*} ;;
+  esac
+  if [ -n "$from" ]; then
+    for k in SERVERA_POSTGRES_IMAGE SERVERA_FUNCTION_IMAGE SERVERA_EDGE_IMAGE; do
+      case $(env_get "$k" | tr -d "\"'") in
+        servera/postgres:*) env_set "$k" "'$from-postgres:<major>-<version>'" ;;
+        servera/function-*) env_set "$k" "'$from-function-<runtime>:<version>'" ;;
+        servera/edge:*) env_unset "$k" ;;
+      esac
+    done
+  fi
   for k in SERVERA_POSTGRES_IMAGE SERVERA_FUNCTION_IMAGE SERVERA_EDGE_IMAGE; do
     v=$(env_get "$k")
     case $v in
@@ -119,6 +136,15 @@ env_set() { # key value
   else
     echo "$1=$2" >>"$ENV_FILE"
   fi
+}
+env_unset() { # key…: without them, the file keeps its place and its rights
+  local tmp k
+  tmp=$(mktemp "$ENV_FILE.XXXXXX")
+  cat "$ENV_FILE" >"$tmp"
+  for k in "$@"; do sed -i.old "/^$k=/d" "$tmp"; done
+  rm -f "$tmp.old"
+  chmod --reference="$ENV_FILE" "$tmp" 2>/dev/null || chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
 }
 image_version() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null || true; }
 
@@ -146,6 +172,12 @@ trap on_exit EXIT
 
 OLD_SERVER=$(env_get SERVERA_SERVER_IMAGE)
 OLD_AGENT=$(env_get SERVERA_AGENT_IMAGE)
+OLD_IMAGES=$(grep -E '^SERVERA_(POSTGRES|FUNCTION|EDGE)_IMAGE=' "$ENV_FILE" || true)
+# restore_images puts back the settings that move_registry changed.
+restore_images() {
+  env_unset SERVERA_POSTGRES_IMAGE SERVERA_FUNCTION_IMAGE SERVERA_EDGE_IMAGE
+  [ -z "$OLD_IMAGES" ] || printf '%s\n' "$OLD_IMAGES" >>"$ENV_FILE"
+}
 
 # ---- 1. version and images ---------------------------------------------------------------------
 
@@ -334,7 +366,9 @@ announce_edge() {
     # The environment networks it is on go with it: the new container starts on servera-system
     # alone and reaches no workload until the agent joins it to them again, which during an
     # upgrade waits for the new control plane (7 s without an answer, measured on staging).
+    # Its image is there before the old one stops: nothing answers for as long as it is fetched.
     local nets
+    compose pull -q --policy missing servera-edge >/dev/null 2>&1 || true
     nets=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' servera-edge 2>/dev/null | tr ' ' '\n' | grep '^servera-env-' || true)
     docker stop -t 1 servera-edge >/dev/null 2>&1 || true
     up --no-deps servera-edge
@@ -423,6 +457,7 @@ roll_back() {
   set +e
   if [ "$AGENT_ONLY" -eq 1 ]; then
     restore_stack
+    restore_images
     env_set SERVERA_AGENT_IMAGE "$OLD_AGENT"
     up --remove-orphans
     return
@@ -445,6 +480,7 @@ roll_back() {
     fi
   fi
   restore_stack
+  restore_images
   env_set SERVERA_SERVER_IMAGE "$OLD_SERVER"
   env_set SERVERA_AGENT_IMAGE "$OLD_AGENT"
   local at

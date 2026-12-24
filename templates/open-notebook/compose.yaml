@@ -1,0 +1,79 @@
+# Open Notebook with its SurrealDB. A Servera template (templates/README.md); `docker compose up`
+# runs it too (set the variables without a default, and API_URL to http://localhost:8502).
+# There is one password and no accounts: sign in with the generated OPEN_NOTEBOOK_PASSWORD, then add
+# a model provider's key under Manage → Models.
+x-servera:
+  name: Open Notebook
+  description: A research notebook in the style of NotebookLM that summarizes your sources, chats with them and makes podcasts of them, on the model providers you choose.
+  category: AI
+  website: https://www.open-notebook.ai
+  license: MIT
+  signIn: { passwordVariable: OPEN_NOTEBOOK_PASSWORD }
+  icon: { full: true }
+
+services:
+  open-notebook:
+    image: lfnovo/open_notebook:1.16.0
+    x-servera: { name: Open Notebook }
+    # The UI. It passes /api on to the API, which listens on 5055 in the same container.
+    ports: ["8502:8502"]
+    environment:
+      # Where the browser finds the API. Without it the UI looks on port 5055 of its domain.
+      API_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      OPEN_NOTEBOOK_PASSWORD: ${OPEN_NOTEBOOK_PASSWORD}
+      # Encrypts the providers' keys in the database. With another value they cannot be read again.
+      OPEN_NOTEBOOK_ENCRYPTION_KEY: ${OPEN_NOTEBOOK_ENCRYPTION_KEY}
+      SURREAL_URL: ws://surrealdb:8000/rpc
+      # Open Notebook can only sign in as a root user.
+      SURREAL_USER: root
+      SURREAL_PASSWORD: ${SURREAL_PASSWORD}
+      SURREAL_NAMESPACE: open_notebook
+      SURREAL_DATABASE: open_notebook
+      # Otherwise the worker prints its variables, SURREAL_PASSWORD too, to the log when it cannot
+      # reach the database.
+      TYPER_STANDARD_TRACEBACK: "1"
+    # Without a password it is open to everyone, provider keys included, so it does not start then.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$OPEN_NOTEBOOK_PASSWORD" ]; then
+          echo "OPEN_NOTEBOOK_PASSWORD is empty: without it anyone could use this notebook" >&2
+          exit 1
+        fi
+        # Without the database the UI would open after a while all the same, with nothing behind it.
+        health="http$${SURREAL_URL#ws}"
+        health="$${health%/rpc}/health"
+        tries=0
+        until curl -sf -m 2 -o /dev/null "$$health"; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then
+            echo "SurrealDB does not answer at $$health" >&2
+            exit 1
+          fi
+          sleep 2
+        done
+        exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
+    volumes:
+      # Uploaded files, podcasts and the state of running chats.
+      - data:/app/data
+    depends_on: [surrealdb]
+
+  surrealdb:
+    # Open Notebook runs on SurrealDB 2 only, which is under the Business Source License 1.1. The
+    # same release without -dev has no shell, which a start command needs, and its user cannot write
+    # to a new volume.
+    image: surrealdb/surrealdb:v2.7.0-dev
+    x-servera: { name: SurrealDB }
+    command: ["start"]
+    environment:
+      SURREAL_PATH: rocksdb:/data/open_notebook.db
+      # Read only while the database has no root user.
+      SURREAL_USER: root
+      SURREAL_PASS: ${SURREAL_PASSWORD}
+    volumes:
+      - surrealdb:/data
+
+volumes:
+  data:
+  surrealdb:

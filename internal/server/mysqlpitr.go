@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -73,8 +74,20 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 	}
 }
 
+// binlogTurns has a channel for each database, which holds whoever copies its log. The minute's round, the
+// table census and a restore all do, and two at once would be at the same file.
+var binlogTurns sync.Map
+
 // shipBinlogsOf ships one database's log; flush rotates it first whatever its size.
 func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, container string, target *offsite.Target, flush bool) (bool, error) {
+	turns, _ := binlogTurns.LoadOrStore(binlogArchive(svc, env), make(chan struct{}, 1))
+	turn := turns.(chan struct{})
+	select {
+	case turn <- struct{}{}:
+		defer func() { <-turn }()
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 	var last string
 	var fresh int64
 	_ = s.store.db.QueryRow(ctx, `SELECT last_file, fresh_size FROM binlog_shipping WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&last, &fresh)

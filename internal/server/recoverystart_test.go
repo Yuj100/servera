@@ -1,11 +1,17 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 func TestWindowStart(t *testing.T) {
@@ -143,5 +149,45 @@ func TestBinlogStaysOnWhenCopyingFails(t *testing.T) {
 		if r := s.mysqlRecovery(ctx, svc, env); r.Enabled != on || r.Error == "" {
 			t.Fatalf("was on: %v, now %+v", on, r)
 		}
+	}
+}
+
+// The minute's round and the table census begin at the same moment: two that copy the same file fail, and
+// a loss would be missed.
+func TestBinlogIsCopiedOnceAtATime(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	var mu sync.Mutex
+	var asked []string
+	copying := false
+	fakeAgent(t, f.s, *f.deployment.NodeID, func(_ string, payload json.RawMessage) (any, error) {
+		var req protocol.BinlogShipRequest
+		if err := json.Unmarshal(payload, &req); err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		busy, n := copying, len(asked)+1
+		copying, asked = true, append(asked, req.LastFile)
+		mu.Unlock()
+		if busy {
+			return protocol.BinlogShipResult{Enabled: true, Error: "file exists"}, nil
+		}
+		time.Sleep(50 * time.Millisecond)
+		mu.Lock()
+		copying = false
+		mu.Unlock()
+		return protocol.BinlogShipResult{Enabled: true, Files: []protocol.BinlogFile{{Name: fmt.Sprintf("binlog.%06d", n)}}}, nil
+	})
+	var all sync.WaitGroup
+	for range 3 {
+		all.Go(func() {
+			if _, err := f.s.shipBinlogsOf(t.Context(), f.service.ID, f.env.ID, *f.deployment.NodeID, "db", nil, true); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if want := []string{"", "binlog.000001", "binlog.000002"}; !slices.Equal(asked, want) {
+		t.Errorf("each goes on where the one before it ended: %q", asked)
 	}
 }

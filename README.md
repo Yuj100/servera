@@ -63,7 +63,9 @@ make test    # unit tests
 | [`scripts`](scripts) | The installer, the upgrade and the end-to-end tests |
 | [`docs`](docs) | The guides, the [decisions](docs/adr/README.md), the [security model](docs/architecture/security.md), the [roadmap](docs/ROADMAP.md) |
 
-The iPhone and Mac apps are in [servera-build/ios](https://github.com/servera-build/ios).
+The iPhone and Mac apps are in [servera-build/ios](https://github.com/servera-build/ios), the Android app
+is in [servera-build/android](https://github.com/servera-build/android), and one for Windows begins in
+[servera-build/windows](https://github.com/servera-build/windows). The last two are not released yet.
 
 Before a change, read [CONTRIBUTING.md](CONTRIBUTING.md), and for anything on screen
 [the experience design](docs/design/experience.md). Please report a vulnerability in private, as

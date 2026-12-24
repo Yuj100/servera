@@ -135,6 +135,9 @@ Wanted, not held to 1.0, and in none of the milestones below:
 One App Store app for every installation ([ADR 0075](adr/0075-iphone-app-and-push-relay.md)),
 in `servera-build/ios`.
 
+- 🚧 Android phones and tablets, in [servera-build/android](https://github.com/servera-build/android)
+- ○ Windows, in [servera-build/windows](https://github.com/servera-build/windows): the guide for porting the Mac
+  app is there, the app is not begun
 - ✅ Pairing by QR code from the dashboard, device tokens listed and revoked with sessions
   ([guide](guides/phones.md))
 - ✅ Push relay ([servera-build/push](https://github.com/servera-build/push)): notifications sealed for the phone with HPKE, push grants

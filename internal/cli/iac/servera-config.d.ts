@@ -113,7 +113,7 @@ declare module "servera/config" {
     variables?: Record<string, VariableValue>;
     /** "generated", a hostname, or a Domain. */
     domains?: Array<"generated" | string | Domain>;
-    /** Mount paths of persistent volumes. Volumes are never deleted by `config apply`. */
+    /** Mount path of the persistent volume. `config apply` adds one to a service without any, and never adds a second, moves or deletes one. */
     volumes?: string[];
     /** Application ports to expose on public TCP ports. */
     tcpProxies?: number[];

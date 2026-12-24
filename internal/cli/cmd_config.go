@@ -211,9 +211,12 @@ func normalize(v any) any {
 	return out
 }
 
-func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacAction {
+// plan is what turns the live environment into the file. What the file asks for and no apply can do is an
+// error here, before anything is changed.
+func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacAction, error) {
 	tg := live.tg
 	var actions []iacAction
+	var never []error
 	names := make([]string, 0, len(doc.Services))
 	for n := range doc.Services {
 		names = append(names, n)
@@ -266,6 +269,18 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 				return nil
 			}})
 			cur = &liveService{name: name, config: map[string]any{}, variables: map[string]string{}}
+			if want.Template != "" && len(want.Volumes) > 0 {
+				// The template makes the service with its volume.
+				var templates []struct{ Key, MountPath string }
+				if err := tg.client.Do(ctx, http.MethodGet, "/templates", nil, &templates); err != nil {
+					return nil, err
+				}
+				for _, t := range templates {
+					if t.Key == templateKey(want.Template) {
+						cur.volumes = []string{t.MountPath}
+					}
+				}
+			}
 		}
 
 		// Configuration: the file is a merge patch over the live configuration.
@@ -347,18 +362,23 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 			}
 		}
 
-		// Volumes are only ever added.
+		// Volumes are only ever added, and only to a service without one.
+		var missing []string
 		for _, mnt := range want.Volumes {
-			found := false
-			for _, v := range cur.volumes {
-				found = found || v == mnt
+			if !slices.Contains(cur.volumes, mnt) && !slices.Contains(missing, mnt) {
+				missing = append(missing, mnt)
 			}
-			if !found {
-				m := mnt
-				actions = append(actions, iacAction{Service: name, Kind: "add-volume", Detail: m, deploy: true, apply: func(ctx context.Context) error {
-					return tg.client.Do(ctx, http.MethodPost, "/services/"+svcID()+"/volumes"+tg.envQ(), map[string]string{"mountPath": m}, nil)
-				}})
-			}
+		}
+		switch {
+		case len(missing) == 0:
+		case len(cur.volumes) > 0:
+			never = append(never, fmt.Errorf("%s: its volume is at %s, and apply neither moves it nor adds another: take %s out of its volumes", name, strings.Join(cur.volumes, ", "), strings.Join(missing, ", ")))
+		case len(missing) > 1:
+			never = append(never, fmt.Errorf("%s: apply gives a service one volume, and the file lists %s: keep one of them", name, strings.Join(missing, ", ")))
+		default:
+			actions = append(actions, iacAction{Service: name, Kind: "add-volume", Detail: missing[0], deploy: true, apply: func(ctx context.Context) error {
+				return tg.client.Do(ctx, http.MethodPost, "/services/"+svcID()+"/volumes"+tg.envQ(), map[string]string{"mountPath": missing[0]}, nil)
+			}})
 		}
 
 		// TCP proxies.
@@ -387,7 +407,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 			}
 		}
 	}
-	return actions
+	return actions, errors.Join(never...)
 }
 
 // sourceDetail is what a plan says a new service comes from.
@@ -609,7 +629,10 @@ func configCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		actions := plan(cmd.Context(), live, doc, prune)
+		actions, err := plan(cmd.Context(), live, doc, prune)
+		if err != nil {
+			return err
+		}
 		if asJSON {
 			return printJSON(actions)
 		}
@@ -634,7 +657,10 @@ func configCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		actions := plan(ctx, live, doc, prune)
+		actions, err := plan(ctx, live, doc, prune)
+		if err != nil {
+			return err
+		}
 		fmt.Printf("Applying %s to %s/%s:\n", file, bold(tg.project.Name), tg.env.Name)
 		printPlan(actions, live, doc)
 		if len(actions) == 0 {

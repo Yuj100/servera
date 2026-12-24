@@ -161,7 +161,10 @@ The file looks like this:
 - **`config`** is a merge patch of the service settings (`servera variable`/dashboard fields: `source`,
   `build`, `deploy`, `networking`, `backup`); keys you leave out keep their current value.
 - **`template`** creates a database from a template when the service does not exist yet.
-- **`variables`**, **`domains`**, **`volumes`**, **`tcpProxies`** are created or updated as listed.
+- **`variables`**, **`domains`**, **`tcpProxies`** are created or updated as listed.
+- **`volumes`** gives a service without a volume the one listed. A database from a template comes with its
+  own, so listing that changes nothing. `apply` neither adds a second volume nor moves one to another
+  path: when the file asks for that, `plan` and `apply` say so and change nothing.
 
 ### Safety rules
 

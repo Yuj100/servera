@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -69,11 +70,33 @@ type NodeVolume struct {
 	Image           string     `json:"image,omitempty"`
 }
 
+// NodeBuild is what a build server builds now, for a service that runs on another (ADR 0120).
+type NodeBuild struct {
+	DeploymentID    uuid.UUID `json:"deploymentId"`
+	StartedAt       time.Time `json:"startedAt"`
+	ProjectID       uuid.UUID `json:"projectId"`
+	ProjectName     string    `json:"projectName"`
+	EnvironmentID   uuid.UUID `json:"environmentId"`
+	EnvironmentName string    `json:"environmentName"`
+	ServiceID       uuid.UUID `json:"serviceId"`
+	ServiceName     string    `json:"serviceName"`
+	ServiceKind     string    `json:"serviceKind"`
+	ServiceTemplate string    `json:"serviceTemplate"`
+	ServiceIcon     string    `json:"serviceIcon"`
+	SourceType      string    `json:"sourceType"`
+	Repo            string    `json:"repo,omitempty"`
+	Image           string    `json:"image,omitempty"`
+}
+
 // NodeContents is what GET /nodes/{nodeID}/services returns.
 type NodeContents struct {
 	Services []NodeService   `json:"services" nullable:"false"`
 	Others   []NodeContainer `json:"others" nullable:"false"`
 	Volumes  []NodeVolume    `json:"volumes" nullable:"false"`
+	// Building is what a build server builds now, the oldest first; BuildsFor names the services that are set
+	// to build on a build server. Both are empty for any other server.
+	Building  []NodeBuild `json:"building" nullable:"false"`
+	BuildsFor []string    `json:"buildsFor" nullable:"false"`
 	// Deleted names what was deleted, can still be put back, and has its data on this server: it goes
 	// for good with the server.
 	Deleted []string `json:"deleted" nullable:"false"`
@@ -106,7 +129,7 @@ func (s *Server) nodeServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeContents, error) {
-	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}, Deleted: []string{}}
+	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}, Building: []NodeBuild{}, BuildsFor: []string{}, Deleted: []string{}}
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
@@ -121,6 +144,16 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 		return out, err
 	}
 	out.Volumes = vols
+	if n, err := s.store.GetNode(ctx, nodeID); err != nil {
+		return out, err
+	} else if n.BuildServer {
+		if out.Building, err = s.building(ctx, nodeID); err != nil {
+			return out, err
+		}
+		if out.BuildsFor, err = s.store.buildsFor(ctx); err != nil {
+			return out, err
+		}
+	}
 	if e, err := s.emptying(ctx); err != nil {
 		return out, err
 	} else if e != nil && e.NodeID == nodeID {
@@ -128,6 +161,25 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 	}
 	out.Deleted, out.OnlyBackups, err = s.store.onlyOnNode(ctx, nodeID)
 	return out, err
+}
+
+// building is what a build server builds now, the oldest first.
+func (s *Server) building(ctx context.Context, nodeID uuid.UUID) ([]NodeBuild, error) {
+	now := s.builders.on(nodeID)
+	deps, err := s.deploymentServices(ctx, slices.Collect(maps.Keys(now)))
+	if err != nil {
+		return nil, err
+	}
+	out := []NodeBuild{}
+	for id, since := range now {
+		if n, ok := deps[id.String()]; ok {
+			out = append(out, NodeBuild{DeploymentID: id, StartedAt: since, ProjectID: n.ProjectID, ProjectName: n.ProjectName, EnvironmentID: n.EnvironmentID,
+				EnvironmentName: n.EnvironmentName, ServiceID: n.ServiceID, ServiceName: n.ServiceName, ServiceKind: n.ServiceKind, ServiceTemplate: n.ServiceTemplate,
+				ServiceIcon: n.ServiceIcon, SourceType: n.SourceType, Repo: n.Repo, Image: n.Image})
+		}
+	}
+	slices.SortFunc(out, func(a, b NodeBuild) int { return a.StartedAt.Compare(b.StartedAt) })
+	return out, nil
 }
 
 // onlyBackupsSQL picks the backups that a server's removal loses: finished, kept on it, and copied

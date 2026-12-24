@@ -63,6 +63,13 @@ func (s *Store) RecordImage(ctx context.Context, deploymentID, nodeID uuid.UUID,
 	return err
 }
 
+// ForgetImages takes back every note of who holds a deployment's image: it was built again, and those
+// have the one before it under the same name.
+func (s *Store) ForgetImages(ctx context.Context, deploymentID uuid.UUID) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM deployment_images WHERE deployment_id=$1`, deploymentID)
+	return err
+}
+
 // ImageHolders are the nodes that hold a deployment's built image.
 func (s *Store) ImageHolders(ctx context.Context, deploymentID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := s.db.Query(ctx, `SELECT node_id FROM deployment_images WHERE deployment_id=$1 ORDER BY created_at`, deploymentID)
@@ -176,7 +183,9 @@ func (s *Server) ensureImageOn(ctx context.Context, dep Deployment, node uuid.UU
 
 // keepSpareImage copies a deployment's built image to a second node when only one holds it, so the
 // image survives the loss of that node (ADR 0031). With one node, or none that can take a copy, it
-// does nothing. Failures are logged on the deployment and do not affect it.
+// does nothing. The copy on a build server counts only where no server that takes work can keep one: it may
+// be off when it is needed, and runs nothing itself (ADR 0120). Failures are logged on the deployment and
+// do not affect it.
 func (s *Server) keepSpareImage(dep Deployment) {
 	if !builtImage(dep.Image) {
 		return
@@ -184,17 +193,26 @@ func (s *Server) keepSpareImage(dep Deployment) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
 	holders, err := s.store.ImageHolders(ctx, dep.ID)
-	if err != nil || len(holders) != 1 {
-		return // none recorded (nothing to copy from) or already two
+	if err != nil || len(holders) == 0 {
+		return // nothing to copy from
 	}
-	from := holders[0]
+	var kept []uuid.UUID
+	for _, h := range holders {
+		if n, err := s.store.GetNode(ctx, h); err == nil && !n.BuildServer {
+			kept = append(kept, h)
+		}
+	}
+	if len(kept) > 1 {
+		return
+	}
+	from := append(kept, holders...)[0]
 	src, ok := s.copyableNode(ctx, from)
 	if !ok {
 		return
 	}
 	var candidates []uuid.UUID
 	for _, id := range s.hub.OnlineNodes() {
-		if id == from {
+		if slices.Contains(holders, id) {
 			continue
 		}
 		// A spare runs only on a server of the processor it was built for (ADR 0089).

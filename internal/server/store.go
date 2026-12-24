@@ -414,9 +414,9 @@ type Node struct {
 	// ConnectHost is the host its agent last connected through: after the dashboard moved, a
 	// server still on the old name has not followed yet (ADR 0095).
 	ConnectHost string `json:"connectHost,omitempty"`
-	// Builder: a build server (ADR 0120). Services that ask for one are built on it, and it takes no
-	// new ones, so Schedulable is false.
-	Builder bool `json:"builder"`
+	// BuildServer: services that ask for a build server are built on it (ADR 0120). It takes no new
+	// ones, so Schedulable is false.
+	BuildServer bool `json:"buildServer"`
 }
 
 type Backup struct {
@@ -2237,8 +2237,11 @@ func (d Deployment) buildsElsewhere() bool {
 	return d.Config.Build.BuildServer && (d.Source.Upload != "" || d.Config.Source.Type == model.SourceRepo)
 }
 
-const buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code'))
-	AND NOT (coalesce(config->'build'->>'buildServer','')='true' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','')='repo')))`
+const (
+	buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code'))
+	AND NOT ` + buildsElsewhereSQL + `)`
+	buildsElsewhereSQL = `(coalesce(config->'build'->>'buildServer','')='true' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','')='repo'))`
+)
 
 // ClaimQueuedDeployment atomically moves the oldest queued deployment to building: of all of them, or
 // with builds false of those that build nothing.
@@ -2257,6 +2260,13 @@ func (s *Store) SetMovingDetail(ctx context.Context, id uuid.UUID, detail string
 // in; false when it has left that state. SetDeploymentStatus would start its clock again.
 func (s *Store) SetProgressDetail(ctx context.Context, id uuid.UUID, status DeploymentStatus, detail string) (bool, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$3, updated_at=now() WHERE id=$1 AND status=$2`, id, status, storable(detail))
+	return tag.RowsAffected() == 1, err
+}
+
+// StartBuild starts the clock of a build that waited for a place on a build server, and takes back what it
+// said of that; false when the deployment is over.
+func (s *Store) StartBuild(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET build_started_at=now(), status_detail='', updated_at=now() WHERE id=$1 AND status='building'`, id)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -2535,12 +2545,12 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 
 // ---- nodes ----------------------------------------------------------------------------
 
-const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host,builder`
+const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host,build_server`
 
 func scanNode(r pgx.Row) (Node, error) {
 	var n Node
 	err := r.Scan(&n.ID, &n.Name, &n.Status, &n.Address, &n.Version, &n.Capacity, &n.LastSeenAt, &n.CreatedAt,
-		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost, &n.Builder)
+		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost, &n.BuildServer)
 	return n, mapErr(err)
 }
 
@@ -2592,13 +2602,14 @@ func (s *Store) SetNodePublic(ctx context.Context, id uuid.UUID, public bool) er
 
 // SetNodeSchedulable opens a server to new services or closes it. One that takes them is no build server.
 func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) error {
-	_, err := s.db.Exec(ctx, `UPDATE nodes SET schedulable=$2, builder=builder AND NOT $2, updated_at=now() WHERE id=$1`, id, v)
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET schedulable=$2, build_server=build_server AND NOT $2, updated_at=now() WHERE id=$1`, id, v)
 	return err
 }
 
-// SetNodeBuilder makes a server a build server (ADR 0120), closed to new services, or an ordinary one again.
-func (s *Store) SetNodeBuilder(ctx context.Context, id uuid.UUID, v bool) error {
-	_, err := s.db.Exec(ctx, `UPDATE nodes SET builder=$2, schedulable=NOT $2, updated_at=now() WHERE id=$1`, id, v)
+// SetNodeBuildServer makes a server a build server (ADR 0120), closed to new services, or an ordinary one
+// again. One that was none keeps what it had: an administrator may have closed it for another reason.
+func (s *Store) SetNodeBuildServer(ctx context.Context, id uuid.UUID, v bool) error {
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET build_server=$2, schedulable=NOT $2 AND (schedulable OR build_server), updated_at=now() WHERE id=$1`, id, v)
 	return err
 }
 

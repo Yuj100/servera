@@ -154,8 +154,8 @@ func (s *Server) getHomeInfo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) homeCheck(ctx context.Context, target Node) (HomeCheck, error) {
 	c := HomeCheck{Problems: []string{}, WaitsFor: []string{}}
 	add := func(format string, args ...any) { c.Problems = append(c.Problems, fmt.Sprintf(format, args...)) }
-	if target.Builder {
-		add("%s is used for builds only: let it take new services first", target.Name)
+	if target.BuildServer {
+		add("%s is a build server: make it an ordinary server first.", target.Name)
 	}
 	here, err := s.homeNode(ctx)
 	if err != nil {
@@ -653,14 +653,15 @@ func forgetScheduledTo(ctx context.Context, st *Store) error {
 }
 
 // wouldBreak names the work under way that must end before the home moves: what a restart breaks off
-// too, and deployments, whose builds end with the old home's agent.
+// too, and deployments, whose builds end with the old home's agent. One that only waits for a server goes on
+// waiting at the new home.
 func (s *Server) wouldBreak(ctx context.Context) ([]string, error) {
 	out, err := s.brokenOff(ctx)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT DISTINCT 'the deployment of ' || sv.name FROM deployments d JOIN services sv ON sv.id = d.service_id
-		WHERE d.status IN ('building', 'deploying') ORDER BY 1`)
+		WHERE d.status IN ('building', 'deploying') AND d.status_detail <> ALL($1) ORDER BY 1`, waitsForServers)
 	if err != nil {
 		return nil, err
 	}

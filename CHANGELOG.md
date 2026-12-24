@@ -15,6 +15,19 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Buckets inside the private network.** `${{Uploads.PRIVATE_ENDPOINT}}` leads to a bucket from every service
+  of the installation without going over its public address, and stays the same when you change its domain.
+  `ENDPOINT` stays as it is, and presigned links still need it
+  ([guide](docs/guides/buckets.md#inside-the-private-network)).
+
+### Upgrade notes
+
+- Once after the update, the edge joins the private network of each environment again: requests that are
+  under way at that moment can break.
+- `PRIVATE_ENDPOINT` works on a server once its agent runs this version too.
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

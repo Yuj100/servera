@@ -18060,6 +18060,10 @@
           "objects": {
             "type": "integer"
           },
+          "privateEndpoint": {
+            "description": "The endpoint for the installation's own services: it leads there only inside their private networks (ADR 0127).",
+            "type": "string"
+          },
           "region": {
             "type": "string"
           },
@@ -18080,6 +18084,7 @@
         "required": [
           "bucket",
           "endpoint",
+          "privateEndpoint",
           "region",
           "urlStyle",
           "createdAt"

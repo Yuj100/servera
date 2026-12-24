@@ -5158,6 +5158,8 @@ export interface components {
             /** @description The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again. */
             gone?: boolean;
             objects?: number;
+            /** @description The endpoint for the installation's own services: it leads there only inside their private networks (ADR 0127). */
+            privateEndpoint: string;
             region: string;
             /** @description Available to project members and admins. */
             secretAccessKey?: string;

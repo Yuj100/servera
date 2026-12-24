@@ -23,6 +23,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // Object storage (ADR 0017): a service of kind "bucket" gets, in every environment it is
@@ -332,6 +333,20 @@ func (s *Server) storageEndpoint() string {
 	return scheme + "://" + s.storageHost()
 }
 
+// storagePrivateEndpoint is the S3 endpoint inside the environments' networks (ADR 0127).
+const storagePrivateEndpoint = "http://" + protocol.StoragePrivateHost
+
+// usesStorageName says whether a service was given the buckets' private address, which only a server
+// whose agent knows the name serves.
+func usesStorageName(env map[string]string) bool {
+	for _, v := range env {
+		if strings.Contains(v, protocol.StoragePrivateHost) {
+			return true
+		}
+	}
+	return false
+}
+
 var bucketNameRe = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // newBucketName is a valid, unique S3 bucket name: the service slug and a random suffix.
@@ -399,6 +414,7 @@ func (s *Server) bucketVariables(b BucketInstance) map[string]string {
 		"SECRET_ACCESS_KEY":   b.Secret,
 		"REGION":              storageRegion,
 		"ENDPOINT":            s.storageEndpoint(),
+		"PRIVATE_ENDPOINT":    storagePrivateEndpoint,
 		"SERVERA_BUCKET_NAME": b.BucketName,
 		"RAILWAY_BUCKET_NAME": b.BucketName,
 	}
@@ -669,6 +685,7 @@ func (s *Server) runBucketJanitor(ctx context.Context) {
 type bucketInfo struct {
 	Bucket          string            `json:"bucket"`
 	Endpoint        string            `json:"endpoint"`
+	PrivateEndpoint string            `json:"privateEndpoint" description:"The endpoint for the installation's own services: it leads there only inside their private networks (ADR 0127)."`
 	Region          string            `json:"region"`
 	URLStyle        string            `json:"urlStyle" enum:"path"`
 	CreatedAt       time.Time         `json:"createdAt"`
@@ -708,7 +725,7 @@ func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := bucketInfo{
-		Bucket: b.BucketName, Endpoint: s.storageEndpoint(), Region: storageRegion,
+		Bucket: b.BucketName, Endpoint: s.storageEndpoint(), PrivateEndpoint: storagePrivateEndpoint, Region: storageRegion,
 		URLStyle: "path", CreatedAt: b.CreatedAt,
 	}
 	if s.authorizeProject(r, sv.ProjectID, "member") == nil {

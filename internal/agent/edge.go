@@ -533,10 +533,14 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 }
 
 // servedHosts are the names routes answer.
+// servedHosts are the names visitors are served at: one for the apps alone is not told to anybody else.
 func servedHosts(routes []obj) []string {
 	var out []string
 	for _, r := range routes {
-		out = append(out, r["match"].([]obj)[0]["host"].([]string)...)
+		m := r["match"].([]obj)[0]
+		if _, inside := m["remote_ip"]; !inside {
+			out = append(out, m["host"].([]string)...)
+		}
 	}
 	return out
 }

@@ -127,6 +127,18 @@ R=$(api GET "/services/$WEB/variables?environment=$ENV")
 [ "$(echo "$R" | json 'd["resolved"]["S3_ENDPOINT"]')" = "$EP" ] && ok "ENDPOINT resolves" || fail "endpoint reference"
 [ "$(echo "$R" | json 'd["resolved"]["S3_REGION"]')" = servera ] && ok "REGION resolves" || fail "region reference"
 
+# From a container on the environment's network, where only the edge has the name (ADR 0127).
+PEP=$(echo "$B" | json 'd["privateEndpoint"]')
+inside() { # inside args...: the AWS CLI on the environment's network, at the private endpoint
+  docker run --rm --network "servera-env-${ENV//-/}" -v "$WORK:/work" -w /work -e AWS_ACCESS_KEY_ID="$KEY" -e AWS_SECRET_ACCESS_KEY="$SECRET" \
+    -e AWS_DEFAULT_REGION=servera -e AWS_CONFIG_FILE=/work/aws-config amazon/aws-cli --endpoint-url "$PEP" "$@"
+}
+inside s3 cp hello.txt "s3://$NAME/private.txt" >/dev/null || fail "upload at the private endpoint"
+[ "$(s3 "$KEY" "$SECRET" "$EP" s3 cp "s3://$NAME/private.txt" -)" = "hello from $PROJECT" ] || fail "the two endpoints differ"
+inside s3 rm "s3://$NAME/private.txt" >/dev/null && ok "PRIVATE_ENDPOINT works on the private network" || fail "delete at the private endpoint"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: ${PEP#*://}" "http://${EP#*://}/$NAME/dir/hello.txt")
+[ "$CODE" = 404 ] && ok "the private name is not answered from outside" || fail "the private name answered $CODE from outside"
+
 step "4. A new environment gets its own bucket"
 STG=$(api POST "/projects/$PID/environments" "{\"name\":\"staging\",\"from\":\"$ENV\"}" | json 'd["id"]')
 SB=$(bucket "$UP" "$STG")

@@ -129,6 +129,7 @@ record supersedes an earlier one.
 | [0121](0121-moving-from-dokploy.md) | Moving from Dokploy: a reader of its own, one importer | Accepted |
 | [0123](0123-copying-data-from-dokploy.md) | Copying the data from Dokploy: one command that sends it here | Accepted |
 | [0124](0124-a-project-saved-as-a-template.md) | A project saved as a template | Accepted |
+| [0127](0127-a-private-address-for-buckets.md) | A private address for buckets | Accepted |
 
 ## Template
 

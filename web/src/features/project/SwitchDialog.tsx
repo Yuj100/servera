@@ -64,11 +64,16 @@ function Plan({ projectId, environment, env, leads, onDone, onCommand, onCancel 
   const [token, setToken] = useState('')
   const [copy, setCopy] = useState(true)
   const dokploy = p?.source === 'dokploy'
-  const pause = !!p && p.apps.length > 0 && (chosen ?? pausesAtFirst(p))
+  const pause = !!p && p.apps.length > 0 && (chosen ?? pausesAtFirst(p, copy))
   const steps = p ? switchSteps(p, pause, lastCopyTook(env, p.source), copy) : []
   // What an earlier try could not start again needs the key too.
   const needsToken = !!p && !p.hasToken && (pause || (dokploy ? !!env.cutover?.stopped.length : p.databases.length > 0))
-  const toggles = { pause: setChosen, ...(dokploy && p.copied && { copy: setCopy }) } as Partial<Record<SwitchStep['id'], (on: boolean) => void>>
+  const chooseCopy = (on: boolean) => {
+    setCopy(on)
+    // Without a copy a pause saves nothing, so it goes off too; it can still be turned on.
+    if (chosen) setChosen(undefined)
+  }
+  const toggles = { pause: setChosen, ...(dokploy && p.copied && { copy: chooseCopy }) } as Partial<Record<SwitchStep['id'], (on: boolean) => void>>
 
   const start = useMutation({
     mutationFn: () => api.startCutover(projectId, environment.id, { pause, skipCopy: !copy || undefined, hashes: reviewed(p!), token: token.trim() || undefined }),

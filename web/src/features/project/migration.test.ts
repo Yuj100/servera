@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, Cutover, CutoverPlan, MigrationCopy, MigrationEnv, ServiceState } from '@/lib/types'
-import { about, canMoveBack, health, lastCopyTook, leftByHand, missing, pausesAtFirst, puttingBack, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
+import { about, canMoveBack, copyingNow, health, lastCopyTook, leftByHand, missing, pausesAtFirst, puttingBack, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
 
 const service = (id: string, is: ServiceState['is'] = 'online', o: { doing?: ServiceState['doing']; lastFailed?: boolean; domains?: Array<[string, string]>; volumes?: string[] } = {}) =>
   ({
@@ -147,7 +147,49 @@ describe('the steps of a move', () => {
       expect(ids([], { command, cutover: cutover('running') })).toEqual(['import', 'services', 'switch', 'finish'])
       // Nor is what a switch copies a step that was done before it.
       expect(ids([copy('db', 'running')], { command, cutover: cutover('running') })).toEqual(['import', 'services', 'switch', 'finish'])
-      expect(ids([copy('db')], { cutover: cutover('failed') })).toEqual(['import', 'data', 'services', 'switch', 'finish'])
+      expect(ids(all, { cutover: cutover('running') })).toEqual(['import', 'services', 'switch', 'finish'])
+      expect(ids(all, { cutover: cutover('failed') })).toEqual(['import', 'data', 'services', 'switch', 'finish'])
+    })
+
+    it('is not finished without its data, wherever the domains lead', () => {
+      for (const state of ['live', 'ready', 'local']) {
+        const led = [service('web', 'online', { volumes: ['/data', '/uploads'], domains: [['shop.example.test', state]] }), db]
+        expect(how(read([], {}, led))).toBe('data undefined none,none,none')
+        expect(read(all, {}, led)?.now.id).toBe('finish')
+      }
+      // Nor does it seem so while the map still has the domains here, right after a Move Back.
+      const back = cutover('moved-back', { finishedAt: '2026-12-22T10:29:50Z' })
+      expect(read([copy('db', 'failed')], { cutover: back }, [service('web', 'online', { domains: HERE }), db])?.now.id).toBe('switch')
+    })
+
+    it('counts on through a switch for whoever copied first', () => {
+      const led = [service('web', 'online', { volumes: ['/data', '/uploads'], domains: RAILWAY }), db]
+      const count = (copies: MigrationCopy[], c?: Cutover) => {
+        const m = read(copies, { cutover: c }, led)!
+        return `${m.now.id} ${m.done}/${m.steps.length}`
+      }
+      const again = [copy('db', 'running'), all[1], all[2]]
+      expect(count(all)).toBe('switch 3/5')
+      expect(count(again, cutover('running', { copied: true }))).toBe('switch 3/5')
+      expect(count(all, cutover('switched', { copied: true }))).toBe('finish 4/5')
+      expect(count(all, cutover('moving-back', { copied: true }))).toBe('switch 3/5')
+    })
+
+    it('after a switch that failed, follows a copy that a person makes', () => {
+      const led = [service('web', 'down', { volumes: ['/data', '/uploads'], domains: RAILWAY }), db]
+      const after = (copies: MigrationCopy[], o: Partial<MigrationEnv> = {}, c: Partial<Cutover> = {}) => read(copies, { cutover: cutover('failed', { startedAt: '2026-12-22T09:50:00Z', finishedAt: '2026-12-22T10:10:00Z', ...c }), ...o }, led)
+      const its = copy('db', 'failed', { error: 'x' })
+      const later = { startedAt: '2026-12-22T10:25:00Z', finishedAt: '2026-12-22T10:26:00Z' }
+      // The copy that failed was the switch's own: that is told by the switch.
+      expect(how(after([its]))).toBe('switch danger failed,none,none')
+      expect(after([its])?.steps.map((s) => s.id)).toEqual(['import', 'services', 'switch', 'finish'])
+      expect(how(after([its], {}, { cancelled: true }))).toBe('switch undefined failed,none,none')
+      // Then somebody copies.
+      expect(how(after([its], { command }))).toBe('data warning waiting none,none,none')
+      expect(how(after([copy('db', 'running', { startedAt: later.startedAt })], { command }))).toBe('data warning waiting running,none,none')
+      expect(how(after([copy('db', 'failed', later)]))).toBe('data danger failed,none,none')
+      expect(how(after([copy('db', 'done', later)]))).toBe('data undefined done,none,none')
+      expect(how(after([copy('db', 'done', later), all[1], all[2]]))).toBe('switch danger done,done,done')
     })
 
     it('says that it is the same only without a warning', () => {
@@ -213,6 +255,14 @@ describe('the steps of a move', () => {
     expect(health(env(), all)).toEqual({ all: 2, well: 0, busy: true, broken: false, problems: [{ id: 'web', name: 'web' }] })
   })
 
+  it('follows a copy made after a switch from Railway failed, too', () => {
+    const e = (state: MigrationCopy['state'], startedAt: string) => at(env({ copies: [copy('db', state, { startedAt })], cutover: cutover('failed', { finishedAt: '2026-12-22T11:10:00Z' }) }), [web, db])
+    expect(e('failed', '2026-12-22T11:05:00Z')).toBe('switch 3/5 danger')
+    expect(e('running', '2026-12-22T11:20:00Z')).toBe('data 1/5 warning')
+    expect(e('failed', '2026-12-22T11:20:00Z')).toBe('data 1/5 danger')
+    expect(e('done', '2026-12-22T11:20:00Z')).toBe('switch 3/5 danger')
+  })
+
   it('is not alarmed by a switch that a person cancelled', () => {
     const e = (o: Partial<Cutover>) => at(env({ copies: [copy('db')], cutover: cutover('failed', o) }), [web, db])
     expect(e({})).toBe('switch 3/5 danger')
@@ -224,6 +274,15 @@ describe('the steps of a move', () => {
     expect(puttingBack(cutover('running', { steps: [step('copy', 'failed')] }))).toBe(true)
     expect(puttingBack(cutover('running', { steps: [step('copy', 'done'), step('proxy', 'failed')] }))).toBe(false)
     expect(puttingBack(cutover('failed', { steps: [step('copy', 'failed')] }))).toBe(false)
+    // From the moment of cancelling, before its step has ended.
+    expect(puttingBack(cutover('running', { cancelled: true }))).toBe(true)
+    expect(puttingBack(cutover('failed', { cancelled: true }))).toBe(false)
+  })
+
+  it('names what a switch copies right now', () => {
+    const files = env({ services: [...env().services, { sourceId: 'r3', serviceId: 'cms', name: 'cms', kind: 'app', volumes: ['/uploads'] }] })
+    expect(copyingNow({ ...files, copies: [copy('db'), copy('cms', 'running', { path: '/uploads' })] })).toEqual(['cms /uploads'])
+    expect(copyingNow({ ...files, copies: [copy('db')] })).toEqual([])
   })
 
   it('can go back while something of the switch still stands', () => {
@@ -280,6 +339,7 @@ describe('the plan of a switch', () => {
   it('pauses at first only where that saves data and nobody has to act meanwhile', () => {
     expect(pausesAtFirst(plan())).toBe(true)
     expect(pausesAtFirst(plan({ databases: [] }))).toBe(false)
+    expect(pausesAtFirst(plan(), false)).toBe(false) // the last copy is turned off
     expect(pausesAtFirst(plan({ domains: [domain('c', 'manual')] }))).toBe(false)
   })
 

@@ -143,7 +143,10 @@ export const canMoveBack = (co: Cutover | undefined) =>
   !!co && (co.state === 'switched' || co.state === 'failed') && (co.domains.some((d) => d.switched) || co.stopped.length > 0)
 
 /** A switch that runs has failed, or was cancelled, and undoes what it did. */
-export const puttingBack = (co: Cutover) => co.state === 'running' && co.steps.some((s) => s.state === 'failed' && s.id !== 'proxy')
+export const puttingBack = (co: Cutover) => co.state === 'running' && (!!co.cancelled || co.steps.some((s) => s.state === 'failed' && s.id !== 'proxy'))
+
+/** The databases and folders that a switch copies right now. */
+export const copyingNow = (env: MigrationEnv) => copies(env).flatMap((d) => (d.state === 'running' ? [d.name] : []))
 
 const MINUTE = 60_000
 
@@ -157,23 +160,31 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
   const well = health(env, services)
   const switched = co?.state === 'switched'
   const acting = co?.state === 'running' || co?.state === 'moving-back'
+  const failed = co?.state === 'failed'
   // While a switch acts, failed or is done, what comes before it is behind the person.
-  const past = switched || acting || co?.state === 'failed'
+  const past = switched || acting || failed
   // The map is read a little after the move: right after a Move Back it still has the domains here.
   const justBack = co?.state === 'moved-back' && !!co.finishedAt && now - Date.parse(co.finishedAt) < MINUTE
+  // Somebody pointed the domains here, without a switch.
+  const here = !past && !justBack && domains.length > 0 && domains.every((d) => d.here)
+
+  const whole = dbs.every((d) => d.state === 'done')
+  // Somebody copies, or did, apart from a switch: what is newer than one that ended is not its own.
+  const ended = !co ? 0 : co.finishedAt ? Date.parse(co.finishedAt) : Infinity
+  const copied = !acting && (waiting || dbs.some((d) => !!d.since && Date.parse(d.since) > ended))
+  // From Dokploy the switch copies too, with the one command it needs anyway: copying first is a choice.
+  const first = source === 'railway' || domains.length === 0 || here || copied || (co?.state === 'running' ? co.copied : whole)
 
   const list: Array<Omit<Step, 'state'> & { done: boolean }> = [{ id: 'import', title: 'Import the project', done: true }]
-  // From Dokploy the switch copies too, with the one command it needs anyway: copying first is a choice.
-  const first = source === 'railway' || domains.length === 0 || (!acting && (waiting || dbs.some((d) => d.state !== 'none')))
   if (dbs.length > 0 && first) {
-    list.push({ id: 'data', title: 'Copy the data', done: past || (!waiting && dbs.every((d) => d.state === 'done')), result: compared(env, source, dbs) })
+    list.push({ id: 'data', title: 'Copy the data', done: acting || switched || (failed && !copied) || (whole && !waiting), result: compared(env, source, dbs) })
   }
   list.push({ id: 'services', title: 'Check the services', done: past || (well.problems.length === 0 && !well.busy) })
   if (co || domains.length > 0 || (source === 'railway' && dbs.length > 0)) {
     list.push({
       id: 'switch',
       title: co?.state === 'moving-back' ? `Move back to ${SOURCES[source].name}` : domains.length > 0 ? 'Switch to Servera' : 'Copy the data a last time',
-      done: switched ? leftByHand(env, services).length === 0 : !past && !justBack && domains.length > 0 && domains.every((d) => d.here),
+      done: switched ? leftByHand(env, services).length === 0 : here,
       result: switched ? { at: co.finishedAt } : undefined,
     })
   }
@@ -186,7 +197,7 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
     import: undefined,
     data: dbs.some((d) => d.state === 'failed') ? 'danger' : waiting || dbs.some((d) => d.state === 'running') ? 'warning' : undefined,
     services: well.broken ? 'danger' : well.busy ? 'warning' : undefined,
-    switch: co?.state === 'failed' && !co.cancelled ? 'danger' : acting ? 'warning' : undefined,
+    switch: failed && !co.cancelled ? 'danger' : acting ? 'warning' : undefined,
     finish: undefined,
   } as const
   return { steps, now: current, done: at, tone: tone[current.id], data: dbs, waiting }
@@ -250,7 +261,7 @@ export function lastCopyTook(env: MigrationEnv | undefined, source: Migration['s
 }
 
 /** Pausing keeps what is written during the copy; without a copy, or while a person changes records, it only costs. */
-export const pausesAtFirst = (plan: CutoverPlan) => plan.databases.length > 0 && !plan.domains.some((d) => d.mode === 'manual')
+export const pausesAtFirst = (plan: CutoverPlan, copy = true) => copy && plan.databases.length > 0 && !plan.domains.some((d) => d.mode === 'manual')
 
 /** What a switch does, in order, under the same names as while it runs. */
 export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number | undefined, copy = true): SwitchStep[] {

@@ -8,7 +8,7 @@ import { names } from '@/features/railway/whatComes'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { keys } from '@/lib/queries'
-import type { MigrationEnv, UUID } from '@/lib/types'
+import type { MigrationCommand, MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { commandOut, type Copying } from './migration'
 
@@ -33,7 +33,8 @@ export function CommandDialog({ open, onOpenChange, projectId, env, data }: { op
   }
   const made = make.data
   const now = useNow(made ? 10_000 : null)
-  const old = !!made && now > Date.parse(made.expiresAt) && !commandOut(env, now)
+  const newer = !!made && replaced(made, env)
+  const old = newer || (!!made && now > Date.parse(made.expiresAt) && !commandOut(env, now))
   const list = names((made?.list ?? data).map((d) => d.name), 5)
   return (
     <DialogRoot open={open} onOpenChange={change}>
@@ -41,11 +42,13 @@ export function CommandDialog({ open, onOpenChange, projectId, env, data }: { op
         size="lg"
         title={made ? 'Run This on Dokploy’s Server' : 'Copy the Data from Dokploy?'}
         description={
-          old
-            ? 'This command is too old by now.'
-            : made
-              ? `It sends ${list} here. It works once, within the hour.`
-              : `Replaces what is in ${list} here. A backup is taken first. Nothing changes on Dokploy, and what is written there after the copy stays there.${commandOut(env) ? ' The command made earlier stops working.' : ''}`
+          newer
+            ? NEWER
+            : old
+              ? 'This command is too old by now.'
+              : made
+                ? `It sends ${list} here. It works once, within the hour.`
+                : `Replaces what is in ${list} here. A backup is taken first. Nothing changes on Dokploy, and what is written there after the copy stays there.${commandOut(env) ? ' The command made earlier stops working.' : ''}`
         }
       >
         {made && !old && <CodeBlock title="Command" code={made.command} wrap />}
@@ -68,6 +71,11 @@ export function CommandDialog({ open, onOpenChange, projectId, env, data }: { op
   )
 }
 
+const NEWER = 'A newer command took the place of this one.'
+
+/** Made since, in another tab or by somebody else: only the last one works. */
+const replaced = (made: { expiresAt: string }, env: MigrationEnv) => !!env.command && Date.parse(env.command.expiresAt) > Date.parse(made.expiresAt)
+
 /** What writes on there while everything else has moved. */
 export function Others({ names: list, className }: { names: string[]; className?: string }) {
   if (list.length === 0) return null
@@ -79,26 +87,38 @@ export function Others({ names: list, className }: { names: string[]; className?
 }
 
 /** The command a switch waits for (ADR 0125): it runs it once, and the rest goes by itself. */
-export function SwitchCommandDialog({ open, onOpenChange, command, pauses, others }: { open: boolean; onOpenChange: (open: boolean) => void; command: UseMutationResult<{ command: string }, Error, boolean>; pauses: boolean; others: string[] }) {
+export function SwitchCommandDialog({ open, onOpenChange, env, command }: { open: boolean; onOpenChange: (open: boolean) => void; env: MigrationEnv; command: UseMutationResult<MigrationCommand, Error, boolean> }) {
+  const made = command.data
+  const newer = !!made && replaced(made, env)
+  const says = `${env.cutover?.pause ? 'The apps there stop and the data comes here' : 'It sends the data here'}. It works once, within the hour.`
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="lg"
         title="Run This on Dokploy’s Server"
-        description={`It ${pauses ? 'stops the apps there and ' : ''}sends the data here; the switch then goes on by itself. It works once, within the hour.${pauses ? ' If the switch fails, the apps start again there.' : ''}${command.variables ? ' The command made earlier stops working.' : ''}`}
+        description={newer ? NEWER : command.variables ? `${says} The command made earlier stops working.` : says}
       >
-        <Others names={others} className="mb-4 text-body" />
-        {command.data ? (
-          <CodeBlock title="Command" code={command.data.command} wrap />
+        {!newer && <Others names={env.cutover?.others ?? []} className="mb-4 text-body" />}
+        {newer ? null : made ? (
+          <CodeBlock title="Command" code={made.command} wrap />
         ) : command.isError ? (
           <ErrorState message={errorMessage(command.error)} onRetry={() => command.mutate(command.variables)} />
         ) : (
           <SkeletonRows rows={1} />
         )}
         <DialogFooter>
-          <Button variant="primary" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
+          {newer ? (
+            <>
+              <DialogCancel />
+              <Button variant="primary" onClick={() => command.mutate(true)}>
+                Make a New Command
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" onClick={() => onOpenChange(false)}>
+              Done
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </DialogRoot>

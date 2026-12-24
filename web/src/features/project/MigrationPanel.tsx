@@ -18,7 +18,7 @@ import { keys, useMigration } from '@/lib/queries'
 import type { CanvasService, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { CommandDialog, Others, SwitchCommandDialog } from './CommandDialog'
-import { canMoveBack, customDomains, envOf, health, leftByHand, missing, puttingBack, readMove, rememberStepsOpen, startedEmpty, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
+import { canMoveBack, copyingNow, customDomains, envOf, health, leftByHand, missing, puttingBack, readMove, rememberStepsOpen, startedEmpty, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
 import { CopyQuestion, FinishQuestion, MoveBackQuestion } from './MoveQuestions'
 import { SwitchDialog } from './SwitchDialog'
 import { useCopyData, useMoveChange, useMoveRights } from './useMove'
@@ -86,7 +86,8 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
   }
 
   const acting = co?.state === 'running' || co?.state === 'moving-back'
-  const switched = steps.some((s) => s.id === 'switch' && s.state === 'done')
+  // The step waits on for records that are changed by hand.
+  const switched = co?.state === 'switched' || steps.some((s) => s.id === 'switch' && s.state === 'done')
   const domains = customDomains(env, services)
   const { name: from } = SOURCES[m.source]
   const dokploy = m.source === 'dokploy'
@@ -121,6 +122,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
         onSwitch={ask('switch')}
         onBack={ask('back')}
         onCommand={showCommand}
+        onCancelled={started}
       />
     ),
     finish: (
@@ -246,7 +248,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
       </Unfold>
 
       <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} leads={domains.length > 0} onCommand={showCommand} />
-      <SwitchCommandDialog open={asking === 'run'} onOpenChange={(o) => !o && started()} command={command} pauses={!!co?.pause} others={co?.others ?? []} />
+      <SwitchCommandDialog open={asking === 'run'} onOpenChange={(o) => !o && started()} env={env} command={command} />
       {dokploy ? (
         <>
           <CommandDialog {...question('copy')} projectId={projectId} env={env} data={missing(data)} />
@@ -446,6 +448,7 @@ interface SwitchStepProps {
   onSwitch: () => void
   onBack: () => void
   onCommand: () => void
+  onCancelled: () => void
 }
 
 /** Imported before its data could be copied. */
@@ -459,8 +462,8 @@ function Empty({ services, domains, className }: { services: CanvasService[]; do
 }
 
 /** Ends a switch, which it notices a moment later. */
-function CancelSwitch({ projectId, env }: { projectId: UUID; env: MigrationEnv }) {
-  const cancel = useMoveChange(projectId, () => api.moveBack(projectId, env.environmentId), () => {})
+function CancelSwitch({ projectId, env, onDone }: { projectId: UUID; env: MigrationEnv; onDone: () => void }) {
+  const cancel = useMoveChange(projectId, () => api.moveBack(projectId, env.environmentId), onDone)
   return (
     <Button size="sm" loading={cancel.isPending || cancel.isSuccess} onClick={() => cancel.mutate(undefined)}>
       Cancel
@@ -468,7 +471,7 @@ function CancelSwitch({ projectId, env }: { projectId: UUID; env: MigrationEnv }
   )
 }
 
-function SwitchStep({ env, environment, services, from, projectId, empty, newCommand, onSwitch, onBack, onCommand }: SwitchStepProps) {
+function SwitchStep({ env, environment, services, from, projectId, empty, newCommand, onSwitch, onBack, onCommand, onCancelled }: SwitchStepProps) {
   const { manages, switches } = useMoveRights()
   const co = env.cutover
   const domains = customDomains(env, services)
@@ -477,23 +480,33 @@ function SwitchStep({ env, environment, services, from, projectId, empty, newCom
     const command = co.steps.some((s) => s.id === 'command')
     const waits = command && co.steps.some((s) => s.id === 'command' && s.state === 'running')
     const copying = command && co.steps.some((s) => s.id === 'copy' && s.state !== 'done')
+    const back = puttingBack(co)
+    const at = names(copyingNow(env), 2)
     return (
       <>
         <ul>
           {co.steps.map((s) => (
-            <Part key={s.id} name={s.title} state={partState[s.state]} tone={partTone(s.state)} note={s.state === 'failed' ? s.detail : undefined} />
+            <Part
+              key={s.id}
+              name={s.title}
+              state={partState[s.state]}
+              // What a person cancelled did not go wrong.
+              tone={co.cancelled ? 'warning' : partTone(s.state)}
+              value={s.id === 'copy' && s.state === 'running' && !back && at && <span className="min-w-0 flex-1 truncate text-right">{at}</span>}
+              note={s.state === 'failed' && !co.cancelled ? s.detail : undefined}
+            />
           ))}
         </ul>
-        <Others names={co.state === 'running' ? (co.others ?? []) : []} className="mt-1.5" />
-        {puttingBack(co) && co.stopped.length > 0 && <p className="mt-1.5">Starting the apps on {from} again</p>}
-        {switches && copying && !puttingBack(co) && (
+        <Others names={co.state === 'running' && !back ? (co.others ?? []) : []} className="mt-1.5" />
+        {back && co.stopped.length > 0 && <p className="mt-1.5">Starting the apps on {from} again</p>}
+        {switches && copying && !back && (
           <Actions>
             {waits && (
               <Button size="sm" variant="primary" onClick={onCommand}>
                 {newCommand ? 'New Command…' : 'Show the Command…'}
               </Button>
             )}
-            <CancelSwitch key={co.startedAt} projectId={projectId} env={env} />
+            <CancelSwitch key={co.startedAt} projectId={projectId} env={env} onDone={onCancelled} />
           </Actions>
         )}
       </>
@@ -530,12 +543,15 @@ function SwitchStep({ env, environment, services, from, projectId, empty, newCom
     )
   }
 
-  const stuck = co?.state === 'failed' && canMoveBack(co)
+  const failed = co?.state === 'failed'
+  const stuck = failed && canMoveBack(co)
+  // Nothing to look into first after a Cancel: it goes on as before the switch.
+  const wrong = failed && !co.cancelled
   const goes = switches && empty.length === 0
   return (
     <>
       <p className="break-words">
-        {co?.state === 'failed'
+        {failed
           ? co.error
           : co?.state === 'moved-back' && co.finishedAt
             ? `Moved back ${relativeTime(co.finishedAt)}`
@@ -544,17 +560,17 @@ function SwitchStep({ env, environment, services, from, projectId, empty, newCom
               : `So that nothing written on ${from} since is lost`}
       </p>
       {empty.length > 0 && <Empty services={empty} domains={domains.length > 0} className="mt-1.5" />}
-      {(goes || (domains.length > 0 && co?.state !== 'failed')) && (
+      {(goes || (domains.length > 0 && !wrong)) && (
         <Actions>
           {goes && (
             <Button size="sm" variant="primary" onClick={stuck ? onBack : onSwitch}>
-              {stuck ? 'Move Back…' : co?.state === 'failed' ? 'Try Again…' : domains.length > 0 ? 'Switch…' : 'Copy…'}
+              {stuck ? 'Move Back…' : wrong ? 'Try Again…' : domains.length > 0 ? 'Switch…' : 'Copy…'}
             </Button>
           )}
-          {domains.length > 0 && co?.state !== 'failed' && <TryFirst env={env} services={services} />}
+          {domains.length > 0 && !wrong && <TryFirst env={env} services={services} />}
         </Actions>
       )}
-      {manages && !switches && <p className="mt-2">An administrator of this Servera can switch</p>}
+      {manages && !switches && empty.length === 0 && <p className="mt-2">An administrator of this Servera can switch</p>}
     </>
   )
 }

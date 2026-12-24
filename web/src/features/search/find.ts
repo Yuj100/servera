@@ -67,12 +67,12 @@ const TEMPLATE_WORDS: Record<string, string> = {
 
 const called = (k: Kind) => (k.kind === 'database' || k.kind === 'bucket' ? k.kind : k.source === 'code' ? 'function' : undefined)
 /** Of a service in another project it is not known whether its function keeps running: most do not. */
-function kindOf(s: NonNullable<ProjectListItem['preview']>[number], live?: CanvasService): Kind {
-  const { source, deploy } = live?.config ?? {}
+function kindOf(s: NonNullable<ProjectListItem['preview']>[number], buildServer: boolean | undefined, live?: CanvasService): Kind {
+  const { source, deploy, build } = live?.config ?? {}
   const code = s.sourceType === 'code'
   const cron = live ? !!deploy?.cronSchedule : s.state.is === 'scheduled'
   const worker = code && source?.mode === 'worker'
-  return { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf, cron, worker, serverless: code && !cron && !worker && (!live || !!deploy?.scale), volume: !!live?.volumes.length }
+  return { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf, cron, worker, serverless: code && !cron && !worker && (!live || !!deploy?.scale), volume: !!live?.volumes.length, buildServer: buildServer || !!build?.buildServer }
 }
 const wordsFor = (k: Kind, repo?: string) =>
   [k.template, TEMPLATE_WORDS[k.template], k.kind === 'database' && 'db', repo?.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')].filter(Boolean).join(' ')
@@ -116,7 +116,7 @@ function things(w: World) {
     }
     for (const s of p.preview ?? []) {
       const live = open ? w.services.find((x) => x.service.id === s.id) : undefined
-      const kind = kindOf(s, live)
+      const kind = kindOf(s, w.buildServer, live)
       const name = live?.service.name ?? s.name
       const last = seen(w, 'service', s.id)
       const words = wordsFor(kind, s.repo)

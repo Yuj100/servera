@@ -244,6 +244,12 @@ describe('settings', () => {
     expect(top('retention', database, 9)).not.toContain('Keep for · uploads')
   })
 
+  test('lead to a build server once there is one, or once it is set', () => {
+    const rows = (w: World) => find('build server', w).lines.filter((l) => l.href?.includes('build.buildServer')).length
+    const set: World = { ...api, services: api.services.map((s) => ({ ...s, config: { ...s.config, build: { buildServer: true } } })) as World['services'] }
+    expect([rows(api) > 0, rows({ ...api, buildServer: true }) > 0, rows(set) > 0]).toEqual([false, true, true])
+  })
+
   test('are only offered to those who may open them', () => {
     const member: World = { ...home, admin: false, role: 'member', servers: [] }
     expect(top('smtp', member)).toEqual([])

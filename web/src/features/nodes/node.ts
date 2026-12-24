@@ -33,7 +33,7 @@ export function diskUsed(n: ClusterNode): number | undefined {
 // ---- what is wrong ----------------------------------------------------------------------------
 
 export interface Trouble {
-  id: 'mesh' | 'disk' | 'disk-soon' | 'memory' | 'failing-disk' | 'raid' | 'version'
+  id: 'mesh' | 'disk' | 'disk-soon' | 'memory' | 'failing-disk' | 'raid' | 'builds' | 'version'
   tone: 'danger' | 'warning'
   title: string
   detail?: string
@@ -87,6 +87,7 @@ export function troubles(n: ClusterNode, told: Told = {}): Trouble[] {
   const row = (id: 'disk-soon' | 'version') => told.rows?.find((r) => r.id === `server-${id}:${n.id}`)
   const soon = row('disk-soon')
   const old = row('version')
+  if (n.buildServer && !n.canBuild) out.push({ id: 'builds', tone: 'warning', title: 'No other server runs what it builds', detail: c.arch && `It is ${c.arch}.` })
   if (soon) out.push({ id: 'disk-soon', tone: 'warning', title: soon.title.replace(`The disk of ${n.name}`, 'The disk'), detail: soon.detail })
   if (old) out.push({ id: 'version', tone: 'warning', title: 'Runs an older Servera', detail: old.detail?.replaceAll('-', '\u2011') })
   return out.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'))
@@ -165,7 +166,7 @@ export function standing(n: ClusterNode, told: Told = {}, now = Date.now()): Sta
   }
   const wrong = troubles(n, told)
   if (wrong.length) return { tone: wrong[0].tone, word: wrong.find((t) => !t.metered)?.title, answers: true }
-  if (n.builder) return { tone: 'success', word: 'Builds only', answers: true }
+  if (n.buildServer) return { tone: 'success', word: 'Build server', answers: true }
   if (!n.schedulable) return { tone: 'success', word: 'Takes no new services', answers: true }
   return { tone: 'success', answers: true }
 }
@@ -201,7 +202,7 @@ const order: Record<Tone, number> = { danger: 0, warning: 1, change: 1, neutral:
 export function inOrder(nodes: ClusterNode[], told?: Told): ClusterNode[] {
   const rank = (n: ClusterNode) => {
     const s = standing(n, told)
-    const calm = s.tone === 'success' && !s.word
+    const calm = s.tone === 'success' && (!s.word || n.buildServer)
     return order[s.tone] * 2 + (s.busy || calm ? 1 : 0)
   }
   return [...nodes].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))

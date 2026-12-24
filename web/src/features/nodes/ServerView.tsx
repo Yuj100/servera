@@ -15,15 +15,16 @@ import { api, errorMessage } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
-import { bytes, pluralize } from '@/lib/format'
+import { bytes, pluralize, stopwatch } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
 import { toneBg } from '@/lib/status'
 import type { ClusterNode, NodeContents, SourceConfig } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
+import { useRunning } from '@/lib/useNow'
 import { JoinCommand } from './AddServerDialog'
-import { takers, type Taker } from './contents'
+import { belongs, takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
 import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
@@ -66,7 +67,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const onlyData = away && contents.data?.services.length === 0 && contents.data.volumes.length > 0
   // Everything on it was moved away: what is left to do is to remove it.
   const emptying = contents.data?.emptying
-  const emptied = emptying?.state === 'done' && !n.controlPlane && !n.schedulable && contents.data?.services.length === 0 && contents.data.volumes.length === 0
+  const emptied = emptying?.state === 'done' && !n.controlPlane && !n.schedulable && !n.buildServer && contents.data?.services.length === 0 && contents.data.volumes.length === 0
   const names = useNodeNames(n.id, emptied).data
   // What an IPv6 address leads to is not known: it is listed below, and does not hold the removal back.
   const leads = names?.names.filter((v) => v.type !== 'AAAA').length
@@ -109,7 +110,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           <ServerMenu
             node={n}
             several={many}
-            onMoveHome={!n.controlPlane && n.online && !behindRouter(n) && home && home.nodeId !== n.id && !moving(home) ? () => askHome(true) : undefined}
+            onMoveHome={!n.controlPlane && !n.buildServer && n.online && !behindRouter(n) && home && home.nodeId !== n.id && !moving(home) ? () => askHome(true) : undefined}
             servers={servers}
             canMove={canMove}
             contents={contents.data}
@@ -140,6 +141,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
             )}
             <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} leaving={emptied || emptying?.state === 'running'} space={space} onFree={free} onMove={move.show} />
             {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
+            {n.buildServer && contents.data && !away && <Building contents={contents.data} />}
             <Takes
               node={n}
               contents={contents.data}
@@ -203,7 +205,7 @@ function Wrong({
   const navigate = useNavigate()
   const qc = useQueryClient()
   const take = useMutation({ mutationFn: () => api.updateNode(n.id, { schedulable: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.nodes }) })
-  const paused = n.online && !n.schedulable && !leaving
+  const paused = n.online && !n.schedulable && !n.buildServer && !leaving
   if (!away && found.length === 0 && !paused) return null
   const mend = (t: Trouble): ReactNode => {
     if (t.id === 'disk' || t.id === 'disk-soon')
@@ -244,7 +246,7 @@ function Wrong({
         </Row>
       ))}
       {paused && (
-        <Row whole lead={<Dot tone="neutral" />} title={n.builder ? 'Builds only' : 'Takes no new services'} note={n.builder && 'Services set to build on a build server are built here.'}>
+        <Row whole lead={<Dot tone="neutral" />} title="Takes no new services">
           <Button size="sm" loading={take.isPending} onClick={() => take.mutate()}>
             Take New Services
           </Button>
@@ -321,6 +323,27 @@ function Meters({ node: n, answers, found, chosen, choose }: { node: ClusterNode
   )
 }
 
+// ---- what it builds ---------------------------------------------------------------------------
+
+/** What a build server builds now, each leading to its deployment. */
+function Building({ contents: c }: { contents: NodeContents }) {
+  const now = useRunning(c.building.length > 0 ? 1000 : null)
+  return (
+    <Group title="Building">
+      {c.building.map((b) => (
+        <Row
+          key={b.deploymentId}
+          lead={<Mark of={b} />}
+          title={<Named name={b.serviceName} of={belongs(b)} />}
+          value={stopwatch(Math.max(0, now - Date.parse(b.startedAt)))}
+          to={{ to: '/projects/$projectId', params: { projectId: b.projectId }, search: { env: b.environmentId, service: b.serviceId, tab: 'deployments', deployment: b.deploymentId } }}
+        />
+      ))}
+      {c.building.length === 0 && <EmptyRow>{c.buildsFor.length ? 'Nothing is building' : 'Turn on “Build on a build server” in a service’s Source settings'}</EmptyRow>}
+    </Group>
+  )
+}
+
 // ---- what runs on it --------------------------------------------------------------------------
 
 const FEW = 10
@@ -359,8 +382,8 @@ function Takes({
     ) : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
   }
   const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
-  // Said above: nothing waits for it.
-  if (list.length === 0 && away && contents.reported) return null
+  // Said above: nothing waits for it, or it is there to build.
+  if (list.length === 0 && contents.reported && (away || n.buildServer)) return null
   const rest = list.filter((t) => t.other === 'rest')
   const named = list.filter((t) => t.other !== 'rest')
   const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
@@ -405,28 +428,29 @@ function Glyph({ other }: { other: NonNullable<Taker['other']> }) {
   )
 }
 
+function Mark({ of: s }: { of: NonNullable<Taker['service']> }) {
+  return (
+    <ServiceIcon
+      service={{ kind: s.serviceKind as 'app', template: s.serviceTemplate, icon: s.serviceIcon }}
+      source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
+      size="sm"
+    />
+  )
+}
+
+const Named = ({ name, of }: { name: string; of?: string }) => (
+  <>
+    {name} {of && <span className="ml-1 font-normal text-fg-muted">{of}</span>}
+  </>
+)
+
 function TakerRow({ taker: t }: { taker: Taker }) {
-  const s = t.service
   return (
     <Row
       to={t.to}
       className={t.to ? undefined : inLine}
-      lead={
-        s ? (
-          <ServiceIcon
-            service={{ kind: s.serviceKind as 'app', template: s.serviceTemplate, icon: s.serviceIcon }}
-            source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
-            size="sm"
-          />
-        ) : (
-          <Glyph other={t.other ?? 'volume'} />
-        )
-      }
-      title={
-        <>
-          {t.name} {t.of && <span className="ml-1 font-normal text-fg-muted">{t.of}</span>}
-        </>
-      }
+      lead={t.service ? <Mark of={t.service} /> : <Glyph other={t.other ?? 'volume'} />}
+      title={<Named name={t.name} of={t.of} />}
       note={t.trouble?.text}
       tone={t.trouble && t.trouble.tone !== 'neutral' ? t.trouble.tone : undefined}
       value={t.figure}

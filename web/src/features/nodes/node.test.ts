@@ -12,7 +12,8 @@ const server = (name: string, over: Partial<ClusterNode> = {}, capacity: Partial
   status: 'online',
   online: true,
   schedulable: true,
-  builder: false,
+  buildServer: false,
+  canBuild: true,
   public: true,
   controlPlane: false,
   address: '203.0.113.7',
@@ -48,7 +49,12 @@ describe('how a server is', () => {
     expect(standing(server('a', {}, low), undefined, now)).toEqual({ tone: 'warning', word: undefined, answers: true })
     expect(standing(server('a', { meshUnreachable: ['b'] }, low), undefined, now)).toMatchObject({ tone: 'danger', word: 'Cannot reach b' })
     expect(standing(server('a', { schedulable: false }), undefined, now)).toMatchObject({ tone: 'success', word: 'Takes no new services' })
-    expect(standing(server('a', { schedulable: false, builder: true }), undefined, now)).toMatchObject({ tone: 'success', word: 'Builds only' })
+    expect(standing(server('a', { schedulable: false, buildServer: true }), undefined, now)).toMatchObject({ tone: 'success', word: 'Build server' })
+    const alone = server('a', { schedulable: false, buildServer: true, canBuild: false }, { arch: 'arm64' })
+    expect(standing(alone, undefined, now)).toMatchObject({ tone: 'warning', word: 'No other server runs what it builds' })
+    expect(troubles(alone).map((t) => t.detail)).toEqual(['It is arm64.'])
+    // That it could not build for another one is no trouble of a server that is not asked to.
+    expect(troubles(server('a', { canBuild: false }))).toEqual([])
   })
 })
 
@@ -90,12 +96,13 @@ it('puts trouble first, then what is joining, then the names in order', () => {
   const list = [
     server('fsn1-10'),
     server('fsn1-2'),
+    server('fsn1-3', { schedulable: false, buildServer: true }),
     server('quiet', { schedulable: false }),
     server('new', { status: 'pending', online: false, lastSeenAt: null }),
     server('too-full', {}, { diskFree: 2 * GB }),
     server('away', { online: false, lastSeenAt: null }),
   ]
-  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'too-full', 'new', 'quiet', 'fsn1-2', 'fsn1-10'])
+  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'too-full', 'new', 'quiet', 'fsn1-2', 'fsn1-3', 'fsn1-10'])
 })
 
 it('measures shares only where both figures are known', () => {

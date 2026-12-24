@@ -5280,7 +5280,8 @@ export interface components {
         };
         ClusterNode: {
             address: string;
-            builder: boolean;
+            buildServer: boolean;
+            canBuild: boolean;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
             connectHost?: string;
             controlPlane: boolean;
@@ -7352,7 +7353,7 @@ export interface components {
         };
         Node: {
             address: string;
-            builder: boolean;
+            buildServer: boolean;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
             connectHost?: string;
             /** Format: date-time */
@@ -7368,6 +7369,27 @@ export interface components {
             schedulable: boolean;
             status: string;
             version: string;
+        };
+        NodeBuild: {
+            /** Format: uuid */
+            deploymentId: string;
+            /** Format: uuid */
+            environmentId: string;
+            environmentName: string;
+            image?: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            repo?: string;
+            serviceIcon: string;
+            /** Format: uuid */
+            serviceId: string;
+            serviceKind: string;
+            serviceName: string;
+            serviceTemplate: string;
+            sourceType: string;
+            /** Format: date-time */
+            startedAt: string;
         };
         NodeCapacitySchema: {
             arch?: string;
@@ -7392,6 +7414,8 @@ export interface components {
             state: string;
         };
         NodeContents: {
+            building: components["schemas"]["NodeBuild"][];
+            buildsFor: string[];
             deleted: string[];
             emptying?: components["schemas"]["NodeEmptying"];
             onlyBackups: number;
@@ -7466,6 +7490,7 @@ export interface components {
             state: "healthy" | "starting" | "exited" | "failed";
         };
         NodeSummary: {
+            buildServer: boolean;
             /** Format: uuid */
             id: string;
             name: string;
@@ -9251,7 +9276,7 @@ export interface components {
         };
         UpdateNodeRequest: {
             /** @description Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again. */
-            builder?: boolean;
+            buildServer?: boolean;
             /** @description Whether it takes new services. A build server that takes them is an ordinary server again. */
             schedulable?: boolean;
         };

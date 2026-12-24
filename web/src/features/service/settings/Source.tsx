@@ -10,10 +10,11 @@ import { FieldButton } from '@/components/ui/FieldButton'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { errorMessage } from '@/lib/api'
 import { GIT_PROVIDER_NAMES, repoLabel, repoName, repoProvider } from '@/lib/github'
+import { useNodes } from '@/lib/queries'
 import type { Builder, ServiceConfig } from '@/lib/types'
 import { githubReposQuery, useWorkspace } from '@/lib/workspace'
 import { checkInside, checkStaticDir } from './checks'
-import { isSet, withValue, type Edit, type SettingPath } from './config'
+import { isOn, isSet, withValue, type Edit, type SettingPath } from './config'
 import { SourceDialogs, type Asked } from './ConnectSource'
 import { Advanced, Anchor, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, TextRow, type Option } from './fields'
 import { FunctionSource } from './FunctionSource'
@@ -176,6 +177,7 @@ const BUILDERS: Array<Option<Builder | 'automatic'>> = [
 /** How it is built, and the one or two things that way of building can be told. */
 function BuildRows() {
   const { config } = useSettings()
+  const nodes = useNodes(30_000)
   const save = useSave()
   const builder = config.build.builder || 'automatic'
   return (
@@ -197,7 +199,7 @@ function BuildRows() {
       )}
       {builder === 'dockerfile' && <TextRow path="build.dockerfilePath" hint="From the root directory." placeholder="Dockerfile" check={checkInside} mono />}
       {(builder === 'automatic' || builder === 'railpack') && <TextRow path="build.buildCommand" hint="Used in place of the command Railpack finds." placeholder="Automatic" mono long />}
-      <SwitchRow path="build.buildServer" hint="So that building takes nothing from what runs beside it. An administrator marks a server with Use for Builds Only, in Servers." />
+      {(isOn(config, 'build.buildServer') || nodes.data?.some((n) => n.buildServer)) && <SwitchRow path="build.buildServer" hint="Its image is then copied to the server it runs on." />}
     </>
   )
 }

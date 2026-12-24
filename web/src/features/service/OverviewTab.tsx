@@ -38,7 +38,7 @@ import { requestRate } from './requestRate'
 import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
 import { Host } from './settings/Host'
-import { useUsePort } from './usePort'
+import { useSetAndDeploy } from './useSetAndDeploy'
 
 /**
  * What a service shows first (experience.md, "A service"): how it is, what happened when something
@@ -95,10 +95,10 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
 
 /** Nothing takes the requests it gets, and it listens somewhere else: one press sends them there. Its button says where; of several, all are told. */
 function SilentPort({ ctx, port, ...needs }: { ctx: ServiceContext; port: number } & Pick<ComponentProps<typeof Row>, 'lead' | 'title' | 'note'>) {
-  const it = useUsePort(ctx, { onlySave: pendingChanges(ctx.node).any })
+  const it = useSetAndDeploy(ctx, { onlySave: pendingChanges(ctx.node).any })
   return (
     <Row {...needs}>
-      <Button size="sm" loading={it.isPending || !!ctx.node.next} onClick={() => it.use(port)}>
+      <Button size="sm" loading={it.isPending || !!ctx.node.next} onClick={() => it.use('networking.port', port)}>
         Use Port {port}
       </Button>
     </Row>

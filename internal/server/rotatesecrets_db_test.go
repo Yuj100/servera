@@ -210,7 +210,7 @@ func TestEverySealedColumnIsKnown(t *testing.T) {
 	st := newTestStore(t)
 	plain := map[string]bool{ // hashes, public keys, pictures, code
 		"workspaces.logo": true, "projects.logo": true, "users.avatar": true, "code_bundles.archive": true,
-		"sessions.id_hash": true, "api_tokens.token_hash": true, "nodes.token_hash": true, "workspace_invites.token_hash": true,
+		"sessions.id_hash": true, "api_tokens.token_hash": true, "nodes.token_hash": true, "workspace_invites.token_hash": true, "workspace_invites.mail_token_hash": true,
 		"device_pairings.code_hash": true, "recovery_codes.code_hash": true, "sign_in_providers.scim_token_hash": true,
 		"passkeys.credential_id": true, "passkeys.public_key": true, "device_notifications.public_key": true,
 	}

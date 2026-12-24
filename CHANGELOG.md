@@ -13,6 +13,29 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Security
+
+Update soon if people of several workspaces share your installation, or if they sign in through an
+identity provider.
+
+- **An address counts as somebody's only once it is proven.** Open invitations, and the sign-in and groups
+  of an identity provider, went by an account's address, though an invitation's link shows nothing about
+  whose address it is when the inviter passes it on. The link in the invitation's email proves it now, and
+  so do a code mailed there and a provider's sign-in.
+
+### Fixed
+
+- Workspaces that a provider gives by its SCIM groups stay when somebody signs in and the provider sends no
+  groups along.
+
+### Upgrade notes
+
+- Someone who joined with a link you sent them yourself does not see further invitations in the workspace
+  menu: send them each link. Before an identity provider signs them in, they sign in with their password
+  once and choose **Connect** in Settings → You.
+
 ## v0.1.0-rc.51 (2026-12-24)
 
 ### Security

@@ -143,6 +143,16 @@ describe('what becomes of the services of a server that is away', () => {
     expect(meanwhile(server('a', { online: false, public: false }), on(['web']), true)).toBe('Its services start again when it is back.')
     expect(meanwhile(away, on(['web']), false)).toBe('Its services start again when it is back.')
   })
+  it('says what the last build server being away means for deployments', () => {
+    const builder = server('a', { online: false, schedulable: false, buildServer: true })
+    const asked = (services: string[], over = {}) => ({ ...on(services), buildsFor: ['api'], ...over })
+    const stuck = 'What is built on it cannot be deployed until it is back.'
+    expect(meanwhile(builder, asked([]), true, [builder])).toBe(stuck)
+    expect(meanwhile(builder, asked([], { reported: false }), true, [builder])).toBe(stuck)
+    expect(meanwhile(builder, asked(['web']), true, [builder])).toBe(`Its services start on your other servers. ${stuck}`)
+    expect(meanwhile(builder, asked([]), true, [builder, server('b', { buildServer: true })])).toBe('Nothing waits for it.')
+    expect(meanwhile(builder, asked([], { buildsFor: [] }), true, [builder])).toBe('Nothing waits for it.')
+  })
   it('says when nothing waits, and nothing when that is not known', () => {
     expect(meanwhile(away, on([]), true)).toBe('Nothing waits for it.')
     expect(meanwhile(away, on([], ['old']), true)).toBeUndefined()

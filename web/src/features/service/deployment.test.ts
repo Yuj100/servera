@@ -115,8 +115,9 @@ describe('why it failed', () => {
   test('every way a build on a build server fails', () => {
     expect(says('there is no build server: turn off Build on a build server, or make a server one in Servers')).toEqual(['There is no build server', undefined, 'ownServer'])
     expect(says('no build server is online: deploy again when one is back')).toEqual(['No build server is online', 'Deploy again when one is back.', 'source'])
-    // A directory that was sent has no such row to lead to.
-    expect(says('no build server is online: deploy again when one is back', { config: config({ source: { type: '', autoDeploy: false } }) })[2]).toBeUndefined()
+    // A directory that was sent has that row too; over an image it has none.
+    const away = (type: '' | 'image') => says('no build server is online: deploy again when one is back', { config: config({ source: { type, autoDeploy: false } }) })[2]
+    expect([away(''), away('image')]).toEqual(['source', undefined])
     expect(says('no build server has the processor of hel1 (amd64): turn off Build on a build server, or add one that has it')).toEqual(['No build server fits hel1', 'hel1 is amd64.', 'ownServer'])
     expect(says('fsn1 needs an update before it can build for other servers: update Servera on it (Settings → Updates → Update Servers), then deploy again')).toEqual(['The build server needs an update first', undefined, 'updates'])
     expect(says('fsn1 does not reach hel1: the firewall of hel1 has to let in UDP 51820')).toEqual(['fsn1 does not reach hel1', 'The firewall of hel1 has to let in UDP 51820.', undefined])

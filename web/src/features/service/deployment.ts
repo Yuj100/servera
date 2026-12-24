@@ -275,7 +275,9 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   }
   // Its image is Servera's own: there is none to change.
   if (config.source.type === 'http' && p.fix === SOURCE) return { ...p, fix: undefined }
-  if (!p.fix || !('section' in p.fix) || (p.fix.section !== 'build' && p.fix.target !== 'build.buildServer') || config.source.type === 'repo') return p
+  if (!p.fix || !('section' in p.fix) || config.source.type === 'repo') return p
+  // Files deployed from a computer have this one of the build's settings too.
+  if (p.fix.target === 'build.buildServer' ? config.source.type === '' : p.fix.section !== 'build') return p
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 

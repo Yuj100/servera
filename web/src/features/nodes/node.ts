@@ -184,9 +184,15 @@ export const takesWork = (n: ClusterNode) => n.online && n.schedulable && !behin
  * What becomes of what runs on a server that is away (docs/guides/servers.md, "When a server is
  * lost"): what keeps no data starts on the others, except off a server behind a router.
  */
-export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean): string | undefined {
+export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean, servers: ClusterNode[] = []): string | undefined {
+  // Known also when Servera restarted since: no other build server is there to build instead.
+  const builds = n.buildServer && !!contents?.buildsFor.length && !servers.some((s) => s.id !== n.id && s.buildServer && s.online) && 'What is built on it cannot be deployed until it is back.'
+  return [runsMeanwhile(n, contents, canMove, !!builds), builds].filter(Boolean).join(' ') || undefined
+}
+
+function runsMeanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean, builds: boolean): string | undefined {
   if (!contents?.reported) return undefined
-  if (!contents.services.length) return contents.volumes.length ? undefined : 'Nothing waits for it.'
+  if (!contents.services.length) return contents.volumes.length || builds ? undefined : 'Nothing waits for it.'
   if (behindRouter(n) || !canMove) return 'Its services start again when it is back.'
   const keep = contents.services.filter((s) => contents.volumes.some((v) => v.serviceId === s.serviceId && v.environmentId === s.environmentId)).length
   if (keep === 0) return 'Its services start on your other servers.'

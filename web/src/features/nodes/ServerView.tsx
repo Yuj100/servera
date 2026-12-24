@@ -139,7 +139,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
                 </Row>
               </Group>
             )}
-            <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} leaving={emptied || emptying?.state === 'running'} space={space} onFree={free} onMove={move.show} />
+            <Wrong node={n} servers={servers} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} leaving={emptied || emptying?.state === 'running'} space={space} onFree={free} onMove={move.show} />
             {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
             {n.buildServer && contents.data && !away && <Building contents={contents.data} />}
             <Takes
@@ -178,6 +178,7 @@ function Address({ node: n }: { node: ClusterNode }) {
 /** What is wrong, worst first, each with the button that mends it. Most servers have none of it. */
 function Wrong({
   node: n,
+  servers,
   now,
   away,
   found,
@@ -189,6 +190,7 @@ function Wrong({
   onMove,
 }: {
   node: ClusterNode
+  servers: ClusterNode[]
   now: Standing
   /** It does not answer, and is not just restarting. */
   away: boolean
@@ -231,7 +233,7 @@ function Wrong({
   return (
     <Group>
       {away && (
-        <Row whole lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove)}>
+        <Row whole lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove, servers)}>
           {/* What can move leaves a server with a public address by itself. */}
           {canMove && behindRouter(n) && !!contents?.services.length && (
             <Button size="sm" onClick={onMove}>

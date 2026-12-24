@@ -762,7 +762,7 @@ func gatewayPorts(ids []uuid.UUID) map[uuid.UUID]int {
 // server an administrator connected (ADR 0044).
 func (d *deployer) fetchFunctionFiles(ctx context.Context, dep *Deployment, src model.SourceConfig, nodeID uuid.UUID) (*protocol.FetchFilesResult, bool) {
 	repoURL, _ := model.NormalizeRepoURL(src.Repo)
-	cred := d.srv.gitCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), src.Repo)
+	cred := d.srv.fetchCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), src.Repo)
 	if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {
 		d.fail(*dep, fmt.Errorf("cannot fetch %s: a plain http:// repository is fetched only from a Git server connected in Settings → Sources and given to this workspace", repoURL))
 		return nil, false

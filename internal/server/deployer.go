@@ -652,7 +652,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		repoURL, _ := model.NormalizeRepoURL(cfg.Source.Repo)
 		image := fmt.Sprintf("servera/%s:%s", dep.ServiceID, dep.ID)
 		// GitHub's App or token, or a GitLab, Gitea or Forgejo connection's (ADR 0044).
-		cred := d.srv.gitCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), cfg.Source.Repo)
+		cred := d.srv.fetchCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), cfg.Source.Repo)
 		// Plain HTTP reaches the installation's own network: only through a Git server an
 		// administrator connected and gave this workspace, never to an address a member typed.
 		if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {

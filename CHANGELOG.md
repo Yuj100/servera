@@ -31,6 +31,11 @@ identity provider.
   makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
   over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted. A
   connection that breaks is tried again ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+- **A project saved as a template.** *Save as Template…* in a project's settings saves its services,
+  settings, databases and references for everyone in the workspace; it then stands under **+ → Template**.
+  Secrets are never saved: each new project gets its own, or is asked for them. Data and custom domains
+  are left out. Also `servera templates save`, `servera add -t` and the MCP server's `save-template`
+  ([guide](docs/guides/project-templates.md)).
 
 ### Fixed
 

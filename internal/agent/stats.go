@@ -129,7 +129,10 @@ func (r *Runtime) measureOthers(ctx context.Context) {
 		alive[c.ID] = true
 	}
 	pruneCPUSamples(alive)
-	list := slices.DeleteFunc(res.Items, func(c container.Summary) bool { return c.Labels[LabelKind] == "workload" || len(c.Names) == 0 })
+	list := slices.DeleteFunc(res.Items, func(c container.Summary) bool {
+		// An address holder uses next to nothing, and every service has one: they would hide the rest.
+		return c.Labels[LabelKind] == "workload" || c.Labels[LabelKind] == kindAddress || len(c.Names) == 0
+	})
 	out := make([]protocol.OtherContainer, len(list))
 	sem := make(chan struct{}, statusConcurrency)
 	var wg sync.WaitGroup

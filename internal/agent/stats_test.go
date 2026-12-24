@@ -186,7 +186,7 @@ func TestOtherContainers(t *testing.T) {
 			_, _ = w.Write([]byte(`{"memory_stats":{"usage":500}}`))
 			return
 		}
-		_, _ = fmt.Fprintf(w, `[{"Id":"a","Names":["/servera-edge"],"State":"running"},{"Id":"b","Names":["/srv-web"],"State":"running","Labels":{%q:"workload"}}]`, LabelKind)
+		_, _ = fmt.Fprintf(w, `[{"Id":"a","Names":["/servera-edge"],"State":"running"},{"Id":"b","Names":["/srv-web"],"State":"running","Labels":{%q:"workload"}},{"Id":"c","Names":["/srv-addr-web"],"State":"running","Labels":{%q:%q}}]`, LabelKind, LabelKind, kindAddress)
 	}))
 	defer srv.Close()
 	cli, err := client.New(client.WithHost(srv.URL), client.WithHTTPClient(srv.Client()))

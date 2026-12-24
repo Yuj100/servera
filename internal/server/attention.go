@@ -101,7 +101,7 @@ func serviceAttention(in attentionInput) []Attention {
 	}
 	for _, d := range in.domains {
 		if d.Unasked {
-			out = append(out, Attention{Kind: "open", Title: d.Hostname + " is open to everyone",
+			out = append(out, Attention{Kind: "open", Title: "Open to everyone: " + d.Hostname,
 				Detail: "Servera opened it by itself; nothing had asked for it.", Tab: "settings", Section: "networking", Target: d.Hostname})
 		}
 		if d.Kind != "custom" {

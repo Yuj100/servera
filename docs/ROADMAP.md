@@ -126,6 +126,9 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
   ([guide](guides/databases.md#mongodb-versions))
 - ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
+- ○ After 1.0: a temporary link to show an app to somebody at once, without an account or a domain, through
+  Cloudflare's quick tunnels. It ends by itself and never takes the place of **Publish**: the address changes
+  each time, 200 requests at once, no server-sent events
 - ○ Certificates shared between servers; network and DNS logs
 
 ---

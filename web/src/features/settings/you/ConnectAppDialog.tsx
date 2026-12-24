@@ -6,6 +6,7 @@ import { DoneButton } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
+import { IPHONE_APP, MAC_APP } from '@/lib/apps'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { keys } from '@/lib/queries'
@@ -92,6 +93,16 @@ function Code({ onConnected }: { onConnected: (d: Device) => void }) {
           Copy Link
         </DoneButton>
       </div>
+      <p className="text-body text-fg-muted">
+        Get the app for{' '}
+        <a href={IPHONE_APP} target="_blank" rel="noreferrer noopener" className="text-fg underline underline-offset-2">
+          iPhone and iPad
+        </a>{' '}
+        or{' '}
+        <a href={MAC_APP} className="text-fg underline underline-offset-2">
+          Mac
+        </a>
+      </p>
     </div>
   )
 }

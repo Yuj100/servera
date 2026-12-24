@@ -15,6 +15,10 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+
 ## v0.1.0-rc.53 (2026-12-24)
 
 ### Security

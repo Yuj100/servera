@@ -24,8 +24,8 @@ How to write an entry:
 
 ### Changed
 
-- A server that fetches a repository from GitHub gets a token that can only read code. It used to get the one
-  Servera reports deployments with.
+- With the GitHub App, a server that fetches a repository gets a token that can only read code. It used to get
+  the one Servera reports deployments with.
 
 ## v0.1.0-rc.49 (2026-12-24)
 

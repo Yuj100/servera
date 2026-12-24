@@ -119,8 +119,9 @@ Good to know:
 - **It builds two at once.** More say **Waiting for a build server**, and the oldest is next. The server's
   page shows what it is building.
 - **Nothing is built elsewhere instead.** While no build server is online a deployment waits up to five
-  minutes, then fails and says so; what runs keeps running. **Build on Its Own Server**, on the failed
-  deployment, turns the setting off and deploys.
+  minutes, then fails and says so; what runs keeps running. Deploy again when one is back, or turn the
+  setting off. When there is none at all, **Build on Its Own Server** on the failed deployment does that and
+  deploys.
 
 A service that is not built, from an image or a function, runs the same with the setting on.
 

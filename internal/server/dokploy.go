@@ -232,7 +232,9 @@ type dkService struct {
 	} `json:"registry"`
 
 	// A Compose stack.
-	ComposeFile string `json:"composeFile"`
+	ComposeFile   string `json:"composeFile"`
+	ComposePath   string `json:"composePath"`
+	CreateEnvFile *bool  `json:"createEnvFile"`
 
 	// A database.
 	DatabaseName string   `json:"databaseName"`
@@ -798,10 +800,81 @@ func (sp *ImportServicePlan) domains(all []dkDomain) {
 	sort.Strings(sp.CustomDomains)
 }
 
-// compose plans the services of a Compose file written in Dokploy, through the Compose import.
+// composeDir is the folder of the repository that a Compose file's paths start from: its own, or the
+// repository's when the stack has mounts of Dokploy's.
+func (d dkService) composeDir() string {
+	if len(d.Mounts) > 0 {
+		return "."
+	}
+	return path.Dir(strings.TrimPrefix(path.Clean(d.ComposePath), "/"))
+}
+
+// composeBuild connects a Compose service that is built to the repository its file is in.
+func (d dkService) composeBuild(sp *ImportServicePlan, b *compose.Build, env map[string]string) {
+	dir := path.Join(d.composeDir(), b.Context)
+	if strings.Contains(b.Context, ":") || strings.HasPrefix(b.Context, "/") || dir == ".." || strings.HasPrefix(dir, "../") {
+		sp.warn("It is built from " + b.Context + ", which is not in the repository of its Compose file: connect a repository after the import")
+		return
+	}
+	d.source(sp)
+	if dir == "." {
+		dir = ""
+	}
+	if sp.Config.Source.Type == model.SourceRepo {
+		sp.Config.Source.RootDir = dir
+	} else if dir != "" {
+		sp.warn("It is built in the folder " + dir + " of the repository: set it as the root directory")
+	}
+	sp.Config.Build.Builder = model.BuilderDockerfile
+	switch file := path.Clean(b.Dockerfile); {
+	case b.Inline:
+		sp.warn("Its Dockerfile is written in the Compose file: add it to the repository")
+	case strings.HasPrefix(file, "..") || strings.HasPrefix(file, "/"):
+		sp.warn("Its Dockerfile " + b.Dockerfile + " is outside the folder it is built from: set the root directory and the Dockerfile's path")
+	case file != "." && file != "Dockerfile":
+		sp.Config.Build.DockerfilePath = file
+	}
+	if b.Target != "" {
+		sp.warn("Builds the whole Dockerfile, not only the stage " + b.Target)
+	}
+	// A build here gets the variables of its service, so its arguments become some of them.
+	var differ, left []string
+	for _, key := range slices.Sorted(maps.Keys(b.Args)) {
+		value, ok := env[key]
+		if v := b.Args[key]; v != nil {
+			value, ok = *v, true
+		}
+		have, taken := sp.vars[key]
+		switch {
+		case !ok || taken && have == value:
+		case taken:
+			differ = append(differ, key)
+		case !varKeyRe.MatchString(key):
+			left = append(left, key)
+		default:
+			sp.vars[key] = value
+		}
+	}
+	if len(differ) > 0 {
+		sp.warn("Had another value while building, and has one for both here: " + strings.Join(differ, ", "))
+	}
+	if len(left) > 0 {
+		sp.warn("Build arguments that cannot be a variable: " + strings.Join(left, ", "))
+	}
+}
+
+// compose plans the services of a Compose file through the Compose import. One that is kept in a
+// repository is read from the copy Dokploy deployed, so no Git server has to be connected for it.
 func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName string, env map[string]string) ([]ImportServicePlan, []string) {
-	if d.SourceType != "raw" {
-		return nil, []string{d.Name + " does not come over: its Compose file is in a repository. Add it with + → Compose File"}
+	file, inRepo := d.ComposeFile, d.SourceType != "raw"
+	if inRepo {
+		const instead = "Deploy it there once, or add the file with + → Compose File"
+		if err := p.c.get(ctx, "compose.getConvertedCompose", url.Values{"composeId": {id}}, &file); err != nil {
+			return nil, []string{fmt.Sprintf("%s does not come over: its Compose file is in a repository, and %v. %s", d.Name, err, instead)}
+		}
+		if f := strings.TrimSpace(file); f == "" || f == "null" {
+			return nil, []string{d.Name + " does not come over: its Compose file is in a repository, and Dokploy has no copy of it. " + instead}
+		}
 	}
 	own := dkEnv(d.Env)
 	if _, ok := own["APP_NAME"]; !ok {
@@ -816,7 +889,9 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 	for slug := range p.slugs {
 		existing = append(existing, Service{Slug: slug})
 	}
-	pv, err := p.s.planCompose(ctx, composeRequest{Content: d.ComposeFile, Values: values, suffix: model.Slugify(envName), containersOnly: true}, existing)
+	pv, err := p.s.planCompose(ctx, composeRequest{Content: file, Values: values, suffix: model.Slugify(envName), containersOnly: true,
+		// Dokploy writes the stack's variables to .env beside its Compose file.
+		dotEnv: (d.CreateEnvFile == nil || *d.CreateEnvFile) && (len(d.Mounts) == 0 || !strings.Contains(strings.TrimPrefix(path.Clean(d.ComposePath), "/"), "/"))}, existing)
 	if err != nil {
 		return nil, append(notes, fmt.Sprintf("%s does not come over: %v", d.Name, err))
 	}
@@ -851,16 +926,24 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 			tpl, _ := templateByKey(ns.Template)
 			sp.Becomes = strings.TrimSpace(tpl.Name + " " + cs.Version)
 		}
-		if cs.Build != nil {
+		domains := slices.DeleteFunc(slices.Clone(d.Domains), func(dom dkDomain) bool { return dom.ServiceName != cs.Name })
+		switch {
+		case cs.Build != nil && inRepo:
+			d.composeBuild(&sp, cs.Build, values)
+		case cs.Build != nil:
 			sp.warn("It is built from a folder on Dokploy's server: connect a repository after the import")
 		}
 		for _, n := range cs.NotCarried {
+			// The build is connected above, and Dokploy itself writes labels for the domains.
+			if inRepo && (cs.Build != nil && strings.HasPrefix(n.What, "build: ") || len(domains) > 0 && n.What == "routing labels") {
+				continue
+			}
 			// A published port gets its TCP proxy below.
 			if !slices.ContainsFunc(cs.Published, func(port int) bool { return n.What == fmt.Sprintf("port %d", port) }) {
 				sp.warn(n.What + ": " + n.Why)
 			}
 		}
-		sp.domains(slices.DeleteFunc(slices.Clone(d.Domains), func(dom dkDomain) bool { return dom.ServiceName != cs.Name }))
+		sp.domains(domains)
 		for _, port := range cs.Published {
 			p.public(&sp, port, port)
 		}

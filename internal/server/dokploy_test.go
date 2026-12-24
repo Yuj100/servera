@@ -59,7 +59,7 @@ func TestDokployPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps, err := c.projects(t.Context())
-	if err != nil || len(ps) != 1 || ps[0].Name != "Shop" || ps[0].Services != 12 || len(ps[0].Environments) != 2 {
+	if err != nil || len(ps) != 1 || ps[0].Name != "Shop" || ps[0].Services != 13 || len(ps[0].Environments) != 2 {
 		t.Fatalf("projects: %+v %v", ps, err)
 	}
 	plan, err := dokployServer().dokployPlan(t.Context(), c, "proj-shop", nil)
@@ -79,7 +79,8 @@ func TestDokployPlan(t *testing.T) {
 	}
 	// The stack's Postgres finds its name taken; the web of staging is a service of its own.
 	if want := []string{"production/api", "production/docs", "production/landing", "production/web", "production/postgres", "production/orders",
-		"production/events", "production/cache", "production/postgres-production", "production/umami", "staging/web-staging"}; !slices.Equal(names, want) {
+		"production/events", "production/cache", "production/postgres-production", "production/umami",
+		"production/admin", "production/mailer", "production/outside", "production/queue", "staging/web-staging"}; !slices.Equal(names, want) {
 		t.Errorf("services\n got %v\nwant %v", names, want)
 	}
 	warns := func(name, part string) {
@@ -165,6 +166,31 @@ func TestDokployPlan(t *testing.T) {
 	if !slices.Equal(umami.CustomDomains, []string{"stats.example.test"}) || umami.DomainPort != 3000 || umami.VolumeMount != "/files" {
 		t.Errorf("umami: %+v", umami)
 	}
+	// A Compose file kept in a repository: what it builds is connected to it.
+	admin, mailer := all["admin"], all["mailer"]
+	if src, b := admin.Config.Source, admin.Config.Build; src.Repo != "https://git.example.test/shop/tools.git" || src.Branch != "main" || src.RootDir != "admin" ||
+		!src.AutoDeploy || b.Builder != model.BuilderDockerfile || b.DockerfilePath != "docker/Dockerfile" {
+		t.Errorf("admin is built from %+v, %+v", src, b)
+	}
+	// Its .env, its build arguments, and its own environment.
+	for key, want := range map[string]string{"API_HOST": "api.example.test", "SENTRY_KEY": "made-up-sentry", "NODE_ENV": "production", "API_URL": "https://api.example.test", "APP_NAME": "shop-tools-u8"} {
+		if admin.vars[key] != want {
+			t.Errorf("admin's %s is %q, want %q", key, admin.vars[key], want)
+		}
+	}
+	if !slices.Equal(admin.CustomDomains, []string{"admin.example.test"}) || admin.DomainPort != 8080 {
+		t.Errorf("admin: %v on %d", admin.CustomDomains, admin.DomainPort)
+	}
+	if len(admin.Warnings) != 1 || !strings.Contains(admin.Warnings[0], "stage run") {
+		t.Errorf("admin says %q", admin.Warnings)
+	}
+	if mailer.Config.Source.RootDir != "" || mailer.Config.Source.Repo == "" || mailer.VolumeMount != "/spool" || len(mailer.Warnings) != 0 || mailer.vars["API_HOST"] != "" {
+		t.Errorf("mailer: %+v", mailer)
+	}
+	if all["queue"].Kind != "database" || all["outside"].Config.Source.Repo != "" {
+		t.Errorf("queue %s, outside %+v", all["queue"].Kind, all["outside"].Config.Source)
+	}
+	warns("outside", "not in the repository")
 	notes := strings.Join(plan.Environments[0].Notes, "\n")
 	for _, part := range []string{"edge does not come over", "monitoring does not come over", "NOWHERE has no value"} {
 		if !strings.Contains(notes, part) {
@@ -323,7 +349,7 @@ func TestImportDokploy(t *testing.T) {
 			}
 		}
 	}
-	if len(services) != 10 || !slices.Equal(in["web"], []string{"production"}) || !slices.Equal(in["web-staging"], []string{"staging"}) {
+	if len(services) != 14 || !slices.Equal(in["web"], []string{"production"}) || !slices.Equal(in["web-staging"], []string{"staging"}) {
 		t.Errorf("%d services: %v", len(services), in)
 	}
 	vols, err := store.ServiceVolumes(ctx, bySlug["web"].ID, res.Environments[0].ID)

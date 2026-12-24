@@ -62,7 +62,7 @@ canvas() { api GET "/projects/$P/canvas?environment=$1"; }
 names() { canvas "$1" | json '",".join(sorted(s["service"]["name"] for s in d["services"]))'; }
 sid() { canvas "$1" | json "[s['service']['id'] for s in d['services'] if s['service']['name']=='$2'][0]"; }
 var() { api GET "/services/$1/variables?environment=$2" | json "[v['value'] for v in d['variables'] if v['key']=='$3'][0]"; }
-expect "production holds only its services" "$(names "$PROD")" "api,cache,docs,events,landing,orders,postgres,postgres-production,umami,web"
+expect "production holds only its services" "$(names "$PROD")" "admin,api,cache,docs,events,landing,mailer,orders,outside,postgres,postgres-production,queue,umami,web"
 expect "staging holds only its services" "$(names "$STAGING")" "web-staging"
 
 step "Variables and private names"

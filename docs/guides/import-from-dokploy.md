@@ -54,7 +54,7 @@ which is the better choice when an app must not start on an empty database.
 | Nixpacks, Railpack | [Railpack](builds.md) |
 | Dockerfile, static | The same |
 | PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name, empty |
-| Compose file written in Dokploy | Its services, as with a [Compose file](compose.md) |
+| Compose file, written in Dokploy or kept in a repository | Its services, as with a [Compose file](compose.md) |
 | Domain | A custom domain, or a generated one for `*.sslip.io` |
 | Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
 | Volume, bind mount | A [volume](volumes.md) at the same path, empty |
@@ -69,13 +69,18 @@ which is the better choice when an app must not start on an empty database.
 - **Build arguments and build secrets become variables**, as a build here gets every variable of its service
   ([builds](builds.md)). The running app gets them too, which what comes over says for each secret. Where the app
   has a variable of the same name with another value, the app's stays.
+- **A Compose file in a repository** is read from the copy Dokploy deployed, whichever Git server it is on: one
+  that was never deployed there does not come. What it builds is connected to the repository, with its
+  folder, Dockerfile and build arguments, and private repositories need their Git server connected first. Each
+  service is on its own from then on: a later change of the Compose file in the repository changes nothing here.
+- **`env_file: .env`** gives a service the variables of the stack, as on Dokploy. Other files are named in what
+  comes over.
 
 ## What is not imported
 
 What comes over names each of these on the service it belongs to:
 
 - the data of databases and volumes, backups and schedules
-- Compose files kept in a repository: add those with **+ → Compose File**
 - applications from Bitbucket, Azure DevOps, SSH addresses or an uploaded folder: connect a repository after
   the import
 - build stages, and files written in Dokploy

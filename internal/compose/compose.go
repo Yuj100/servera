@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -101,6 +102,11 @@ type Service struct {
 type Build struct {
 	Context    string `json:"context"`
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// Args, Target and Inline are for an importer that connects the repository itself: the build
+	// arguments (nil: one without a value), the stage, and that the Dockerfile is in the Compose file.
+	Args   map[string]*string `json:"-"`
+	Target string             `json:"-"`
+	Inline bool               `json:"-"`
 }
 
 type Volume struct {
@@ -119,6 +125,8 @@ type Rewrite struct {
 type Note struct {
 	What string `json:"what"`
 	Why  string `json:"why"`
+
+	dotEnv bool // an env_file that names .env and nothing else
 }
 
 // Options say what the planner may rely on.
@@ -131,6 +139,9 @@ type Options struct {
 	Unmanaged map[string]bool
 	// Buckets says object storage is enabled: an S3 server can become a bucket (ADR 0080).
 	Buckets bool
+	// DotEnv is what the .env beside the file holds, when it is known: a service whose env_file is .env
+	// gets it, under its own environment.
+	DotEnv map[string]string
 }
 
 // Placeholder stands for a variable that has no value yet.
@@ -266,6 +277,13 @@ func (p *Plan) replace(old, new string) {
 		for j := range sv.Entrypoint {
 			sv.Entrypoint[j] = r(sv.Entrypoint[j])
 		}
+		if sv.Build != nil {
+			for _, v := range sv.Build.Args {
+				if v != nil {
+					*v = r(*v)
+				}
+			}
+		}
 		sv.StartCommand, sv.Image = r(sv.StartCommand), r(sv.Image)
 	}
 }
@@ -317,9 +335,13 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 
 	if s.Build != nil {
 		sv.Image = ""
-		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile}
+		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile, Args: s.Build.Args, Target: s.Build.Target, Inline: s.Build.DockerfileInline != ""}
 		note("build: "+s.Build.Context, "the build context is not part of the file: connect the service to its repository (root directory "+
 			s.Build.Context+") after the import")
+	}
+	if i := slices.IndexFunc(left, func(n Note) bool { return n.dotEnv }); i >= 0 && opts.DotEnv != nil {
+		left = slices.Delete(slices.Clone(left), i, i+1)
+		maps.Copy(sv.Variables, opts.DotEnv)
 	}
 	for k, v := range s.Environment {
 		if v != nil {

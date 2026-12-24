@@ -473,7 +473,9 @@ func (s *Server) enableMariaDBBinlog(ctx context.Context, svc Service, envID uui
 		if cfg.Deploy.StartCommand != "" {
 			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Advanced)")}
 		}
-		cfg.Deploy.StartCommand = mariadbBinlogCommand
+		// A database that was here before may be older than those offered: MariaDB before 10.6 does not start
+		// with the option in seconds, and all know the one in days.
+		cfg.Deploy.StartCommand = strings.Replace(mariadbBinlogCommand, "--binlog-expire-logs-seconds=604800", "--expire-logs-days=7", 1)
 		return nil
 	})
 	if err != nil {

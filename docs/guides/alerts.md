@@ -141,7 +141,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 | `deployment.removed` | someone stopped a running deployment |
 | `backup.failed` | a database backup failed, or its copy elsewhere failed |
 | `backup.drill_failed` | a [test restore](backups.md#test-restores) could not restore the latest backup |
-| `database.tables_gone` | tables with rows were dropped or emptied in a Postgres database: once, with the time, what else happened then, and [the way back](lost-tables.md) |
+| `database.tables_gone` | tables with rows were dropped or emptied in a Postgres, MySQL or MariaDB database: once, with the time, what else happened then, and [the way back](lost-tables.md) |
 | `monitor.triggered` / `monitor.resolved` | an [alert of a service](#alerts-of-a-service) was raised, or cleared |
 | `test` | `servera webhook test` / **Send a Test** |
 

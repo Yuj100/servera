@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Lost tables on MySQL and MariaDB.** When tables disappear from a MySQL or MariaDB database, or are emptied,
+  Servera now notices within about two minutes, as it does for Postgres. **Open Them Again** makes a copy from
+  right before, and **Bring Them Back…** copies them into the live database. It works by itself where
+  point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
+  [Guide](docs/guides/lost-tables.md)
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

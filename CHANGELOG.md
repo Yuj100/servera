@@ -25,6 +25,8 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   nothing had asked for one. Some of them, such as a browser or a model server, have no sign-in. It stays
   inside its project now, and so does its copy in a new environment
   ([guide](docs/guides/domains.md#a-generated-domain)).
+- **A port bound to its own server stays private.** A Compose file's port on `127.0.0.1` or a private address
+  got a public address when the file was imported. It stays inside the project now, and the preview says so.
 
 ### Added
 
@@ -39,12 +41,13 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   there, Servera's own too, and for the disk also images, the build cache and what containers wrote outside
   their volumes ([guide](docs/guides/servers.md#what-uses-a-server)).
 - **Change the email address you sign in with.** **Settings → You → Email** takes a new one for your password.
-  When an email server is set up, a code sent to the new address confirms it
-  ([guide](docs/guides/account-security.md#your-email-address)).
+  A code sent to the new address confirms it; without an email server only an administrator of the
+  installation can change theirs ([guide](docs/guides/account-security.md#your-email-address)).
 - **Move a project from Dokploy.** + → Move from Dokploy takes the address of your Dokploy and an API key,
   shows what comes over and what does not, and makes the project: its environments, services, databases,
   Compose files, variables and domains. Dokploy is only read and your apps go on running there. Databases and
-  volumes start empty: copying their data and the guided switch are not there yet. Only an administrator of the
+  volumes start empty: copying their data and the guided switch are not there yet. Schedules are named and do
+  not come over. Only an administrator of the
   installation can start it ([guide](docs/guides/import-from-dokploy.md)).
 - **Several projects in one move.** Moving from Railway or Dokploy, tick the projects that come, and in each its
   environments, services and domains. They are imported one after the other.
@@ -90,6 +93,16 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   password was left out too: `redis://default:${{redis-2.REDIS_PASSWORD}}@redis-2:6379`.
 - **Trilium starts on ARM servers.** Servera read how an image starts from its version for Intel and AMD
   processors, also where the server has an ARM one, and Trilium's start with different files.
+- **Volumes of apps moved from Railway are backed up every day**, like those of any new app.
+- **A database from a Compose file keeps its CPU, memory and shared memory limits.**
+- **One stuck container no longer holds up its whole server.** While Docker did not answer for it, the server
+  reported nothing and took no new deployments.
+- **Free Up Space shows the new size of the images** right after it is done.
+- **An import that is stopped half-way does not start over.** Going back while projects are imported, or
+  entering a new token after one failed, offers only those that are not here yet and keeps what you left out.
+  Select All takes the projects your search shows, and Enter ticks the only one.
+- **A service with a very long name can be there twice.** Adding a folder or a Compose file with a name of 48
+  characters that was taken never ended.
 
 ### Upgrade notes
 
@@ -97,6 +110,7 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   them. [The list of what needs you](docs/guides/needs.md) names each one, and the service's page has
   **Keep** and **Remove**. An address of a project you made from a folder or a repository with a Compose
   file is not in that list: look at its services' Networking settings.
+- Volumes of apps you moved from Railway earlier have no backups: turn them on under the volume's Backups.
 - New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
 
 ## v0.1.0-rc.50 (2026-12-24)

@@ -471,7 +471,7 @@ type planMaker struct {
 	env      Environment
 	existing []Service
 	res      *planResult
-	taken    map[string]bool // names and slugs in use
+	taken    map[string]bool // the slugs in use, and those the names would have
 	of       map[string]Service
 	db       map[string]Service // by the database's name in the plan
 	hosts    map[string]string
@@ -482,14 +482,12 @@ func (m *planMaker) free(name string) string {
 	if m.taken == nil {
 		m.taken = map[string]bool{}
 		for _, sv := range m.existing {
-			m.taken[strings.ToLower(sv.Name)], m.taken[sv.Slug] = true, true
+			// One that was renamed keeps the slug of its first name.
+			m.taken[model.Slugify(sv.Name)], m.taken[sv.Slug] = true, true
 		}
 	}
-	got := name
-	for n := 2; m.taken[strings.ToLower(got)] || m.taken[model.Slugify(got)]; n++ {
-		got = fmt.Sprintf("%s-%d", name, n)
-	}
-	m.taken[strings.ToLower(got)], m.taken[model.Slugify(got)] = true, true
+	got := freeName(name, "", m.taken)
+	m.taken[model.Slugify(got)] = true
 	return got
 }
 

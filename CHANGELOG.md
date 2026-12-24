@@ -49,6 +49,9 @@ Thank you!
 
 ### Fixed
 
+- **A schedule that never comes due no longer runs every minute.** A cron job or a backup with a schedule
+  that matches no date, such as `0 0 30 2 *` (30 February), ran every minute. It never runs now, so it
+  works as a way to switch a job off. Its runs show no next run, and its backups do not count as late.
 - A Redis that comes from a Compose file, Railway or Dokploy no longer gets an older version than it was:
   `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12.
 - A service whose data is moving to another server, or is still being restored, could be started without it

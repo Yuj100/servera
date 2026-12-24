@@ -1480,6 +1480,13 @@ func firstNonEmpty(v ...string) string {
 
 // ---- scheduler: cron services and backups ------------------------------------------------
 
+// cameDue says a schedule came due after one time and by another. One that matches no date, such as
+// 30 February, never does: the parser answers the zero time for it, which is before every time.
+func cameDue(sch cron.Schedule, after, by time.Time) bool {
+	next := sch.Next(after)
+	return !next.IsZero() && !next.After(by)
+}
+
 func (s *Server) runScheduler(ctx context.Context) {
 	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 	// Schedules are in UTC, as on Railway, whatever the server's time zone.
@@ -1519,7 +1526,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 		}
 		due := func(expr string) bool {
 			sch, err := parser.Parse(expr)
-			return err == nil && !sch.Next(prev).After(now)
+			return err == nil && cameDue(sch, prev, now)
 		}
 		for _, si := range insts {
 			if si.Config.Backup.Schedule != "" && due(si.Config.Backup.Schedule) {

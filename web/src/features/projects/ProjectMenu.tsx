@@ -9,7 +9,7 @@ import type { ProjectListItem } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 
 /** A right-click on a project's card: where it leads, and what can be done to the project. */
-export function ProjectMenu({ project: p, ...at }: MenuAt & { project: ProjectListItem }) {
+export function ProjectMenu({ project: p, listed, ...at }: MenuAt & { project: ProjectListItem; listed: boolean }) {
   const navigate = useNavigate()
   const router = useRouter()
   const toggle = useToggleFavorite()
@@ -42,7 +42,7 @@ export function ProjectMenu({ project: p, ...at }: MenuAt & { project: ProjectLi
           </>
         )}
       </MenuAtPointer>
-      <DeleteProjectDialog key={deleting.key} project={p} open={deleting.open} onClose={deleting.close} />
+      <DeleteProjectDialog key={deleting.key} project={p} open={deleting.open && listed} onClose={deleting.close} />
     </>
   )
 }

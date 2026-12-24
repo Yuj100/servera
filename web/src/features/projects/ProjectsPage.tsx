@@ -34,9 +34,12 @@ export function ProjectsPage() {
   const list = useMemo(() => all.filter((p) => !current || p.workspaceId === current.id), [all, current])
   const before = useRowsLastTime('projects', projects.data && list.length, 6)
   const known = !!projects.data
-  // The project stays with it: its dialog closes by itself once the project is gone from the list.
+  // The project stays with it: its dialog closes once the project is gone from the list, and still names it then.
   const [menu, setMenu] = useState<{ asked: Asked; project: ProjectListItem; open: boolean }>()
   const ask = (project: ProjectListItem, at: Ask) => setMenu((was) => ({ asked: { id: project.id, ...at, n: (was?.asked.n ?? 0) + 1 }, project, open: true }))
+  const listed = menu && all.find((p) => p.id === menu.project.id)
+  // A press that only closes the menu opens nothing, as on the map.
+  const dismissing = useRef(false)
   // Coming back from a project, the keys go on from its card.
   useEffect(() => {
     const at = document.activeElement
@@ -66,7 +69,15 @@ export function ProjectsPage() {
           workspace={(projects.data ?? []).length > 0 ? current?.name : undefined}
         />
       ) : (
-        <ul className={grid(list.length)}>
+        <ul
+          className={grid(list.length)}
+          onPointerDownCapture={() => (dismissing.current = !!menu?.open)}
+          onClickCapture={(e) => {
+            if (!dismissing.current || !e.detail) return // Return on a card says a click without a press
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+        >
           {list.map((p) => (
             // Each card keeps its name when the order changes, so it glides to its new place.
             <li key={p.id} style={{ viewTransitionName: `project-${p.id}` }} className="project-row">
@@ -75,7 +86,7 @@ export function ProjectsPage() {
           ))}
         </ul>
       )}
-      {menu && <ProjectMenu key={menu.project.id} project={all.find((p) => p.id === menu.project.id) ?? menu.project} asked={menu.asked} open={menu.open} onClose={() => setMenu((was) => was && { ...was, open: false })} />}
+      {menu && <ProjectMenu key={menu.project.id} project={listed ?? menu.project} listed={!!listed} asked={menu.asked} open={menu.open && !!listed} onClose={() => setMenu((was) => was && { ...was, open: false })} />}
       {known && <RecentlyDeletedLink className="mt-10 flex justify-center" />}
     </Page>
   )
@@ -124,7 +135,7 @@ function ProjectCard({ project: p, onAsk }: { project: ProjectListItem; onAsk: (
   const card = useRef<HTMLElement>(null)
   const under = () => {
     const { left, bottom } = card.current!.getBoundingClientRect()
-    return { x: left, y: bottom }
+    return { x: left, y: Math.min(bottom, window.innerHeight - 8) } // a card may end below the window
   }
   useHold(card, { ask: () => onAsk({ ...under(), finger: true }) })
   return (

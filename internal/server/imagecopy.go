@@ -320,7 +320,7 @@ func (s *Server) runElsewhere(ctx context.Context, prev Deployment, target uuid.
 // only when there are more replicas than nodes. The image is copied to each node first; a node it
 // cannot be copied to gives its replica back to the deployment's node. With one node, one replica,
 // a volume or a cron schedule, nothing is recorded and every replica runs on the deployment's node.
-func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg model.ServiceConfig, sv Service, primary uuid.UUID) error {
+func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg model.ServiceConfig, sv Service, primary uuid.UUID, storageName bool) error {
 	n := cfg.Deploy.Replicas
 	if n < 2 || cfg.Deploy.CronSchedule != "" || sv.Kind != "app" || cfg.Source.Type == model.SourceCode && cfg.Deploy.Scale != nil {
 		return nil // a serverless function's gateway runs its instances, on its home server (ADR 0067)
@@ -335,6 +335,9 @@ func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg mode
 		}
 		if cfg.Source.Type == model.SourceCode && !d.srv.hub.hasFeature(id, protocol.FeatureFunctions) {
 			continue // a function's replica runs only where the agent knows functions (ADR 0067)
+		}
+		if storageName && !d.srv.hub.hasFeature(id, protocol.FeatureStorageName) {
+			continue // the buckets' private name leads nowhere there (ADR 0127)
 		}
 		if node, ok := d.srv.copyableNode(ctx, id); ok && node.takesWork() {
 			candidates = append(candidates, id)

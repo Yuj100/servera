@@ -402,12 +402,15 @@ func (s *Server) serveHomeDoor(ctx context.Context, api http.Handler) {
 	}
 }
 
-// isStorageHost: the host is the buckets' address, now or before the domains moved.
+// isStorageHost: the host is the buckets' address, now or before the domains moved, or their private one.
 func (s *Server) isStorageHost(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
 	host = strings.ToLower(host)
+	if host == protocol.StoragePrivateHost {
+		return true
+	}
 	names := s.names()
 	for _, b := range []string{names.Base, names.PrevBase} {
 		if b != "" && host == "s3."+b {

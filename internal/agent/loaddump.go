@@ -78,7 +78,9 @@ trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$d"' E
 gunzip >"$d/dump.rdb"
 server=$(command -v valkey-server || command -v redis-server); cli=` + dbengine.RedisClient + `
 start() { "$server" --port 6399 --bind 127.0.0.1 --protected-mode yes --dir "$d" --dbfilename dump.rdb --appendonly no --save '' --daemonize no "$@" >"$d/log" 2>&1 & pid=$!; sleep 1; kill -0 "$pid" 2>/dev/null; }
-start --rdb-version-check relaxed || start || { grep -v -i 'warning' "$d/log" | tail -n 2 >&2; exit 1; }
+# It waits five seconds for more replicas otherwise.
+set -- --repl-diskless-sync-delay 0
+start --rdb-version-check relaxed "$@" || start "$@" || { grep -v -i 'warning' "$d/log" | tail -n 2 >&2; exit 1; }
 until [ "$("$cli" -h 127.0.0.1 -p 6399 ping 2>/dev/null)" = PONG ]; do
   kill -0 "$pid" 2>/dev/null || { tail -n 2 "$d/log" >&2; exit 1; }
   sleep 1

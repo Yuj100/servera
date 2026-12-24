@@ -13,7 +13,7 @@ import (
 	"github.com/servera-build/servera/internal/words"
 )
 
-// Tables that disappeared from a database, and the way back (ADR 0107, 0125).
+// Tables that disappeared from a database, and the way back (ADR 0107, 0126).
 
 type dataLoss struct {
 	ID         string    `json:"id"`

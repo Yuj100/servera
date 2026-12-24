@@ -3,12 +3,14 @@ package server
 import (
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // A trip through GitHub comes back to the page it started from, once, within the hour.
 func TestGitHubFlowReturnsWhereItStarted(t *testing.T) {
 	c := &ghClient{states: map[string]githubFlow{}}
-	start := c.newFlow("new")
+	start := c.newFlow("new", uuid.Nil)
 	f, ok := c.takeFlow(start)
 	if !ok || githubReturn(f.returnTo, "installed") != "/new?github=installed" {
 		t.Fatalf("the flow from /new returns to %q (ok=%v)", githubReturn(f.returnTo, "installed"), ok)
@@ -16,7 +18,7 @@ func TestGitHubFlowReturnsWhereItStarted(t *testing.T) {
 	if _, ok := c.takeFlow(start); ok {
 		t.Fatal("a state was good twice")
 	}
-	settings := c.newFlow("settings")
+	settings := c.newFlow("settings", uuid.Nil)
 	f, _ = c.takeFlow(settings)
 	if got := githubReturn(f.returnTo, "error"); got != "/settings/sources?github=error" {
 		t.Fatalf("settings flow returns to %q", got)
@@ -28,7 +30,7 @@ func TestGitHubFlowReturnsWhereItStarted(t *testing.T) {
 	if got := githubReturn("", "installed"); got != "/settings/sources?github=installed" {
 		t.Fatalf("default return %q", got)
 	}
-	old := c.newFlow("new")
+	old := c.newFlow("new", uuid.Nil)
 	c.states[old] = githubFlow{at: time.Now().Add(-2 * time.Hour), returnTo: "new"}
 	if _, ok := c.takeFlow(old); ok {
 		t.Fatal("an expired state was accepted")

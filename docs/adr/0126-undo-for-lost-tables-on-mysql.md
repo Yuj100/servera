@@ -1,4 +1,4 @@
-# 0125. Undo for lost tables on MySQL and MariaDB
+# 0126. Undo for lost tables on MySQL and MariaDB
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

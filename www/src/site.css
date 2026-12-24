@@ -105,7 +105,8 @@ footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
   .policy{font-size:16px}
   .policy section{grid-template-columns:1fr;padding:0 20px 44px}
 }
-@media (max-width:350px){#nav .wrap{gap:12px;padding-inline:16px}#nav .here~[href*="github"]{display:none}}
+@media (max-width:385px){#nav a[href*="github"]{display:none}}
+@media (max-width:350px){#nav .wrap{gap:12px;padding-inline:16px}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}

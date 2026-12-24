@@ -7,7 +7,7 @@ the Mac the app also [turns the Mac into a server](your-own-computer.md) and dep
 
 ## Install
 
-- **iPhone and iPad**: the Servera app, in beta on TestFlight until version 1.0 is on the App Store.
+- **iPhone and iPad** (iOS 18 or later): [Servera on the App Store](https://apps.apple.com/app/id6848118140).
 - **Mac** (macOS 26 or later): download
   [Servera.dmg](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg), open it
   and drag Servera to Applications. It is notarized by Apple, and updates itself: **Servera → Check

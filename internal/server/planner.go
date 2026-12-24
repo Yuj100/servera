@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -857,8 +858,27 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 		}
 	}
+	// The buckets' private name, the same on every server whatever the installation's names are; another
+	// server's edge passes it on to the home over the mesh (ADR 0127).
+	if s.storageEnabled() && s.hub.hasFeature(nodeID, protocol.FeatureStorageName) {
+		up := s.cfg.StorageGatewayUpstream
+		if !isHome {
+			up = ""
+			// A plan without the name takes the edge out of every network once: not for a question that failed.
+			switch here, err := s.homeNode(ctx); {
+			case err == nil && self.MeshIndex != nil:
+				up = homeDoorAddr(here)
+			case err != nil && !errors.Is(err, ErrNotFound):
+				return ds, err
+			}
+		}
+		if up != "" {
+			ds.EdgeAliases = []string{protocol.StoragePrivateHost}
+			ds.Routes = append(ds.Routes, protocol.Route{Host: protocol.StoragePrivateHost, Upstreams: []string{up}, TLS: "none", Inside: true})
+		}
+	}
 	if s.storageEnabled() && s.storageInside() {
-		ds.EdgeAliases = []string{s.storageHost()}
+		ds.EdgeAliases = append(ds.EdgeAliases, s.storageHost())
 	}
 
 	// Mesh.

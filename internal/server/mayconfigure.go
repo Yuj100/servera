@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/servera-build/servera/internal/model"
 )
 
@@ -15,6 +17,7 @@ type forbiddenError struct{ error }
 var (
 	errWeakensBackups  = errors.New("only a project admin can lower what is kept: the backup schedule, how long backups are kept, point-in-time recovery or how often restores are tested")
 	errRunsOnDatabase  = errors.New("only a project admin can change what runs on a database's data: its image or source, its commands, its user, its working directory or its schedule")
+	errMovesFork       = errors.New("this preview is of a pull request from a fork: only a project admin can change the repository or the branch its services are built from")
 	runsOnDatabaseData = []string{
 		"source.type", "source.repo", "source.branch", "source.rootDir", "source.image", "source.runtime", "source.runtimeVersion", "source.bundle", "source.mode",
 		"build.",
@@ -32,9 +35,9 @@ func decidesWhatRuns(path string) bool {
 	})
 }
 
-// mayConfigure refuses settings the caller may not give a service, whichever way they come: saved in its
-// settings, copied from another environment, or put back.
-func (s *Server) mayConfigure(r *http.Request, sv Service, cur, next model.ServiceConfig) error {
+// mayConfigure refuses settings the caller may not give a service in an environment, whichever way they
+// come: saved in its settings, copied from another environment, or put back.
+func (s *Server) mayConfigure(r *http.Request, sv Service, envID uuid.UUID, cur, next model.ServiceConfig) error {
 	if next.Source.Type == model.SourceImage {
 		if err := mayRunImage(next.Source.Image, sv.ID); err != nil {
 			return validationError{err}
@@ -49,7 +52,15 @@ func (s *Server) mayConfigure(r *http.Request, sv Service, cur, next model.Servi
 	case cur.Weakens(next):
 		why = errWeakensBackups
 	default:
-		return nil
+		// What a fork's preview is built from is what an admin approved (ADR 0059).
+		was, will := cur.Source, next.Source
+		if !will.FromRepo() || will.Type == was.Type && will.Repo == was.Repo && will.Branch == was.Branch {
+			return nil
+		}
+		if sha, err := s.store.ApprovedCommit(r.Context(), envID); err != nil || sha == "" {
+			return err
+		}
+		why = errMovesFork
 	}
 	err := s.authorizeProject(r, sv.ProjectID, "admin")
 	if errors.Is(err, errForbidden) {

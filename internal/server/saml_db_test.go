@@ -73,18 +73,21 @@ func TestSignInWithSAML(t *testing.T) {
 	}
 	sps.meta = &spMeta
 
+	proto := "http" // how the browser reaches the dashboard
 	// start goes to the identity provider; respond answers as it would, for this person.
 	start := func() (*http.Cookie, *saml.IdpAuthnRequest) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/auth/sso/"+prov.ID.String()+"/start?redirect=/projects", nil))
+		out := httptest.NewRequest("GET", "/api/v1/auth/sso/"+prov.ID.String()+"/start?redirect=/projects", nil)
+		out.Header.Set("X-Forwarded-Proto", proto)
+		mux.ServeHTTP(rec, out)
 		loc := rec.Header().Get("Location")
 		if !strings.HasPrefix(loc, "https://idp.test/sso?") {
 			t.Fatalf("start: %d %s", rec.Code, loc)
 		}
 		var bind *http.Cookie
 		for _, c := range rec.Result().Cookies() {
-			if c.Name == samlStateCookie {
+			if strings.HasSuffix(c.Name, samlStateCookie) {
 				bind = c
 			}
 		}
@@ -117,13 +120,14 @@ func TestSignInWithSAML(t *testing.T) {
 		req := httptest.NewRequest("POST", u.Path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("Origin", "https://idp.test") // posted from the identity provider's page
+		req.Header.Set("X-Forwarded-Proto", proto)
 		if bind != nil {
 			req.AddCookie(bind)
 		}
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		for _, c := range rec.Result().Cookies() {
-			if c.Name == sessionCookie && c.Value != "" {
+			if strings.HasSuffix(c.Name, sessionCookie) && c.Value != "" {
 				return rec.Header().Get("Location"), true
 			}
 		}
@@ -162,6 +166,19 @@ func TestSignInWithSAML(t *testing.T) {
 	form.SAMLResponse = base64Encode([]byte(strings.Replace(string(raw), "dev@acme.test", "owner@example.com", -1)))
 	if loc, ok := post(form, bind); ok {
 		t.Fatalf("a tampered answer signed in: %s", loc)
+	}
+	// Over HTTPS the binding is one that no other site of the domain can set, and only that one counts.
+	proto = "https"
+	bind, req = start()
+	if !hostOnly(bind) || bind.SameSite != http.SameSiteNoneMode {
+		t.Errorf("the binding over HTTPS: %+v", bind)
+	}
+	if loc, ok := post(respond(req, []string{"servera-users"}), &http.Cookie{Name: samlStateCookie, Value: bind.Value}); ok {
+		t.Fatalf("signed in with a binding another site could have set: %s", loc)
+	}
+	bind, req = start()
+	if loc, ok := post(respond(req, []string{"servera-users"}), bind); !ok {
+		t.Fatalf("sign-in over HTTPS: %s", loc)
 	}
 }
 

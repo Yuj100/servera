@@ -341,7 +341,7 @@ func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in e
 			if err != nil {
 				return nil, 0, err
 			}
-			if err := s.mayConfigure(r, sv, ti.Config, cfg); err != nil {
+			if err := s.mayConfigure(r, sv, in.To, ti.Config, cfg); err != nil {
 				return nil, 0, err
 			}
 		}

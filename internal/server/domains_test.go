@@ -131,7 +131,8 @@ func TestNamesSnapshotAndReservedNames(t *testing.T) {
 		t.Errorf("an older snapshot won: %+v", s.names())
 	}
 	n := domainNames{Base: "new.test", PrevBase: "old.test", StagedBase: ""}
-	for host, want := range map[string]bool{"s3.old.test": true, "tcp.old.test": false, "s3.new.test": true, "web.old.test": false, "s3.other.test": false} {
+	for host, want := range map[string]bool{"s3.old.test": true, "tcp.old.test": false, "s3.new.test": true, "web.old.test": false, "s3.other.test": false,
+		"s3.storage.servera.internal": true, "*.storage.servera.internal": true, "files.storage.servera.internal": false} {
 		if n.reserved(host) != want {
 			t.Errorf("reserved(%s) = %v", host, !want)
 		}

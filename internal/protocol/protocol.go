@@ -188,8 +188,8 @@ type DesiredState struct {
 	// ChallengesTo is the home's address and port for certificate checks, for a server that was the home
 	// once: names still lead here, and the home gets its certificates for them before they lead there.
 	ChallengesTo string `json:"challengesTo,omitempty"`
-	// EdgeAliases are names the edge also answers to inside every environment network: a private
-	// installation's storage host, which no DNS knows (ADR 0099).
+	// EdgeAliases are names the edge also answers to inside every environment network: the buckets'
+	// private name (ADR 0127), and a private installation's storage host, which no DNS knows (ADR 0099).
 	EdgeAliases []string `json:"edgeAliases,omitempty"`
 }
 
@@ -1574,6 +1574,14 @@ const FeatureHome = "home"
 // FeatureUploads: the agent takes the data of a database or a volume from an Upload (ADR 0123).
 const FeatureUploads = "uploads"
 
+// FeatureStorageName: the agent's edge answers to EdgeAliases, and serves a Route that is Inside to the
+// environment networks alone, so it can be given StoragePrivateHost (ADR 0127).
+const FeatureStorageName = "storage-name"
+
+// StoragePrivateHost is where the apps on every server reach the buckets, at the edge inside their own
+// networks. A service's name has no dots, so none can take it (ADR 0127).
+const StoragePrivateHost = "s3.storage.servera.internal"
+
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880
 
@@ -1666,14 +1674,14 @@ type BinlogReplayRequest struct {
 	Files     []BinlogRef    `json:"files"`    // from the dump's file on, in order
 	StartPos  int64          `json:"startPos"` // in the first file
 	Target    int64          `json:"target"`   // Unix seconds
-	// StopFile and StopPos are where to stop exactly, when that is known (ADR 0125): the last file and
+	// StopFile and StopPos are where to stop exactly, when that is known (ADR 0126): the last file and
 	// the start of the first transaction that is not replayed. An agent that does not know them stops at
 	// Target, which is before.
 	StopFile string `json:"stopFile,omitempty"`
 	StopPos  int64  `json:"stopPos,omitempty"`
 }
 
-// BinlogSearchRequest asks the copied binary log when tables went (ADR 0125).
+// BinlogSearchRequest asks the copied binary log when tables went (ADR 0126).
 type BinlogSearchRequest struct {
 	Files    []BinlogRef   `json:"files"`    // in order
 	StartPos int64         `json:"startPos"` // in the first file

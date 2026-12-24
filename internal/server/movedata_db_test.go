@@ -101,6 +101,11 @@ func (f *keptFixture) moveCommandLine(t *testing.T) string {
 	if err := json.Unmarshal([]byte(body), &out); err != nil || code != http.StatusCreated {
 		t.Fatalf("command: %d %s", code, body)
 	}
+	// By this the dashboard knows it as its own, also once it lasts longer.
+	m, err := f.store.ProjectMigration(t.Context(), f.service.ProjectID)
+	if err != nil || !slices.ContainsFunc(m.Environments, func(e MigrationEnv) bool { return e.Command != nil && e.Command.MadeAt.Equal(out.MadeAt) }) {
+		t.Fatalf("made at %v, kept as %+v, %v", out.MadeAt, m, err)
+	}
 	return out.Command
 }
 
@@ -512,6 +517,16 @@ func TestAskMoveVolumes(t *testing.T) {
 	}
 	if a := f.call(t, f.asking, http.MethodPost, path, `{}`); !a.waits() || !strings.Contains(a.body, "files (/data)") || !strings.Contains(a.body, "postgres") {
 		t.Errorf("all of it: %d %s", a.code, a.body)
+	}
+	// It speaks of a last copy only where there was one.
+	const first, again = "What is here is written over", "What was written here since the last copy is written over"
+	if !strings.Contains(a.body, first) {
+		t.Errorf("before anything was copied: %s", a.body)
+	}
+	f.exec(t, `UPDATE migrations SET doc=jsonb_set(doc, '{0,copies}', $2) WHERE project_id=$1`, f.project.ID, `[{"serviceId":"`+f.files.ID.String()+`","path":"/data","state":"done"}]`)
+	f.exec(t, `DELETE FROM approvals`)
+	if a := f.call(t, f.asking, http.MethodPost, path, only); !strings.Contains(a.body, again) {
+		t.Errorf("after a copy: %s", a.body)
 	}
 }
 

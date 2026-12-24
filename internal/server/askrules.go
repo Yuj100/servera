@@ -468,12 +468,21 @@ func askCutover(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.copiesAgain(r, m, envID, nil, "move %s from Railway to Servera")
+	var in cutoverRequest
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	what, from := "move %s from "+sourceNames[m.Source]+" to Servera", sourceNames[m.Source]
+	if in.SkipCopy {
+		return s.copiesAgain(r, m, envID, nil, what, "What is here stays as it is", "What was written on "+from+" since the last copy stays there")
+	}
+	return s.copiesAgain(r, m, envID, nil, what)
 }
 
 // copiesAgain asks before a move copies its databases and volumes once more, all of them or only some
-// services', over what was written here since the last time.
-func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, only []uuid.UUID, what string) (*question, error) {
+// services', over what was written here since the last time. facts say what becomes of the data where it is
+// something else.
+func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, only []uuid.UUID, what string, facts ...string) (*question, error) {
 	ctx := r.Context()
 	menv := m.env(envID)
 	if menv == nil {
@@ -529,8 +538,14 @@ func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, onl
 	if len(only) == 1 {
 		service = &only[0]
 	}
+	if len(facts) == 0 {
+		facts = []string{"What was written here since the last copy is written over", "What is there now is backed up first"}
+		if !slices.ContainsFunc(menv.Copies, func(c MigrationCopy) bool { return c.State == "done" }) {
+			facts[0] = "What is here is written over"
+		}
+	}
 	return inProject(m.ProjectID, &env.ID, service, routeAccess(r), fmt.Sprintf(what, where), func(ctx context.Context) []string {
-		return append(s.dataIn(ctx, full), "What was written here since the last copy is written over", "What is there now is backed up first")
+		return append(s.dataIn(ctx, full), facts...)
 	}), nil
 }
 
@@ -859,7 +874,7 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	if err != nil || q == nil {
 		return nil, err
 	}
-	return q, s.mayConfigure(r, sv, cur.Config, in.ServiceConfig)
+	return q, s.mayConfigure(r, sv, env.ID, cur.Config, in.ServiceConfig)
 }
 
 // askDiscard: what waits for a deploy is taken back at once, but not going back to any moment, turned on

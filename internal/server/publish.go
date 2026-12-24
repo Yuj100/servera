@@ -700,6 +700,13 @@ var addressRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*(PUBLIC_DOMAIN|PUBLIC_URL|
 // endpointRefRe is one to a bucket's address, which opens at another scheme once it is published.
 var endpointRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*ENDPOINT[^}]*\}\}`)
 
+// privateEndpointRe is one to a bucket's private address, which no change of names touches (ADR 0127).
+var privateEndpointRe = regexp.MustCompile(`(?i)\$\{\{\s*([^{}]+\.)?PRIVATE_ENDPOINT\s*\}\}`)
+
+func refersToAddress(refs *regexp.Regexp, value string) bool {
+	return refs.MatchString(privateEndpointRe.ReplaceAllString(value, ""))
+}
+
 // redeployForAddresses deploys again, as they are, the running services that were deployed before the
 // last change of names, or before switched, and hold them: their own address, another service's, or a
 // bucket's. later: one that does is still being made; what it was told is seen once it runs.
@@ -749,7 +756,7 @@ func (s *Server) redeployForAddresses(ctx context.Context, switched *time.Time) 
 			}
 			refers[x.env] = map[uuid.UUID]bool{}
 			for _, v := range vars {
-				if !refs.MatchString(v.Value) {
+				if !refersToAddress(refs, v.Value) {
 					continue
 				}
 				if v.ServiceID == nil {

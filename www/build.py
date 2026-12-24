@@ -36,6 +36,8 @@ TITLE = "Servera · Your apps, on your servers, with a way back"
 DESCRIPTION = ("An open-source alternative to Railway: your apps and databases on your own servers, with a way back "
                "from a bad deploy, a deleted database, a careless agent or a lost server.")
 INSTALL = "curl -fsSL https://get.servera.build | sudo bash"
+STORE_ID = "6848118140"
+STORE = f"https://apps.apple.com/app/id{STORE_ID}"
 MAC = "https://github.com/servera-build/ios/releases/latest/download/Servera.dmg"
 
 
@@ -130,7 +132,7 @@ def nav(place: str = "", path: str = "") -> str:
     here = f'<a class="here" href="/templates/"{current}>{place}</a>' if place else ""
     return f"""<nav id="nav" aria-label="Servera"><div class="wrap">
   <a class="brand" href="/" aria-label="Servera home">{MARK}<span>Servera</span></a>{here}
-  <a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a>
+  <a href="/#apps">Apps</a><a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a>
   <a class="btn btn-primary" href="/#start">Install</a>
 </div></nav>"""
 
@@ -168,6 +170,7 @@ def frame(path: str, title: str, description: str, body: str, *, script: bool = 
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(description)}">
 <link rel="canonical" href="{url}">{alt}
+<meta name="apple-itunes-app" content="app-id={STORE_ID}">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
@@ -359,6 +362,11 @@ PRODUCT = ("<picture>" + "".join(
     + '<img src="/product-light.webp" width="1120" height="752" loading="lazy" decoding="async" alt="The backups of a Postgres database '
     'in Servera: any second since 16 December can be restored, and the last test restore passed two days ago."></picture>')
 
+# The iPhone app, with the map of its demo.
+PHONE = ('<picture><source srcset="/app-dark.webp" media="(prefers-color-scheme:dark)">'
+         '<img src="/app-light.webp" width="800" height="1740" loading="lazy" decoding="async" alt="The iPhone app shows the map of a '
+         'project: a website uses an API, the API uses Postgres and Redis, and a worker runs beside them."></picture>')
+
 home = re.sub(r"\s*<!--.*?-->", "", (SRC / "home.html").read_text(), flags=re.S)
 # The ways to break the map: what the pill says, and the answers in words.
 WAYS, UNWRITTEN = {}, []
@@ -374,7 +382,7 @@ home = re.sub(r"\{\{WAYS.*?\}\}", lambda _: '<div class="ways" role="group" aria
     for key, (name, short, _, link) in WAYS.items()) + "</div>", home, count=1, flags=re.S)
 home = re.sub(r"\{\{WITH (\w+)\}\}(.*?)\{\{/WITH\}\}", lambda m: m[2] if m[1] in WAYS else "", home, flags=re.S)
 home = home.replace("{{ANSWERS}}", "\n    ".join(f"<div><dt>{name}.</dt><dd>{answer}</dd></div>" for name, _, answer, _ in WAYS.values()))
-for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": scope_svg(PG, "a"), "PG2": scope_svg(PG, "b"), "DOCS": DOCS, "MAC": MAC,
+for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": scope_svg(PG, "a"), "PG2": scope_svg(PG, "b"), "DOCS": DOCS, "MAC": MAC, "STORE": STORE, "PHONE": PHONE,
                    "GITHUB_URL": GITHUB_URL, "PRODUCT": PRODUCT,
                    "COUNT": str(len(TEMPLATES)), "STILL": STILL, "LAST": LAST, "LINE": LINE,
                    "LOOSE": " ".join(f"{x:g},{y:g}" for x, y in LOOSE)}.items():
@@ -420,6 +428,7 @@ write("index.md", f"""# Servera
 - A public preview. Current release: {VERSION}
 - Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `{INSTALL}`
 - Without a server: Servera for Mac turns the Mac itself into one, and publishes its apps through a free Cloudflare account ({DOCS}/guides/your-own-computer). Download: {MAC}
+- For iPhone and iPad: Servera on the App Store ({STORE}). It shows the same projects as the dashboard and notifies you when something breaks ({DOCS}/guides/phones)
 - Documentation: {DOCS}
 
 {sections(home)}""".rstrip() + "\n")
@@ -802,6 +811,7 @@ domains, previews of pull requests and backups that are test-restored every week
 - [Installation]({DOCS}/guides/installation): one line on Ubuntu 24.04 or 26.04
 - [AI agents]({DOCS}/guides/agents): the CLI and the MCP server
 - [Put an app online]({DOCS}/guides/new-project): repositories, databases, images and templates
+- [iPhone, iPad and Mac apps]({DOCS}/guides/phones)
 - [The {COUNT} templates]({SITE}/templates/index.md): apps with the databases they need
 - [Moving from Railway]({DOCS}/guides/import-from-railway)
 

@@ -135,3 +135,32 @@ func TestValidateUserWorkingDirShm(t *testing.T) {
 		}
 	}
 }
+
+// A number that reaches a query or a time calculation has a bound at both ends.
+func TestValidateBounds(t *testing.T) {
+	for name, set := range map[string]func(c *ServiceConfig, n int){
+		"backup.retentionDays":      func(c *ServiceConfig, n int) { c.Backup.RetentionDays = n },
+		"backup.pitrDays":           func(c *ServiceConfig, n int) { c.Backup.PITRDays = n },
+		"backup.drillIntervalDays":  func(c *ServiceConfig, n int) { c.Backup.DrillIntervalDays = n },
+		"deploy.healthcheckTimeout": func(c *ServiceConfig, n int) { c.Deploy.HealthcheckTimeout = n },
+		"deploy.drainSeconds":       func(c *ServiceConfig, n int) { c.Deploy.DrainSeconds = n },
+		"deploy.overlapSeconds":     func(c *ServiceConfig, n int) { c.Deploy.OverlapSeconds = &n },
+		"deploy.scale (pause)":      func(c *ServiceConfig, n int) { c.Deploy.Scale = &ScaleConfig{PauseAfterSeconds: n} },
+		"deploy.scale (stop)":       func(c *ServiceConfig, n int) { c.Deploy.Scale = &ScaleConfig{StopAfterSeconds: n} },
+		"deploy.scale (timeout)":    func(c *ServiceConfig, n int) { c.Deploy.Scale = &ScaleConfig{TimeoutSeconds: n} },
+	} {
+		field, _, _ := strings.Cut(name, " ")
+		for n, ok := range map[int]bool{-99999999: false, -2: false, 0: true, 30: true, 99999999: false, 1 << 40: false} {
+			c := ServiceConfig{Source: SourceConfig{Type: SourceCode, Runtime: Runtimes[0]}}
+			set(&c, n)
+			if err := c.Validate(); (err == nil) != ok || err != nil && !strings.Contains(err.Error(), field) {
+				t.Errorf("%s = %d: %v, want ok=%v", name, n, err, ok)
+			}
+		}
+	}
+	for n, ok := range map[int]bool{-1: false, 1: true, 90: true, 3650: true, 3651: false} {
+		if err := (ServiceConfig{Backup: BackupConfig{RetentionDays: n}}).Validate(); (err == nil) != ok {
+			t.Errorf("backups kept for %d days: %v, want ok=%v", n, err, ok)
+		}
+	}
+}

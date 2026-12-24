@@ -44,6 +44,8 @@ for path in "$DIR"/*.sql; do
     tr ';' '\n' | tr '[:lower:]' '[:upper:]' | sed -E 's/[[:space:]]+/ /g')
   while IFS= read -r s; do
     [ -n "${s// /}" ] || continue
+    # What a migration made for itself in pg_temp ends with its connection: no release ever sees it.
+    [[ "$s" =~ ^\ ?DROP\ FUNCTION\ PG_TEMP\.[A-Z0-9_]+\ ?$ ]] && continue
     why=""
     case "$s" in
       *"DROP TABLE"* | *"DROP VIEW"* | *"DROP TYPE"* | *"DROP FUNCTION"* | *"DROP SCHEMA"*) why="drops an object" ;;

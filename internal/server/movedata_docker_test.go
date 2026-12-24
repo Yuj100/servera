@@ -17,6 +17,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/agent"
+	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -29,6 +30,7 @@ func TestMoveDataDocker(t *testing.T) {
 	if image == "" {
 		t.Skip("set SERVERA_TEST_MOVE_DOCKER")
 	}
+	redis, _ := templateByKey("redis") // here it is what an import makes of redis:8
 	docker := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("docker", args...).CombinedOutput()
@@ -89,7 +91,7 @@ func TestMoveDataDocker(t *testing.T) {
 		// Dokploy gives Redis its password on the command line, and in REDIS_PASSWORD.
 		{"redis", dbengine.Redis,
 			[]string{"-e", "REDIS_PASSWORD=a b", "redis:8", "sh", "-c", `redis-server --requirepass "$REDIS_PASSWORD"`},
-			[]string{"-e", "REDIS_PASSWORD=new", "redis:8", "sh", "-c", `redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes`},
+			[]string{"-e", "REDIS_PASSWORD=new", redisImage(compose.Series("redis:8", redis.Versions)), "sh", "-c", `redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes`},
 			`REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep PONG`,
 			`export REDISCLI_AUTH="$REDIS_PASSWORD"; redis-cli set a 1; redis-cli rpush list x y z`,
 			`REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli set old 1`,

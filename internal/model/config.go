@@ -302,7 +302,7 @@ type DeployConfig struct {
 	ShmSizeMB          int    `json:"shmSizeMB,omitempty" minimum:"0" maximum:"16384"`
 	PreDeployCommand   string `json:"preDeployCommand,omitempty"`
 	HealthcheckPath    string `json:"healthcheckPath,omitempty"`
-	HealthcheckTimeout int    `json:"healthcheckTimeout,omitempty"` // seconds, default 300
+	HealthcheckTimeout int    `json:"healthcheckTimeout,omitempty" minimum:"0" maximum:"86400"` // seconds, default 300
 	// HealthcheckCommand, instead of a path: a one-line command run in the container, exit 0 is
 	// healthy (ADR 0052).
 	HealthcheckCommand string `json:"healthcheckCommand,omitempty"`
@@ -399,9 +399,12 @@ var aliasRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // userRe is a user and an optional group, each a name or a numeric ID, as Docker's --user takes.
 var userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$`)
 
+// MaxRetentionDays is the longest that scheduled backups are kept: ten years.
+const MaxRetentionDays = 3650
+
 type BackupConfig struct {
-	Schedule      string `json:"schedule,omitempty"`      // cron expression; empty = no scheduled backups
-	RetentionDays int    `json:"retentionDays,omitempty"` // default 14
+	Schedule      string `json:"schedule,omitempty"` // cron expression; empty = no scheduled backups
+	RetentionDays int    `json:"retentionDays,omitempty" minimum:"0" maximum:"3650" description:"Days scheduled backups are kept. 0 = 14."`
 	// DrillIntervalDays: how often the latest backup is restored into a throwaway database
 	// to prove it works. 0 = every 7 days, -1 = never.
 	DrillIntervalDays int `json:"drillIntervalDays,omitempty"`
@@ -556,7 +559,7 @@ func (c ServiceConfig) Validate() error {
 			case sc.MaxInstances > 0 && sc.MaxInstances < sc.MinInstances:
 				errs = append(errs, errors.New("deploy.scale.maxInstances is below minInstances"))
 			case sc.Concurrency < 0 || sc.Concurrency > 1000 || sc.TimeoutSeconds < 0 || sc.TimeoutSeconds > 900 ||
-				sc.PauseAfterSeconds < -1 || sc.StopAfterSeconds < 0:
+				sc.PauseAfterSeconds < -1 || sc.PauseAfterSeconds > 86400 || sc.StopAfterSeconds < 0 || sc.StopAfterSeconds > 604800:
 				errs = append(errs, errors.New("deploy.scale has a value out of range"))
 			}
 		}
@@ -615,6 +618,9 @@ func (c ServiceConfig) Validate() error {
 	if c.Deploy.HealthcheckPath != "" && !strings.HasPrefix(c.Deploy.HealthcheckPath, "/") {
 		errs = append(errs, errors.New("deploy.healthcheckPath must start with /"))
 	}
+	if c.Deploy.HealthcheckTimeout < 0 || c.Deploy.HealthcheckTimeout > 86400 {
+		errs = append(errs, errors.New("deploy.healthcheckTimeout must be between 1 and 86400"))
+	}
 	if c.Deploy.HealthcheckPath != "" && c.Deploy.HealthcheckCommand != "" {
 		errs = append(errs, errors.New("deploy: use a health check path or a health check command, not both"))
 	}
@@ -644,6 +650,9 @@ func (c ServiceConfig) Validate() error {
 	}
 	if c.Deploy.Resources.CPUs < 0 || c.Deploy.Resources.MemoryMB < 0 {
 		errs = append(errs, errors.New("deploy.resources must not be negative"))
+	}
+	if c.Backup.RetentionDays < 0 || c.Backup.RetentionDays > MaxRetentionDays {
+		errs = append(errs, fmt.Errorf("backup.retentionDays must be between 1 and %d", MaxRetentionDays))
 	}
 	if c.Backup.PITRDays < 0 || c.Backup.PITRDays > 30 {
 		errs = append(errs, errors.New("backup.pitrDays must be between 1 and 30"))

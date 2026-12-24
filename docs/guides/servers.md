@@ -164,7 +164,9 @@ why a server cannot be chosen.
   image is copied ahead, the service stops, the volume is streamed directly to
   the target over the mesh, checked with SHA-256, and the service starts there. If anything fails,
   the service restarts on its old server with its untouched volume, also when it fails to start on the
-  target after the copy. The old copy stays on the previous server for a day, so moving back within it
+  target after the copy. Until the move is done, the service cannot be deployed or put back to an
+  earlier deployment (a push is deployed after it), and a move does not begin while a deployment is
+  under way. The old copy stays on the previous server for a day, so moving back within it
   overwrites that copy, and is then removed
   ([ADR 0039](../adr/0039-removing-deleted-volumes.md)). Moving back to it a service that has not
   run since it moved takes no backup and no copy: that copy is current.
@@ -271,7 +273,8 @@ servers to choose from it asks where to. Nothing new starts on the server from t
 - Services without data move at once, without downtime.
 - Services with data go one after the other, the smallest first. Each is moved as in [Moving a
   service](#moving-a-service): backed up if it is a database, stopped, copied, checked and started.
-  It is away while its data is copied.
+  It is away while its data is copied. One that is being deployed, or waits for its checks, moves once
+  that is over.
 - The server's page shows which one is moving, and how many there are. **Stop** ends it after that
   one.
 - What could not move keeps running where it was. The page names it with the reason, and leads to

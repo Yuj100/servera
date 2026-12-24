@@ -33,6 +33,7 @@ S3_REGION=${{Uploads.REGION}}
 | `BUCKET` | the S3 bucket name, e.g. `uploads-k3x9q2ab` |
 | `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` | a key that can use this bucket only |
 | `ENDPOINT` | `https://s3.<apps domain>` (covered by the apps wildcard DNS record) |
+| `PRIVATE_ENDPOINT` | `http://s3.storage.servera.internal`, the same buckets inside the private network |
 | `REGION` | `servera` |
 
 Use **path-style** URLs (`endpoint/bucket/key`); most SDKs need one option for that:
@@ -45,6 +46,24 @@ Use **path-style** URLs (`endpoint/bucket/key`); most SDKs need one option for t
 | Laravel | `'use_path_style_endpoint' => true` |
 | Rails Active Storage | `force_path_style: true` |
 | rclone | `force_path_style = true` (provider `Other`) |
+
+### Inside the private network
+
+With `${{Uploads.PRIVATE_ENDPOINT}}` in place of `ENDPOINT`, a service reaches the bucket without leaving the
+private network: no public address, no DNS record and no certificate is needed, and the address stays the same
+when you change the installation's domain or publish it
+([ADR 0127](../adr/0127-a-private-address-for-buckets.md)). It works from every server, over the encrypted
+mesh. Bucket, keys and region are the same.
+
+- **Presigned URLs need `ENDPOINT`.** A link signed with the private address opens for nobody outside. If
+  your app has one setting for both, use `ENDPOINT`; if it has a separate one for public links, give that one
+  `ENDPOINT` and the other `PRIVATE_ENDPOINT`.
+- **It is `http`,** so turn SSL off where an app has a switch for it.
+- **It leads nowhere during a build,** or from outside the installation, such as your own computer.
+- **"This server's agent is older than the buckets' private address"** in a deployment: update that server
+  under Settings → Updates → Update Servers, then deploy again.
+
+### What works
 
 Presigned URLs, multipart uploads and the usual object operations work. There are no public
 buckets: share files with presigned URLs, or serve them through your app.

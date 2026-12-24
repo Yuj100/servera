@@ -72,6 +72,7 @@ type MigrationService struct {
 	// calls what it runs: an app's name on Dokploy, with /service for one of a Compose file.
 	Volumes   []string `json:"volumes,omitempty"`
 	Container string   `json:"container,omitempty"`
+	Global    bool     `json:"global,omitempty" description:"It ran on every server of Dokploy's Swarm when it was imported."`
 }
 
 // MigrationCopy is the latest copy of a database's data or a volume's files, with what it verified.
@@ -86,7 +87,7 @@ type MigrationCopy struct {
 	Warnings   []string               `json:"warnings,omitempty" description:"What the copy from Dokploy left out, or may not have whole."`
 }
 
-// Cutover is the switch of one environment: pause the Railway apps, copy the data a last time,
+// Cutover is the switch of one environment: pause the apps it comes from, copy the data a last time,
 // point the domains here. Move Back reverses it.
 type Cutover struct {
 	State      string          `json:"state" enum:"running,switched,failed,moving-back,moved-back"`
@@ -95,13 +96,19 @@ type Cutover struct {
 	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
 	Steps      []CutoverStep   `json:"steps" nullable:"false"`
 	Domains    []CutoverDomain `json:"domains" nullable:"false"`
-	// Stopped are the Railway deployments the pause stopped; Move Back (or a failure) redeploys them.
+	// Stopped are the Railway deployments, or the applications and stacks on Dokploy, that the pause
+	// stopped; Move Back (or a failure) starts them again.
 	Stopped []string `json:"stopped" nullable:"false"`
-	Error   string   `json:"error,omitempty"`
+	// Others were not imported, so nothing stops them.
+	Others []string `json:"others,omitempty" description:"The apps of the environment on Dokploy that are no part of the move and go on running there."`
+	// Copied tells the dashboard whether copying was a step of its own, done before.
+	Copied    bool   `json:"copied,omitempty" description:"All the data from Dokploy was here before the switch began."`
+	Cancelled bool   `json:"cancelled,omitempty" description:"A person cancelled it. Set while everything is put back, and cleared if not all of it was."`
+	Error     string `json:"error,omitempty"`
 }
 
 type CutoverStep struct {
-	ID     string `json:"id"` // pause | copy | dns | certificate | proxy | revert | resume
+	ID     string `json:"id"` // command | pause | copy | dns | certificate | proxy | revert | resume
 	Title  string `json:"title"`
 	State  string `json:"state" enum:"pending,running,done,failed,skipped"`
 	Detail string `json:"detail,omitempty"`
@@ -238,7 +245,8 @@ func (s *Store) UpdateMigration(ctx context.Context, projectID uuid.UUID, fn fun
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE migrations SET doc=$2, finished_at=$3, updated_at=now() WHERE id=$1`, m.ID, doc, m.FinishedAt); err != nil {
+	// What a source or the command there says can hold a zero byte: refused, a step would never end.
+	if _, err := tx.Exec(ctx, `UPDATE migrations SET doc=$2, finished_at=$3, updated_at=now() WHERE id=$1`, m.ID, storableJSON(doc), m.FinishedAt); err != nil {
 		return nil, err
 	}
 	return m, tx.Commit(ctx)

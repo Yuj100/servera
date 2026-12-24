@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Bringing lost tables back into MySQL and MariaDB (ADR 0125). A statement that makes a table cannot be
+// Bringing lost tables back into MySQL and MariaDB (ADR 0126). A statement that makes a table cannot be
 // taken back there, so the tables are made, filled and counted in a schema beside the live one. Then one
 // RENAME, which is all or nothing, puts them in their place.
 

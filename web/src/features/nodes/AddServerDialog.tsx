@@ -10,13 +10,12 @@ import { DrawnCheck } from '@/components/ui/DoneButton'
 import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api, ApiError, errorMessage } from '@/lib/api'
+import { MAC_APP } from '@/lib/apps'
 import { keys, meQuery, useNodes } from '@/lib/queries'
 import type { ClusterNode, NodeJoin } from '@/lib/types'
 import { MOVE_HOME } from './home'
 import { nextName } from './node'
 import { useServers } from './servers'
-
-const MAC_APP = 'https://github.com/servera-build/ios/releases/latest/download/Servera.dmg'
 
 type Kind = 'server' | 'computer' | 'mac'
 const KINDS: Array<{ id: Kind; title: string; text: string }> = [

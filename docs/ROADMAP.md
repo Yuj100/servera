@@ -57,8 +57,8 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
   on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
   database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); the protocol's
-  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again on the code
-  that takes over on slow links
+  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again, on
+  v0.1.0-rc.52
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -122,7 +122,7 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),
-  [guide](guides/project-templates.md)); ○ in the iPhone and Mac apps
+  [guide](guides/project-templates.md)), also in the iPhone and Mac apps
 - ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
   ([guide](guides/databases.md#mongodb-versions))
 - ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
@@ -135,20 +135,23 @@ Wanted, not held to 1.0, and in none of the milestones below:
 One App Store app for every installation ([ADR 0075](adr/0075-iphone-app-and-push-relay.md)),
 in `servera-build/ios`.
 
+- 🚧 Android phones and tablets, in [servera-build/android](https://github.com/servera-build/android)
+- ○ Windows, in [servera-build/windows](https://github.com/servera-build/windows): the guide for porting the Mac
+  app is there, the app is not begun
 - ✅ Pairing by QR code from the dashboard, device tokens listed and revoked with sessions
   ([guide](guides/phones.md))
 - ✅ Push relay ([servera-build/push](https://github.com/servera-build/push)): notifications sealed for the phone with HPKE, push grants
   per phone and installation, each phone choosing its events ([ADR 0077](adr/0077-phone-notifications.md));
   running at `relay.servera.build` (v0.1.0-rc.23, TestFlight build 8), a notification checked from an
   installation to a real iPhone through Apple
-- 🚧 First version: projects, services, deploys and their logs, metrics, databases, variables and
+- ✅ First version: projects, services, deploys and their logs, metrics, databases, variables and
   settings as the dashboard shows them, with Face ID before destructive actions, on iPhone, iPad and
-  iPhone Duo, in beta on TestFlight, with a status widget, a Live Activity for a deploy started on
+  iPhone Duo, with a status widget, a Live Activity for a deploy started on
   the phone, and approving a CLI sign-in
-- 🚧 App Store release: a demo inside the app for review (no installation needed), the
+- ✅ App Store release: a demo inside the app for review (no installation needed), the
   screenshots and header art, and the [privacy policy](https://servera.build/privacy) and
-  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 was
-  submitted for review on 2026-12-17, with a video of pairing, notifications and a Live Activity
+  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 is
+  [on the App Store](https://apps.apple.com/app/id6848118140) since 2026-12-24
 - 🚧 The Mac app: the same app's macOS target (macOS 26+), signed with Developer ID and notarized,
   pairing from **Connect an App** by link; the dashboard's screens and visual language on native
   Mac structure (1.1, 2026-12-18), Mac shortcuts, live updates and updates through Sparkle, with
@@ -268,7 +271,7 @@ in `servera-build/ios`.
 - ✅ Tables that SQL dropped or emptied are noticed, open again in a copy from right before, and go back
   into the live database, for Postgres ([ADR 0107](adr/0107-undo-for-dropped-tables.md),
   `scripts/undo-tables-test.sh`) and MySQL and MariaDB
-  ([ADR 0125](adr/0125-undo-for-lost-tables-on-mysql.md), `TestUndoOnMySQL`), [guide](guides/lost-tables.md);
+  ([ADR 0126](adr/0126-undo-for-lost-tables-on-mysql.md), `TestUndoOnMySQL`), [guide](guides/lost-tables.md);
   ○ with its buttons in the apps, beyond the row in the list
 - ✅ Ask first: what would lose data or open it to strangers waits for a person's yes when an agent or a
   script asks for it ([ADR 0108](adr/0108-ask-first.md), [guide](guides/ask-first.md),
@@ -330,7 +333,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
   switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
-- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ○ the switch
+- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ✅ the switch ([ADR 0125](adr/0125-switching-from-dokploy.md))
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.
 

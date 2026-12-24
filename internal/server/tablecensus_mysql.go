@@ -15,7 +15,7 @@ import (
 	"github.com/servera-build/servera/internal/protocol"
 )
 
-// The table census of MySQL and MariaDB (ADR 0125). InnoDB numbers its tables: a renamed one keeps its
+// The table census of MySQL and MariaDB (ADR 0126). InnoDB numbers its tables: a renamed one keeps its
 // number, one that is truncated or written anew gets another. The numbers and the row counts come from
 // its own lists, which wait for no table. What they cannot tell, whether a table that shows no rows is
 // empty, is asked of the table: the counts start at zero when a server starts.

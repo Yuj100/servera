@@ -45,9 +45,6 @@ func (s *Server) migrationCtx(r *http.Request, instanceAdmin bool) (*Migration, 
 	if m.FinishedAt != nil {
 		return nil, uuid.Nil, errMoveFinished(m)
 	}
-	if instanceAdmin && m.Source != sourceRailway {
-		return nil, uuid.Nil, errNotYet(m)
-	}
 	var envID uuid.UUID
 	if r.URL.Query().Has("environment") {
 		if envID, err = envQuery(r); err != nil {
@@ -62,11 +59,6 @@ func (s *Server) migrationCtx(r *http.Request, instanceAdmin bool) (*Migration, 
 
 func errMoveFinished(m *Migration) error {
 	return conflictError{errors.New("the move from " + sourceNames[m.Source] + " is finished")}
-}
-
-// errNotYet refuses what a move cannot do yet: switching knows only Railway (ADR 0121).
-func errNotYet(m *Migration) error {
-	return conflictError{errors.New("a move from " + sourceNames[m.Source] + " cannot switch domains yet: point them here at your DNS provider")}
 }
 
 // The finish and token routes also validate environment when supplied.
@@ -106,10 +98,6 @@ func (s *Server) postCutover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if s.private() {
-		writeError(w, http.StatusConflict, errPrivate("domains can switch to it"))
-		return
-	}
 	m, err = s.startCutover(r.Context(), principal(r.Context()).UserID, m, envID, in)
 	if err != nil {
 		s.fail(w, err)
@@ -123,7 +111,8 @@ type moveBackRequest struct {
 	Token string `json:"token,omitempty"`
 }
 
-// POST /projects/{projectID}/migration/move-back?environment= {token?}
+// POST /projects/{projectID}/migration/move-back?environment= {token?}: also ends a switch from Dokploy
+// that still waits for its command or copies.
 func (s *Server) postMoveBack(w http.ResponseWriter, r *http.Request) {
 	m, envID, err := s.migrationCtx(r, true)
 	if err != nil {
@@ -134,6 +123,17 @@ func (s *Server) postMoveBack(w http.ResponseWriter, r *http.Request) {
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if env := m.env(envID); env != nil && env.Cutover != nil && env.Cutover.State == "running" {
+		ends := s.sends.end(envID, errMoveCancelled)
+		if ends {
+			s.audit(r, &m.ProjectID, "migration.cutover.cancel", "project", &m.ProjectID, map[string]any{"environment": env.Name})
+		}
+		// The switch puts back what it did, and says so.
+		if ends || env.Cutover.puttingBack() {
+			writeJSON(w, http.StatusAccepted, m)
+			return
+		}
 	}
 	m, err = s.startMoveBack(r.Context(), principal(r.Context()).UserID, m, envID, in.Token)
 	if err != nil {

@@ -286,6 +286,7 @@ export type Migration = Schemas['Migration']
 
 export type MigrationEnv = Schemas['MigrationEnv']
 
+export type MigrationCommand = Schemas['MigrationCommand']
 export type MigrationCopy = Schemas['MigrationCopy']
 
 export type Cutover = Schemas['Cutover']

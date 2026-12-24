@@ -89,6 +89,9 @@ and servers the administrator gave it, with **Workspacesâ€¦** in the account's â
 creating the workspace: its members list, build, preview and auto-deploy the private
 repositories of those accounts, and no others. Public repositories work in every workspace.
 
+The first workspace uses every account until you say otherwise. An account you connect from another
+workspace, with **+** or while it is the one you are in, is given to that workspace.
+
 ## What stays shared
 
 Servers, and the installation's settings (updates, backup destinations, GitHub, Cloudflare,

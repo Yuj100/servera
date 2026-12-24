@@ -205,6 +205,7 @@ func (s *Server) pruneBinlogs(ctx context.Context) {
 		AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = f.service_id AND b.environment_id = f.environment_id
 			AND b.kind = 'logical' AND b.status IN ('pending', 'running'))`) // the dump being made may begin in it
 	if err != nil {
+		s.log.Error("prune binary logs", "err", err)
 		return
 	}
 	type file struct {

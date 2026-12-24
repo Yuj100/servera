@@ -18,7 +18,7 @@ const catalogue = {
   templates: [{ key: 'mealie', name: 'Mealie', category: 'Productivity', description: 'Recipe manager with shopping lists.' }, { key: 'wordpress', name: 'WordPress', category: 'Publishing', description: 'Websites and blogs.' }] as Stack[],
 }
 const github = (more: object = {}) =>
-  ({ configured: true, app: { public: false, advancedUrl: 'https://github.com/settings/apps/x/advanced' }, installations: [{ id: 1 }], workspaces: [{ id: 'w', accounts: ['*'] }], ...more }) as unknown as GitHubStatus
+  ({ configured: true, app: { public: false, advancedUrl: 'https://github.com/settings/apps/x/advanced' }, installations: [{ id: 1, account: 'Acme' }], workspaces: [{ id: 'w', accounts: ['*'] }], ...more }) as unknown as GitHubStatus
 
 function world(more: Partial<World> = {}): World {
   const nothing = vi.fn()
@@ -147,6 +147,7 @@ describe('a Git repository', () => {
     const first = (status: GitHubStatus) => connectView('', world({ github: { data: status, pending: false } })).items[0]
     expect(first(github({ installations: [] })).name).toBe('Choose Repositories on GitHub')
     expect(first(github({ workspaces: [{ id: 'w', accounts: [] }] })).name).toBe('Choose the Accounts of Acme…')
+    expect(first(github({ workspaces: [{ id: 'w', accounts: ['gitlab:1'] }] })).name).toBe('Choose the Accounts of Acme…')
     expect(first(github())).toMatchObject({ name: 'Another GitHub Account', href: 'https://github.com/settings/apps/x/advanced' })
     expect(first(github({ app: { public: true } })).href).toBeUndefined()
     // An installation that uses a token of its own has no app to install.

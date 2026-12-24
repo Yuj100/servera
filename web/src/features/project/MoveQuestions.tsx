@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TokenField } from '@/features/railway/TokenField'
-import { SOURCES } from '@/features/railway/sources'
+import { keyNote, SOURCES } from '@/features/railway/sources'
 import { names } from '@/features/railway/whatComes'
 import { api } from '@/lib/api'
 import type { Migration, MigrationEnv, UUID } from '@/lib/types'
@@ -19,8 +19,6 @@ interface Props {
   m: Migration
   env: MigrationEnv
 }
-
-const NOT_KEPT = 'Used for this, and not kept'
 
 export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: Props) {
   const [token, setToken] = useTyped(open)
@@ -40,7 +38,7 @@ export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: 
       loading={copy.isPending}
       onConfirm={() => copy.mutate({ token: token.trim() || undefined })}
     >
-      {!m.hasToken && <TokenField value={token} onChange={setToken} note={NOT_KEPT} />}
+      {!m.hasToken && <TokenField value={token} onChange={setToken} note={keyNote(m.source)} />}
     </ConfirmDialog>
   )
 }
@@ -54,13 +52,15 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
   const hosts = (is: (d: NonNullable<typeof co>['domains'][number]) => boolean) => co?.domains.filter(is).map((d) => d.hostname) ?? []
   const domains = hosts((d) => d.switched)
   const byHand = hosts((d) => d.mode === 'manual')
+  const from = SOURCES[m.source].name
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Move Back to Railway?"
+      title={`Move Back to ${from}?`}
       description={[
-        domains.length === 0 ? 'Starts the apps on Railway again.' : `Points ${names(domains)} back to Railway${paused ? ' and starts the apps there again' : ''}.`,
+        domains.length === 0 ? `Starts the apps on ${from} again.` : `Points ${names(domains)} back to ${from}${paused ? ' and starts the apps there again' : ''}.`,
+        paused && m.source === 'dokploy' && 'Apps with several replicas or Swarm settings start with the settings saved there, also those never deployed.',
         'What was written here since the switch stays here.',
         byHand.length > 0 && `The ${byHand.length > 1 ? 'records' : 'record'} of ${names(byHand)} ${byHand.length > 1 ? 'are' : 'is'} yours to change back.`,
       ]
@@ -70,7 +70,7 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
       loading={back.isPending}
       onConfirm={() => back.mutate(undefined)}
     >
-      {needsToken && <TokenField value={token} onChange={setToken} note={NOT_KEPT} />}
+      {needsToken && <TokenField {...SOURCES[m.source].field} value={token} onChange={setToken} note={keyNote(m.source)} />}
     </ConfirmDialog>
   )
 }

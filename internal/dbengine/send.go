@@ -132,6 +132,11 @@ js='` + MongoCounts + `'
 } >&2 2>/dev/null || true
 `
 
+// RedisFormat prints the format of the files that a Redis writes: the number they begin with.
+const RedisFormat = `if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi
+"` + RedisClient + `" --rdb - 2>/dev/null | head -c 9 | tail -c 4
+`
+
 // redisDump has the server write its data to a file first: one that is cut short must fail.
 const redisDump = `f=/tmp/servera-copy.rdb; cli=` + RedisClient + `
 if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi

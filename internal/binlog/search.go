@@ -39,7 +39,7 @@ type Went struct {
 	Time  uint32
 }
 
-// Search finds out when tables went (ADR 0125). Give it the files in order with File.
+// Search finds out when tables went (ADR 0126). Give it the files in order with File.
 type Search struct {
 	want    map[Table]bool
 	dropped map[Table]Went

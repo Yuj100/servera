@@ -308,6 +308,10 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "databases cannot be deployed from source")
 		return
 	}
+	if err := s.mayDeploy(r.Context(), sv, env.ID, "cli"); err != nil { // before all of it is sent
+		s.fail(w, err)
+		return
+	}
 	body := bufio.NewReader(http.MaxBytesReader(w, r.Body, maxUploadBytes))
 	if head, _ := body.Peek(len(gzipHeader)); len(head) > 0 && string(head) != gzipHeader {
 		writeError(w, http.StatusUnprocessableEntity, "the upload is not a gzipped tar archive (.tar.gz)")
@@ -352,7 +356,8 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 	cfg := inst.Config
 	d := Deployment{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: "cli", TriggeredBy: &uid, Config: cfg, NodeID: inst.NodeID,
 		Source: DeploymentSource{Upload: id.String(), UploadSHA256: sum, Message: words.Cut(r.Header.Get("X-Servera-Message"), 200)}}
-	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
+	if err := s.createDeployment(r.Context(), &d); err != nil {
+		os.Remove(path)
 		s.fail(w, err)
 		return
 	}

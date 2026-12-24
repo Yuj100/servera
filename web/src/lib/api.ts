@@ -754,14 +754,14 @@ export const api = {
 
   // GitHub App
   github: () => request<GitHubStatus>('GET', '/github'),
-  githubManifest: (organization?: string, returnTo?: 'new' | 'settings', isPublic?: boolean) =>
+  githubManifest: (organization?: string, returnTo?: 'new' | 'settings', isPublic?: boolean, workspace?: UUID) =>
     request<GitHubManifest>('POST', '/github/manifest', {
-      body: { organization: organization ?? '', returnTo, public: isPublic } satisfies Schemas['GithubManifestRequest'],
+      body: { organization: organization ?? '', returnTo, public: isPublic, workspace } satisfies Schemas['GithubManifestRequest'],
     }),
   githubDisconnect: () => request<void>('DELETE', '/github'),
-  /** Where to install the app on another account; that installation comes back approved. */
-  githubInstallLink: (returnTo?: 'new' | 'settings') =>
-    request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install', { body: { returnTo } satisfies Schemas['GithubInstallLinkRequest'] }),
+  /** Where to install the app on another account; that installation comes back approved, and the workspace may use it. */
+  githubInstallLink: (returnTo?: 'new' | 'settings', workspace?: UUID) =>
+    request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install', { body: { returnTo, workspace } satisfies Schemas['GithubInstallLinkRequest'] }),
   /** Lets workspaces with all accounts use an account that installed the app by itself. */
   githubApprove: (account: string) => request<void>('POST', '/github/approve', { body: { account } }),
   // The GitHub accounts a workspace was given (ADR 0042): its repositories, and a repository's branches.

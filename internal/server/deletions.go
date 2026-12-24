@@ -667,7 +667,7 @@ func (s *Server) startAgain(ctx context.Context, deletion uuid.UUID, live []uuid
 	for _, a := range list {
 		d := Deployment{ServiceID: a.dep.ServiceID, EnvironmentID: a.dep.EnvironmentID, NodeID: a.dep.NodeID, Trigger: "undelete", TriggeredBy: by,
 			Config: a.dep.Config, Source: sameImageSource(a.dep)}
-		if err := s.store.CreateDeployment(ctx, &d); err != nil {
+		if err := s.createDeployment(ctx, &d); err != nil {
 			s.log.Error("restore: start again", "deployment", a.dep.ID, "err", err)
 			all = false
 			continue

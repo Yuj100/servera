@@ -121,4 +121,4 @@ The buttons, commands and rules are the same. What differs:
   still there are not noticed.
 
 The reasons: [ADR 0107](../adr/0107-undo-for-dropped-tables.md), and
-[ADR 0125](../adr/0125-undo-for-lost-tables-on-mysql.md) for MySQL and MariaDB.
+[ADR 0126](../adr/0126-undo-for-lost-tables-on-mysql.md) for MySQL and MariaDB.

@@ -32,10 +32,11 @@ by redeploying the database with that port on every interface of its server, and
    in one transaction. Redis has no way to load a file while it runs, so a second server in its container
    reads the file and the database copies from that. A volume goes through a volume's restore: unpacked beside
    what is there, and exchanged when it is whole.
-7. **Both sides are counted**, and the panel tells of a difference. Accounts of MySQL and
-   MariaDB other than the database's own are named, not copied. MongoDB's come along as in a copy from
-   Railway, and its own account stays as it is here; an image before 5.0 has no `mongosh` to take them over
-   with, so there they are named too.
+7. **Both sides are counted**, and the panel tells of a difference. Accounts come along with
+   their passwords and rights, but the service's own keeps the password it has here. MySQL's and MariaDB's are
+   loaded after the data, each on its own, so that one this version does not know costs neither the data
+   nor the others: it is named. MongoDB's come as in a copy from Railway; an image before 5.0 has no
+   `mongosh` to take them over with, so there they are named too.
 8. **Databases that were only made are started** for it. Apps are not: their volumes are filled on the
    server they will run on, so an app finds its files the first time it starts.
 

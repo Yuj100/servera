@@ -78,9 +78,10 @@ These need your eye:
 
 - **PostgreSQL**: the database that the service is set up with comes over, with its roles. Others on the same
   server are named in the log.
-- **MySQL, MariaDB**: all databases come over, accounts other than the service's own do not. The log names them.
-- **MongoDB**: all databases come over, with their accounts. The service's own keeps the password it has here.
-  Before version 5.0, the other accounts stay on Dokploy.
+- **MySQL, MariaDB, MongoDB**: all databases come over, with their accounts, passwords and rights. The
+  service's own account keeps the password it has here. An account that the version here cannot take over is
+  named in the log: one with MySQL's old `mysql_native_password` from 8.4 on, or any but the service's own
+  in MongoDB before 5.0.
 - **An app that keeps a database in its volume**, such as SQLite: stop it on Dokploy before you copy, or the
   file may be half written. A stopped app's volume is copied like any other; a database has to run.
 - **Several servers**: the command finds only what runs on the server it is run on.

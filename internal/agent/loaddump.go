@@ -41,14 +41,19 @@ t -X -At -F "$(printf '\t-1\t')" -c "$q" 2>/dev/null | sed 's/^/count\t/' || tru
 `
 
 // As mysqlImportScript: "loading" says that the database is touched, and the load stays out of the
-// binary log.
+// binary log. The accounts go in after the data, each on its own (dbengine.MySQLAccounts).
 const mysqlLoadScript = `set -e -o pipefail
 ` + mysqlTools + `
 tgt() { MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" --protocol=TCP -h 127.0.0.1 -u root "$@"; }
 system="'mysql','sys','information_schema','performance_schema'"
 drops=$(tgt -N -B -r -e "SELECT CONCAT('DROP DATABASE ', CHAR(96), REPLACE(schema_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ';') FROM information_schema.schemata WHERE schema_name NOT IN ($system)")
+acc=$(mktemp); trap 'rm -f "$acc"' EXIT
 echo loading
-{ echo "SET SESSION sql_log_bin = 0;"; printf '%s\n' "$drops"; gunzip; } | tgt --max-allowed-packet=1G
+{ echo "SET SESSION sql_log_bin = 0;"; printf '%s\n' "$drops"; gunzip | LC_ALL=C sed -e '/^` + dbengine.MySQLAccounts + `$/,$ {' -e "w $acc" -e 'd' -e '}'; } | tgt --max-allowed-packet=1G
+refused=$(tgt --force <"$acc" 2>&1 >/dev/null | grep -c '^ERROR' || true); missing=""
+while IFS= read -r a; do tgt -e "SHOW GRANTS FOR $a" </dev/null >/dev/null 2>&1 || missing="$missing, $a"; done < <(sed -n 's/^-- account //p' "$acc")
+if [ -n "$missing" ]; then printf 'warn\tThis version cannot take these accounts over: %s. Create them on this database if an app signs in with them.\n' "${missing#, }"
+elif [ "$refused" -gt 0 ]; then printf 'warn\tSome rights of the accounts that came along do not exist in this version. Look at them with SHOW GRANTS.\n'; fi
 q="` + dbengine.MySQLCounts + `"
 uq=$(tgt -N -B -r -e "$q" 2>/dev/null || true)
 if [ -n "$uq" ] && [ "$uq" != NULL ]; then tgt -N -B -r -e "$uq" 2>/dev/null | sed -E 's/^(.*)\t/count\t\1\t-1\t/' || true; fi
@@ -119,7 +124,7 @@ func (r *Runtime) LoadDump(ctx context.Context, file string, req protocol.Import
 		}
 		return nil, err
 	}
-	return &protocol.ImportDBResult{Counts: parseImportCounts(stdout.String())}, nil
+	return &protocol.ImportDBResult{Counts: parseImportCounts(stdout.String()), Warnings: parseImportWarnings(stdout.String())}, nil
 }
 
 func tail(s string, n int) string { return s[max(0, len(s)-n):] }

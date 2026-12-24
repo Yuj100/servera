@@ -481,6 +481,7 @@ func (s *Server) loadMoved(ctx context.Context, it *moveItem, rep moveReport) (c
 			return err
 		}
 		counts = withSource(res.Counts, rep.counts)
+		rep.warnings = append(rep.warnings, res.Warnings...)
 		return nil
 	})
 	if err != nil {

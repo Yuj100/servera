@@ -46,7 +46,13 @@ q="` + PostgresCounts + `"
 } >&2 2>/dev/null || true
 `
 
-// mysqlDump takes every database but the system's own.
+// MySQLAccounts is the line of a dump after which the accounts come. A version that does not know how one
+// signs in must not lose the data over it, so the agent loads them apart, each on its own.
+const MySQLAccounts = "-- servera: accounts"
+
+// mysqlDump takes every database but the system's own, then the accounts with their passwords (as they
+// are kept, hashed) and rights. Of the account that the service here has too, only the rights come: its
+// password is a setting there. Rights on everything come one by one, as versions differ in them.
 const mysqlDump = `set -e -o pipefail
 MYSQL=` + MySQLClient + `; MYSQLDUMP=$(command -v mysqldump || command -v mariadb-dump)
 pw="${MYSQL_ROOT_PASSWORD:-${MARIADB_ROOT_PASSWORD:-}}"
@@ -58,11 +64,47 @@ list=$(ask "SELECT schema_name FROM information_schema.schemata WHERE schema_nam
 if [ -z "$list" ]; then echo "it has no databases to copy" >&2; exit 1; fi
 mapfile -t dbs <<<"$list"
 gtid=(); if ! "$MYSQL" --version | grep -qi mariadb; then gtid=(--set-gtid-purged=OFF); fi
-"$MYSQLDUMP" -u root --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases "${dbs[@]}" | gzip -1
+accounts() {
+  local own="${MYSQL_USER:-${MARIADB_USER:-root}}" person="" roles="" hex="SET print_identified_with_as_hex = 1;" names a made g
+  local system="'root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck', 'PUBLIC', '` + Reader + `'"
+  own="'${own//\'/\'\'}'"
+  if "$MYSQL" --version | grep -qi mariadb; then
+    person="AND is_role <> 'Y'"
+    roles=$(ask "SELECT CONCAT(CHAR(96), REPLACE(user, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96)) FROM mysql.user WHERE is_role = 'Y' AND user NOT IN ($system)")
+  fi
+  ask "$hex" 2>/dev/null || hex=""
+  names=$(ask "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)) FROM mysql.user WHERE user NOT IN ($system) $person AND NOT (user = $own AND host = '%') ORDER BY 1")
+  echo '` + MySQLAccounts + `'
+  echo "SET SESSION sql_log_bin = 0;"
+  while IFS= read -r a; do [ -z "$a" ] || printf 'DROP ROLE IF EXISTS %s;\nCREATE ROLE %s;\n' "$a" "$a"; done <<<"$roles"
+  local later=()
+  while IFS= read -r a; do
+    [ -n "$a" ] || continue
+    if ! made=$(ask "$hex SHOW CREATE USER $a" 2>/dev/null); then
+      printf 'warn\tThe account %s is not copied. Create it on this database if an app signs in with it.\n' "$a" >&2; continue
+    fi
+    if [[ $made =~ ^(.*)\ DEFAULT\ ROLE\ (.*)\ REQUIRE\ ((NONE|SSL|X509|SUBJECT|ISSUER|CIPHER).*)$ ]]; then # the roles may come after it
+      made="${BASH_REMATCH[1]} REQUIRE ${BASH_REMATCH[3]}"; later+=("SET DEFAULT ROLE ${BASH_REMATCH[2]} TO $a;")
+    fi
+    printf -- '-- account %s\nDROP USER IF EXISTS %s;\nCREATE USER IF NOT EXISTS%s;\n' "$a" "$a" "${made#CREATE USER}"
+  done <<<"$names"
+  if [ "$own" != "'root'" ]; then names="$names"$'\n'"$own@'%'"; fi
+  while IFS= read -r a; do
+    [ -n "$a" ] || continue
+    ask "SHOW GRANTS FOR $a" 2>/dev/null | sed -E "s/ IDENTIFIED BY PASSWORD '[^']*'//" | while IFS= read -r g; do
+      case "$g" in
+        "GRANT "*" ON *.* TO "*)
+          made=" ON *.* TO ${g#* ON \*.\* TO }"; g="${g%% ON \*.\* TO *}"
+          printf '%s\n' "${g#GRANT }" | tr ',' '\n' | sed 's/^ *//' | while IFS= read -r g; do printf 'GRANT %s%s;\n' "$g" "$made"; done ;;
+        *) printf '%s;\n' "$g" ;;
+      esac
+    done
+  done <<<"$roles"$'\n'"$names"
+  printf '%s\n' "${later[@]}"
+}
+{ "$MYSQLDUMP" -u root --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases "${dbs[@]}"; accounts || true; } | gzip -1
 q="` + MySQLCounts + `"
 { uq=$(ask "$q"); if [ -n "$uq" ] && [ "$uq" != NULL ]; then ask "$uq" | sed 's/^/count\t/'; fi
-  users=$(ask "SELECT GROUP_CONCAT(CONCAT(user, '@', host) ORDER BY user SEPARATOR ', ') FROM mysql.user WHERE user NOT IN ('root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck', '${MYSQL_USER:-${MARIADB_USER:-root}}')")
-  if [ -n "$users" ] && [ "$users" != NULL ]; then printf 'warn\tAccounts other than its own are not copied: %s. Create them on this database if an app signs in with them.\n' "$users"; fi
 } >&2 2>/dev/null || true
 `
 

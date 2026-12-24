@@ -30,6 +30,10 @@ How to write an entry:
   the data is refused and the database keeps running, and one that changes the release series is backed up
   first, also when a tag such as `mongo:8` moved.
 - **A MongoDB imported from Railway keeps its release series** instead of becoming MongoDB 8.
+- **The Immich, Matomo, Navidrome and Trilium templates set the first password out of sight.** On the
+  first start it was in the arguments of the command that sets it, where other processes in the
+  container could read it, as was Matomo's database password. Nothing to do for services you have.
+  Navidrome's admin can have a name or password with quotes in it now.
 
 ### Fixed
 

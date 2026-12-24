@@ -341,6 +341,7 @@ func sessionID(hash []byte) string { return hex.EncodeToString(hash[:12]) }
 
 type accountSecurity struct {
 	Password      bool             `json:"password" description:"Whether the account has a password. One made by an identity provider has none, and no second step here."`
+	EmailFixed    string           `json:"emailFixed" description:"Why the account's email address cannot be changed; empty when it can."`
 	TwoStep       bool             `json:"twoStep"`
 	EnabledAt     *time.Time       `json:"enabledAt"`
 	RecoveryCodes int              `json:"recoveryCodesLeft"`
@@ -383,6 +384,15 @@ func (s *Server) getAccountSecurity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.TwoStep = out.EnabledAt != nil
+	u, err := s.store.UserByID(ctx, p.UserID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if out.EmailFixed, _, err = s.emailFixed(ctx, u); err != nil {
+		s.fail(w, err)
+		return
+	}
 	cur := currentSessionHash(r)
 	rows, err := s.store.db.Query(ctx, `SELECT id_hash, user_agent, ip, created_at, last_seen_at FROM sessions
 		WHERE user_id=$1 AND expires_at > now() ORDER BY last_seen_at DESC`, p.UserID)

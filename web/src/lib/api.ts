@@ -247,6 +247,9 @@ export const api = {
   renamePasskey: (id: UUID, name: string) => request<Passkey>('PATCH', `/account/passkeys/${id}`, { body: { name } satisfies Schemas['RenamePasskeyRequest'] }),
   removePasskey: (id: UUID, input: Schemas['RemovePasskeyRequest']) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
   accountSecurity: () => request<AccountSecurity>('GET', '/me/security'),
+  /** Another address to sign in with: at once, or once the code mailed to it is confirmed. */
+  changeEmail: (input: Schemas['ChangeEmailRequest']) => request<Schemas['ChangeEmailResponse']>('POST', '/me/email', { body: input }),
+  confirmEmail: (input: Schemas['ConfirmEmailRequest']) => request<void>('POST', '/me/email/confirm', { body: input }),
   changePassword: (input: Schemas['ChangePasswordRequest']) => request<void>('POST', '/me/password', { body: input }),
   twoStepSetup: () => request<TwoStepSetup>('POST', '/me/two-step/setup'),
   twoStepEnable: (code: string) =>

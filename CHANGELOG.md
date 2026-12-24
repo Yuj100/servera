@@ -27,6 +27,9 @@ How to write an entry:
   above the list, each with its share of the server. Beside your services it now has every other container
   there, Servera's own too, and for the disk also images, the build cache and what containers wrote outside
   their volumes ([guide](docs/guides/servers.md#what-uses-a-server)).
+- **Change the email address you sign in with.** **Settings → You → Email** takes a new one for your password.
+  When an email server is set up, a code sent to the new address confirms it
+  ([guide](docs/guides/account-security.md#your-email-address)).
 
 ### Changed
 

@@ -22,6 +22,12 @@ How to write an entry:
   preview's apps could not sign in. The preview's database keeps its own account now, and the others
   are not copied ([guide](docs/guides/previews.md#starting-databases-from-a-backup)). The database's
   server has to run this version too.
+- **MongoDB's data comes over whole, and the password stays.** **Import Data…**, the copy during a move
+  from Railway, and a restore into a new MongoDB broke off before the indexes were made, with
+  "requires authentication", even when both passwords were the same. With another password, or a
+  backup from before the password was reset, the database then answered to the old one only. Its own
+  account stays as it is now, and the other accounts come along
+  ([guide](docs/guides/import-from-railway.md#mongodb)).
 
 ## v0.1.0-rc.50 (2026-12-24)
 

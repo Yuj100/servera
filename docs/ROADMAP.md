@@ -144,14 +144,14 @@ in `servera-build/ios`.
   per phone and installation, each phone choosing its events ([ADR 0077](adr/0077-phone-notifications.md));
   running at `relay.servera.build` (v0.1.0-rc.23, TestFlight build 8), a notification checked from an
   installation to a real iPhone through Apple
-- 🚧 First version: projects, services, deploys and their logs, metrics, databases, variables and
+- ✅ First version: projects, services, deploys and their logs, metrics, databases, variables and
   settings as the dashboard shows them, with Face ID before destructive actions, on iPhone, iPad and
-  iPhone Duo, in beta on TestFlight, with a status widget, a Live Activity for a deploy started on
+  iPhone Duo, with a status widget, a Live Activity for a deploy started on
   the phone, and approving a CLI sign-in
-- 🚧 App Store release: a demo inside the app for review (no installation needed), the
+- ✅ App Store release: a demo inside the app for review (no installation needed), the
   screenshots and header art, and the [privacy policy](https://servera.build/privacy) and
-  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 was
-  submitted for review on 2026-12-17, with a video of pairing, notifications and a Live Activity
+  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 is
+  [on the App Store](https://apps.apple.com/app/id6848118140) since 2026-12-24
 - 🚧 The Mac app: the same app's macOS target (macOS 26+), signed with Developer ID and notarized,
   pairing from **Connect an App** by link; the dashboard's screens and visual language on native
   Mac structure (1.1, 2026-12-18), Mac shortcuts, live updates and updates through Sparkle, with

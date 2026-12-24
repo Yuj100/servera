@@ -64,7 +64,9 @@ which is the better choice when an app must not start on an empty database.
 | PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name, empty |
 | Compose file, written in Dokploy or kept in a repository | Its services, as with a [Compose file](compose.md) |
 | Domain | A custom domain, or a generated one for `*.sslip.io` |
+| No domain | None: the service stays inside the project |
 | Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
+| Port that a Compose file binds to `127.0.0.1` or a private address | None: it stays private |
 | Volume, bind mount | A [volume](volumes.md) at the same path, empty, backed up daily |
 | Replicas, CPU and memory limits, command | The same |
 

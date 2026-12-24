@@ -11,7 +11,7 @@ import (
 	"github.com/servera-build/servera/internal/protocol"
 )
 
-// A service that its Compose file gives no address stays inside its project, although it answers HTTP; so does
+// A service that its Compose file gives no address, or one on its own server only, stays inside its project, although it answers HTTP; so does
 // its copy in a new environment.
 func TestUnpublishedServiceStaysPrivate(t *testing.T) {
 	t.Parallel()
@@ -20,7 +20,7 @@ func TestUnpublishedServiceStaysPrivate(t *testing.T) {
 	f.s.cfg.BaseDomain = "apps.example.com"
 	f.s.registry = newRegistryClient(&http.Client{Transport: noNetwork{}})
 	rec := f.ask(t, http.MethodPost, "/projects/"+f.project.ID.String()+"/compose",
-		`{"content":"services:\n  web:\n    image: nginx:1.29\n    ports: [\"8080:80\"]\n  browser:\n    image: ghcr.io/browserless/chromium:latest\n    expose: [\"3000\"]\n"}`)
+		`{"content":"services:\n  web:\n    image: nginx:1.29\n    ports: [\"8080:80\"]\n  browser:\n    image: ghcr.io/browserless/chromium:latest\n    expose: [\"3000\"]\n  admin:\n    image: adminer:5\n    ports: [\"127.0.0.1:8081:8080\"]\n"}`)
 	if rec.Code/100 != 2 {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
@@ -39,7 +39,7 @@ func TestUnpublishedServiceStaysPrivate(t *testing.T) {
 	}
 	seen := 0
 	for _, sv := range services {
-		if sv.Slug != "web" && sv.Slug != "browser" {
+		if sv.Slug != "web" && sv.Slug != "browser" && sv.Slug != "admin" {
 			continue
 		}
 		seen++
@@ -56,7 +56,7 @@ func TestUnpublishedServiceStaysPrivate(t *testing.T) {
 			}
 		}
 	}
-	if seen != 2 {
+	if seen != 3 {
 		t.Fatalf("%d of the file's services", seen)
 	}
 }

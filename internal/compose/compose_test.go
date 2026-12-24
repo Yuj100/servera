@@ -269,6 +269,46 @@ services:
 	}
 }
 
+// A port bound to an address that nobody outside reaches is not one the file asks to open.
+func TestParseLocalPorts(t *testing.T) {
+	for ports, want := range map[string]struct {
+		port      int
+		public    string
+		published []int
+		local     []int
+	}{
+		`"127.0.0.1:8081:8080"`:                      {8080, "", nil, []int{8080}},
+		`"127.0.0.1:2222:22", "127.0.0.1:3000:3000"`: {3000, "", nil, []int{22, 3000}},
+		`"[::1]:8080:8080", "127.0.0.1:8080:8080"`:   {8080, "", nil, []int{8080}},
+		`"10.0.0.4:8080:8080"`:                       {8080, "", nil, []int{8080}},
+		`"100.64.1.2:8080:8080"`:                     {8080, "", nil, []int{8080}},
+		`"${BIND:-127.0.0.1}:8080:8080"`:             {8080, "", nil, []int{8080}},
+		`"127.0.0.1:8080:8080", "8080:8080"`:         {8080, "domain", []int{8080}, nil},
+		`"127.0.0.1:9090:9090", "80:8080"`:           {8080, "domain", []int{8080}, []int{9090}},
+		`"0.0.0.0:8080:8080"`:                        {8080, "domain", []int{8080}, nil},
+		`"[::]:8080:8080"`:                           {8080, "domain", []int{8080}, nil},
+		`"203.0.113.7:8080:8080"`:                    {8080, "domain", []int{8080}, nil},
+	} {
+		p, err := Parse(t.Context(), []byte("services:\n  app:\n    image: app\n    ports: ["+ports+"]\n  db:\n    image: postgres:17\n    ports: [\"127.0.0.1:5432:5432\"]\n"), nil, opts())
+		if err != nil {
+			t.Fatalf("%s: %v", ports, err)
+		}
+		a := service(t, p, "app")
+		if a.Port != want.port || a.Public != want.public || !slices.Equal(a.Published, want.published) || !slices.Equal(a.Local, want.local) {
+			t.Errorf("%s: port %d, public %q, published %v, local %v", ports, a.Port, a.Public, a.Published, a.Local)
+		}
+		for _, port := range want.local {
+			if !hasNote(a, LocalPort(port)) {
+				t.Errorf("%s: does not say that %d stays private: %+v", ports, port, a.NotCarried)
+			}
+		}
+		// A managed database is private whatever its port was bound to.
+		if d := service(t, p, "db"); d.Public != "" || len(d.Published) > 0 || !slices.Equal(d.Local, []int{5432}) || len(d.NotCarried) > 0 {
+			t.Errorf("db: %+v", d)
+		}
+	}
+}
+
 func TestParseInvalid(t *testing.T) {
 	for _, c := range []string{"", "services: [", "version: '3'", strings.Repeat("x", MaxSize+1)} {
 		if _, err := Parse(context.Background(), []byte(c), nil, opts()); !errors.Is(err, ErrInvalid) {

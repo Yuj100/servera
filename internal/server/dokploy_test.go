@@ -434,3 +434,32 @@ func TestImportDokploy(t *testing.T) {
 		t.Errorf("finish: %d %+v", code, m)
 	}
 }
+
+// A port that a Compose file binds to the server itself was never public, and is not opened by moving.
+func TestDokployKeepsLocalPortsPrivate(t *testing.T) {
+	t.Parallel()
+	p := &dkPlanner{s: dokployServer(), slugs: map[string]bool{}}
+	services, notes := p.compose(t.Context(), "c", dkService{Name: "stack", AppName: "stack-1", SourceType: "raw", Env: "BIND=127.0.0.1", ComposeFile: `services:
+  db: {image: "postgres:17", ports: ["127.0.0.1:5432:5432"]}
+  admin: {image: adminer, ports: ["${BIND}:8081:8080"]}
+  cache: {image: "redis:8.2", ports: ["[::1]:6379:6379"]}
+  both: {image: nginx, ports: ["127.0.0.1:80:80", "80:80"]}
+  web: {image: nginx, ports: ["127.0.0.1:3000:3000"]}
+`, Domains: []dkDomain{{Host: "shop.example.test", Port: 3000, ServiceName: "web"}}}, "production", nil)
+	if len(services) != 5 {
+		t.Fatalf("%d services: %v", len(services), notes)
+	}
+	for _, sp := range services {
+		var open []int
+		if sp.Name == "both" {
+			open = []int{80}
+		}
+		if !slices.Equal(sp.TCPProxyPorts, open) {
+			t.Errorf("%s opens %v, want %v", sp.Name, sp.TCPProxyPorts, open)
+		}
+		said := strings.Join(sp.Warnings, "\n")
+		if private := sp.Name != "both" && sp.Name != "web"; strings.Contains(said, "stays private here") != private || strings.Contains(said, "local port") || strings.Contains(said, "127.0.0.1") {
+			t.Errorf("%s says %q", sp.Name, sp.Warnings)
+		}
+	}
+}

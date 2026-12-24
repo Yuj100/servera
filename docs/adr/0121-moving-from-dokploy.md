@@ -46,7 +46,7 @@ ADR of its own.
    | Postgres, MySQL, MariaDB, MongoDB, Redis | the managed database, with its user, password and database name, empty |
    | Compose, written in Dokploy or kept in a repository | its services, through the Compose import ([ADR 0038](0038-docker-compose-import.md)); one in a repository is read from the copy Dokploy deployed (`compose.getConvertedCompose`), so no Git server has to be connected to read it, and what it builds is connected to the repository |
    | domain for a whole host; `*.sslip.io` | a custom domain; a generated one |
-   | published TCP port, external port of a database | a TCP proxy, with a public port of Servera's; none where a domain leads to the port |
+   | published TCP port, external port of a database | a TCP proxy, with a public port of Servera's; none where a domain leads to the port, or where a Compose file binds it to a loopback or private address: that one stays private, and the preview says so |
    | volume, bind mount | a volume at the same path, empty |
    | replicas, CPU and memory limits, command | the same |
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -18,6 +19,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
+
+	"github.com/servera-build/servera/internal/netguard"
 )
 
 // MaxSize is the largest Compose file accepted, and MaxServices the most services it may have.
@@ -68,9 +71,11 @@ type Service struct {
 	// of the file's command.
 	Settings []string `json:"settings,omitempty"`
 	// Port is the port the service listens on (0: unknown, PORT is injected); Published are the
-	// container ports the file published to the host.
+	// container ports the file published to the host, and Local those it bound only to addresses that
+	// nobody outside reaches (127.0.0.1, a private network): nothing asked to open them.
 	Port      int   `json:"port,omitempty"`
 	Published []int `json:"published,omitempty"`
+	Local     []int `json:"-"`
 	// Public is how it is reached from outside by default: "domain", "tcp" or "" (private).
 	Public    string            `json:"public" enum:"domain,tcp,"`
 	Volumes   []Volume          `json:"volumes,omitempty"`
@@ -361,13 +366,17 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 	sv.NotCarried = append(sv.NotCarried, left...)
 
 	// Ports: the first published HTTP port gets a domain; Servera gives a service one port.
-	var exposed []int
+	var exposed, local []int
 	for _, p := range s.Ports {
 		if p.Protocol == "udp" {
 			note(fmt.Sprintf("port %d/udp", p.Target), "Servera forwards TCP only")
 			continue
 		}
-		if p.Published != "" {
+		switch {
+		case p.Published == "":
+		case localAddress(p.HostIP):
+			local = append(local, int(p.Target))
+		default:
 			sv.Published = append(sv.Published, int(p.Target))
 		}
 		exposed = append(exposed, int(p.Target))
@@ -377,17 +386,20 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 			exposed = append(exposed, n)
 		}
 	}
-	for _, p := range sv.Published {
-		if !nonHTTP[p] {
-			sv.Port, sv.Public = p, "domain"
-			break
+	for _, p := range local {
+		if !slices.Contains(sv.Published, p) && !slices.Contains(sv.Local, p) {
+			sv.Local = append(sv.Local, p)
 		}
 	}
-	if sv.Port == 0 && len(sv.Published) > 0 {
-		sv.Port, sv.Public = sv.Published[0], "tcp"
-	}
-	if sv.Port == 0 && len(exposed) > 0 {
-		sv.Port = exposed[0]
+	switch sv.Port = mainPort(sv.Published); {
+	case sv.Port == 0:
+		if sv.Port = mainPort(sv.Local); sv.Port == 0 && len(exposed) > 0 {
+			sv.Port = exposed[0]
+		}
+	case nonHTTP[sv.Port]:
+		sv.Public = "tcp"
+	default:
+		sv.Public = "domain"
 	}
 	for _, p := range sv.Published {
 		if p != sv.Port {
@@ -495,7 +507,35 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 	if sv.Managed && sv.Public == "tcp" {
 		sv.Public = "" // a published database port is a convenience for a laptop; offered, not opened
 	}
+	if !sv.Managed {
+		for _, p := range sv.Local {
+			note(LocalPort(p), "only its own server or private network reached it: it stays private, and a domain or a TCP proxy opens it")
+		}
+	}
 	return sv
+}
+
+// LocalPort names a port of Service.Local in what does not come over.
+func LocalPort(port int) string { return fmt.Sprintf("local port %d", port) }
+
+// mainPort is the one of several ports a service gets: the first that can be HTTP, else the first.
+func mainPort(ports []int) int {
+	if i := slices.IndexFunc(ports, func(p int) bool { return !nonHTTP[p] }); i >= 0 {
+		return ports[i]
+	}
+	if len(ports) > 0 {
+		return ports[0]
+	}
+	return 0
+}
+
+// localAddress says whether a port bound to this address of the server is out of reach from the internet.
+func localAddress(host string) bool {
+	if host == "" {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err != nil || !ip.Unmap().IsUnspecified() && netguard.Blocked(ip)
 }
 
 // unsupported notes the settings Servera does not carry over.

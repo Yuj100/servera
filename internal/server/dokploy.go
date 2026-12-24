@@ -944,6 +944,11 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 		for _, port := range cs.Published {
 			p.public(sp, port, port)
 		}
+		for _, port := range cs.Local {
+			if port != sp.DomainPort {
+				sp.warn(fmt.Sprintf("Only Dokploy's own server or private network reached port %d: it stays private here", port))
+			}
+		}
 	}
 	return out, notes
 }
@@ -1029,8 +1034,9 @@ func (p *dkPlanner) composeServices(id string, d dkService, plan compose.Plan) (
 			if inRepo && (cs.Build != nil && strings.HasPrefix(n.What, "build: ") || len(d.domainsOf(cs.Name)) > 0 && n.What == "routing labels") {
 				continue
 			}
-			// A published port gets its TCP proxy below.
-			if !slices.ContainsFunc(cs.Published, func(port int) bool { return n.What == fmt.Sprintf("port %d", port) }) {
+			// A published port gets its TCP proxy below, where the others are named too.
+			if !slices.ContainsFunc(cs.Published, func(port int) bool { return n.What == fmt.Sprintf("port %d", port) }) &&
+				!slices.ContainsFunc(cs.Local, func(port int) bool { return n.What == compose.LocalPort(port) }) {
 				sp.warn(n.What + ": " + n.Why)
 			}
 		}

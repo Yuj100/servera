@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -241,9 +242,10 @@ func durationEnv(key string, def, min time.Duration) time.Duration {
 //
 //	servera-server account reset-password <email>   a new random password, printed once
 //	servera-server account reset-two-step <email>    two-step sign-in off
+//	servera-server account make-admin <email>        an administrator of the installation (ADR 0128)
 func account(args []string) error {
-	if len(args) != 2 || (args[0] != "reset-password" && args[0] != "reset-two-step") {
-		return errors.New("usage: servera-server account reset-password <email> | reset-two-step <email>")
+	if len(args) != 2 || !slices.Contains([]string{"reset-password", "reset-two-step", "make-admin"}, args[0]) {
+		return errors.New("usage: servera-server account reset-password <email> | reset-two-step <email> | make-admin <email>")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -273,6 +275,15 @@ func account(args []string) error {
 			return err
 		}
 		fmt.Printf("Two-step sign-in is off for %s, its passkeys are removed, it is signed out everywhere and its API tokens are revoked. Turn it on again from Settings → You.\n", args[1])
+	case "make-admin":
+		password, err := server.MakeAdministrator(ctx, st, args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s is an administrator of this installation now.\n", args[1])
+		if !password {
+			fmt.Printf("It has no password. To sign in without the identity provider, give it one: servera-server account reset-password %s\n", args[1])
+		}
 	}
 	return nil
 }

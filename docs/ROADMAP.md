@@ -216,7 +216,8 @@ in `servera-build/ios`.
 - ✅ Workspaces: switch, create, rename, delete, move projects between them, and an installation
   administrator apart from workspace owners ([guide](guides/workspaces.md),
   [ADR 0042](adr/0042-workspaces.md)); ✅ members and invitations by link or email
-  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ○ more than one installation administrator
+  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ● more than one installation administrator
+  ([ADR 0128](adr/0128-administrators-of-the-installation.md))
 - Desired-state store and scheduler (which node runs what): node capacity, placement rules,
   draining a node, moving services and volumes between nodes; ✅ moving the control plane itself
   ([ADR 0115](adr/0115-moving-the-home.md))

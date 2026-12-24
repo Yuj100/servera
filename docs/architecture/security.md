@@ -155,7 +155,8 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 - BuildKit runs privileged (rootful). Rootless BuildKit or per-build sandboxes are planned for
   installations shared by mutually untrusting teams.
 - Installation administration (nodes, backups, GitHub, sign-in, upgrades) belongs to the
-  installation's administrators (`users.admin`, [ADR 0042](../adr/0042-workspaces.md)),
+  installation's administrators (`users.admin`, [ADR 0042](../adr/0042-workspaces.md),
+  [ADR 0128](../adr/0128-administrators-of-the-installation.md)),
   not to workspace owners.
 - Servera is designed for one organization per installation. Workspaces separate projects and roles,
   not hostile tenants on shared nodes.

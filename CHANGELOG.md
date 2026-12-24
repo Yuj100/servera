@@ -18,6 +18,17 @@ How to write an entry:
 ### Added
 
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+- **More than one administrator:** *Settings → People → Administrators* lists who administers the installation,
+  and adds and removes administrators ([guide](docs/guides/workspaces.md#administrators)). Adding somebody takes
+  your password. One administrator who can sign in without an identity provider always remains. On the server,
+  `servera-server account make-admin <email>` does it for somebody with an account.
+- **A new alert: *Administrators changed*.** Channels and phones that are told of the servers are told when
+  somebody becomes an administrator, or is one no longer.
+
+### Changed
+
+- **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in
+  without a provider. They are no longer an administrator then, and activating them again does not make them one.
 
 ## v0.1.0-rc.53 (2026-12-24)
 

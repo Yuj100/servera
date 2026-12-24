@@ -87,10 +87,10 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
 
 ### Upgrade notes
 
-- **Look at the addresses Servera opened by itself.** The upgrade closes none, since something may use them.
-  [The list of what needs you](docs/guides/needs.md) names each one, and the service's page has **Keep** and **Remove**. An address of a project you
-  made from a folder or a repository with a Compose file is not in that list: look at its services' Networking
-  settings.
+- **Look at the addresses Servera opened by itself.** The upgrade closes none, since something may use
+  them. [The list of what needs you](docs/guides/needs.md) names each one, and the service's page has
+  **Keep** and **Remove**. An address of a project you made from a folder or a repository with a Compose
+  file is not in that list: look at its services' Networking settings.
 - New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
 
 ## v0.1.0-rc.50 (2026-12-24)

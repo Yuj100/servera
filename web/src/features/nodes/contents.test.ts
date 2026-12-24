@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/types'
-import { buildsLost, lostWith, takers } from './contents'
+import { buildsLost, largestFew, lostWith, takers } from './contents'
 
 const MB = 2 ** 20
 const node = { name: 'a', online: true, capacity: { diskBytes: 1000 * MB, diskFree: 400 * MB, memoryBytes: 1000 * MB, memoryUsed: 500 * MB, cpus: 2, cpuPercent: 75 } } as ClusterNode
@@ -62,6 +62,18 @@ it('says what images, the build cache and containers take of the disk', () => {
     ['db', 'shop', '20 MB', 2],
     ['Everything else', undefined, '240 MB', 24],
   ])
+})
+
+it('keeps the images among the few that are shown, however many are larger', () => {
+  const full = { ...contents, volumes: Array.from({ length: 12 }, (_, i) => volume(`v${i}`, `db${i}`, 50)), disk: { images: 4 * MB, buildCache: 1 * MB, system: 0, otherVolumes: 0 } }
+  const named = takers(node, full, 'disk').filter((t) => t.other !== 'rest')
+  expect(named).toHaveLength(14)
+  const few = largestFew(named, 'images')
+  expect(few).toHaveLength(11)
+  expect(few.at(-1)?.key).toBe('images')
+  expect(largestFew(named)).toHaveLength(10)
+  // One more is shown rather than hidden behind a button.
+  expect(largestFew(named.slice(0, 11))).toHaveLength(11)
 })
 
 it('knows whose a volume is while its service does not run there', () => {

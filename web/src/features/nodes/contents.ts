@@ -111,6 +111,11 @@ function volumes(n: ClusterNode, c: NodeContents): Taker[] {
   return shared(list, n.capacity?.diskBytes)
 }
 
+export const FEW = 10
+
+/** The largest of them, and always the one with this key: its button must not have to be looked for. */
+export const largestFew = (list: Taker[], always?: string) => (list.length <= FEW + 1 ? list : list.filter((t, i) => i < FEW || t.key === always))
+
 /** What goes for good when a server that nothing uses any more is removed; nothing when nothing does. */
 export function lostWith({ deleted, onlyBackups }: Pick<NodeContents, 'deleted' | 'onlyBackups'>): string {
   const backups = onlyBackups > 0 && `${pluralize(onlyBackups, 'backup')} without a copy elsewhere ${onlyBackups === 1 ? 'goes' : 'go'} with it`

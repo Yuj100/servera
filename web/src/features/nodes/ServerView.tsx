@@ -25,7 +25,7 @@ import type { ClusterNode, NodeContents, SourceConfig } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useRunning } from '@/lib/useNow'
 import { JoinCommand } from './AddServerDialog'
-import { belongs, takers, type Taker } from './contents'
+import { belongs, FEW, largestFew, takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
 import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
@@ -351,8 +351,6 @@ function Building({ contents: c }: { contents: NodeContents }) {
 
 // ---- what runs on it --------------------------------------------------------------------------
 
-const FEW = 10
-
 /** What takes the measure, the largest first, each leading to its service. */
 function Takes({
   node: n,
@@ -393,9 +391,9 @@ function Takes({
   if (list.length === 0 && contents.reported && (away || n.buildServer)) return null
   const rest = list.filter((t) => t.other === 'rest')
   const named = list.filter((t) => t.other !== 'rest')
-  const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
   // Old images are what goes first: the button stands with them, or with the rest where they are not told apart.
   const frees = measure !== 'disk' ? undefined : list.some((t) => t.key === 'images') ? 'images' : 'rest'
+  const shown = all ? named : largestFew(named, frees)
   const row = (t: Taker) => <TakerRow key={t.key} taker={t} {...(t.key === frees && { space, onFree })} />
   return (
     <Group

@@ -88,6 +88,8 @@ Update soon if you use templates, Compose files or projects moved from Railway. 
   others could not connect. Only the host changes now, for imported Compose files too. Services you
   have already keep their variables: correct the URL there, or add the template again. For Redis the
   password was left out too: `redis://default:${{redis-2.REDIS_PASSWORD}}@redis-2:6379`.
+- **Trilium starts on ARM servers.** Servera read how an image starts from its version for Intel and AMD
+  processors, also where the server has an ARM one, and Trilium's start with different files.
 
 ### Upgrade notes
 

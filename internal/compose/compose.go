@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -101,6 +102,11 @@ type Service struct {
 type Build struct {
 	Context    string `json:"context"`
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// Args, Target and Inline are for an importer that connects the repository itself: the build
+	// arguments (nil: one without a value), the stage, and that the Dockerfile is in the Compose file.
+	Args   map[string]*string `json:"-"`
+	Target string             `json:"-"`
+	Inline bool               `json:"-"`
 }
 
 type Volume struct {
@@ -119,6 +125,8 @@ type Rewrite struct {
 type Note struct {
 	What string `json:"what"`
 	Why  string `json:"why"`
+
+	dotEnv bool // an env_file that names .env and nothing else
 }
 
 // Options say what the planner may rely on.
@@ -131,6 +139,9 @@ type Options struct {
 	Unmanaged map[string]bool
 	// Buckets says object storage is enabled: an S3 server can become a bucket (ADR 0080).
 	Buckets bool
+	// DotEnv is what the .env beside the file holds, when it is known: a service whose env_file is .env
+	// gets it, under its own environment.
+	DotEnv map[string]string
 }
 
 // Placeholder stands for a variable that has no value yet.
@@ -266,6 +277,21 @@ func (p *Plan) replace(old, new string) {
 		for j := range sv.Entrypoint {
 			sv.Entrypoint[j] = r(sv.Entrypoint[j])
 		}
+		for j := range sv.Volumes {
+			sv.Volumes[j].Path, sv.Volumes[j].Source = r(sv.Volumes[j].Path), r(sv.Volumes[j].Source)
+		}
+		for j := range sv.NotCarried {
+			sv.NotCarried[j].What, sv.NotCarried[j].Why = r(sv.NotCarried[j].What), r(sv.NotCarried[j].Why)
+		}
+		sv.HealthcheckPath, sv.User, sv.WorkingDir = r(sv.HealthcheckPath), r(sv.User), r(sv.WorkingDir)
+		if sv.Build != nil {
+			sv.Build.Context, sv.Build.Dockerfile, sv.Build.Target = r(sv.Build.Context), r(sv.Build.Dockerfile), r(sv.Build.Target)
+			for _, v := range sv.Build.Args {
+				if v != nil {
+					*v = r(*v)
+				}
+			}
+		}
 		sv.StartCommand, sv.Image = r(sv.StartCommand), r(sv.Image)
 	}
 }
@@ -317,9 +343,13 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 
 	if s.Build != nil {
 		sv.Image = ""
-		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile}
+		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile, Args: s.Build.Args, Target: s.Build.Target, Inline: s.Build.DockerfileInline != ""}
 		note("build: "+s.Build.Context, "the build context is not part of the file: connect the service to its repository (root directory "+
 			s.Build.Context+") after the import")
+	}
+	if i := slices.IndexFunc(left, func(n Note) bool { return n.dotEnv }); i >= 0 && opts.DotEnv != nil {
+		left = slices.Delete(slices.Clone(left), i, i+1)
+		maps.Copy(sv.Variables, opts.DotEnv)
 	}
 	for k, v := range s.Environment {
 		if v != nil {
@@ -376,9 +406,9 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 				note("the Docker socket", "a service on Servera does not control Docker on its server")
 			case src == "/etc/localtime" || src == "/etc/timezone":
 				note(src, "a service has its own clock: set TZ to give it a time zone")
-			case ofTheHost(src):
+			case OfTheHost(src):
 				note("host directory "+src, "a host's directories are not given to services")
-			case looksLikeFile(src) || looksLikeFile(v.Target):
+			case LooksLikeFile(src) || LooksLikeFile(v.Target):
 				note("file "+src, "files are not part of the import: put "+path.Base(v.Target)+" in the image, or its contents in a variable")
 			case strings.HasPrefix(src, "/"):
 				note("host directory "+src, "a host's directories are not given to services; "+v.Target+" gets a volume instead")
@@ -511,9 +541,9 @@ func unsupported(sv *Service, s types.ServiceConfig, note func(what, why string)
 // userRe is what Servera takes as a user (model.userRe): a name or UID, with an optional :group.
 var userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$`)
 
-// ofTheHost says whether a path on the server is of its running system: an empty volume in its
+// OfTheHost says whether a path on the server is of its running system: an empty volume in its
 // place would only hide what a service has there itself.
-func ofTheHost(p string) bool {
+func OfTheHost(p string) bool {
 	p = path.Clean(p)
 	for _, d := range []string{"/proc", "/sys", "/dev", "/run", "/var/run"} {
 		if p == d || strings.HasPrefix(p, d+"/") {
@@ -527,8 +557,8 @@ func ofTheHost(p string) bool {
 var hostFiles = map[string]bool{"/etc/passwd": true, "/etc/group": true, "/etc/shadow": true, "/etc/hosts": true,
 	"/etc/hostname": true, "/etc/machine-id": true, "/etc/os-release": true}
 
-// looksLikeFile says whether a bind mount's path names a file, not a directory.
-func looksLikeFile(p string) bool {
+// LooksLikeFile says whether a bind mount's path names a file, not a directory.
+func LooksLikeFile(p string) bool {
 	base := path.Base(strings.TrimSuffix(p, "/"))
 	if strings.HasPrefix(base, ".") && !strings.Contains(base[1:], ".") {
 		return base == ".env" || base == ".htpasswd"

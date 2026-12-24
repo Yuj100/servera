@@ -48,6 +48,7 @@ function world(more: Partial<World> = {}): World {
     importCompose: vi.fn(),
     openCompose: vi.fn(),
     railway: nothing,
+    dokploy: nothing,
     copyPrompt: nothing,
     openAgents: nothing,
     openSources: nothing,
@@ -67,7 +68,9 @@ const press = (v: View, name: string) => v.items.find((i) => i.name === name)!.a
 
 describe('what is typed', () => {
   it('begins with the ways to start', () => {
-    expect(rows(startView('', world()))).toHaveLength(12)
+    expect(rows(startView('', world({ admin: true })))).toHaveLength(13)
+    // Only an administrator moves a project from Dokploy.
+    expect(rows(startView('', world({ admin: false })))).toHaveLength(12)
     expect(rows(startView('', world())).at(-1)).toBe('Empty Project')
     expect(rows(startView('', world({ home: false }))).at(-1)).toBe('Empty Service')
   })

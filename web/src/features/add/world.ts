@@ -67,6 +67,7 @@ export interface World {
   /** The Compose file on a page of its own, where every setting can be changed first. */
   openCompose: (file?: ComposeFile) => Promise<unknown>
   railway: () => unknown
+  dokploy: () => unknown
   copyPrompt: (wish: string) => unknown
   openAgents: () => unknown
   openSources: () => unknown

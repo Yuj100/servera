@@ -111,6 +111,7 @@ const SAYS: Record<string, Says> = {
   'project.logo.delete': 'removed the picture of {t}',
   'project.move': 'moved {t} to another workspace',
   'project.import.railway': 'imported {t} from Railway',
+  'project.import.dokploy': 'imported {t} from Dokploy',
   'project.github_build_logs': (d) => (d.on ? 'let GitHub show the build logs of {t}' : 'took the build logs of {t} off GitHub'),
   'environment.create': 'created {environment}',
   'environment.rename': 'renamed an environment to {t}',

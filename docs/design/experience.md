@@ -199,7 +199,7 @@ in a project as a dialog. A field on top takes anything: a repository's link, an
 for a template ("wordpress"). Under it, always in this order:
 
 Git Repository · Folder · Your AI Agent · Database · Template · Container Image · Function · Cron Job · Bucket
-· Compose File · Move from Railway · Empty Service (at home: Empty Project)
+· Compose File · Move from Railway · Move from Dokploy (administrators) · Empty Service (at home: Empty Project)
 
 A folder dropped anywhere on the window does what the field would: a dialog says what it becomes, and has
 a field for each value that only a person knows. Each choice asks only for what it

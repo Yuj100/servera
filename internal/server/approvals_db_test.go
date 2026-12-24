@@ -178,7 +178,7 @@ func TestAskingRoutesHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE rebuilds SET status='switched', switched_at=now()`)
-	m := &Migration{ID: uuid.New(), ProjectID: f.project.ID, RailwayProjectID: "r", Environments: []MigrationEnv{{EnvironmentID: f.env.ID, Name: "production",
+	m := &Migration{ID: uuid.New(), ProjectID: f.project.ID, Source: sourceRailway, SourceProjectID: "r", Environments: []MigrationEnv{{EnvironmentID: f.env.ID, Name: "production",
 		Services: []MigrationService{{ServiceID: f.service.ID, Name: "postgres", Kind: "database", Engine: "postgres"}}, Copies: []MigrationCopy{}}}}
 	if err := f.store.CreateMigration(ctx, m, "token"); err != nil {
 		t.Fatal(err)

@@ -30,6 +30,13 @@ How to write an entry:
 - **Change the email address you sign in with.** **Settings → You → Email** takes a new one for your password.
   When an email server is set up, a code sent to the new address confirms it
   ([guide](docs/guides/account-security.md#your-email-address)).
+- **Move a project from Dokploy.** + → Move from Dokploy takes the address of your Dokploy and an API key,
+  shows what comes over and what does not, and makes the project: its environments, services, databases,
+  Compose files, variables and domains. Dokploy is only read and your apps go on running there. Databases and
+  volumes start empty: copying their data and the guided switch are not there yet. Only an administrator of the
+  installation can start it ([guide](docs/guides/import-from-dokploy.md)).
+- **Several projects in one move.** Moving from Railway or Dokploy, tick the projects that come, and in each its
+  environments, services and domains. They are imported one after the other.
 
 ### Changed
 

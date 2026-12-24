@@ -171,7 +171,7 @@ func mongoOnlyQuery(code string) (query, refused string) {
 			if j >= len(b) {
 				return "", string(c)
 			}
-			if w := code[i+1 : j]; w == "$out" || w == "$merge" {
+			if w := code[i+1 : j]; prev != ':' && (w == "$out" || w == "$merge") { // after a colon it is a value
 				return "", w
 			}
 			i, prev, prevWord = j+1, '"', ""

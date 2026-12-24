@@ -25,9 +25,11 @@ REPORTER. Thank you!
   own, `servera_reader`, which has the right to read data and statistics and no other. The database
   itself holds it to that, whatever the query says. Servera makes the login with the first query, in
   the databases you have too. Redis and Valkey run only the commands they mark as reading, and a few
-  that only tell something. Some queries therefore need Allow Writes now: your own functions,
-  `SHOW TRIGGERS` and `SHOW EVENTS` in MySQL and MariaDB, large objects in PostgreSQL, and `PUBLISH` in
-  Redis ([guide](docs/guides/databases.md)).
+  that only tell something. Some queries therefore need Allow Writes now: your own functions, triggers
+  and events in MySQL and MariaDB, large objects in PostgreSQL, `EXPLAIN` of a statement that writes,
+  and `PUBLISH` in Redis. In PostgreSQL, constraints, triggers and grants are read from `pg_catalog`
+  instead of `information_schema`; a query that asks there is told where to look
+  ([guide](docs/guides/databases.md)).
 
 ### Fixed
 

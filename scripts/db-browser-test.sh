@@ -77,6 +77,8 @@ expect "it runs as a login of its own" "$(api POST "$PGB/query?$E" "$(q 'select 
 refused "a function that reads a file" "$PGB" "$(q "select pg_read_file('PG_VERSION')")"
 refused "a function that changes the server" "$PGB" "$(q 'select pg_reload_conf()')"
 expect "the catalogue and statistics are read" "$(api POST "$PGB/query?$E" "$(q 'select count(*) > 0 from pg_stat_activity join pg_settings on true join information_schema.tables on true')" | json 'd["rows"][0][0]')" "t"
+refused "a list that only an owner sees whole" "$PGB" "$(q 'select * from information_schema.table_constraints')"
+refused "the plan of a statement that writes" "$PGB" "$(q 'explain delete from customers')"
 api POST "$PGB/query?$E" "$(q 'drop owned by servera_reader; drop role servera_reader' w)" >/dev/null
 expect "the login is made again when it is gone" "$(api POST "$PGB/query?$E" "$(q 'select count(*) from customers')" | json 'd["rows"][0][0]')" "40"
 

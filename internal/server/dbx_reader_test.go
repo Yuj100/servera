@@ -6,10 +6,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/secretbox"
 )
 
 func TestRedisReads(t *testing.T) {
@@ -50,10 +52,66 @@ func TestRedisReads(t *testing.T) {
 	}
 }
 
-// A statement reaches the server whole: nothing in it stands in psql's script as it was written.
+// A statement reaches the server whole: nothing in it stands in psql's script as it was written, and
+// one that holds a semicolon is run only when PostgreSQL finds a single statement in it.
 func TestPgWhole(t *testing.T) {
-	if got := pgWhole(`select '\', :x`); got != "select convert_from(decode('73656c65637420275c272c203a78', 'hex'), 'UTF8') \\gexec\n" {
+	run := func(hex string) string {
+		return "select convert_from(decode('" + hex + "', 'hex'), getdatabaseencoding()) \\gexec\n"
+	}
+	if got := pgWhole(`select '\', :x`); got != run("73656c65637420275c272c203a78") {
 		t.Fatal(got)
+	}
+	if got := pgOne(`select 1`) + pgWhole(`select 1`); got != run("73656c6563742031") {
+		t.Fatal(got)
+	}
+	if got := pgOne(`select ';'`); !strings.HasPrefix(got, "do $$ declare c refcursor; begin open c for execute convert_from(decode('73656c65637420273b27'") {
+		t.Fatal(got)
+	}
+	// What PostgreSQL says as it looks is said as if the statement had run.
+	if got := psqlError("psql:<stdin>:4: WARNING:  nonstandard use\nLINE 1: a\nQUERY:  select 'a'\nCONTEXT:  PL/pgSQL function inline_code_block line 1 at OPEN\n" +
+		"psql:<stdin>:4: ERROR:  column \"nme\" does not exist\nLINE 2:   nme\n          ^\nHINT:  Perhaps.\nQUERY:  select ';',\n  nme\nCONTEXT:  PL/pgSQL function inline_code_block line 1 at OPEN\n"); got != "column \"nme\" does not exist\nLINE 2:   nme\nHINT:  Perhaps." {
+		t.Fatal(got)
+	}
+}
+
+func TestMyWhole(t *testing.T) {
+	for st, want := range map[string]string{
+		"select 1":            "select 1;\n",
+		"select 1 -- all":     "select 1 -- all\n;\n",
+		"select ';'":          "SET @servera_query = _utf8mb4 X'73656c65637420273b27';\nPREPARE servera_query FROM @servera_query;\nEXECUTE servera_query;\n",
+		`select '\'`:          "SET @servera_query = _utf8mb4 X'73656c65637420275c27';\nPREPARE servera_query FROM @servera_query;\nEXECUTE servera_query;\n",
+		"select 1\nDelimiter": "SET @servera_query = _utf8mb4 X'73656c65637420310a44656c696d69746572';\nPREPARE servera_query FROM @servera_query;\nEXECUTE servera_query;\n",
+	} {
+		if got := myWhole(st); got != want {
+			t.Errorf("%q: %q", st, got)
+		}
+	}
+}
+
+// What information_schema keeps from a login that owns nothing is said, not shown as nothing.
+func TestUnseen(t *testing.T) {
+	for st, want := range map[string]string{
+		"select * from information_schema.table_constraints tc join information_schema.key_column_usage using (constraint_name)": "information_schema.table_constraints pg_constraint",
+		`select 1 from "information_schema" . "triggers"`:                                                                        "information_schema.triggers pg_trigger",
+		"select table_name, View_Definition from INFORMATION_SCHEMA.VIEWS":                                                       "view_definition pg_get_viewdef()",
+		"select routine_definition from information_schema.routines":                                                             "routine_definition pg_get_functiondef()",
+		"select table_name from information_schema.views":                                                                        " ",
+		"select * from information_schema.columns -- .triggers":                                                                  " ",
+		"select 'information_schema.triggers', triggers from public.triggers":                                                    " ",
+		"select * from information_schema.tables, information_schema.sequences":                                                  " ",
+	} {
+		what, instead := pgUnseen(pgWords(st))
+		if got := what + " " + instead; got != want {
+			t.Errorf("%s: %q", st, got)
+		}
+	}
+	for st, want := range map[string]string{
+		"select * from information_schema.TRIGGERS": "triggers", "select 1 from `information_schema`.`EVENTS`": "events",
+		"select * from information_schema.tables": "", "select * from app.triggers": "", "select 'information_schema.triggers'": "",
+	} {
+		if got := myUnseen(myWords(st)); got != want {
+			t.Errorf("%s: %q", st, got)
+		}
 	}
 }
 
@@ -62,24 +120,52 @@ func TestReaderLogin(t *testing.T) {
 	db := &dbTarget{sv: Service{ID: uuid.New()}, env: Environment{ID: uuid.New()}}
 	l := logins.at(db)
 	made := 0
-	create := func(string) error { made++; return nil }
-	first, _ := l.get("", create)
-	if again, _ := logins.at(db).get("", create); again != first || made != 1 {
-		t.Fatalf("made %d times", made)
+	create := func() error { made++; return nil }
+	never := time.Time{}
+	for range 2 {
+		if _, err := logins.at(db).renew(never, never, create); err != nil || made != 1 {
+			t.Fatalf("made %d times, %v", made, err)
+		}
 	}
-	second, _ := l.get(first, create)
-	if second == first || made != 2 {
-		t.Fatal("a refused password was kept")
+	began := time.Now()
+	if renewed, _ := l.renew(began, began, create); !renewed || made != 2 {
+		t.Fatal("a refused login was not made again")
 	}
-	// Another query was refused the first one too: it takes what was made meanwhile.
-	if third, _ := l.get(first, create); third != second || made != 2 {
+	// Another query was refused at the same moment: the login made meanwhile is for it, too.
+	if renewed, _ := l.renew(began, began, create); !renewed || made != 2 {
 		t.Fatal("made once more")
 	}
-	if _, err := l.get(second, func(string) error { return errors.New("no") }); err == nil {
+	// What asks for more than reading does not make it again and again.
+	if renewed, _ := l.renew(time.Now().Add(-time.Minute), time.Now(), create); renewed || made != 2 {
+		t.Fatal("made for a query that is not one")
+	}
+	if _, err := l.renew(time.Now(), never, func() error { return errors.New("no") }); err == nil {
 		t.Fatal("no error")
 	}
 	if db.env.ID = uuid.New(); logins.at(db) == l {
 		t.Fatal("two environments share a login")
+	}
+}
+
+// The password is the same after a restart, and another one in every database.
+func TestReaderPassword(t *testing.T) {
+	server := func(key string) *Server {
+		box, err := secretbox.New([]byte(key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &Server{store: &Store{box: box}}
+	}
+	a, b := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	db := &dbTarget{sv: Service{ID: uuid.New()}, env: Environment{ID: uuid.New()}}
+	password := server(a).readerPassword(db)
+	if len(password) != 52 || password != server(a).readerPassword(db) {
+		t.Fatalf("%d characters, or another one", len(password))
+	}
+	other := *db
+	other.env.ID = uuid.New()
+	if password == server(a).readerPassword(&other) || password == server(b).readerPassword(db) {
+		t.Fatal("two databases or installations share a password")
 	}
 }
 
@@ -117,6 +203,7 @@ func TestReaderRefused(t *testing.T) {
 		"permission denied for function pg_read_file":                         "the function pg_read_file cannot run read-only: turn on Allow Writes to run it",
 		"permission denied to examine \"data_directory\"\nDETAIL:  Only …":    "permission denied to examine \"data_directory\"\nDETAIL:  Only …" + more,
 		"column \"nme\" does not exist\nLINE 1: select nme":                   "column \"nme\" does not exist\nLINE 1: select nme",
+		"cannot open DELETE query as cursor":                                  "cannot open DELETE query as cursor" + more,
 		`not authorized on shop to execute command { aggregate: "a", x: "b"}`: "not authorized on shop" + more,
 	} {
 		if got := readerRefused(validationError{errors.New(said)}).Error(); got != want {
@@ -186,9 +273,50 @@ func TestReaderOnAStandby(t *testing.T) {
 	if got := strings.Join(asked, " "); got != "standby database standby standby standby" {
 		t.Errorf("asked: %s", got)
 	}
-	// Its database may be the one that is down: what the standby knows is enough.
+	// Its database may be the one that is down: what the standby knows is enough, after a restart of the
+	// control plane too.
+	f.s.readers = readerLogins{}
 	down, asked = true, nil
 	if _, err := f.s.pgQuery(ctx, standby, "select 7 as n", false); err != nil || len(asked) != 1 {
 		t.Errorf("%v, asked: %v", err, asked)
+	}
+	// It is made before anybody asks: the watch over standbys sees to it.
+	down, asked, f.s.readers = false, nil, readerLogins{}
+	for range 2 {
+		f.s.keepReader(ctx, &dbTarget{sv: db, env: f.env, engine: "postgres", dep: f.deployment})
+	}
+	if got := strings.Join(asked, " "); got != "database" {
+		t.Errorf("asked: %s", got)
+	}
+}
+
+// A login somebody took rights from is given them back; what asks for more than reading is told so.
+func TestReaderWithoutRights(t *testing.T) {
+	f := newKeptFixture(t)
+	node := *f.deployment.NodeID
+	db := &dbTarget{sv: f.service, env: f.env, engine: "postgres", dep: Deployment{ID: uuid.New(), NodeID: &node, Status: StatusActive}}
+	rights, made, asked := false, 0, 0
+	fakeAgent(t, f.s, node, func(_ string, payload json.RawMessage) (any, error) {
+		var req protocol.ExecCaptureRequest
+		if err := json.Unmarshal(payload, &req); err != nil {
+			return nil, err
+		}
+		if req.Env["SERVERA_READER"] == "" {
+			made++
+			rights = made > 1
+			return protocol.ExecCaptureResult{}, nil
+		}
+		if asked++; rights {
+			return protocol.ExecCaptureResult{Stdout: "n\n7\n"}, nil
+		}
+		return protocol.ExecCaptureResult{ExitCode: 3, Stderr: "psql:<stdin>:9: ERROR:  permission denied for table orders"}, nil
+	})
+	if _, err := f.s.pgQuery(t.Context(), db, "select 7 as n", false); err == nil || !strings.Contains(err.Error(), "turn on Allow Writes") || made != 1 || asked != 1 {
+		t.Fatalf("%v, made %d times, asked %d times", err, made, asked)
+	}
+	l := f.s.readers.at(db)
+	l.made = l.made.Add(-2 * time.Minute)
+	if rs, err := f.s.pgQuery(t.Context(), db, "select 7 as n", false); err != nil || *rs.Rows[0][0] != "7" || made != 2 || asked != 3 {
+		t.Fatalf("%v, made %d times, asked %d times", err, made, asked)
 	}
 }

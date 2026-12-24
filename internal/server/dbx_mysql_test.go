@@ -77,14 +77,15 @@ func TestSplitMySQL(t *testing.T) {
 
 func TestMyReadOnly(t *testing.T) {
 	for _, ok := range []string{"select 1", "  (select 1) union (select 2)", "with x as (select 1) select * from x", "show tables", "explain select 1", "desc t", "-- c\nselect 1",
-		"select(1)", "table t", "select 'into outfile', `load_file` from t", "select 1 /* into outfile */", "select outfile, into_x from load_file", "show create table triggers"} {
+		"select(1)", "table t", "select 'into outfile', `load_file` from t", "select 1 /* into outfile */", "select outfile, into_x from load_file", "show create table triggers", "desc `update`"} {
 		if kw := myReadOnly([]string{ok}); kw != "" {
 			t.Errorf("%q refused: %s", ok, kw)
 		}
 	}
 	for st, want := range map[string]string{"delete from t": "DELETE", "create table x(i int)": "CREATE", "select * from t into outfile '/tmp/x'": "SELECT … INTO OUTFILE", "set autocommit=1": "SET", "call p()": "CALL",
 		"select 1 into\n\t outfile '/tmp/x'": "SELECT … INTO OUTFILE", "select 1 INTO/* a */DUMPFILE '/tmp/x'": "SELECT … INTO DUMPFILE", "(select 1) into -- a\n outfile 'x'": "SELECT … INTO OUTFILE",
-		"table t into outfile 'x'": "SELECT … INTO OUTFILE", "select concat(load_file ('/x'))": "the function LOAD_FILE", "select Load_File/**/('/x')": "the function LOAD_FILE", "show triggers": "SHOW TRIGGERS"} {
+		"table t into outfile 'x'": "SELECT … INTO OUTFILE", "select concat(load_file ('/x'))": "the function LOAD_FILE", "select Load_File/**/('/x')": "the function LOAD_FILE", "show triggers": "SHOW TRIGGERS",
+		"explain update t set a = 1": "EXPLAIN UPDATE", "explain format=json delete from t": "EXPLAIN DELETE", "select `load_file` ('/x')": "the function LOAD_FILE"} {
 		if kw := myReadOnly([]string{st}); kw != want {
 			t.Errorf("%q: got %q, want %q", st, kw, want)
 		}

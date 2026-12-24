@@ -597,10 +597,13 @@ func splitMySQL(sql string) (out []string, exec bool, open int) {
 }
 
 // myWords are the words of a statement in lower case, and each sign that stands outside of them;
-// quotes and comments are left out.
+// strings and comments are left out, and a name in backticks keeps them.
 func myWords(st string) (words []string) {
 	for i := 0; i < len(st); {
 		if end, _ := skipMySQL(st, i); end > i {
+			if st[i] == '`' {
+				words = append(words, strings.ToLower(st[i:end]))
+			}
 			i = end
 			continue
 		}
@@ -645,12 +648,16 @@ func myReadOnly(stmts []string) string {
 			continue
 		}
 		switch w[0] {
-		case "select", "with", "show", "describe", "desc", "explain", "table", "values", "help":
+		case "select", "with", "show", "table", "values", "help":
+		case "describe", "desc", "explain":
+			if kw := explainsWrite(w); kw != "" {
+				return kw
+			}
 		default:
 			return strings.ToUpper(w[0])
 		}
 		for i := range w[1:] {
-			switch two := w[i] + " " + w[i+1]; two {
+			switch two := strings.Trim(w[i], "`") + " " + w[i+1]; two {
 			case "into outfile", "into dumpfile":
 				return "SELECT … " + strings.ToUpper(two)
 			case "load_file (": // it reads a file of the server, and is NULL for who may not
@@ -663,6 +670,27 @@ func myReadOnly(stmts []string) string {
 		}
 	}
 	return ""
+}
+
+// myUnseen is a view of information_schema that is empty for who may not change what it lists.
+func myUnseen(words []string) string {
+	for i := 0; i+2 < len(words); i++ {
+		if view := strings.Trim(words[i+2], "`"); strings.Trim(words[i], "`") == "information_schema" && words[i+1] == "." && (view == "triggers" || view == "events") {
+			return view
+		}
+	}
+	return ""
+}
+
+// myWhole sends a statement of a read-only query. Where one ends is the client's decision and the
+// server's, by settings of their own (what a backslash is in a string). A text with nothing in it that
+// could end it is sent as it is; any other as a value, from which the server prepares a single
+// statement or none.
+func myWhole(st string) string {
+	if !strings.ContainsAny(st, ";\\") && !strings.Contains(strings.ToLower(st), "delimiter") {
+		return ended(st)
+	}
+	return "SET @servera_query = " + myLit(st) + ";\nPREPARE servera_query FROM @servera_query;\nEXECUTE servera_query;\n"
 }
 
 // myQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
@@ -687,6 +715,11 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		if kw := myReadOnly(stmts); kw != "" {
 			return nil, validationError{fmt.Errorf("%s cannot run read-only: turn on Allow Writes to run it", kw)}
 		}
+		for _, st := range stmts {
+			if view := myUnseen(myWords(st)); view != "" {
+				return nil, validationError{fmt.Errorf("a read-only query does not see what is in information_schema.%s: turn on Allow Writes to run it", view)}
+			}
+		}
 	}
 	var b strings.Builder
 	b.WriteString(t.mysqlTimeout(30 * time.Second))
@@ -695,10 +728,14 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 	} else {
 		b.WriteString("SET SESSION TRANSACTION READ ONLY;\nSTART TRANSACTION READ ONLY;\n")
 	}
-	for _, st := range stmts[:len(stmts)-1] {
-		b.WriteString(ended(st))
+	statement := ended
+	if !write {
+		statement = myWhole
 	}
-	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%sSELECT ROW_COUNT() AS %s;\n", mysqlMark, ended(stmts[len(stmts)-1]), mysqlAffected)
+	for _, st := range stmts[:len(stmts)-1] {
+		b.WriteString(statement(st))
+	}
+	fmt.Fprintf(&b, "SELECT 1 AS %s;\n%sSELECT ROW_COUNT() AS %s;\n", mysqlMark, statement(stmts[len(stmts)-1]), mysqlAffected)
 	if write {
 		b.WriteString("COMMIT;\n")
 	} else {

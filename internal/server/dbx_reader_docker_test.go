@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/secretbox"
 )
 
 // Read-only queries against real databases, the oldest and the newest release of each engine that
@@ -55,14 +56,19 @@ type dockerDatabase struct {
 	t      *dbTarget
 	docker []string
 	name   string
+	env    []string // set over the container's own
 }
 
 func newDockerDatabase(t *testing.T, docker []string, image string) *dockerDatabase {
 	t.Helper()
 	kind, _, _ := strings.Cut(image[strings.LastIndex(image, "/")+1:], ":")
 	node := uuid.New()
+	box, err := secretbox.FromBase64(secretbox.GenerateKey())
+	if err != nil {
+		t.Fatal(err)
+	}
 	d := &dockerDatabase{docker: docker, name: "ro-test-" + regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(image, "-"),
-		s: &Server{log: slog.New(slog.DiscardHandler)}}
+		s: &Server{log: slog.New(slog.DiscardHandler), store: &Store{box: box}}}
 	d.s.hub = newHub(d.s)
 	template := map[string]string{"valkey-bundle": "valkey"}[kind]
 	d.t = &dbTarget{sv: Service{ID: uuid.New(), Slug: "db", Name: "db", Kind: "database", Template: cmp.Or(template, kind)},
@@ -101,6 +107,9 @@ func newDockerDatabase(t *testing.T, docker []string, image string) *dockerDatab
 		args := []string{"exec", "-i"}
 		for k, v := range req.Env {
 			args = append(args, "-e", k+"="+v)
+		}
+		for _, v := range d.env {
+			args = append(args, "-e", v)
 		}
 		return d.run(t, req.Stdin, append(append(args, d.name), req.Cmd...)...), nil
 	})
@@ -219,8 +228,17 @@ func (d *dockerDatabase) postgres(t *testing.T) {
 		"create view shop.large as select * from shop.orders where total > 5", "revoke connect on database app from public",
 		"create function shop.twice(n int) returns int language sql as 'select n * 2'",
 		"create function shop.adds() returns int language sql security definer as 'insert into shop.orders values (9) returning id'",
-		"create extension pg_stat_statements; create extension dblink")
+		"create extension pg_stat_statements; create extension dblink", "create table shop.lines (order_id int references shop.orders)",
+		"alter role app set timezone = 'Europe/Istanbul'; alter role app in database app set app.tenant = 'a b'; alter role app set log_statement = 'none'")
 	d.reads(t, map[string]string{
+		"select timestamptz '2026-01-01 22:30Z', current_setting('app.tenant'), current_setting('statement_timeout')": "2026-01-02 01:30:00+03 a b 30s",
+		"select ';', $$ ; $$ /* ; */ -- ;":                      ";  ; ",
+		"select 1 as a$$; select 2 as b$$":                      "2",
+		"explain select ';'":                                    "",
+		"select conname from pg_constraint where contype = 'f'": "lines_order_id_fkey",
+		"select constraint_name from information_schema.key_column_usage where table_name = 'lines'":           "lines_order_id_fkey",
+		"select column_name, column_default from information_schema.columns where table_name = 'large'":        "id NULL total NULL note NULL",
+		"select pg_get_viewdef('large'::regclass) like '%WHERE%'":                                              "t",
 		"select * from orders order by id":                                                                     "1 9.5 a 2 3 NULL",
 		"select o.id, l.total from orders o left join large l using (id)":                                      "1 9.5 2 NULL",
 		"with x as (select max(id) m from orders) select m from x":                                             "2",
@@ -256,7 +274,9 @@ func (d *dockerDatabase) postgres(t *testing.T) {
 	refused := []string{"select pg_read_file('/etc/passwd')", "select pg_ls_dir('/')", "select * from pg_stat_file('/etc/passwd')", "select lo_import('/etc/passwd')",
 		"select pg_reload_conf()", "select pg_stat_reset()", "select pg_switch_wal()", "show data_directory",
 		"select set_config('role', 'app', false)", "select set_config('session_authorization', 'app', false)", "select set_config('log_statement', 'all', false)",
-		"select adds()", "with x as (delete from orders returning id) select * from x", "select nextval('numbers')", "select * from orders for update"}
+		"select adds()", "with x as (delete from orders returning id) select * from x", "select nextval('numbers')", "select * from orders for update",
+		"select * from information_schema.table_constraints", "select view_definition from information_schema.views", "explain update orders set total = 1", "explain delete from orders",
+		"with x as (delete from orders where note = ';' returning id) select * from x"}
 	d.refuses(t, append(refused, "delete from orders", "copy orders to '/tmp/orders'", "do $$ begin end $$")...)
 	d.limited(t, func(as *dbTarget, q string) error {
 		_, _, err := d.s.pgRun(t.Context(), as, q+";\n", 10*time.Second)
@@ -270,11 +290,25 @@ func (d *dockerDatabase) postgres(t *testing.T) {
 		t.Error("it ran")
 	}
 	d.noFile(t, "/tmp/made")
+	// A statement is one when PostgreSQL says so.
+	if _, err := d.query(t, `select set_config('standard_conforming_strings', 'off', false); select 'a\'' ; commit; begin read write; create table made (i int); commit; --'`, false); err == nil || !strings.Contains(err.Error(), "more than one statement") {
+		t.Errorf("more than one statement: %v", err)
+	}
+	d.limited(t, func(as *dbTarget, q string) error {
+		_, _, err := d.s.pgRun(t.Context(), as, "begin read only;\n"+pgOne(q)+pgWhole(q), 10*time.Second)
+		return err
+	}, "select 1; commit; begin read write; create table made (i int); commit", "select 1; select 2", "commit;")
+	d.reads(t, map[string]string{"select count(*) from pg_class where relname = 'made'": "0"})
 	// Another session hears nothing of a read-only query.
 	d.reads(t, map[string]string{"select pg_notify('news', 'x')": ""})
 	// The login is made again when it is gone, and in a database another one was copied into.
 	d.writes(t, "revoke connect on database app from servera_reader; drop role servera_reader")
 	d.reads(t, map[string]string{"select count(*) from orders": "2"})
+	// Rights somebody took from it come back.
+	d.writes(t, "revoke pg_read_all_data from servera_reader")
+	l := d.s.readers.at(d.t)
+	l.made = l.made.Add(-2 * time.Minute)
+	d.reads(t, map[string]string{"select count(*) from shop.orders": "2"})
 	// Where PostgreSQL asks for a password, too.
 	d.run(t, "", "exec", d.name, "sh", "-c", `f=$(psql -U app -Atc 'show hba_file') && sed -i -E 's/^(host .*)trust$/\1scram-sha-256/' "$f" && psql -U app -c 'select pg_reload_conf()'`)
 	d.writes(t, "alter role servera_reader password 'another'")
@@ -282,6 +316,15 @@ func (d *dockerDatabase) postgres(t *testing.T) {
 	if _, err := d.query(t, "select 1;\nselect id,\n  nme from orders", false); err == nil || err.Error() != "column \"nme\" does not exist\nLINE 2:   nme from orders" {
 		t.Errorf("what PostgreSQL says: %v", err)
 	}
+	if _, err := d.query(t, "select ';',\n  nme from orders", false); err == nil || err.Error() != "column \"nme\" does not exist\nLINE 2:   nme from orders" {
+		t.Errorf("what PostgreSQL says of a statement it looked at first: %v", err)
+	}
+	// A database in another encoding takes and gives the bytes it did before.
+	d.writes(t, "create database old encoding 'LATIN1' locale 'C' template template0")
+	d.env = []string{"POSTGRES_DB=old"}
+	d.writes(t, "create table names (n text); insert into names values ('é')")
+	d.reads(t, map[string]string{"select n from names where n = 'é'": "é", "select 1 -- 漢": "1"})
+	d.env = nil
 	if n, err := d.query(t, "select count(*) from pg_stat_statements where query like '%Rd1-%'", true); err != nil || n != "0" {
 		t.Errorf("the login's password is in the statistics: %s %v", n, err)
 	}
@@ -297,8 +340,14 @@ func (d *dockerDatabase) postgres(t *testing.T) {
 func (d *dockerDatabase) mysql(t *testing.T) {
 	d.writes(t, "create table orders (id int primary key, total decimal(5,2), note text); insert into orders values (1, 9.5, 'a'), (2, 3, null)",
 		"create function twice(n int) returns int deterministic return n * 2", "create view large as select id, twice(id) as two from orders where total > 5",
-		"create database other", "create table other.t (i int)", "insert into other.t values (7)")
+		"create database other", "create table other.t (i int)", "insert into other.t values (7)",
+		"create trigger t before insert on orders for each row set new.total = 1")
 	d.reads(t, map[string]string{
+		`select 'a;b', "it\'s", 'é' -- ;`:      "a;b it's é",
+		"select 1;\nselect ';' as `delimiter`": ";",
+		"show replica status":                  "",
+		"select constraint_name from information_schema.table_constraints where table_name = 'orders' and table_schema = 'app'": "PRIMARY",
+		"select table_name from information_schema.views where table_schema = 'app' and view_definition like '%twice%'":         "large",
 		"select * from orders order by id":                                          "1 9.50 a 2 3.00 NULL",
 		"select o.id, l.two, i from orders o join large l using (id), other.t":      "1 2 7",
 		"with x as (select max(id) m from orders) select m from x":                  "2",
@@ -326,7 +375,7 @@ func (d *dockerDatabase) mysql(t *testing.T) {
 	})
 	refused := []string{"select * from orders into outfile '/tmp/orders'", "select 1 into/* */\n  dumpfile '/tmp/orders'", "table orders into outfile '/tmp/orders'",
 		"select /*! 1 */ 1", "select 1 /*M! into outfile '/tmp/orders' */", "select load_file('/etc/passwd')", "select load_file /**/ ('/etc/passwd')",
-		"select twice(2)", "select * from orders for update", "show triggers", "show events", "delete from orders", "set global max_connections = 5",
+		"select twice(2)", "select * from orders for update", "show triggers", "show events", "select * from information_schema.triggers", "explain update orders set id = 1", "delete from orders", "set global max_connections = 5",
 		"with x as (select 1 as i) delete from orders where id in (select i from x)"}
 	if strings.HasPrefix(d.t.sv.Template, "mariadb") {
 		refused = refused[:len(refused)-1] // a syntax error there
@@ -350,6 +399,18 @@ func (d *dockerDatabase) mysql(t *testing.T) {
 		t.Error(err)
 	}
 	d.noFile(t, "/tmp/orders")
+	// A statement is one when the server says so, whatever a backslash is to it.
+	d.writes(t, "set global sql_mode = concat(@@global.sql_mode, ',NO_BACKSLASH_ESCAPES')")
+	for _, q := range []string{`select 'a\' ; commit; start transaction read write; select get_lock('made', 0); commit; -- '`,
+		`select "a\" ; commit; start transaction read write; select get_lock('made', 0); commit; -- "`} {
+		if got, err := d.query(t, q, false); err == nil || !strings.Contains(err.Error(), "SQL syntax") {
+			t.Errorf("%s: %q %v", q, got, err)
+		}
+	}
+	d.writes(t, "set global sql_mode = replace(@@global.sql_mode, 'NO_BACKSLASH_ESCAPES', '')")
+	if _, err := d.query(t, "select ';',\n  nme from orders", false); err == nil || !strings.HasPrefix(err.Error(), "Unknown column 'nme' in ") {
+		t.Errorf("what the server says: %v", err)
+	}
 	d.writes(t, "drop user 'servera_reader'@'127.0.0.1', 'servera_reader'@'localhost'")
 	d.reads(t, map[string]string{"select count(*) from orders": "2"})
 }
@@ -367,10 +428,11 @@ func (d *dockerDatabase) mongo(t *testing.T) {
 		`db.stats()`:                                                               "",
 		`db.orders.find({ n: 1 }).explain("executionStats")`:                       "",
 		`db.getSiblingDB("admin").aggregate([{ $currentOp: { allUsers: true } }])`: "",
+		`db.orders.find({ s: "$out" })`:                                            `[]`,
 		`db.getCollection("orders").distinct("n")`:                                 `[1,2]`,
 		"db.orders.find({ // one\r n: process.exit()\n _id: 1 }, { n: 1 })":        `[{"_id":1,"n":1}]`, // a comment is what it was read as
 	})
-	d.refuses(t, `db.orders.insertOne({ n: 3 })`, `db.orders.aggregate([{ $out: "copy" }])`, `db.orders.aggregate([{ "$out": "copy" }])`,
+	d.refuses(t, `db.orders.insertOne({ n: 3 })`, `db.orders.aggregate([{ $out: "copy" }])`, `db.orders.aggregate([{ "$out": "copy" }])`, `db.orders.aggregate([{ $match: {}, ["$out"]: "copy" }])`,
 		`db.orders.aggregate([{ "\u0024out": "copy" }])`, `db.orders.aggregate([{ "\x24merge": { into: "copy" } }])`, `db.getSiblingDB("admin").getCollection("system.users").find()`,
 		`db.orders.find({ a: /[/']/, b: process.exit(), c: "'" })`)
 	d.limited(t, func(as *dbTarget, q string) error {

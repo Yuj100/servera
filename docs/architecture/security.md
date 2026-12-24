@@ -81,10 +81,11 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
 - A database's commands (start, health check, pre-deploy, cron) and image are an admin's.
 - A read-only query in the data browser, a member's, runs as `servera_reader`, a login Servera makes in
   the database that has the right to read data and statistics and no other: no files, no server
-  settings, no functions that act. The transaction is read-only too, and only statements that read are
-  sent. MongoDB's shell gets a query and no other JavaScript, as mongosh could run programs. Valkey runs
-  only commands it marks as reading, and a few that only tell something. The login's password is random
-  and kept in the control plane's memory ([ADR 0119](../adr/0119-a-login-that-can-only-read.md),
+  settings, no functions that act. The transaction is read-only too, only statements that read are
+  sent, and the database takes them one at a time. MongoDB's shell gets a query and no other JavaScript,
+  as mongosh could run programs. Valkey runs only commands it marks as reading, and a few that only tell
+  something. The login's password is derived from the installation's secret key, another one for every
+  database, and stored nowhere ([ADR 0119](../adr/0119-a-login-that-can-only-read.md),
   [ADR 0072](../adr/0072-internal-security-review.md)).
 - GitHub webhooks are accepted only with a configured secret and a valid signature, and only for a
   full commit id.

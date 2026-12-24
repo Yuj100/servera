@@ -304,10 +304,22 @@ and its statistics, and nothing else. PostgreSQL, MySQL, MariaDB and MongoDB run
 `servera_reader`, a login that can only read. Servera makes it with the first query, and again whenever
 it is missing, so you will see it among the database's users; an app cannot use it. Redis runs only
 commands that the server marks as reading, and a few that only tell something, such as `INFO`. What does
-more says that it needs Allow writes. That includes a few things that look like reading: your own
-functions, `SHOW TRIGGERS` and `SHOW EVENTS` in MySQL and MariaDB; large objects and the settings only a
-superuser sees in PostgreSQL; `CONFIG GET` in Redis. A PostgreSQL foreign table needs a user mapping for
-`servera_reader` or for `PUBLIC`.
+more says that it needs Allow writes. That includes a few things that look like reading:
+
+- **PostgreSQL:** large objects, the settings only a superuser sees, lists of the server's files, and
+  `EXPLAIN` of a statement that writes (for its plan, explain a `SELECT` with the same `WHERE`). The
+  views of `information_schema` list constraints, triggers, grants and the text of views and functions
+  only for their owner: ask `pg_constraint`, `pg_trigger`, `pg_get_viewdef()` and `pg_get_functiondef()`.
+  Tables, columns, keys (`key_column_usage`) and sequences are there. A foreign table needs a user
+  mapping for `servera_reader` or for `PUBLIC`.
+- **MySQL and MariaDB:** your own functions, triggers and events (`SHOW TRIGGERS`, `SHOW EVENTS`, and the
+  same in `information_schema`), `EXPLAIN` of a statement that writes, the list of replicas, and in
+  MySQL `SHOW BINLOG EVENTS`.
+- **Redis:** `CONFIG GET`.
+
+A PostgreSQL query runs with the settings you gave the database's user with `ALTER ROLE … SET`, such as
+its time zone. To remove the login from PostgreSQL, run `DROP OWNED BY servera_reader` first, then `DROP
+ROLE servera_reader`.
 
 With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one click.
 Writing needs a project admin and is in the Activity Log (without the query). A query stops after 30

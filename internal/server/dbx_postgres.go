@@ -59,12 +59,23 @@ func (s *Server) pgRun(ctx context.Context, t *dbTarget, script string, timeout 
 	return res.Stdout, res.Truncated, nil
 }
 
-var psqlPrefix = regexp.MustCompile(`(?m)^psql:<stdin>:\d+: `)
+var (
+	psqlPrefix  = regexp.MustCompile(`(?m)^psql:<stdin>:\d+: `)
+	psqlErrorAt = regexp.MustCompile(`(?m)^psql:<stdin>:\d+: ERROR:`)
+)
 
 // psqlError keeps PostgreSQL's own words: the ERROR line and its DETAIL/HINT, without psql's
 // script line numbers (they count Servera's wrapper, not the person's query).
 func psqlError(stderr string) string {
+	looked := strings.Contains(stderr, "PL/pgSQL function inline_code_block line 1 at OPEN") // pgOne
+	if at := psqlErrorAt.FindAllStringIndex(stderr, -1); looked && len(at) > 0 {
+		stderr = stderr[at[len(at)-1][0]:] // a warning before it has a context of its own
+	}
 	msg := strings.TrimSpace(psqlPrefix.ReplaceAllString(stderr, ""))
+	if looked {
+		msg, _, _ = strings.Cut(msg, "\nQUERY:  ")
+		msg, _, _ = strings.Cut(msg, "\nCONTEXT:  ")
+	}
 	var keep []string
 	for _, line := range strings.Split(msg, "\n") {
 		line = strings.TrimSpace(line)
@@ -406,20 +417,93 @@ func parseInt64(s string) (int64, error) {
 
 // ---- query ----------------------------------------------------------------------------------------
 
-// pgSearchPath gives the login that can only read the schemas the database's own user looks in, so
-// that a table is found by the same name.
-const pgSearchPath = `select set_config('search_path', replace(coalesce((
-  select substr(c, length('search_path=') + 1)
-  from pg_db_role_setting s join pg_roles r on r.oid = s.setrole, unnest(s.setconfig) c
-  where r.rolname = :'su' and starts_with(c, 'search_path=')
-    and s.setdatabase in (0, (select oid from pg_database where datname = current_database()))
-  order by s.setdatabase desc limit 1), current_setting('search_path')), '"$user"', quote_ident(:'su')), false);
+// pgAsUser gives the session of the login that can only read the settings of the database's own user
+// (ALTER ROLE … SET), so that a table is found by the same name and a day begins at the same hour. What
+// the login may not set is left as it is, and so is what Servera sets.
+const pgAsUser = `select set_config('servera.user', :'su', false);
+do $$ declare s record; begin
+  for s in
+    select distinct on (lower(name)) name, value from (
+      select 0 as rank, 'search_path' as name, current_setting('search_path') as value
+      union all
+      select case when d.setdatabase = 0 then 1 else 2 end, split_part(c, '=', 1), substr(c, strpos(c, '=') + 1)
+      from pg_db_role_setting d join pg_roles r on r.oid = d.setrole, unnest(d.setconfig) c
+      where r.rolname = current_setting('servera.user')
+        and d.setdatabase in (0, (select oid from pg_database where datname = current_database()))
+    ) x
+    where not exists (select from pg_settings p where p.source = 'client' and lower(p.name) = lower(x.name))
+    order by lower(name), rank desc
+  loop
+    begin
+      perform set_config(s.name, case when lower(s.name) = 'search_path'
+        then replace(s.value, '"$user"', quote_ident(current_setting('servera.user'))) else s.value end, false);
+    exception when others then null;
+    end;
+  end loop;
+end $$;
 `
 
 // pgWhole sends a statement to the server as it is: psql reads what stands in its script, and would
 // take a backslash or a colon in it for its own where the server sees text.
-func pgWhole(st string) string {
-	return "select convert_from(decode('" + hex.EncodeToString([]byte(st)) + "', 'hex'), 'UTF8') \\gexec\n"
+func pgWhole(st string) string { return "select " + pgBytes(st) + " \\gexec\n" }
+
+// pgOne goes before a statement that holds a semicolon. By what pgToken makes of its text it is one
+// statement; whether it is one for PostgreSQL, PostgreSQL says: it opens a cursor for a single
+// statement only, and nothing of it has run by then.
+func pgOne(st string) string {
+	if !strings.Contains(st, ";") {
+		return ""
+	}
+	return "do $$ declare c refcursor; begin open c for execute " + pgBytes(st) + "; close c; end $$;\n"
+}
+
+func pgBytes(st string) string {
+	return "convert_from(decode('" + hex.EncodeToString([]byte(st)) + "', 'hex'), getdatabaseencoding())"
+}
+
+// pgHidden are the views of information_schema that show a login only what it owns or may change, by
+// where PostgreSQL keeps the same for everyone to read.
+var pgHidden = func() map[string]string {
+	m := map[string]string{}
+	for in, views := range map[string]string{
+		"pg_constraint": "table_constraints referential_constraints check_constraints constraint_column_usage constraint_table_usage",
+		"pg_trigger":    "triggers triggered_update_columns",
+		"pg_depend": "view_column_usage view_table_usage view_routine_usage routine_routine_usage routine_table_usage " +
+			"routine_column_usage routine_sequence_usage column_column_usage",
+		"pg_attribute": "column_domain_usage column_udt_usage",
+		"pg_type":      "domain_udt_usage",
+		"the acl columns of pg_catalog": "table_privileges column_privileges routine_privileges udt_privileges usage_privileges " +
+			"role_table_grants role_column_grants role_routine_grants role_udt_grants role_usage_grants",
+		"pg_auth_members":   "applicable_roles enabled_roles",
+		"pg_foreign_server": "foreign_servers foreign_server_options foreign_data_wrappers foreign_data_wrapper_options",
+		"pg_user_mappings":  "user_mappings user_mapping_options",
+	} {
+		for _, v := range strings.Fields(views) {
+			m[v] = in
+		}
+	}
+	return m
+}()
+
+// pgUnseen is what a statement asks information_schema for that a read-only query would find empty
+// without a word, and where to ask instead.
+func pgUnseen(words []string) (what, instead string) {
+	for i := 0; i+2 < len(words); i++ {
+		if strings.Trim(words[i], `"`) != "information_schema" || words[i+1] != "." {
+			continue
+		}
+		view := strings.Trim(words[i+2], `"`)
+		if in := pgHidden[view]; in != "" {
+			return "information_schema." + view, in
+		}
+		if view == "views" && slices.Contains(words, "view_definition") {
+			return "view_definition", "pg_get_viewdef()"
+		}
+		if view == "routines" && slices.Contains(words, "routine_definition") {
+			return "routine_definition", "pg_get_functiondef()"
+		}
+	}
+	return "", ""
 }
 
 // pgQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
@@ -439,23 +523,28 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		if kw := readOnlyRefused(stmts); kw != "" {
 			return nil, validationError{fmt.Errorf("%s cannot run read-only: turn on Allow Writes to run it", kw)}
 		}
+		for _, st := range stmts {
+			if what, instead := pgUnseen(pgWords(st)); what != "" {
+				return nil, validationError{fmt.Errorf("a read-only query does not see all of %s, but %s tells it: turn on Allow Writes to run it", what, instead)}
+			}
+		}
 	}
 	run := func(t *dbTarget, tx bool) (string, bool, error) {
-		begin, commit, statement := "begin;", "commit;", ended
+		begin, commit, before, statement := "begin;", "commit;", func(string) string { return "" }, ended
 		if !tx {
 			begin, commit = "", ""
 		}
 		if !write {
 			// Rolled back: a notification a query sent would go out with its commit.
-			begin, commit, statement = pgSearchPath+"begin read only;", "rollback;", pgWhole
+			begin, commit, before, statement = pgAsUser+"begin read only;", "rollback;", pgOne, pgWhole
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "\\pset format csv\n\\pset null '%s'\n\\o /dev/null\n%s\n", pgNull, begin)
 		for _, st := range stmts[:len(stmts)-1] {
-			b.WriteString(statement(st))
+			b.WriteString(before(st) + statement(st))
 		}
-		b.WriteString("\\o\n\\set QUIET off\n")
-		b.WriteString(statement(stmts[len(stmts)-1]))
+		last := stmts[len(stmts)-1]
+		b.WriteString(before(last) + "\\o\n\\set QUIET off\n" + statement(last))
 		b.WriteString("\\set QUIET on\n\\o /dev/null\n" + commit + "\n")
 		return s.pgRun(ctx, t, b.String(), 30*time.Second)
 	}
@@ -482,6 +571,9 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 	if err != nil {
 		if !write && errors.As(err, &ve) && strings.Contains(ve.Error(), "read-only transaction") {
 			return nil, validationError{errors.New(ve.Error() + "\nThis query changes data: turn on Allow Writes to run it.")}
+		}
+		if !write && strings.Contains(err.Error(), "cannot open multi-query plan as cursor") {
+			return nil, validationError{errors.New("PostgreSQL finds more than one statement in what looks like one: check its quotes, or run them one at a time")}
 		}
 		if !write {
 			err = readerRefused(err)

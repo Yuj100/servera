@@ -16,18 +16,19 @@ import (
 )
 
 // A read-only query is run by a login that can only read (ADR 0119): what a query may do is the
-// database's own decision, whatever the text looks like. Servera makes the login in the database with
-// a random password that it keeps in memory. A database that does not know it, being new, restored or
-// copied from another, gets it again when it says so. The checks of a statement before it is sent
-// remain for what they say: which part of it needs Allow Writes.
+// database's own decision, whatever the text looks like. Servera makes the login in the database, with a
+// password derived from the installation's secret key, so that nothing is stored and a standby can be
+// read while its database and the control plane come and go. A database that does not know it, being
+// new, restored or copied from another, gets it again when it says so. The checks of a statement before
+// it is sent remain for what they say: which part of it needs Allow Writes.
 //
 // Valkey and Redis need no login: a command is a list of words there, and the server itself says of
 // each command whether it only reads (redisReads).
 
-// readerLogin is the login's password in one database, "" until Servera has made it.
+// readerLogin is when this control plane last made the login in one database.
 type readerLogin struct {
-	mu       sync.Mutex
-	password string
+	mu   sync.Mutex
+	made time.Time
 }
 
 // readerLogins are kept by database: a service in an environment.
@@ -49,26 +50,29 @@ func (r *readerLogins) at(t *dbTarget) *readerLogin {
 	return r.of[key]
 }
 
-// get is the password, from create when there is none yet or the database refused the one it was.
-func (l *readerLogin) get(refused string, create func(password string) error) (string, error) {
+// renew makes the login unless it was made after since, and says whether it was made after a query
+// began: by this one or by another that waited for it.
+func (l *readerLogin) renew(since, began time.Time, create func() error) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.password == "" || l.password == refused {
-		// A letter of each case, a digit and a sign: what a password policy may ask for.
-		password := "Rd1-" + hex.EncodeToString(randomBytes(24))
-		if err := create(password); err != nil {
-			return "", err
+	if !l.made.After(since) {
+		if err := create(); err != nil {
+			return false, err
 		}
-		l.password = password
+		l.made = time.Now()
 	}
-	return l.password, nil
+	return l.made.After(began), nil
+}
+
+// readerPassword is the login's password in a database.
+func (s *Server) readerPassword(t *dbTarget) string {
+	secret := s.store.box.Derive("read-only login\x00" + t.sv.ID.String() + "\x00" + t.env.ID.String())
+	return "Rd1-" + hex.EncodeToString(secret)[:48] // a letter of each case, a digit and a sign: what a password policy may ask for
 }
 
 // asReader runs a query as the login that can only read.
 func (s *Server) asReader(ctx context.Context, t *dbTarget, run func(*dbTarget) error) error {
 	home, tries := t, 1
-	create := func(password string) error { return s.createReader(ctx, home, password) }
-	first := create
 	if t.sv.StandbyOf != nil {
 		// A standby has the logins of its database, a moment later. It is asked first: its database may
 		// be the one that is down.
@@ -76,21 +80,40 @@ func (s *Server) asReader(ctx context.Context, t *dbTarget, run func(*dbTarget) 
 		if home, err = s.primaryOf(ctx, t); err != nil {
 			return err
 		}
-		first, tries = func(string) error { return nil }, 10
+		tries = 10
 	}
 	login := s.readers.at(home)
+	create := func() error { return s.createReader(ctx, home) }
 	as := *t
-	var err error
-	if as.reader, err = login.get("", first); err != nil {
-		return err
+	as.reader = s.readerPassword(home)
+	var refused error // why the login could not be made: one from before may still do
+	if home == t {
+		if _, refused = login.renew(time.Time{}, time.Time{}, create); refused != nil && !errors.As(refused, new(validationError)) {
+			return refused
+		}
 	}
 	for try := 0; ; try++ {
-		if err = run(&as); try == tries || !readerUnknown(err) {
+		began := time.Now()
+		err := run(&as)
+		unknown := readerUnknown(err)
+		switch {
+		case unknown && refused != nil:
+			return refused
+		case !unknown && (try > 0 || refused != nil || !rightMissing(err)), try == tries:
 			return err
 		}
 		if try == 0 {
-			if as.reader, err = login.get(as.reader, create); err != nil {
+			since := began
+			if !unknown {
+				// It asks for more than reading, most likely; or somebody took rights from the login.
+				since = began.Add(-time.Minute)
+			}
+			renewed, cerr := login.renew(since, began, create)
+			if !unknown && (cerr != nil || !renewed) {
 				return err
+			}
+			if cerr != nil {
+				return cerr
 			}
 			continue
 		}
@@ -99,6 +122,14 @@ func (s *Server) asReader(ctx context.Context, t *dbTarget, run func(*dbTarget) 
 			return ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
+	}
+}
+
+// keepReader makes the login in a database that has a standby before anybody asks: the standby is what
+// is read when the database is down, and then it is too late.
+func (s *Server) keepReader(ctx context.Context, t *dbTarget) {
+	if _, err := s.readers.at(t).renew(time.Time{}, time.Time{}, func() error { return s.createReader(ctx, t) }); err != nil {
+		s.log.Debug("standby: the login for read-only queries was not made", "database", t.sv.Name, "err", err)
 	}
 }
 
@@ -115,25 +146,29 @@ func (s *Server) primaryOf(ctx context.Context, t *dbTarget) (*dbTarget, error) 
 	return p, nil
 }
 
-// createReader makes the login, or gives the one that is there this password and these rights.
-func (s *Server) createReader(ctx context.Context, t *dbTarget, password string) error {
+// createReader makes the login, or gives the one that is there its password and rights.
+func (s *Server) createReader(ctx context.Context, t *dbTarget) error {
 	if t.dep.NodeID == nil || t.dep.Status != StatusActive {
 		return conflictError{fmt.Errorf("%s is not running: read-only queries need a login that is made there", t.sv.Name)}
 	}
 	var err error
-	switch t.engine {
+	switch password := s.readerPassword(t); t.engine {
 	case dbengine.Postgres:
 		_, _, err = s.pgRun(ctx, t, pgReader(password), 15*time.Second)
 	case dbengine.MySQL:
-		_, _, err = s.myRun(ctx, t, myReader(password), 15*time.Second)
+		_, _, err = s.myRun(ctx, t, myReader(password, t.mariadb()), 15*time.Second)
 	case dbengine.Mongo:
 		var done any
 		_, err = s.mongoRun(ctx, t, "admin", mongoReader(password), 15*time.Second, &done)
 	}
-	if err != nil {
-		return validationError{fmt.Errorf("the login for read-only queries (%s) could not be made: %w", dbengine.Reader, err)}
+	if err == nil {
+		return nil
 	}
-	return nil
+	said := fmt.Errorf("the login for read-only queries (%s) could not be made: %w", dbengine.Reader, err)
+	if errors.As(err, new(validationError)) {
+		return validationError{said}
+	}
+	return said
 }
 
 // readerUnknown is whether the database did not let the login in, as opposed to refusing its query.
@@ -179,7 +214,11 @@ commit;
 // myReader may read every database, the views of sys with the functions they are made of, and what
 // SHOW says of the server. It may not call the functions of a database: they run with the rights of
 // who made them, mostly root. It is let in from the container only, and stays out of the binary log.
-func myReader(password string) string {
+func myReader(password string, mariadb bool) string {
+	rights := "SELECT, SHOW VIEW, SHOW DATABASES, PROCESS, REPLICATION CLIENT"
+	if mariadb {
+		rights += ", SLAVE MONITOR" // SHOW REPLICA STATUS, which REPLICATION CLIENT covers in MySQL
+	}
 	b := strings.Builder{}
 	b.WriteString("SET SESSION sql_log_bin = 0;\n")
 	for _, host := range []string{"127.0.0.1", "localhost"} { // what a server calls 127.0.0.1 depends on its settings
@@ -187,7 +226,7 @@ func myReader(password string) string {
 		b.WriteString("CREATE USER IF NOT EXISTS " + who + " IDENTIFIED BY '" + password + "';\n" +
 			"ALTER USER " + who + " IDENTIFIED BY '" + password + "' PASSWORD EXPIRE NEVER;\n" +
 			"REVOKE ALL PRIVILEGES, GRANT OPTION FROM " + who + ";\n" +
-			"GRANT SELECT, SHOW VIEW, SHOW DATABASES, PROCESS, REPLICATION CLIENT ON *.* TO " + who + ";\n" +
+			"GRANT " + rights + " ON *.* TO " + who + ";\n" +
 			"GRANT EXECUTE ON sys.* TO " + who + ";\n")
 	}
 	return b.String()
@@ -205,32 +244,36 @@ try { admin.updateUser(name, login); } catch (e) {
 }
 
 var (
-	pgRightMissing = regexp.MustCompile(`(?m)^(permission denied|must be (superuser|owner|a member))`)
+	pgRightMissing = regexp.MustCompile(`(?m)^(permission denied|must be (superuser|owner|a member)|cannot open [A-Z ]+ query as cursor)`)
 	functionDenied = regexp.MustCompile(`(?m)^(?:permission denied for function (\S+)$|execute command denied to user .* for routine '([^']+)')`)
 )
 
-// readerRefused adds to a refusal for want of rights what to do about it.
-func readerRefused(err error) error {
-	var ve validationError
-	if !errors.As(err, &ve) {
-		return err
+// rightMissing is whether the database refused a query for want of rights.
+func rightMissing(err error) bool {
+	if !errors.As(err, new(validationError)) {
+		return false
 	}
-	said := ve.Error()
-	missing := pgRightMissing.MatchString(said)
 	if me, ok := asMyError(err); ok {
 		switch me.Code {
 		case 1044, 1045, 1142, 1143, 1227, 1370:
-			missing = true
+			return true
 		}
 	}
-	if strings.HasPrefix(said, "not authorized on ") { // MongoDB, which repeats the whole command
-		missing, said = true, strings.SplitN(said, " to execute command", 2)[0]
+	said := err.Error()
+	return pgRightMissing.MatchString(said) || strings.HasPrefix(said, "not authorized on ") // MongoDB
+}
+
+// readerRefused adds to a refusal for want of rights what to do about it.
+func readerRefused(err error) error {
+	if !rightMissing(err) {
+		return err
+	}
+	said := err.Error()
+	if strings.HasPrefix(said, "not authorized on ") { // MongoDB repeats the whole command
+		said, _, _ = strings.Cut(said, " to execute command")
 	}
 	if m := functionDenied.FindStringSubmatch(said); m != nil {
 		return validationError{fmt.Errorf("the function %s cannot run read-only: turn on Allow Writes to run it", m[1]+m[2])}
-	}
-	if !missing {
-		return err
 	}
 	return validationError{errors.New(said + "\nThis query does more than read data: turn on Allow Writes to run it.")}
 }

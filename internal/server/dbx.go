@@ -81,66 +81,103 @@ func scanSQL(sql string) (out []string, meta bool, open int) {
 		}
 		start = end + 1
 	}
-	for i := 0; i < len(sql); i++ {
-		c := sql[i]
+	for i := 0; i < len(sql); {
+		end, kind := pgToken(sql, i)
 		switch {
-		case c == '\\':
+		case kind == pgOpen:
+			open = i
+		case sql[i] == '\\':
 			meta = true
-		case c == '\'' || c == '"':
-			// E'…' strings take backslash escapes (E'it\'s').
-			escapes := c == '\'' && i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') &&
-				(i == 1 || !isIdentChar(sql[i-2]))
-			from := i
-			for i++; i < len(sql); i++ {
-				if escapes && sql[i] == '\\' {
-					i++
-					continue
-				}
-				if sql[i] == c {
-					if i+1 < len(sql) && sql[i+1] == c { // doubled quote
-						i++
-						continue
-					}
-					break
-				}
-			}
-			if i >= len(sql) {
-				open = from
-			}
-		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
-			for i < len(sql) && sql[i] != '\n' {
-				i++
-			}
-		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
-			end, closed := skipBlockComment(sql, i)
-			if !closed {
-				open = i
-			}
-			i = end - 1
-		case c == '$':
-			// $tag$ … $tag$
-			j := i + 1
-			for j < len(sql) && (sql[j] == '_' || sql[j] >= 'a' && sql[j] <= 'z' || sql[j] >= 'A' && sql[j] <= 'Z' || sql[j] >= '0' && sql[j] <= '9') {
-				j++
-			}
-			if j < len(sql) && sql[j] == '$' && (j == i+1 || !(sql[i+1] >= '0' && sql[i+1] <= '9')) {
-				tag := sql[i : j+1]
-				end := strings.Index(sql[j+1:], tag)
-				if end < 0 {
-					open = i
-					i = len(sql)
-				} else {
-					i = j + 1 + end + len(tag) - 1
-				}
-			}
-		case c == ';':
+		case sql[i] == ';':
 			flush(i)
 		}
+		i = end
 	}
 	if start < len(sql) {
 		flush(len(sql))
 	}
 	return out, meta, open
+}
+
+// What pgToken finds.
+const (
+	pgSign    = iota // a single character of anything else, space too
+	pgWord           // a keyword or a name
+	pgName           // a name in double quotes
+	pgText           // a string, in single quotes or between dollar tags
+	pgComment        // up to the end of its line, or /* … */
+	pgOpen           // a quote or comment that is never closed
+)
+
+// pgToken is the index just past what begins at i in PostgreSQL's SQL, and what it is.
+func pgToken(sql string, i int) (end, kind int) {
+	quoted := func(from int, quote byte, escapes bool, kind int) (int, int) {
+		for j := from; j < len(sql); j++ {
+			switch {
+			case escapes && sql[j] == '\\':
+				j++
+			case sql[j] == quote && j+1 < len(sql) && sql[j+1] == quote:
+				j++
+			case sql[j] == quote:
+				return j + 1, kind
+			}
+		}
+		return len(sql), pgOpen
+	}
+	c, rest := sql[i], sql[i+1:]
+	switch {
+	case c == '\'':
+		return quoted(i+1, c, false, pgText)
+	case c == '"':
+		return quoted(i+1, c, false, pgName)
+	case c == '-' && strings.HasPrefix(rest, "-"):
+		if n := strings.IndexAny(rest, "\r\n"); n >= 0 {
+			return i + 1 + n, pgComment
+		}
+		return len(sql), pgComment
+	case c == '/' && strings.HasPrefix(rest, "*"):
+		if end, closed := skipBlockComment(sql, i); closed {
+			return end, pgComment
+		}
+		return len(sql), pgOpen
+	case c == '$':
+		// $tag$ … $tag$; a tag is a name without a dollar. A dollar inside a name is part of it.
+		j := i + 1
+		for j < len(sql) && isIdentChar(sql[j]) && sql[j] != '$' {
+			j++
+		}
+		if j < len(sql) && sql[j] == '$' && (j == i+1 || sql[i+1] < '0' || sql[i+1] > '9') {
+			tag := sql[i : j+1]
+			if n := strings.Index(sql[j+1:], tag); n >= 0 {
+				return j + 1 + n + len(tag), pgText
+			}
+			return len(sql), pgOpen
+		}
+	case isIdentChar(c) && (c < '0' || c > '9'):
+		j := i + 1
+		for j < len(sql) && isIdentChar(sql[j]) {
+			j++
+		}
+		if (c == 'e' || c == 'E') && j == i+1 && j < len(sql) && sql[j] == '\'' {
+			return quoted(j+1, '\'', true, pgText) // E'…' strings take backslash escapes (E'it\'s')
+		}
+		return j, pgWord
+	}
+	return i + 1, pgSign
+}
+
+// pgWords are the words of a statement and its names in double quotes, in lower case, and each sign that
+// stands outside of them; strings and comments are left out.
+func pgWords(st string) (words []string) {
+	for i := 0; i < len(st); {
+		end, kind := pgToken(st, i)
+		switch {
+		case kind == pgWord, kind == pgName, kind == pgSign && st[i] > ' ':
+			words = append(words, strings.ToLower(st[i:end]))
+		}
+		i = end
+	}
+	return words
 }
 
 // neverClosed says which quote or comment of a script is still open at its end.
@@ -190,18 +227,34 @@ func isIdentChar(c byte) bool {
 // their queries run as (asReader).
 func readOnlyRefused(stmts []string) string {
 	for _, st := range stmts {
-		f := strings.Fields(strings.ToLower(stripLeadingComments(st)))
-		if len(f) == 0 {
+		w := pgWords(st)
+		for len(w) > 0 && w[0] == "(" {
+			w = w[1:]
+		}
+		if len(w) == 0 {
 			continue
 		}
-		kw := strings.TrimRight(f[0], ";")
-		if i := strings.IndexByte(kw, '('); i >= 0 {
-			kw = kw[:i]
-		}
-		switch kw {
-		case "select", "with", "explain", "show", "table", "values", "":
+		switch w[0] {
+		case "select", "with", "show", "table", "values":
+		case "explain":
+			if kw := explainsWrite(w); kw != "" {
+				return kw
+			}
 		default:
-			return strings.ToUpper(strings.TrimRight(f[0], ";"))
+			return strings.ToUpper(w[0])
+		}
+	}
+	return ""
+}
+
+// explainsWrite names an EXPLAIN of a statement that writes: planning one takes the right to run it.
+func explainsWrite(words []string) string {
+	for _, w := range words[1:] {
+		switch w {
+		case "select", "with", "table", "values":
+			return ""
+		case "insert", "update", "delete", "merge", "replace", "create", "refresh", "declare", "execute":
+			return "EXPLAIN " + strings.ToUpper(w)
 		}
 	}
 	return ""
@@ -209,20 +262,14 @@ func readOnlyRefused(stmts []string) string {
 
 func stripLeadingComments(st string) string {
 	for {
-		st = strings.TrimSpace(st)
-		switch {
-		case strings.HasPrefix(st, "--"):
-			if i := strings.IndexByte(st, '\n'); i >= 0 {
-				st = st[i+1:]
-				continue
-			}
-			return ""
-		case strings.HasPrefix(st, "/*"):
-			end, _ := skipBlockComment(st, 0)
-			st = st[end:]
-			continue
+		if st = strings.TrimSpace(st); st == "" {
+			return st
 		}
-		return st
+		end, _ := pgToken(st, 0)
+		if !strings.HasPrefix(st, "--") && !strings.HasPrefix(st, "/*") {
+			return st
+		}
+		st = st[end:]
 	}
 }
 

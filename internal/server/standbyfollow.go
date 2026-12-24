@@ -287,6 +287,7 @@ func (s *Server) watchStandby(ctx context.Context, w *standbyWatch, sbID, envID 
 		return
 	}
 	s.syncStandbyConfig(ctx, sb, envID, ddep)
+	s.keepReader(ctx, &dbTarget{sv: db, env: Environment{ID: envID}, dep: ddep, engine: "postgres"})
 	s.restartPausedStandby(ctx, w, sb, db, sdep, ddep, envID)
 }
 

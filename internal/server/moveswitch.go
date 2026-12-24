@@ -346,7 +346,7 @@ func (c *dokployClient) running(ctx context.Context, env *MigrationEnv, stopped 
 			if isGone(err) { // deleted there since
 				continue
 			}
-			return nil, validationError{fmt.Errorf("could not read %s on Dokploy: %w", ms.Name, err)}
+			return nil, unread(ms.Name, err)
 		}
 		as := app
 		if sv.ComposeType == "stack" {
@@ -357,6 +357,14 @@ func (c *dokployClient) running(ctx context.Context, env *MigrationEnv, stopped 
 		}
 	}
 	return runs, nil
+}
+
+// unread says that an app could not be read there. A key may see some of a project's apps and not others.
+func unread(name string, err error) error {
+	if de := (dokployError{}); errors.As(err, &de) && de.closed {
+		return validationError{fmt.Errorf("this API key has no access to %s on Dokploy", name)}
+	}
+	return validationError{fmt.Errorf("could not read %s on Dokploy: %w", name, err)}
 }
 
 var errDokployDeploy = validationError{errors.New("this API key may not stop and start apps there")}
@@ -376,7 +384,7 @@ func (c *dokployClient) stop(ctx context.Context, app string) error {
 
 // start starts what was stopped, unless it was deleted there since. Dokploy's own start gives an application
 // one replica, and does nothing for a stack of a Swarm: those are set up again from what Dokploy has, without a
-// build.
+// build. One without a service in Docker never had a deployment that worked: there is nothing to start.
 func (c *dokployClient) start(ctx context.Context, app string) error {
 	var sv dkService
 	if err := c.one(ctx, app, &sv); isGone(err) {
@@ -385,13 +393,19 @@ func (c *dokployClient) start(ctx context.Context, app string) error {
 		return err
 	}
 	kind, id := dokployKind(app)
+	var err error
 	switch {
 	case strings.HasPrefix(app, "stack:"):
 		return c.redeployStack(ctx, app, id)
 	case kind == "application" && (sv.Replicas > 1 || sv.swarm):
-		return c.do(ctx, "application.reload", map[string]string{"applicationId": id, "appName": sv.AppName})
+		err = c.do(ctx, "application.reload", map[string]string{"applicationId": id, "appName": sv.AppName})
+	default:
+		err = c.do(ctx, kind+".start", map[string]string{kind + "Id": id})
 	}
-	return c.do(ctx, kind+".start", map[string]string{kind + "Id": id})
+	if de := (dokployError{}); errors.As(err, &de) && sv.AppName != "" && strings.Contains(de.said, "service "+sv.AppName+" not found") {
+		return nil
+	}
+	return err
 }
 
 // stackDeploys is how long Dokploy may take to deploy a stack again: other deployments there go first, also
@@ -417,7 +431,7 @@ func (c *dokployClient) redeployStack(ctx context.Context, app, id string) error
 	for until := time.Now().Add(stackDeploys); time.Now().Before(until); time.Sleep(moveSwitchLook) {
 		var now deployments
 		if err := c.one(ctx, app, &now); err != nil {
-			if de := (dokployError{}); errors.As(err, &de) && de.passes() { // it is queued: asked again, it would be twice
+			if de := (dokployError{}); errors.As(err, &de) && (de.passes() || de.fails()) { // it is queued: asked again, it would be twice
 				continue
 			}
 			if isGone(err) {

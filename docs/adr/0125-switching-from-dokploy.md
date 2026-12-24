@@ -29,7 +29,8 @@ there. Its key is not kept.
    with the database that is still to be read. Without a copy the whole stack is stopped.
 6. **The key is typed again for the switch, and for Move Back.** It stays in memory while they run. It is tried
    with a read before anything starts. It needs the right to deploy, which only stopping an app shows. One that
-   is refused there has stopped nothing.
+   is refused there has stopped nothing. A key may also see only some of a project's apps: Move Back reads each
+   one that it will start before it starts any.
 7. **Whatever ends the switch early starts the apps again:** a copy that fails, a certificate that does not
    come, Cancel, and the end of the script, which says so to Servera also after Ctrl-C. Servera starts each app by
    itself, so that a stack that Dokploy has queued holds up no other, and asks a Dokploy that does not answer for

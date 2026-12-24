@@ -20,10 +20,14 @@ type switchFixture struct {
 	token string // of an administrator of the installation
 
 	dmu   sync.Mutex
-	asked []string          // what Dokploy was told to do
-	deny  string            // a procedure that fails there, or "all"
-	code  int               // with what, 500 without one
-	times int               // how often it fails; 0 is always
+	asked []string      // what Dokploy was told to do
+	deny  string        // a procedure that fails there, or "all"
+	code  int           // with what, 500 without one
+	times int           // how often it fails; 0 is always
+	says  string        // what Dokploy itself says of it; empty as from a proxy
+	slow  time.Duration // what it takes to do something
+	busy  int           // what it does at this moment, and the most of it so far
+	most  int
 	there map[string]string // what Dokploy says of an app or the project, by its ID
 }
 
@@ -39,7 +43,13 @@ func newSwitchFixture(t *testing.T) *switchFixture {
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			f.dmu.Lock()
+			f.busy++
+			f.most = max(f.most, f.busy)
+			f.dmu.Unlock()
+			time.Sleep(f.slow)
+			f.dmu.Lock()
 			defer f.dmu.Unlock()
+			f.busy--
 			for _, id := range in {
 				f.asked = append(f.asked, do+" "+id)
 			}
@@ -48,6 +58,7 @@ func newSwitchFixture(t *testing.T) *switchFixture {
 					f.deny = ""
 				}
 				w.WriteHeader(cmp.Or(f.code, http.StatusInternalServerError))
+				_, _ = w.Write([]byte(f.says))
 				return
 			}
 			if id := in["composeId"]; do == "compose.redeploy" {
@@ -60,6 +71,11 @@ func newSwitchFixture(t *testing.T) *switchFixture {
 		defer f.dmu.Unlock()
 		q := r.URL.Query()
 		said := f.there[q.Get("applicationId")+q.Get("composeId")+q.Get("projectId")]
+		if said == "closed" { // to this key
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"message":"You don't have access to this service","code":"UNAUTHORIZED"}`))
+			return
+		}
 		if said == "gone" {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"message":"not found","code":"NOT_FOUND"}`))
@@ -815,5 +831,75 @@ func TestCutoverEndIsKept(t *testing.T) {
 	<-ended
 	if co := f.now(t).Cutover; co.State != "switched" {
 		t.Errorf("%+v", co)
+	}
+}
+
+// A key may see the project and only some of its apps, which is no wrong key. It is found before anything moves.
+func TestDokploySwitchKeyForSomeApps(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.there["stack-1"] = "closed"
+	if code, body := f.call(http.MethodPost, "/cutover", `{"pause":true,"token":"key"}`); code != http.StatusUnprocessableEntity || !strings.Contains(body, "this API key has no access to worker on Dokploy") {
+		t.Errorf("switch: %d %s", code, body)
+	}
+	f.exec(t, `UPDATE migrations SET doc=jsonb_set(doc, '{0,cutover}', '{"state":"switched","steps":[],"domains":[],"stopped":["application:app-1","compose:stack-1"]}') WHERE project_id=$1`, f.project.ID)
+	if code, body := f.call(http.MethodPost, "/move-back", `{"token":"key"}`); code != http.StatusUnprocessableEntity || !strings.Contains(body, "this API key has no access to worker, mail on Dokploy") {
+		t.Errorf("Move Back: %d %s", code, body)
+	}
+	if co := f.now(t).Cutover; co.State != "switched" || len(f.did()) > 0 {
+		t.Errorf("%+v, Dokploy was told %v", co, f.did())
+	}
+}
+
+// What Dokploy itself answers is its answer, and not that it is away: it is shown, and not asked for ten minutes.
+// An app that never had a service is nothing to start. Not in parallel, as it shortens the times.
+func TestDokploySwitchTakesItsAnswer(t *testing.T) {
+	was := startPause
+	t.Cleanup(func() { startPause = was })
+	startPause = 50 * time.Millisecond
+	f := newSwitchFixture(t)
+	f.there["app-1"] = `{"applicationStatus":"error","appName":"shop-web"}`
+	fails := func(says string, times int) *Cutover {
+		t.Helper()
+		f.dmu.Lock()
+		f.asked, f.deny, f.says, f.times = nil, "", says, times
+		f.dmu.Unlock()
+		f.start(t, `{"pause":true,"token":"key"}`)
+		token, _ := f.run(t)
+		f.dmu.Lock()
+		f.deny = "application.start"
+		f.dmu.Unlock()
+		f.send(token, http.MethodDelete, "/switch", "")
+		return f.cutover(t, state("failed"))
+	}
+	starts := func() (n int) {
+		for _, did := range f.did() {
+			if did == "application.start app-1" {
+				n++
+			}
+		}
+		return n
+	}
+	const none = `{"message":"Command execution failed: Command failed: docker service scale shop-web=1\nservice shop-web not found\n","code":"INTERNAL_SERVER_ERROR"}`
+	if co := fails(none, 0); !strings.HasPrefix(co.Error, "Everything was put back") || len(co.Stopped) > 0 || starts() != 1 {
+		t.Errorf("without a service: %+v, asked %d times", co, starts())
+	}
+	co := fails(`{"message":"Command failed: docker login -p secret\n the image is\tgone ","code":"INTERNAL_SERVER_ERROR"}`, 0)
+	if !strings.HasPrefix(co.Error, "Could not put everything back (web: Dokploy answered application.start with the image is gone)") || starts() != startTries {
+		t.Errorf("its answer: %q, asked %d times", co.Error, starts())
+	}
+	// Move Back copes with it too.
+	f.dmu.Lock()
+	f.says = none
+	f.dmu.Unlock()
+	if code, body := f.call(http.MethodPost, "/move-back", `{"token":"key"}`); code != http.StatusAccepted {
+		t.Fatalf("Move Back: %d %s", code, body)
+	}
+	if co := f.cutover(t, state("moved-back")); len(co.Stopped) > 0 {
+		t.Errorf("%+v", co)
+	}
+	// Its database is not there yet: it is waited for, and what it says holds values.
+	if co := fails(`{"message":"Failed query: select $1\nparams: secret","code":"INTERNAL_SERVER_ERROR"}`, startTries+3); !strings.HasPrefix(co.Error, "Everything was put back") {
+		t.Errorf("a Dokploy that starts: %+v", co)
 	}
 }

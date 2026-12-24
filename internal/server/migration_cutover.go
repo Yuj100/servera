@@ -369,13 +369,18 @@ func (j *cutoverJob) app(id string) string {
 	if j.c != nil {
 		return "Railway deployment " + id
 	}
+	return dokployNames(j.services, id)
+}
+
+// dokployNames are the services that an application or a stack on Dokploy became.
+func dokployNames(services []MigrationService, app string) string {
 	var names []string
-	for _, ms := range j.services {
-		if ms.Kind == "app" && dokployApp(ms) == strings.Replace(id, "stack:", "compose:", 1) {
+	for _, ms := range services {
+		if ms.Kind == "app" && dokployApp(ms) == strings.Replace(app, "stack:", "compose:", 1) {
 			names = append(names, ms.Name)
 		}
 	}
-	return cmp.Or(strings.Join(names, ", "), id)
+	return cmp.Or(strings.Join(names, ", "), app)
 }
 
 // update changes how it stands and writes it down. What could not be written is part of the next time.
@@ -814,15 +819,26 @@ func (j *cutoverJob) startApps(ctx context.Context) <-chan []string {
 }
 
 // startApp starts one of them. What broke the switch may be Dokploy itself, and the key is gone afterwards:
-// it is asked again for a while.
+// it is asked again for a while. One that is there and could not do it is asked startTries times: that is an
+// answer, and the end of the switch waits for it.
 func (j *cutoverJob) startApp(ctx context.Context, id string) error {
+	failed := 0
 	for until := time.Now().Add(startAgain); ; time.Sleep(startPause) {
 		err := j.start(ctx, id)
-		if de := (dokployError{}); !errors.As(err, &de) || !de.passes() || time.Now().After(until) {
+		de := dokployError{}
+		if !errors.As(err, &de) || time.Now().After(until) {
+			return err
+		}
+		if de.fails() {
+			failed++
+		}
+		if !de.passes() && !de.fails() || failed == startTries {
 			return err
 		}
 	}
 }
+
+const startTries = 3
 
 // puttingBack says whether a switch that runs has failed, and undoes what it did.
 func (co *Cutover) puttingBack() bool {
@@ -875,6 +891,17 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 		d, err := newDokployClient(m.SourceURL, token)
 		if err == nil {
 			_, err = d.checkKey(ctx, m.SourceProjectID)
+		}
+		// Each of them, before any starts: a key may see the project and not all of its apps.
+		for _, app := range co.Stopped {
+			if err != nil {
+				break
+			}
+			if err = d.one(ctx, app, new(dkService)); isGone(err) {
+				err = nil
+			} else if err != nil {
+				err = unread(dokployNames(env.Services, app), err)
+			}
 		}
 		if err != nil {
 			return nil, err

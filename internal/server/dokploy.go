@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/netguard"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Dokploy importer (ADR 0121).
@@ -69,8 +71,8 @@ func newDokployClient(address, key string) (*dokployClient, error) {
 	return c, nil
 }
 
-// get reads one procedure of the API. An error says how Dokploy answered, never what: the answer can
-// hold secrets, and with an address someone typed it can be anything.
+// get reads one procedure of the API. An error says how Dokploy answered, and of what it says only Dokploy's
+// own reason (dokploySaid): the answer can hold secrets, and with an address someone typed it can be anything.
 func (c *dokployClient) get(ctx context.Context, procedure string, query url.Values, into any) error {
 	raw, err := c.call(ctx, c.http, http.MethodGet, procedure, "?"+query.Encode(), nil)
 	if err != nil {
@@ -98,12 +100,14 @@ func (c *dokployClient) post(ctx context.Context, procedure string, in any) erro
 type dokployError struct {
 	error
 	status int
-	gone   bool // Dokploy itself says that there is no such thing, and not a proxy in front of it
+	gone   bool   // Dokploy itself says that there is no such thing, and not a proxy in front of it
+	closed bool   // the key is good, but not for this
+	said   string // Dokploy's own reason; empty where a proxy answered in its place
 }
 
 func (e dokployError) Unwrap() error { return e.error }
 
-// refused says whether the key may not do it, and passes whether it may work in a while.
+// refused says whether the key may not do it.
 func (e dokployError) refused() bool {
 	return e.status == http.StatusUnauthorized || e.status == http.StatusForbidden
 }
@@ -113,8 +117,27 @@ func isGone(err error) bool {
 	return errors.As(err, &de) && de.gone
 }
 
+// passes says whether Dokploy is away and may be back in a while, and fails whether it is there and could not do
+// it: that hardly changes.
 func (e dokployError) passes() bool {
-	return e.status == 0 || e.status == http.StatusTooManyRequests || e.status >= 500
+	return e.status == 0 || e.status == http.StatusTooManyRequests || e.status >= 500 && e.said == ""
+}
+
+func (e dokployError) fails() bool { return e.status >= 500 && e.said != "" }
+
+// dokploySaid is what Dokploy itself says went wrong, in {"message": "...", "code": "..."}. An error of its own
+// database holds the query with its values, and comes of a Dokploy that is not all there yet: that is left out.
+func dokploySaid(answer []byte) string {
+	var own struct{ Message, Code string }
+	if json.Unmarshal(answer, &own) != nil || own.Code == "" || strings.Contains(own.Message, "Failed query") {
+		return ""
+	}
+	return strings.TrimSpace(storable(own.Message))
+}
+
+// lastLine is what a person is shown of it: of a command that failed there, why and not the command.
+func lastLine(said string) string {
+	return words.Cut(strings.Join(strings.Fields(said[strings.LastIndex(said, "\n")+1:]), " "), 300)
 }
 
 func (c *dokployClient) call(ctx context.Context, client *http.Client, method, procedure, query string, body []byte) ([]byte, error) {
@@ -133,20 +156,24 @@ func (c *dokployClient) call(ctx context.Context, client *http.Client, method, p
 		if ue := (*url.Error)(nil); errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, dokployError{validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, 0, false}
+		return nil, dokployError{error: validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, status: 0}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		failed := dokployError{status: resp.StatusCode}
+		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		failed := dokployError{status: resp.StatusCode, said: dokploySaid(answer)}
 		switch {
+		case failed.refused() && strings.Contains(failed.said, "access"):
+			failed.closed = true
+			failed.error = validationError{errors.New("this API key has no access to it on Dokploy")}
 		case failed.refused():
 			failed.error = validationError{errors.New("Dokploy does not accept this API key")}
 		case resp.StatusCode >= 300 && resp.StatusCode < 400:
 			failed.error = validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
 		default:
-			said, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
-			failed.gone = resp.StatusCode == http.StatusNotFound && json.Valid(said)
-			failed.error = validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
+			failed.gone = resp.StatusCode == http.StatusNotFound && json.Valid(answer)
+			why := cmp.Or(lastLine(failed.said), strconv.Itoa(resp.StatusCode)+" "+http.StatusText(resp.StatusCode))
+			failed.error = validationError{fmt.Errorf("Dokploy answered %s with %s", procedure, why)}
 		}
 		return nil, failed
 	}

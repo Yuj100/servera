@@ -513,8 +513,32 @@ type RedisReply struct {
 	Text  string          `json:"text,omitempty"` // when the reply is not JSON
 }
 
-// redisCommand runs one command. Without write, commands Valkey marks as writing or as
-// administrative are refused before they run.
+// redisHarmless are commands that touch no key, which the server therefore does not mark as reading,
+// and that only tell something.
+var redisHarmless = wordSet("info ping echo time lastsave role select command command|count command|docs command|getkeys " +
+	"command|getkeysandflags command|info command|list memory|stats memory|doctor memory|malloc-stats " +
+	"client|id client|info client|getname client|trackinginfo acl|whoami acl|cat " +
+	"pubsub|channels pubsub|numsub pubsub|numpat pubsub|shardchannels pubsub|shardnumsub " +
+	"cluster|info cluster|nodes cluster|slots cluster|shards cluster|links cluster|myid cluster|myshardid " +
+	"cluster|keyslot cluster|countkeysinslot cluster|getkeysinslot cluster|slot-stats")
+
+// redisReads is whether a command only reads: the server marks it readonly, which it holds scripts and
+// replicas to as well, or it is known to touch nothing. The marks of a container command (CONFIG, ACL,
+// OBJECT) are its subcommands'. info is the answer to COMMAND INFO name name|sub, null for a sub that
+// is none, or that a server before Redis 7 does not tell apart.
+func redisReads(name, sub string, info [][]json.RawMessage) (reads, writes bool) {
+	command, flags := info[0], []string{}
+	isSub := len(info) > 1 && len(info[1]) > 2
+	if isSub {
+		command = info[1]
+	}
+	if json.Unmarshal(command[2], &flags) != nil || slices.Contains(flags, "write") || slices.Contains(flags, "admin") {
+		return false, true
+	}
+	return slices.Contains(flags, "readonly") || redisHarmless[name+"|"+sub] || !isSub && redisHarmless[name] || isSub && sub == "help", false
+}
+
+// redisCommand runs one command. Without write, only what the server says reads is run.
 func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, write bool) (*RedisReply, error) {
 	args, err := splitArgs(line)
 	if err != nil {
@@ -532,11 +556,10 @@ func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, wri
 		return nil, validationError{fmt.Errorf("%s may change data: turn on Allow Writes to run it", strings.ToUpper(name))}
 	}
 	if !write {
-		// A container command (CONFIG, ACL, CLIENT…) carries no flags of its own: its subcommand's
-		// say what it does, so CONFIG SET is refused as the admin command it is.
-		names := []string{name}
+		names, sub := []string{name}, ""
 		if len(args) > 1 {
-			names = append(names, name+"|"+strings.ToLower(args[1]))
+			sub = strings.ToLower(args[1])
+			names = append(names, name+"|"+sub)
 		}
 		res, err := s.dbExec(ctx, t, redisCmd(append([]string{"--json", "COMMAND", "INFO"}, names...)...), nil, "", 15*time.Second)
 		if err != nil {
@@ -546,15 +569,12 @@ func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, wri
 		if json.Unmarshal([]byte(res.Stdout), &info) != nil || len(info) == 0 || len(info[0]) < 3 {
 			return nil, validationError{fmt.Errorf("unknown command %q", args[0])}
 		}
-		var flags []string
-		for _, c := range info {
-			var f []string
-			if len(c) >= 3 && json.Unmarshal(c[2], &f) == nil {
-				flags = append(flags, f...)
+		if reads, writes := redisReads(name, sub, info); !reads {
+			does := "does more than read"
+			if writes {
+				does = "changes data or the server"
 			}
-		}
-		if slices.Contains(flags, "write") || slices.Contains(flags, "admin") {
-			return nil, validationError{fmt.Errorf("%s changes data or the server: turn on Allow Writes to run it", strings.ToUpper(name))}
+			return nil, validationError{fmt.Errorf("%s %s: turn on Allow Writes to run it", strings.ToUpper(name), does)}
 		}
 	}
 	res, err := s.dbExec(ctx, t, redisCmd(append([]string{"--json"}, args...)...), nil, "", 30*time.Second)

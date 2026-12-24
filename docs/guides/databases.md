@@ -299,15 +299,20 @@ is said at its place in the text. A statement PostgreSQL runs only outside a tra
 DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
 `DELIMITER` is the client's command and does not run here.
 
-Queries are **read-only** unless **Allow writes** is on: PostgreSQL refuses a change in a read-only
-transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
-`DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
-(`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
-Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on,
-the editor is outlined in blue and **Back Up First** takes a backup in one click. Writing needs a
-project admin and is in the Activity Log (without the query). A query stops after 30 seconds; a result
-larger than the browser takes is shortened and says so. Rows can be downloaded as CSV. The last 50
-queries are kept in this browser under **History**.
+Queries are **read-only** unless **Allow writes** is on: they read the database's data, its catalogue
+and its statistics, and nothing else. PostgreSQL, MySQL, MariaDB and MongoDB run them as
+`servera_reader`, a login that can only read. Servera makes it with the first query, and again whenever
+it is missing, so you will see it among the database's users; an app cannot use it. Redis runs only
+commands that the server marks as reading, and a few that only tell something, such as `INFO`. What does
+more says that it needs Allow writes. That includes a few things that look like reading: your own
+functions, `SHOW TRIGGERS` and `SHOW EVENTS` in MySQL and MariaDB; large objects and the settings only a
+superuser sees in PostgreSQL; `CONFIG GET` in Redis. A PostgreSQL foreign table needs a user mapping for
+`servera_reader` or for `PUBLIC`.
+
+With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one click.
+Writing needs a project admin and is in the Activity Log (without the query). A query stops after 30
+seconds; a result larger than the browser takes is shortened and says so. Rows can be downloaded as CSV.
+The last 50 queries are kept in this browser under **History**.
 
 ### Health
 

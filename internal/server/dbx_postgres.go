@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/words"
 )
 
@@ -21,6 +23,9 @@ import (
 
 // psqlCmd connects as the container's own user over the local socket address.
 var psqlCmd = []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -v ON_ERROR_STOP=1 -f -`}
+
+// psqlReaderCmd connects as the login that can only read; :su is the user everything else runs as.
+var psqlReaderCmd = []string{"sh", "-c", `PGPASSWORD="$SERVERA_READER" exec psql -h 127.0.0.1 -U ` + dbengine.Reader + ` -d "$POSTGRES_DB" -X -v ON_ERROR_STOP=1 -v su="$POSTGRES_USER" -f -`}
 
 // pgNull marks NULL in CSV output, so it is told apart from an empty string.
 const pgNull = "\x01servera-null\x01"
@@ -39,7 +44,12 @@ func pgOptions(timeout time.Duration) map[string]string {
 
 // pgRun runs a script and returns stdout; a failure carries psql's message.
 func (s *Server) pgRun(ctx context.Context, t *dbTarget, script string, timeout time.Duration) (string, bool, error) {
-	res, err := s.dbExec(ctx, t, psqlCmd, pgOptions(timeout), "\\set QUIET on\n"+script, timeout+15*time.Second)
+	cmd, env := psqlCmd, pgOptions(timeout)
+	if t.reader != "" {
+		cmd, env["SERVERA_READER"] = psqlReaderCmd, t.reader
+		env["PGOPTIONS"] += " -c default_transaction_read_only=on"
+	}
+	res, err := s.dbExec(ctx, t, cmd, env, "\\set QUIET on\n"+script, timeout+15*time.Second)
 	if err != nil {
 		return "", false, err
 	}
@@ -396,6 +406,22 @@ func parseInt64(s string) (int64, error) {
 
 // ---- query ----------------------------------------------------------------------------------------
 
+// pgSearchPath gives the login that can only read the schemas the database's own user looks in, so
+// that a table is found by the same name.
+const pgSearchPath = `select set_config('search_path', replace(coalesce((
+  select substr(c, length('search_path=') + 1)
+  from pg_db_role_setting s join pg_roles r on r.oid = s.setrole, unnest(s.setconfig) c
+  where r.rolname = :'su' and starts_with(c, 'search_path=')
+    and s.setdatabase in (0, (select oid from pg_database where datname = current_database()))
+  order by s.setdatabase desc limit 1), current_setting('search_path')), '"$user"', quote_ident(:'su')), false);
+`
+
+// pgWhole sends a statement to the server as it is: psql reads what stands in its script, and would
+// take a backslash or a colon in it for its own where the server sees text.
+func pgWhole(st string) string {
+	return "select convert_from(decode('" + hex.EncodeToString([]byte(st)) + "', 'hex'), 'UTF8') \\gexec\n"
+}
+
 // pgQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
 // the result of its last statement.
 func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write bool) (*ResultSet, error) {
@@ -414,25 +440,36 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 			return nil, validationError{fmt.Errorf("%s cannot run read-only: turn on Allow Writes to run it", kw)}
 		}
 	}
-	run := func(tx bool) (string, bool, error) {
-		begin, commit := "begin read only;", "commit;"
-		if write {
-			begin = "begin;"
-		}
+	run := func(t *dbTarget, tx bool) (string, bool, error) {
+		begin, commit, statement := "begin;", "commit;", ended
 		if !tx {
 			begin, commit = "", ""
+		}
+		if !write {
+			// Rolled back: a notification a query sent would go out with its commit.
+			begin, commit, statement = pgSearchPath+"begin read only;", "rollback;", pgWhole
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "\\pset format csv\n\\pset null '%s'\n\\o /dev/null\n%s\n", pgNull, begin)
 		for _, st := range stmts[:len(stmts)-1] {
-			b.WriteString(ended(st))
+			b.WriteString(statement(st))
 		}
 		b.WriteString("\\o\n\\set QUIET off\n")
-		b.WriteString(ended(stmts[len(stmts)-1]))
+		b.WriteString(statement(stmts[len(stmts)-1]))
 		b.WriteString("\\set QUIET on\n\\o /dev/null\n" + commit + "\n")
 		return s.pgRun(ctx, t, b.String(), 30*time.Second)
 	}
-	out, truncated, err := run(true)
+	var out string
+	var truncated bool
+	var err error
+	if write {
+		out, truncated, err = run(t, true)
+	} else {
+		err = s.asReader(ctx, t, func(t *dbTarget) (err error) {
+			out, truncated, err = run(t, true)
+			return err
+		})
+	}
 	var ve validationError
 	if err != nil && write && errors.As(err, &ve) && strings.Contains(ve.Error(), "cannot run inside a transaction block") {
 		// CREATE DATABASE, VACUUM, CREATE INDEX CONCURRENTLY and the like run on their own, outside
@@ -440,11 +477,14 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		if len(stmts) > 1 {
 			return nil, validationError{errors.New(ve.Error() + "\nRun this statement on its own.")}
 		}
-		out, truncated, err = run(false)
+		out, truncated, err = run(t, false)
 	}
 	if err != nil {
 		if !write && errors.As(err, &ve) && strings.Contains(ve.Error(), "read-only transaction") {
 			return nil, validationError{errors.New(ve.Error() + "\nThis query changes data: turn on Allow Writes to run it.")}
+		}
+		if !write {
+			err = readerRefused(err)
 		}
 		return nil, err
 	}

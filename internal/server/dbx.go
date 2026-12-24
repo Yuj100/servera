@@ -23,6 +23,9 @@ type dbTarget struct {
 	env    Environment
 	dep    Deployment
 	engine string // postgres | redis | mysql (MySQL and MariaDB) | mongo
+	// reader is the password of the login that can only read: with it, what runs here runs as that
+	// login (asReader), without it as the database's superuser.
+	reader string
 }
 
 const errNoBrowser = "the database browser supports Postgres, MySQL, MariaDB, MongoDB and Redis (Valkey)"
@@ -181,11 +184,10 @@ func isIdentChar(c byte) bool {
 	return c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c >= 0x80
 }
 
-// readOnlyRefused names the statement a read-only query may not run. Read-only is what a project's
-// members have (writes are an admin's, ADR 0042), and the browser connects as the database's
-// superuser, so it is a boundary: only statements that read are let through, inside a read-only
-// transaction. DO, CALL or COPY could run a program in the database's container
-// (COPY … TO PROGRAM), and the transaction's own statements could end it.
+// readOnlyRefused names the statement a read-only query may not run: only statements that read are
+// let through, inside a read-only transaction. It is there to say so in plain words. What a project's
+// members have is read-only (writes are an admin's, ADR 0042), and what holds them to it is the login
+// their queries run as (asReader).
 func readOnlyRefused(stmts []string) string {
 	for _, st := range stmts {
 		f := strings.Fields(strings.ToLower(stripLeadingComments(st)))

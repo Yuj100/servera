@@ -15,6 +15,25 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+Update soon if people you do not fully trust are members of a project with a database. Reported by
+REPORTER. Thank you!
+
+- **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
+  without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its
+  own, `servera_reader`, which has the right to read data and statistics and no other. The database
+  itself holds it to that, whatever the query says. Servera makes the login with the first query, in
+  the databases you have too. Redis and Valkey run only the commands they mark as reading, and a few
+  that only tell something. Some queries therefore need Allow Writes now: your own functions,
+  `SHOW TRIGGERS` and `SHOW EVENTS` in MySQL and MariaDB, large objects in PostgreSQL, and `PUBLISH` in
+  Redis ([guide](docs/guides/databases.md)).
+
+### Upgrade notes
+
+- Nothing to do. You will see a user `servera_reader` in your databases; if you remove it, the next
+  read-only query makes it again.
+
 ## v0.1.0-rc.49 (2026-12-24)
 
 ### Added

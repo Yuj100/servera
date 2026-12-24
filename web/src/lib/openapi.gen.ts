@@ -697,7 +697,7 @@ export interface paths {
         delete: operations["deleteDomain"];
         options?: never;
         head?: never;
-        /** @description Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap. */
+        /** @description Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap; keep leaves an address open that Servera had opened by itself. */
         patch: operations["patchDomain"];
         trace?: never;
     };
@@ -6281,6 +6281,8 @@ export interface components {
             status: "pending" | "active" | "error";
             statusDetail: string;
             targetPort: null | number;
+            /** @description An earlier version of Servera opened it by itself, although nothing asked for it: keep it (PATCH keep), protect it or remove it. */
+            unasked?: boolean;
         };
         DomainCheckOf: {
             detail: string;
@@ -7890,6 +7892,8 @@ export interface components {
             updatedVariables: string[] | null;
         };
         PatchDomainRequest: {
+            /** @description An unasked address stays as it is, and is no longer something to look at. */
+            keep?: boolean;
             /** @description Only people who can see the project get through, after signing in to Servera. */
             protected?: boolean;
             /** @description Requests one client address may make per window; beyond it the edge answers 429. Requests 0 removes the limit. */

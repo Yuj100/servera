@@ -379,6 +379,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		if err != nil {
 			return nil, validationError{fmt.Errorf("%s: %w", cs.Name, err)}
 		}
+		ns.Private = cs.Public != "domain"
 		planned[i] = ns
 	}
 	for i, cs := range order {

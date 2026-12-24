@@ -1203,7 +1203,8 @@ func askPatchDomain(s *Server, r *http.Request) (*question, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if in.Protected == nil || *in.Protected || !d.Protected {
+	keeps := in.Keep && d.Unasked && (in.Protected == nil || !*in.Protected)
+	if !keeps && (in.Protected == nil || *in.Protected || !d.Protected) {
 		return nil, nil
 	}
 	env, err := s.store.GetEnvironment(r.Context(), d.EnvironmentID)
@@ -1213,6 +1214,11 @@ func askPatchDomain(s *Server, r *http.Request) (*question, error) {
 	where, err := s.place(r.Context(), sv.ProjectID, &env)
 	if err != nil {
 		return nil, err
+	}
+	if keeps {
+		return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "keep "+d.Hostname+" open to everyone", func(ctx context.Context) []string {
+			return []string{sv.Name + " in " + where, "Servera opened it by itself; nothing had asked for it"}
+		}), nil
 	}
 	return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "open "+d.Hostname+" to everyone", func(ctx context.Context) []string {
 		return []string{sv.Name + " in " + where, "Only your team can open it now"}

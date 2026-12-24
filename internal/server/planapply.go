@@ -742,7 +742,8 @@ func (m *planMaker) app(ctx context.Context, a *plan.App, places map[string][2]f
 		return m.s.store.UpdateInstanceConfig(ctx, sv.ID, m.env.ID, inst.Config)
 	}
 	name := m.free(a.Name)
-	sv, err := m.create(ctx, NewService{Name: name, Slug: model.Slugify(name), Kind: "app", Config: m.settings(*a), VolumeMount: a.Volume}, places["app "+a.Name])
+	sv, err := m.create(ctx, NewService{Name: name, Slug: model.Slugify(name), Kind: "app", Config: m.settings(*a), VolumeMount: a.Volume,
+		Private: m.plan.Kind == plan.KindCompose && !a.Answers}, places["app "+a.Name])
 	m.of[a.Name] = sv
 	return err
 }

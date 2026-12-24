@@ -1757,7 +1757,7 @@
         "x-servera-access": "member"
       },
       "patch": {
-        "description": "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap.",
+        "description": "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap; keep leaves an address open that Servera had opened by itself.",
         "operationId": "patchDomain",
         "parameters": [
           {
@@ -21606,6 +21606,10 @@
               "null",
               "integer"
             ]
+          },
+          "unasked": {
+            "description": "An earlier version of Servera opened it by itself, although nothing asked for it: keep it (PATCH keep), protect it or remove it.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -27288,6 +27292,10 @@
       },
       "PatchDomainRequest": {
         "properties": {
+          "keep": {
+            "description": "An unasked address stays as it is, and is no longer something to look at.",
+            "type": "boolean"
+          },
           "protected": {
             "description": "Only people who can see the project get through, after signing in to Servera.",
             "type": "boolean"

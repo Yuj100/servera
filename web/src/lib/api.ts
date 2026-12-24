@@ -531,6 +531,8 @@ export const api = {
     request<Domain>('POST', `/services/${id}/domains`, { query: env(environmentId), body: input }),
   deleteDomain: (domainId: UUID) => request<void>('DELETE', `/domains/${domainId}`),
   /** Puts a domain behind sign-in, or opens it again (ADR 0058). */
+  /** An address Servera had opened by itself stays, and is no longer something to look at. */
+  keepDomain: (domainId: UUID) => request<Domain>('PATCH', `/domains/${domainId}`, { body: { keep: true } }),
   setDomainProtected: (domainId: UUID, on: boolean) => request<Domain>('PATCH', `/domains/${domainId}`, { body: { protected: on } }),
   /** Requests 0 removes the limit (ADR 0063). */
   setDomainRateLimit: (domainId: UUID, rateLimit: { requests: number; windowSeconds: number }) =>

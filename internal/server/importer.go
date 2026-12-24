@@ -775,7 +775,7 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 			}
 		}
 		ns := NewService{ProjectID: p.ID, Name: sp.Name, Kind: sp.Kind, Template: sp.Template, Config: sp.Config,
-			CanvasX: layout[id][0], CanvasY: layout[id][1]}
+			CanvasX: layout[id][0], CanvasY: layout[id][1], Private: true} // importInstance gives the addresses it had
 		if sp.Kind == "database" {
 			t, _ := templateByKey(sp.Template)
 			ns.Icon, ns.VolumeMount = t.Icon, t.MountPath

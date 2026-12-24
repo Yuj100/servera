@@ -50,6 +50,7 @@ const SAYS: Record<string, Says> = {
   'domain.create': 'added {domain}',
   'domain.delete': 'removed {domain}',
   'domain.protect': (d) => (d.protected ? 'put {t} behind a sign-in' : 'opened {t} to everyone'),
+  'domain.keep': 'kept {t} open to everyone',
   'domain.rate_limit': (d) => (d.rateLimit ? 'limited the requests to {t}' : 'lifted the request limit of {t}'),
   'domain.cloudflare.apply': 'set up {t} at Cloudflare',
   'domain.cloudflare.proxy': (d) => `turned ${d.proxied ? 'on' : 'off'} Cloudflare’s proxy for {t}`,

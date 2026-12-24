@@ -15,6 +15,17 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+Update soon if you use templates, Compose files or projects moved from Railway. Reported by Mert Topuz
+(@merttopuz). Thank you!
+
+- **A service that publishes nothing stays private.** When it answered HTTP, such a service of a template,
+  a Compose file or a project moved from Railway got a public address with its first deployment, although
+  nothing had asked for one. Some of them, such as a browser or a model server, have no sign-in. It stays
+  inside its project now, and so does its copy in a new environment
+  ([guide](docs/guides/domains.md#a-generated-domain)).
+
 ### Added
 
 - **A choice of MongoDB versions.** A new MongoDB runs 9.0, or 8.3, 8.0 or 7.0 if you type it
@@ -76,6 +87,10 @@ How to write an entry:
 
 ### Upgrade notes
 
+- **Look at the addresses Servera opened by itself.** The upgrade closes none, since something may use them.
+  [The list of what needs you](docs/guides/needs.md) names each one, and the service's page has **Keep** and **Remove**. An address of a project you
+  made from a folder or a repository with a Compose file is not in that list: look at its services' Networking
+  settings.
 - New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
 
 ## v0.1.0-rc.50 (2026-12-24)

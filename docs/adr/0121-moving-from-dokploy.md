@@ -26,11 +26,13 @@ ADR of its own.
    the key in the `x-api-key` header. No redirect is followed. Each request has 20 seconds and 8 MiB, the
    whole reading 60 seconds. An error shows Dokploy's status, never its answer or the key. Plain HTTP
    only on a private network, by the rule for Git servers ([ADR 0044](0044-gitlab-gitea-forgejo.md)): the
-   answers carry every secret of the project.
-4. **The address and the key are kept with the move**, the key sealed as Railway's token is
-   (`migrations.token_enc`), never returned or logged, and dropped when the move is finished or on
-   request. `migrations.source` becomes `dokploy`; the address gets a new column. The Railway columns and
-   the API's `railwayId` fields stay as they are, and a `sourceId` beside them serves both.
+   answers carry every secret of the project. As `http://<ip>:3000` is how most people open Dokploy, the
+   refusal shows how to give it a domain with HTTPS.
+4. **The address is kept with the move, the key is not.** It opens everything its owner can reach on
+   Dokploy, and nothing uses it between the import and the switch. It is never stored, returned or logged.
+   The switch can ask for it again, or decide to keep it in its own ADR. `migrations.source` becomes
+   `dokploy`; the address gets a new column. The Railway columns and the API's `railwayId` fields stay as
+   they are, and a `sourceId` beside them serves both.
 5. **An environment becomes an environment, and a service exists only in its own.** On Dokploy, `web` in
    production and `web` in staging are two services with nothing in common but the name. They stay two
    here; the second gets its environment's name (`web-staging`).
@@ -42,8 +44,9 @@ ADR of its own.
    | application from an image | the image; the login of a private registry is added by hand |
    | Nixpacks, Railpack; Dockerfile; static | Railpack; Dockerfile; static |
    | Postgres, MySQL, MariaDB, MongoDB, Redis | the managed database, with its user, password and database name, empty |
-   | Compose, written in Dokploy | its services, through the Compose import ([ADR 0038](0038-docker-compose-import.md)) |
+   | Compose, written in Dokploy or kept in a repository | its services, through the Compose import ([ADR 0038](0038-docker-compose-import.md)); one in a repository is read from the copy Dokploy deployed (`compose.getConvertedCompose`), so no Git server has to be connected to read it, and what it builds is connected to the repository |
    | domain for a whole host; `*.sslip.io` | a custom domain; a generated one |
+   | published TCP port, external port of a database | a TCP proxy, with a public port of Servera's; none where a domain leads to the port |
    | volume, bind mount | a volume at the same path, empty |
    | replicas, CPU and memory limits, command | the same |
 
@@ -53,15 +56,19 @@ ADR of its own.
    names (`${{project.X}}`, `${{environment.X}}`), while a shared variable here reaches every app of the
    environment. So the value is written into the service's own variable, and no app starts with a
    variable it did not have. `${{X}}`, a variable of the service itself, stays a reference. One that
-   leads to a vault or to nothing is left out and named.
-9. **Everything else is said in the preview**, on the service it belongs to: Compose files kept in a
-   repository, Bitbucket, Azure DevOps and uploaded sources, SSH keys, build arguments and secrets, build
-   stages, mounted files, libSQL, domains for a path, redirects, basic auth, published ports, schedules,
-   backups, Swarm settings. A field the reader does not know is not an error.
+   leads to a vault or to nothing is left out and named. Build arguments and build secrets become variables
+   too, as a build here gets every variable of its service; the preview names the secrets, which the running app
+   then has as well, and those that had another value for the app, whose value stays.
+9. **Everything else is said in the preview**, on the service it belongs to: Bitbucket, Azure DevOps and
+   uploaded sources, SSH keys, build stages, mounted files, libSQL, domains for a path, redirects, basic
+   auth, published UDP ports, schedules, backups, Swarm settings. A field the reader does not know is not an error.
+   The preview names variables and never shows a value, on the page or in the API's answer. A value that a
+   Compose file puts into a command, a path or an image shows as the variable's name. A generated name that
+   cannot be an alias is said too: one that Servera reserves, or one more than the 10 a service can have.
 10. **What came over is checked as if typed.** Names, domains, images and settings go through the checks
     of the routes that add them by hand, and Compose files through the Compose import's.
 11. **Until the other parts are in**, a Dokploy move shows the import, the check of the services and
-    Finish. Copying and switching refuse it.
+    Finish. Copying and switching refuse it. Each of them gets an ADR of its own.
 
 ## Alternatives considered
 
@@ -80,7 +87,6 @@ ADR of its own.
 
 - Dokploy at a public address needs HTTPS. One that is opened at `http://<ip>:3000` gets a domain first.
 - The key can do what its owner can on Dokploy; the page asks for one made for the move.
-- It is kept from the import on, though nothing uses it before the switch.
 - The reader follows an API that Dokploy may change. It is written against v0.31, and the tests use a
   stand-in with answers of that shape (`scripts/testdata/fake-dokploy.py`); each part is also tried with
   a real Dokploy before it is merged.

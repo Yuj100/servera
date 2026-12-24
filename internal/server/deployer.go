@@ -620,6 +620,11 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	for _, w := range warnings {
 		d.logf(dep.ID, "build", "warning: %s", w)
 	}
+	// Where the agent is older, the buckets' private name leads nowhere (ADR 0127).
+	if usesStorageName(env) && !d.srv.hub.hasFeature(nodeID, protocol.FeatureStorageName) {
+		d.fail(dep, errors.New("this server's agent is older than the buckets' private address (PRIVATE_ENDPOINT): update Servera on it (Settings → Updates → Update Servers), then deploy again"))
+		return
+	}
 	portDefaulted := false
 	if cfg.Networking.Port == 0 && sv.Kind == "app" {
 		if _, ok := env["PORT"]; !ok {
@@ -829,7 +834,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	}
 
 	// Replicas of a stateless service go to different nodes when there are several (ADR 0031).
-	if err := d.spreadReplicas(ctx, &dep, cfg, sv, nodeID); err != nil {
+	if err := d.spreadReplicas(ctx, &dep, cfg, sv, nodeID, usesStorageName(env)); err != nil {
 		if d.brokeOff(ctx, dep, "deploy", tooLong) {
 			return
 		}

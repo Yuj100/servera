@@ -857,8 +857,22 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 		}
 	}
+	// The buckets' private name, the same on every server whatever the installation's names are; another
+	// server's edge passes it on to the home over the mesh (ADR 0127).
+	if s.storageEnabled() && s.hub.hasFeature(nodeID, protocol.FeatureStorageName) {
+		up := s.cfg.StorageGatewayUpstream
+		if !isHome {
+			if up = ""; self.MeshIndex != nil {
+				up = s.homeDoor(ctx)
+			}
+		}
+		if up != "" {
+			ds.EdgeAliases = []string{protocol.StoragePrivateHost}
+			ds.Routes = append(ds.Routes, protocol.Route{Host: protocol.StoragePrivateHost, Upstreams: []string{up}, TLS: "none", Inside: true})
+		}
+	}
 	if s.storageEnabled() && s.storageInside() {
-		ds.EdgeAliases = []string{s.storageHost()}
+		ds.EdgeAliases = append(ds.EdgeAliases, s.storageHost())
 	}
 
 	// Mesh.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BucketInfo } from '@/lib/types'
 import { bucketFacts, bucketLines } from './bucketConnection'
 
-const bucket = { endpoint: 'https://s3.apps.acme.dev', bucket: 'uploads-k3x9', region: 'servera', accessKeyId: 'GK1', secretAccessKey: 's3cret' } as BucketInfo
+const bucket = { endpoint: 'https://s3.apps.acme.dev', privateEndpoint: 'http://s3.storage.servera.internal', bucket: 'uploads-k3x9', region: 'servera', accessKeyId: 'GK1', secretAccessKey: 's3cret' } as BucketInfo
 
 describe('how a bucket is reached', () => {
   it('is what a client asks for, or a reference to it', () => {
@@ -13,7 +13,9 @@ describe('how a bucket is reached', () => {
       ['Access key ID', 'GK1'],
       ['Secret access key', 's3cret'],
     ])
-    expect(bucketFacts('Uploads', bucket, 'references').map((f) => f.text)).toContain('${{Uploads.SECRET_ACCESS_KEY}}')
+    const references = bucketFacts('Uploads', bucket, 'references').map((f) => f.text)
+    expect(references).toContain('${{Uploads.SECRET_ACCESS_KEY}}')
+    expect(references).toContain('${{Uploads.PRIVATE_ENDPOINT}}')
   })
   it('has no keys for whoever may not see them', () => {
     const { accessKeyId: _a, secretAccessKey: _s, ...seen } = bucket

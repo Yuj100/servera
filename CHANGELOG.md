@@ -38,6 +38,10 @@ Thank you!
   again there as they were, by the command itself where Servera cannot reach Dokploy. A database that is too new
   for the one here, or does not run there, is refused before anything stops. What you did not import is named, as
   it goes on running there ([guide](docs/guides/import-from-dokploy.md#switch)).
+- **Buckets inside the private network.** `${{Uploads.PRIVATE_ENDPOINT}}` leads to a bucket from every service
+  of the installation without going over its public address, and stays the same when you change its domain.
+  `ENDPOINT` stays as it is, and presigned links still need it
+  ([guide](docs/guides/buckets.md#inside-the-private-network)).
 - **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
   SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
   providers you choose. It asks for a generated password from the first minute.
@@ -92,6 +96,9 @@ Thank you!
 
 - A project with databases or volumes that you moved from Dokploy with v0.1.0-rc.51 can neither copy its data
   nor switch: import it again for that, or point its domains here yourself.
+- Once after the update, the edge joins the private network of each environment again: requests that are
+  under way at that moment can break.
+- `PRIVATE_ENDPOINT` works on a server once its agent runs this version too.
 
 ## v0.1.0-rc.52 (2026-12-24)
 

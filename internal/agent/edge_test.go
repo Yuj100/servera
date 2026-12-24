@@ -222,6 +222,10 @@ func TestRenderInsideRoute(t *testing.T) {
 	if strings.Count(string(raw), want) != 1 {
 		t.Errorf("no route for the apps:\n%s", raw)
 	}
+	// The check of a domain, which anybody can ask for, does not tell of a name for the apps alone.
+	if raw, _ := json.Marshal(e.render(routes[1:])); strings.Contains(string(raw), protocol.DomainCheckPath) {
+		t.Errorf("the check answers for the apps' name:\n%s", raw)
+	}
 	e.Inside = nil
 	if raw, _ := json.Marshal(e.render(routes[1:])); strings.Contains(string(raw), "store:80") {
 		t.Errorf("served to everybody:\n%s", raw)

@@ -32,12 +32,25 @@ Thank you!
 
 ### Added
 
+- **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
+  command for its server. It stops the apps there and sends the databases and the files of the volumes here
+  over HTTPS; Servera then points the domains here, and **Move Back…** undoes it. If it fails, the apps start
+  again there as they were, by the command itself where Servera cannot reach Dokploy. A database that is too new
+  for the one here, or does not run there, is refused before anything stops. What you did not import is named, as
+  it goes on running there ([guide](docs/guides/import-from-dokploy.md#switch)).
 - **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
   SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
   providers you choose. It asks for a generated password from the first minute.
 
+### Changed
+
+- The switch from Dokploy brings the data itself, so copying it before is a choice now: **⋯ → Copy the Data
+  First…** on the map, to try the project here ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+
 ### Fixed
 
+- A Redis that comes from a Compose file, Railway or Dokploy no longer gets an older version than it was:
+  `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12.
 - A service whose data is moving to another server, or is still being restored, could be started without it
   by a redeploy, a rollback, a deploy of one commit, `servera up`, a push or a new database password. All of
   them wait for the data now, as Deploy did, and a move does not begin while a deployment is under way. A
@@ -61,6 +74,11 @@ Thank you!
   were refused for as long as it was fetched.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
+
+### Upgrade notes
+
+- A project with databases or volumes that you moved from Dokploy with v0.1.0-rc.51 can neither copy its data
+  nor switch: import it again for that, or point its domains here yourself.
 
 ## v0.1.0-rc.52 (2026-12-24)
 

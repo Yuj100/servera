@@ -14,7 +14,8 @@ by redeploying the database with that port on every interface of its server, and
 
 1. **A person runs one command on Dokploy's server.** The move's panel makes it. It fetches a script from
    Servera and runs it as root, which reads each database and each volume of the environment and sends it
-   here over HTTPS. No port is opened, and nothing there is stopped, paused or changed.
+   here over HTTPS. No port is opened, and nothing there is stopped, paused or changed; only the
+   command of a switch stops the apps ([ADR 0125](0125-switching-from-dokploy.md)).
 2. **What a token can do.** The command's fetches the script, within the hour and until something has
    arrived, so a missing `sudo` or a mistyped password does not use it up. The script holds a token for each
    database and each volume, which takes in that one, once, for a day; those of a script fetched before stop
@@ -26,6 +27,10 @@ by redeploying the database with that port on every interface of its server, and
 3. **Dumps are made in the database's own container**, with the credentials of its environment and its own
    version's tools: all of a PostgreSQL database with its roles, all databases of MySQL and MariaDB, all of
    MongoDB, an RDB file of Redis. A volume is a tar of the folder that the app has at that path.
+   A database that is too new for the one here is not read, and the command says which version it needs:
+   a Redis of a newer series, if its files have a format that the one here does not read, a PostgreSQL from 17 on into an older one than 17 (its dumps set
+   `transaction_timeout`), MySQL 8 into 5.7 and MariaDB 11.6 into one before 10.10 (their default collations).
+   Other newer ones are let through, as their dumps load. An import never makes an older one where it can choose.
 4. **In pieces of 48 MB**, one after the other. Cloudflare lets 100 MB through, and a piece that broke off
    is sent again, eight times in all over two minutes. A piece is taken only as the next one, and what
    arrived is used only once the script has said how many there are: half a dump is never loaded. A script

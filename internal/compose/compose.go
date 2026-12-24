@@ -4,6 +4,7 @@
 package compose
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -648,68 +649,77 @@ var databaseImages = map[string]string{
 	"mongo": "mongo", "library/mongo": "mongo",
 }
 
-var leadingVersion = regexp.MustCompile(`^v?(\d+)(?:\.(\d+))?`)
+var (
+	// Not the digits that a commit or an ID begins with.
+	leadingVersion = regexp.MustCompile(`^v?(\d+)(?:\.(\d+))?(?:[.\-+_]|beta|rc|$)`)
+	pgTag          = regexp.MustCompile(`(?:^|-)pg(\d+)`)
+)
 
-// databaseOf names the template and version a database image becomes: the offered version of the
-// same major (and minor, where versions have one), else the nearest newer one, else the newest.
+// databaseOf names the template and version a database image becomes.
 func databaseOf(image string, opts Options) (string, string) {
 	if image == "" || opts.Offered == nil {
 		return "", ""
 	}
-	ref := image
-	if i := strings.Index(ref, "@"); i >= 0 {
-		ref = ref[:i]
-	}
-	tag := ""
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref, tag = ref[:i], ref[i+1:]
-	}
-	ref = strings.TrimPrefix(strings.TrimPrefix(ref, "docker.io/"), "index.docker.io/")
-	tpl, ok := databaseImages[ref]
+	ref, _ := cutTag(image)
+	tpl, ok := databaseImages[strings.TrimPrefix(strings.TrimPrefix(ref, "docker.io/"), "index.docker.io/")]
 	if !ok {
 		return "", ""
 	}
-	offered := opts.Offered(tpl)
-	if len(offered) == 0 {
-		return tpl, ""
+	return tpl, Series(image, opts.Offered(tpl))
+}
+
+func cutTag(image string) (ref, tag string) {
+	ref, _, _ = strings.Cut(image, "@") // a digest is not the tag
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		return ref[:i], ref[i+1:]
 	}
-	if ref == "postgis/postgis" || ref == "pgvector/pgvector" {
-		tag = strings.TrimPrefix(strings.SplitN(tag, "-", 2)[0], "pg") // 16-3.4, pg17
-	}
-	if ref == "timescale/timescaledb" {
-		if i := strings.Index(tag, "-pg"); i >= 0 {
-			tag = tag[i+3:]
-		}
+	return ref, ""
+}
+
+// ImageVersion is the version of the database in an image, as far as its tag says: "17", "8.12", or "" for
+// one like latest or alpine.
+func ImageVersion(image string) string {
+	ref, tag := cutTag(image)
+	// A PostgreSQL extension's image counts its own versions, and the server's after them: 0.8.0-pg17.
+	if m := pgTag.FindStringSubmatch(tag); m != nil {
+		return m[1]
 	}
 	m := leadingVersion.FindStringSubmatch(tag)
-	if m == nil {
-		return tpl, offered[0]
+	if m == nil || strings.Contains(ref, "pgvector") || strings.Contains(ref, "timescale") {
+		return ""
 	}
-	want := m[1]
-	if m[2] != "" {
-		want += "." + m[2]
+	if m[2] == "" {
+		return m[1]
 	}
+	return m[1] + "." + m[2]
+}
+
+// Series is the offered version that a database image becomes: the one its tag names, else the newest of the
+// same major (redis:8 is 8.12), else the nearest newer one, else the newest of all, which is also what a tag
+// without a version means. Data follows from the image, and no server is sure to read what a newer one wrote.
+// The order they are offered in says nothing here: the first is the default of a new database.
+func Series(image string, offered []string) string {
+	want := ImageVersion(image)
+	major, _, _ := strings.Cut(want, ".")
+	var same, newer, newest string
 	for _, v := range offered {
-		if v == want || v == m[1] {
-			return tpl, v
+		if v == want || v == major {
+			return v
+		}
+		if strings.HasPrefix(v, major+".") && (same == "" || versionLess(same, v)) {
+			same = v
+		}
+		if versionLess(want, v) && (newer == "" || versionLess(v, newer)) {
+			newer = v
+		}
+		if newest == "" || versionLess(newest, v) {
+			newest = v
 		}
 	}
-	for _, v := range offered { // the same major with another minor (mysql:8 is 8.4)
-		if strings.HasPrefix(v, m[1]+".") {
-			return tpl, v
-		}
+	if want == "" {
+		return newest
 	}
-	// The nearest newer version, else the newest: the data starts empty.
-	best := ""
-	for _, v := range offered {
-		if versionLess(want, v) && (best == "" || versionLess(v, best)) {
-			best = v
-		}
-	}
-	if best == "" {
-		best = offered[0]
-	}
-	return tpl, best
+	return cmp.Or(same, newer, newest)
 }
 
 func versionLess(a, b string) bool {

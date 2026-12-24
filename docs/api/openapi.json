@@ -6452,7 +6452,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "The project's move from Railway; null for a project that was not imported from there.",
+        "description": "The project's move from Railway or Dokploy; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -6499,7 +6499,7 @@
     },
     "/projects/{projectID}/migration/command": {
       "post": {
-        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place.",
+        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. While a switch waits it is the switch's: that requires an instance admin, and copies everything, without serviceIds.",
         "operationId": "postMigrationCommand",
         "parameters": [
           {
@@ -6686,7 +6686,7 @@
         "x-servera-access": "admin"
       },
       "post": {
-        "description": "Also requires an instance admin. Include the reviewed hashes for domains whose Cloudflare records will be switched.",
+        "description": "Also requires an instance admin. A switch from Dokploy that copies waits for the command of …/migration/command, and stops nothing before it runs. Include the reviewed hashes for domains whose Cloudflare records will be switched.",
         "operationId": "postCutover",
         "parameters": [
           {
@@ -6804,7 +6804,7 @@
     },
     "/projects/{projectID}/migration/move-back": {
       "post": {
-        "description": "Also requires an instance admin.",
+        "description": "Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies, and answers 202 too while one that failed is being put back.",
         "operationId": "postMoveBack",
         "parameters": [
           {
@@ -20371,6 +20371,14 @@
       },
       "Cutover": {
         "properties": {
+          "cancelled": {
+            "description": "A person cancelled it. Set while everything is put back, and cleared if not all of it was.",
+            "type": "boolean"
+          },
+          "copied": {
+            "description": "All the data from Dokploy was here before the switch began.",
+            "type": "boolean"
+          },
           "domains": {
             "items": {
               "$ref": "#/components/schemas/CutoverDomain"
@@ -20383,6 +20391,13 @@
           "finishedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "others": {
+            "description": "The apps of the environment on Dokploy that are no part of the move and go on running there.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pause": {
             "type": "boolean"
@@ -20467,6 +20482,9 @@
           "blocker": {
             "type": "string"
           },
+          "copied": {
+            "type": "boolean"
+          },
           "databases": {
             "items": {
               "type": "string"
@@ -20482,16 +20500,32 @@
           "environment": {
             "type": "string"
           },
+          "global": {
+            "description": "The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "hasToken": {
             "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "dokploy"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "environment",
+          "source",
           "hasToken",
           "apps",
           "databases",
-          "domains"
+          "domains",
+          "copied"
         ],
         "type": "object"
       },
@@ -20566,6 +20600,9 @@
             "type": "object"
           },
           "pause": {
+            "type": "boolean"
+          },
+          "skipCopy": {
             "type": "boolean"
           },
           "token": {
@@ -25501,10 +25538,16 @@
           "expiresAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "madeAt": {
+            "description": "What tells it from one made later: expiresAt moves on once it runs.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
           "command",
+          "madeAt",
           "expiresAt"
         ],
         "type": "object"
@@ -25645,6 +25688,10 @@
               "redis"
             ],
             "type": "string"
+          },
+          "global": {
+            "description": "It ran on every server of Dokploy's Swarm when it was imported.",
+            "type": "boolean"
           },
           "kind": {
             "enum": [

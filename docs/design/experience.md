@@ -447,12 +447,14 @@ with its choices and what happens, step by step, and the steps tick while it run
 begin with (a standby, too little space) is all it says, with the way there. After the switch the old
 data has a row of its own, with **Put Back…** and **Finish…**.
 
-### Moving from Railway
+### Moving from Railway or Dokploy
 
 Until the move is finished, a pill at the map's top left says how far it is ("Moving from Railway 3 of
 5") and opens into the steps, each read from the real state and never ticked by hand. **Switch…** shows
-everything that will happen before anything does, and **Move Back…** undoes it.
-([guide](../guides/import-from-railway.md#moving-from-railway-step-by-step))
+everything that will happen before anything does, and **Move Back…** undoes it. From Dokploy it waits for one
+command, which can be shown again until it runs; **Cancel** is no error and is not shown as one.
+([Railway](../guides/import-from-railway.md#moving-from-railway-step-by-step),
+[Dokploy](../guides/import-from-dokploy.md#switch))
 
 ### Delete
 

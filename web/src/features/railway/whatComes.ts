@@ -52,7 +52,7 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 
 /** An import brings no files; those on Dokploy are copied afterwards (ADR 0123). */
 const filesOf = (source: ImportPlan['source'], paths: string) =>
-  source === 'dokploy' ? `The files in ${paths} come with Copy the data, on the project’s map once it is here` : `The files in ${paths} stay on ${SOURCES[source].name}`
+  source === 'dokploy' ? `The files in ${paths} come afterwards, with one command` : `The files in ${paths} stay on ${SOURCES[source].name}`
 
 export function whatComes(plan: ImportPlan, left: LeftOut): { services: Coming[]; databases: Coming[]; domains: ComingDomain[] } {
   const envs = plan.environments.filter((e) => !left.environments.has(e.sourceId))

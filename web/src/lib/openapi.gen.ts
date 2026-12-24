@@ -2127,7 +2127,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The project's move from Railway; null for a project that was not imported from there. */
+        /** @description The project's move from Railway or Dokploy; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -2146,7 +2146,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. */
+        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. While a switch waits it is the switch's: that requires an instance admin, and copies everything, without serviceIds. */
         post: operations["postMigrationCommand"];
         delete?: never;
         options?: never;
@@ -2181,7 +2181,7 @@ export interface paths {
         /** @description Also requires an instance admin. */
         get: operations["getCutoverPlan"];
         put?: never;
-        /** @description Also requires an instance admin. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
+        /** @description Also requires an instance admin. A switch from Dokploy that copies waits for the command of …/migration/command, and stops nothing before it runs. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
         post: operations["postCutover"];
         delete?: never;
         options?: never;
@@ -2214,7 +2214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Also requires an instance admin. */
+        /** @description Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies, and answers 202 too while one that failed is being put back. */
         post: operations["postMoveBack"];
         delete?: never;
         options?: never;
@@ -5889,10 +5889,16 @@ export interface components {
         };
         CurrentTokenResponse: components["schemas"]["CurrentSessionResponse"] | components["schemas"]["CurrentAPITokenResponse"];
         Cutover: {
+            /** @description A person cancelled it. Set while everything is put back, and cleared if not all of it was. */
+            cancelled?: boolean;
+            /** @description All the data from Dokploy was here before the switch began. */
+            copied?: boolean;
             domains: components["schemas"]["CutoverDomain"][];
             error?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** @description The apps of the environment on Dokploy that are no part of the move and go on running there. */
+            others?: string[];
             pause: boolean;
             /** Format: date-time */
             startedAt: string;
@@ -5913,10 +5919,15 @@ export interface components {
         CutoverPlan: {
             apps: string[];
             blocker?: string;
+            copied: boolean;
             databases: string[];
             domains: components["schemas"]["CutoverPlanDomain"][];
             environment: string;
+            /** @description The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there. */
+            global?: string[];
             hasToken: boolean;
+            /** @enum {string} */
+            source: "railway" | "dokploy";
         };
         CutoverPlanDomain: {
             /** Format: uuid */
@@ -5938,6 +5949,7 @@ export interface components {
                 [key: string]: string;
             };
             pause?: boolean;
+            skipCopy?: boolean;
             token?: string;
         };
         CutoverStep: {
@@ -7369,6 +7381,11 @@ export interface components {
             command: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description What tells it from one made later: expiresAt moves on once it runs.
+             */
+            madeAt: string;
         };
         MigrationCommandRequest: {
             /** @description The services whose data is copied; all of them when empty. */
@@ -7411,6 +7428,8 @@ export interface components {
             container?: string;
             /** @enum {string} */
             engine?: "postgres" | "mysql" | "mongo" | "redis";
+            /** @description It ran on every server of Dokploy's Swarm when it was imported. */
+            global?: boolean;
             /** @enum {string} */
             kind: "app" | "database";
             name: string;

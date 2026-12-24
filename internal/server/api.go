@@ -259,6 +259,9 @@ func (s *Server) routes() http.Handler {
 	r.Get("/api/move/script", s.sendMoveScript)
 	r.Put("/api/move/data/{piece}", s.takeMovePiece)
 	r.Post("/api/move/done", s.endMoveItem)
+	r.Get("/api/move/switch", s.moveSwitchReady)
+	r.Delete("/api/move/switch", s.moveSwitchStopped)
+	r.Post("/api/move/switch", s.moveSwitchThere)
 	r.Get("/api/agent/uploads/{uploadID}", s.agentDownloadUpload)
 	r.Get("/api/agent/bundles/{hash}", s.agentDownloadBundle)
 	r.Get("/install.sh", func(w http.ResponseWriter, r *http.Request) {

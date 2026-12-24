@@ -175,7 +175,7 @@ function ImportPage({ from }: { from: Source }) {
       >
         {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} plain={plain} error={plain ? undefined : ofAddress} autoFocus={!coarse} />}
         <TokenField
-          {...(dokploy && { label: 'API key', create: '', wants: 'Paste the key' })}
+          {...from.field}
           value={login.token}
           onChange={(token) => change({ token })}
           error={failure && !ofAddress ? failure : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
@@ -478,7 +478,7 @@ function ProjectPart({
               {databases.map((s) => (
                 <ServiceRow key={s.id} of={s} onChange={() => leave('services', s.id)} />
               ))}
-              {from === SOURCES.dokploy && <Row title="They start empty" note="Copy their data from the project’s map once it is here" />}
+              {from === SOURCES.dokploy && <Row title="They start empty" note="One command brings their data afterwards" />}
               {databases.some((d) => d.plan.dataCopy) && (
                 <Row title="Copy the data" note={copyData ? 'Opens each to the internet, behind its password, until it is copied' : 'The databases start empty'}>
                   <Switch checked={copyData && copies} disabled={!copies} onChange={onCopyData} label="Copy the data" />

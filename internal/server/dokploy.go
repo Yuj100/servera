@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +24,7 @@ import (
 	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/netguard"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Dokploy importer (ADR 0121).
@@ -68,43 +71,121 @@ func newDokployClient(address, key string) (*dokployClient, error) {
 	return c, nil
 }
 
-// get reads one procedure of the API. An error says how Dokploy answered, never what: the answer can
-// hold secrets, and with an address someone typed it can be anything.
+// get reads one procedure of the API. An error says how Dokploy answered, and of what it says only Dokploy's
+// own reason (dokploySaid): the answer can hold secrets, and with an address someone typed it can be anything.
 func (c *dokployClient) get(ctx context.Context, procedure string, query url.Values, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/"+procedure+"?"+query.Encode(), nil)
+	raw, err := c.call(ctx, c.http, http.MethodGet, procedure, "?"+query.Encode(), nil)
 	if err != nil {
 		return err
-	}
-	req.Header.Set("X-Api-Key", c.key)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "servera-importer")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		if ue := (*url.Error)(nil); errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return validationError{errors.New("Dokploy does not accept this API key")}
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		return validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
-	case resp.StatusCode != http.StatusOK:
-		return validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, dokployAnswer+1))
-	if err != nil {
-		return validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
-	}
-	if len(raw) > dokployAnswer {
-		return validationError{fmt.Errorf("Dokploy's answer to %s is larger than %d MiB", procedure, dokployAnswer>>20)}
 	}
 	if hasZeroByte(raw) || json.Unmarshal(raw, into) != nil {
 		return validationError{errors.New("this address does not answer like Dokploy's API")}
 	}
 	return nil
+}
+
+// post has Dokploy do something. It waits longer than a read: Dokploy answers once Docker has done it.
+func (c *dokployClient) post(ctx context.Context, procedure string, in any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	patient := *c.http
+	patient.Timeout = 3 * time.Minute
+	_, err = c.call(ctx, &patient, http.MethodPost, procedure, "", body)
+	return err
+}
+
+// dokployError is a request that did not succeed; status is 0 where Dokploy did not answer.
+type dokployError struct {
+	error
+	status int
+	gone   bool   // Dokploy itself says that there is no such thing, and not a proxy in front of it
+	closed bool   // the key is good, but not for this
+	said   string // Dokploy's own reason; empty where a proxy answered in its place
+}
+
+func (e dokployError) Unwrap() error { return e.error }
+
+// refused says whether the key may not do it.
+func (e dokployError) refused() bool {
+	return e.status == http.StatusUnauthorized || e.status == http.StatusForbidden
+}
+
+func isGone(err error) bool {
+	de := dokployError{}
+	return errors.As(err, &de) && de.gone
+}
+
+// passes says whether Dokploy is away and may be back in a while, and fails whether it is there and could not do
+// it: that hardly changes. While its own database is away it knows no key, and says no more than that; a key that
+// may not do something is told so with a reason.
+func (e dokployError) passes() bool {
+	return e.status == 0 || e.status == http.StatusTooManyRequests || (e.status >= 500 || e.status == http.StatusUnauthorized) && e.said == ""
+}
+
+func (e dokployError) fails() bool { return e.status >= 500 && e.said != "" }
+
+// dokploySaid is what Dokploy itself says went wrong, in {"message": "...", "code": "..."}. An error of its own
+// database holds the query with its values, and comes of a Dokploy that is not all there yet: that is left out.
+func dokploySaid(answer []byte) string {
+	var own struct{ Message, Code string }
+	if json.Unmarshal(answer, &own) != nil || own.Code == "" || strings.Contains(own.Message, "Failed query") {
+		return ""
+	}
+	return strings.TrimSpace(storable(own.Message))
+}
+
+// lastLine is what a person is shown of it: of a command that failed there, why and not the command.
+func lastLine(said string) string {
+	return words.Cut(strings.Join(strings.Fields(said[strings.LastIndex(said, "\n")+1:]), " "), 300)
+}
+
+func (c *dokployClient) call(ctx context.Context, client *http.Client, method, procedure, query string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/"+procedure+query, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Api-Key", c.key)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "servera-importer")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, dokployError{error: validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, status: 0}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		failed := dokployError{status: resp.StatusCode, said: dokploySaid(answer)}
+		switch {
+		case failed.refused() && strings.Contains(failed.said, "access"):
+			failed.closed = true
+			failed.error = validationError{errors.New("this API key has no access to it on Dokploy")}
+		case failed.refused():
+			failed.error = validationError{errors.New("Dokploy does not accept this API key")}
+		case resp.StatusCode >= 300 && resp.StatusCode < 400:
+			failed.error = validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
+		default:
+			failed.gone = resp.StatusCode == http.StatusNotFound && json.Valid(answer)
+			why := cmp.Or(lastLine(failed.said), strconv.Itoa(resp.StatusCode)+" "+http.StatusText(resp.StatusCode))
+			failed.error = validationError{fmt.Errorf("Dokploy answered %s with %s", procedure, why)}
+		}
+		return nil, failed
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, dokployAnswer+1))
+	if err != nil {
+		return nil, validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
+	}
+	if len(raw) > dokployAnswer {
+		return nil, validationError{fmt.Errorf("Dokploy's answer to %s is larger than %d MiB", procedure, dokployAnswer>>20)}
+	}
+	return raw, nil
 }
 
 // ---- its shapes (only what is read) ----------------------------------------------------------
@@ -138,6 +219,9 @@ type dkRef struct {
 	MariaDBID     string `json:"mariadbId"`
 	MongoID       string `json:"mongoId"`
 	RedisID       string `json:"redisId"`
+	// How an application or a stack is there: "idle" for one that was stopped or never deployed.
+	ApplicationStatus string `json:"applicationStatus"`
+	ComposeStatus     string `json:"composeStatus"`
 }
 
 func (r dkRef) id() string {
@@ -168,6 +252,7 @@ func (e dkEnvironment) services() int {
 type dkService struct {
 	Name     string     `json:"name"`
 	AppName  string     `json:"appName"`
+	ServerID string     `json:"serverId"` // empty for Dokploy's own
 	Env      string     `json:"env"`
 	Command  string     `json:"command"`
 	Args     []string   `json:"args"`
@@ -182,6 +267,10 @@ type dkService struct {
 		MountPath string `json:"mountPath"`
 	} `json:"mounts"`
 	Backups []struct{} `json:"backups"`
+
+	// How an application or a stack is there: "idle" for one that was stopped or never deployed.
+	ApplicationStatus string `json:"applicationStatus"`
+	ComposeStatus     string `json:"composeStatus"`
 
 	// An application.
 	SourceType    string     `json:"sourceType"`
@@ -234,6 +323,7 @@ type dkService struct {
 	// A Compose stack.
 	ComposeFile   string `json:"composeFile"`
 	ComposePath   string `json:"composePath"`
+	ComposeType   string `json:"composeType"` // docker-compose, or stack for one of a Swarm
 	CreateEnvFile *bool  `json:"createEnvFile"`
 
 	// A database.
@@ -244,7 +334,8 @@ type dkService struct {
 	ExternalPort dkNumber `json:"externalPort"`
 	ReplicaSets  bool     `json:"replicaSets"`
 
-	swarm bool // one of its Swarm settings is set
+	swarm  bool // one of its Swarm settings is set
+	global bool // it runs on every server of the Swarm
 }
 
 func (d *dkService) UnmarshalJSON(b []byte) error {
@@ -261,6 +352,8 @@ func (d *dkService) UnmarshalJSON(b []byte) error {
 			d.swarm = true
 		}
 	}
+	var mode struct{ Global *struct{} }
+	d.global = json.Unmarshal(all["modeSwarm"], &mode) == nil && mode.Global != nil
 	return nil
 }
 
@@ -507,6 +600,7 @@ func (p *dkPlanner) begin(id, kind string, d dkService, envName string, env map[
 	if d.swarm {
 		sp.warn("Its Swarm settings stay on Dokploy")
 	}
+	sp.global = d.global
 	for _, m := range d.Mounts {
 		if m.Type == "file" {
 			sp.warn("The file " + m.MountPath + " was written in Dokploy: add it to the repository or the image")
@@ -595,7 +689,7 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 	cs := compose.Service{Name: sp.Name, Slug: model.Slugify(sp.Name), Managed: true, Database: engine, Variables: vars,
 		CPUs: limits.CPUs, MemoryMB: limits.MemoryMB, ShmSizeMB: shm}
 	if len(tpl.Versions) > 0 {
-		cs.Version = importSeries(tpl, d.Image)
+		cs.Version = compose.Series(d.Image, tpl.Versions)
 	}
 	ns, err := p.s.composeService(uuid.Nil, cs)
 	if err != nil {

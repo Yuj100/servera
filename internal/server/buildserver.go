@@ -173,6 +173,9 @@ func (d *deployer) bringImage(ctx context.Context, dep Deployment, builder Node,
 				return ctx.Err()
 			}
 		}
+		if _, gone := s.store.GetNode(ctx, builder.ID); errors.Is(gone, ErrNotFound) {
+			return fmt.Errorf("copy the image from %s: it was removed. Deploy again", builder.Name)
+		}
 		if here && there && !cutOff(err) && s.hub.Online(builder.ID) && s.hub.Online(home) || time.Now().After(deadline) {
 			return fmt.Errorf("copy the image from %s: %s", builder.Name, err) // not %w: its build is not started over
 		}

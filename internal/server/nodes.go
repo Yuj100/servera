@@ -238,7 +238,14 @@ func (s *Server) updateNode(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, err)
 				return
 			}
-			if why := s.cannotBuild(r.Context(), n, nodes); why != "" {
+			why := s.cannotBuild(r.Context(), n, nodes)
+			if m, _, err := s.homeMove(r.Context()); err != nil {
+				s.fail(w, err)
+				return
+			} else if m.State == homeMoveRunning && m.ToID == n.ID {
+				why = "Servera is moving to " + n.Name + ": choose another server for builds"
+			}
+			if why != "" {
 				writeError(w, http.StatusConflict, why)
 				return
 			}

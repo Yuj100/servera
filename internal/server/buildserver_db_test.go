@@ -486,6 +486,22 @@ func TestHomeAwayDuringTheBuild(t *testing.T) {
 	if dep := f.run(t, f.deploy(t)); dep.StatusDetail != "copy the image from builder: the server it runs on is offline" {
 		t.Errorf("one that stays away: %s, %s", dep.Status, dep.StatusDetail)
 	}
+	// A build server that is removed takes the image with it: there is nothing to wait for.
+	placementWait = time.Hour
+	f.join(t, f.home, "home")
+	builder := *f.placeOf(t, "builder")
+	f.set(func() { f.onBuilt = func() { f.away(f.home) } })
+	dep = f.deploy(t)
+	done = f.begin(t, dep)
+	f.says(t, dep, waitingForServer)
+	f.away(builder)
+	if err := f.store.DeleteNode(t.Context(), builder); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if dep := f.now(t, dep); dep.Status != StatusFailed || dep.StatusDetail != "copy the image from builder: it was removed. Deploy again" {
+		t.Errorf("a build server that was removed: %s, %s", dep.Status, dep.StatusDetail)
+	}
 }
 
 // A build server that was taken over names another service's build, or an image from outside.
@@ -611,6 +627,15 @@ func TestMarkABuildServer(t *testing.T) {
 		t.Errorf("a processor nobody else has: %d %s", code, body)
 	}
 	if _, err := s.store.db.Exec(t.Context(), `UPDATE nodes SET capacity='{}'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.SetSetting(t.Context(), settingHomeMove, homeMoveRecord{HomeMove: HomeMove{State: homeMoveRunning, ToID: small.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := ask(update, small.ID, `{"buildServer":true}`); code != http.StatusConflict || !strings.Contains(body, "Servera is moving to small") {
+		t.Errorf("the next home: %d %s", code, body)
+	}
+	if err := s.store.SetSetting(t.Context(), settingHomeMove, homeMoveRecord{HomeMove: HomeMove{State: homeMoveDone, ToID: small.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	small.BuildServer = true

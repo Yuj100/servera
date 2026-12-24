@@ -128,6 +128,10 @@ R=$(api GET "/services/$WEB/variables?environment=$ENV")
 [ "$(echo "$R" | json 'd["resolved"]["S3_REGION"]')" = servera ] && ok "REGION resolves" || fail "region reference"
 
 # From a container on the environment's network, where only the edge has the name (ADR 0127).
+# The network is there once something runs in it.
+api PUT "/services/$WEB/config?environment=$ENV" '{"source":{"type":"image","image":"nginx:alpine"},"build":{},"deploy":{},"networking":{"port":80},"backup":{}}' >/dev/null
+api POST "/services/$WEB/deployments?environment=$ENV" '{}' >/dev/null
+for _ in $(seq 1 60); do docker network inspect "servera-env-${ENV//-/}" >/dev/null 2>&1 && break; sleep 1; done
 PEP=$(echo "$B" | json 'd["privateEndpoint"]')
 inside() { # inside args...: the AWS CLI on the environment's network, at the private endpoint
   docker run --rm --network "servera-env-${ENV//-/}" -v "$WORK:/work" -w /work -e AWS_ACCESS_KEY_ID="$KEY" -e AWS_SECRET_ACCESS_KEY="$SECRET" \

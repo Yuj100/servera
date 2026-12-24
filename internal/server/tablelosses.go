@@ -330,7 +330,7 @@ type blindDatabase struct {
 // censusAnswered remembers since when a database cannot be asked: nobody would notice its tables go, so
 // before long that is on the list of what needs somebody.
 func (s *Server) censusAnswered(t *dbTarget, err error) {
-	if err == nil {
+	if err == nil || errors.Is(err, errNoInnoLists) {
 		censusBlind.Delete(t.dep.ID)
 		return
 	}
@@ -487,11 +487,14 @@ func (s *Server) judgeLosses(ctx context.Context, t *dbTarget, was tableCensus, 
 	var err error
 	if t.engine == "mysql" {
 		v.lost = slices.DeleteFunc(v.lost, v.keep.moved)
+		same := map[string]bool{}
 		for i := range v.lost {
+			l := &v.lost[i]
 			// A truncated table has a new number, and so has one that took its place: the log knows which.
-			v.lost[i].Unsure = v.lost[i].Emptied
+			same[l.key()], l.Unsure = l.Unsure, l.Emptied
 		}
 		found, err = s.searchBinlog(ctx, t, was, v.lost)
+		v.lost = slices.DeleteFunc(v.lost, func(l lostTable) bool { return found.meant(l, same[l.key()]) })
 	} else {
 		found, err = s.searchWAL(ctx, t, was, *v.keep, v.lost)
 	}

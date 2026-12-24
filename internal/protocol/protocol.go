@@ -1699,6 +1699,8 @@ type BinlogWent struct {
 	// Share is how much of all that was deleted from the table it deleted, from 0 to 1; 0 when the
 	// table was dropped, truncated or replaced.
 	Share float64 `json:"share,omitempty"`
+	// Kept: nothing took it, and it was renamed or altered: it is there, under a name or a number of its own.
+	Kept bool `json:"kept,omitempty"`
 }
 
 type BinlogRef struct {

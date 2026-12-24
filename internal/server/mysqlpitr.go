@@ -358,11 +358,12 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	}
 	stopFile, stopPos := "", int64(0)
 	if lsn, ok := parseLSN(to.lsn); ok { // told as searchBinlog does
-		last := slices.IndexFunc(files, func(f binlogCopy) bool { return binlogNumber(f.name) == int64(lsn>>32) })
+		file, pos := binlogPlace(lsn)
+		last := slices.IndexFunc(files, func(f binlogCopy) bool { return binlogNumber(f.name) == file })
 		if last < 0 {
 			return Service{}, validationError{errors.New("the part of the binary log it has to be read up to was not copied")}
 		}
-		files, stopFile, stopPos = files[:last+1], files[last].name, int64(lsn&0xFFFFFFFF)
+		files, stopFile, stopPos = files[:last+1], files[last].name, pos
 	} else if last := files[len(files)-1].last; !running && last != nil && target.After(last.Add(time.Minute)) {
 		return Service{}, validationError{fmt.Errorf("the copied binary log reaches %s (UTC): choose a time before it", last.UTC().Format("2006-01-02 15:04:05"))}
 	}

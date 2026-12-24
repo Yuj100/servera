@@ -177,7 +177,7 @@ func searchBinlogs(ctx context.Context, backupDir string, req protocol.BinlogSea
 		if !dropped {
 			w, share = search.Deleted(t)
 		}
-		res.Tables[i] = protocol.BinlogWent{File: w.File, Pos: w.Start, At: int64(w.Time), Share: share}
+		res.Tables[i] = protocol.BinlogWent{File: w.File, Pos: w.Start, At: int64(w.Time), Share: share, Kept: search.Kept(t)}
 	}
 	return res, nil
 }

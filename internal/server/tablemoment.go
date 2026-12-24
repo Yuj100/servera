@@ -40,7 +40,8 @@ type walFindings struct {
 	files     map[string]walEvent
 	deletes   map[string]map[uint64]walDelete // file → commit → rows
 	databases map[int64]walEvent
-	complete  bool // the log was read to its end, or everything was found
+	complete  bool            // the log was read to its end, or everything was found
+	kept      map[string]bool // MySQL: by key, those it says are only renamed or altered
 }
 
 type walDelete struct {

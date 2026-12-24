@@ -19,23 +19,33 @@ holds, and that MySQL commits before and after every statement that changes a ta
 2. **InnoDB's own numbers.** Every table has a number in InnoDB's lists, which stays with a rename and changes
    with a `TRUNCATE` or a rebuild, as the file number does in Postgres. The lists are read without opening a
    table. A partitioned table has none of its own: it is known by its partitions, and keeps the number it went
-   by while one of them is still there. The statistics start at zero when a server starts, so a table that seems
-   empty, or nearly beside what it was, is looked into: up to 1,001 rows, and waiting no longer than a second
+   by while one of them is still there. The statistics start at zero when a server starts, and can stop at a wrong
+   number after a load or a large `DELETE`. So a table that seems empty, nearly empty, or to have fewer rows than it
+   had is looked into: up to 1,001 rows, for no longer than five seconds, and waiting no longer than a second
    for a lock. One that does not answer is not empty. The lists have the
    names of files (`my@002dapp`). MySQL 8 no longer decodes them, so Servera does, with MariaDB's table.
 3. **The binary log says when, and whether.** The agent reads the copied log from where the last good look was
    to the first `DROP`, `TRUNCATE`, `CREATE OR REPLACE` or `DROP DATABASE` that names a lost table, and to the
    transaction that deleted most of its rows. A table that is there without its rows is a loss only when the log
-   shows that a statement or a single transaction took them; that is what tells it from a queue.
-4. **The copy stops at the position, not the second.** Up to now a recovery went to a second, and rows committed
+   shows that a statement or a single transaction took them; that is what tells it from a queue. A renamed table is
+   followed: one that was only renamed, rebuilt or given another engine is no loss, and one that was dropped under
+   its new name is opened as it was before the renaming.
+4. **Rows that go by `ON DELETE CASCADE` are found through the keys.** InnoDB deletes them by itself, and MySQL
+   before 9.6 and MariaDB do not log it. An emptied table of which the log deletes nothing went with the
+   transaction that deleted most of a table above it. When the rows above went one by one, so did these: a queue.
+5. **The copy stops at the position, not the second.** Up to now a recovery went to a second, and rows committed
    in the same second as the `DROP` were not in it. The replay now takes the file and the position where the
    transaction begins. An older agent does not know them and stops at the second before.
-5. **Made beside, then renamed.** MySQL cannot take a `CREATE TABLE` back. So the tables are made, filled and
+6. **Made beside, then renamed.** MySQL cannot take a `CREATE TABLE` back. So the tables are made, filled and
    counted against the copy in a schema of their own, `servera_back_1`, and take their place with one
-   `RENAME TABLE`, which moves all of them or none. Up to there nothing in the live database has changed.
+   `RENAME TABLE`, which moves all of them or none. Up to there nothing in the live database has changed. Foreign
+   keys to tables that stayed are added right before it: one that is there earlier keeps the app from deleting
+   rows for as long as the copying takes.
    Tables that are there and empty are filled after it, in one transaction that holds their locks and looks
-   again whether they are empty. Triggers follow, and are named when one cannot be made.
-6. **A whole database comes back whole.** When nothing the copy has is left, as after `DROP DATABASE`, its views,
+   again whether they are empty. Triggers follow, and are named when one cannot be made. How far it came is
+   written down in that schema by the `RENAME` and by the transaction themselves. When an attempt does not end
+   well, that is read, and nothing is guessed from what the tables hold: the app may have made one again meanwhile.
+7. **A whole database comes back whole.** When nothing the copy has is left, as after `DROP DATABASE`, its views,
    procedures, functions and events come back too, and the database's own character set.
 
 ## Alternatives considered
@@ -57,7 +67,11 @@ holds, and that MySQL commits before and after every statement that changes a ta
   said, and trying again does the rest.
 - For a moment after the rename the tables are there without their triggers.
 - A table with an `INSERT` trigger that is there and empty is not filled: the trigger would run for every row.
-- When the log is compressed or encrypted it cannot be read: the time is "around", and tables that were
-  emptied but are still there are not noticed.
-- `TestUndoOnMySQL` runs all of it against two real servers when `SERVERA_TEST_MYSQL` names
-  them. It passed on MySQL 8.4 and on MariaDB 10.4 and 12.3.
+- When the log is compressed or encrypted, or the server's agent is older than this, it cannot be read: the time
+  is "around", and tables whose rows were deleted are not noticed.
+- The rows go through `mysqldump`, which writes `FLOAT` with six digits. The daily backup has the same limit. It is
+  said when tables with such columns are back.
+- A table that is filled is written twice, and all that is written goes into the binary log, which is copied: room
+  for six times its size is asked for, and for three times that of a table that is made again.
+- `TestUndoOnMySQL` and the other tests whose names end in `OnMySQL` run all of it against two real servers when
+  `SERVERA_TEST_MYSQL` names them.

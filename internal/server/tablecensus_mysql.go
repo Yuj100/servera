@@ -22,7 +22,12 @@ import (
 
 const (
 	mysqlCounted = 1000 // rows of such a table that are counted; with more it only "has rows"
+	mysqlLists   = 20   // seconds a list may take
+	mysqlLook    = 5    // … and a look into one table, which passes over all rows deleted lately
 )
+
+// errNoInnoLists: MySQL before 8.0 has not the lists. Nobody can do anything about it but upgrade.
+var errNoInnoLists = errors.New("it is older than MySQL 8.0")
 
 // myAdmin runs a script as root, without a default database: the one the service was made with may be
 // gone. keepOn passes a statement that fails; its result is missing.
@@ -65,10 +70,16 @@ func (r myResult) number(row, column int) int64 {
 }
 
 // mysqlOwn picks the schemas that are the user's: %[1]s is the name.
-const (
-	mysqlOwn     = `%[1]s not in ('mysql', 'sys', 'information_schema', 'performance_schema') and %[1]s not like 'servera\_back\_%%'`
-	mysqlSession = "set session lock_wait_timeout = 1, innodb_lock_wait_timeout = 1;\n"
-)
+const mysqlOwn = `%[1]s not in ('mysql', 'sys', 'information_schema', 'performance_schema') and %[1]s not like 'servera\_back\_%%'`
+
+// mysqlSession bounds what a census waits for and how long each of its questions may take.
+func mysqlSession(mariadb bool, seconds int) string {
+	limit := fmt.Sprintf("max_execution_time = %d", seconds*1000)
+	if mariadb {
+		limit = fmt.Sprintf("max_statement_time = %d", seconds)
+	}
+	return "set session lock_wait_timeout = 1, innodb_lock_wait_timeout = 1, " + limit + ";\n"
+}
 
 // mysqlCensusSQL lists the databases and their InnoDB tables. MariaDB has the lists under the names MySQL
 // gave up in 8.0. Names in them are those of files (mysqlnames.go), and MySQL 8 has
@@ -81,7 +92,7 @@ func mysqlCensusSQL(mariadb bool) string {
 		lists = "information_schema.innodb_sys_"
 		cluster = `(select date_format(min(create_time), '%Y%m%d%H%i%s') from information_schema.tables where table_schema = 'mysql' and engine = 'Aria')`
 	}
-	return mysqlSession + `select date_format(utc_timestamp(6), '%Y-%m-%dT%H:%i:%s.%fZ') as at, ` + cluster + ` as cluster, version() as version,
+	return mysqlSession(mariadb, mysqlLists) + `select date_format(utc_timestamp(6), '%Y-%m-%dT%H:%i:%s.%fZ') as at, ` + cluster + ` as cluster, version() as version,
   (select sum(file_size) from ` + lists + `tablespaces) as bytes;
 select schema_name as d from information_schema.schemata where ` + fmt.Sprintf(mysqlOwn, "schema_name") + `;
 select t.table_id as i, t.name as n, coalesce(s.stats_initialized = 'Initialized', 0) as c, coalesce(s.num_rows, 0) as r, coalesce(s.clust_index_size + s.other_index_size, 0) * @@innodb_page_size as b
@@ -101,13 +112,18 @@ func (s *Server) takeMySQLCensus(ctx context.Context, t *dbTarget, was *tableCen
 func readMySQLCensus(mariadb bool, was *tableCensus, run func(script string, keepOn bool) ([]myResult, error)) (c tableCensus, err error) {
 	// Where the log stands comes first: what goes while the tables are listed is after it. MySQL 8.4 has
 	// only the first of the two, and those before 8.2 and MariaDB only the second.
-	at, err := run("show binary log status;\nshow master status;", true)
+	at, err := run("select version();\nshow binary log status;\nshow master status;", true)
 	if err != nil {
 		return c, err
 	}
-	if len(at) > 0 && at[0].text(0, 0) != "" {
-		file := at[0].text(0, 0)
-		c.Segment, c.LSN = file, formatLSN(uint64(binlogNumber(file))<<32|uint64(at[0].number(0, 1)))
+	if len(at) == 0 {
+		return c, errors.New("its answer makes no sense")
+	}
+	if _, major, _ := series(at[0].text(0, 0)); !mariadb && major < 8 {
+		return c, errNoInnoLists
+	}
+	if len(at) > 1 && at[1].text(0, 0) != "" {
+		c.Segment, c.LSN = at[1].text(0, 0), formatLSN(binlogAt(at[1].text(0, 0), at[1].number(0, 1)))
 	}
 	sets, err := run(mysqlCensusSQL(mariadb), false)
 	if err != nil {
@@ -174,7 +190,8 @@ func readMySQLCensus(mariadb bool, was *tableCensus, run func(script string, kee
 		c.follow(*was)
 		defer func() { c.countDeleted(*was) }()
 	}
-	// Those that look empty, or nearly beside what they were, are looked into. That a table cannot be
+	// Those that look empty, or nearly, or to have fewer rows than they had, are looked into: the statistics
+	// can stop in the middle, at a handful of rows after a load and at some hundreds after all were deleted. That a table cannot be
 	// read, because somebody has locked it, does not make it empty.
 	type look struct {
 		t *censusTable
@@ -182,7 +199,7 @@ func readMySQLCensus(mariadb bool, was *tableCensus, run func(script string, kee
 	}
 	var looks []look
 	var ask strings.Builder
-	ask.WriteString(mysqlSession)
+	ask.WriteString(mysqlSession(mariadb, mysqlLook))
 	for i := range c.DBs {
 		db := &c.DBs[i]
 		var before map[int64]*censusTable
@@ -192,7 +209,7 @@ func readMySQLCensus(mariadb bool, was *tableCensus, run func(script string, kee
 		for j := range db.Tables {
 			t := &db.Tables[j]
 			b := before[t.OID]
-			if t.Rows > 0 && !unsure[databases[db.Name]][j] && (b == nil || t.Rows*10 >= b.Rows) {
+			if t.Rows >= emptiedFrom && !unsure[databases[db.Name]][j] && (b == nil || b.Rows < 0 || b.Rows >= emptiedFrom && !t.fewer(*b)) {
 				continue
 			}
 			fmt.Fprintf(&ask, "select %d as i, count(*) as n from (select 1 from %s.%s limit %d) x;\n", len(looks), myIdent(db.Name), myIdent(t.Name), mysqlCounted+1)
@@ -214,6 +231,7 @@ func readMySQLCensus(mariadb bool, was *tableCensus, run func(script string, kee
 		switch {
 		case l.n >= 0 && l.n <= mysqlCounted:
 			l.t.Rows = l.n
+		case l.n > mysqlCounted && l.t.Rows > mysqlCounted: // as many as they say, for all that is known
 		default:
 			l.t.Rows, l.t.Bytes = -1, max(l.t.Bytes, 1)
 		}
@@ -283,10 +301,35 @@ func (now *tableCensus) countDeleted(was tableCensus) {
 
 // ---- when they went ------------------------------------------------------------------------------------
 
-// searchBinlog reads the binary log between two rounds for what became of the lost tables. A position in
-// it is told like one in Postgres's log: the file's number, then where in the file.
+// binlogAt tells a position in the binary log as one number, like one in Postgres's log: the file's, then
+// where in it. A file can be larger than 4 GB, since a transaction is never split.
+func binlogAt(file string, pos int64) uint64 { return uint64(binlogNumber(file))<<40 | uint64(pos) }
+
+func binlogPlace(at uint64) (file, pos int64) { return int64(at >> 40), int64(at & (1<<40 - 1)) }
+
+// cascadesSQL are the foreign keys by which rows go with those they point to. InnoDB does that by itself,
+// and up to MySQL 9.5 the log does not show it.
+const cascadesSQL = `select constraint_schema as d, table_name as t, unique_constraint_schema as pd, referenced_table_name as p from information_schema.referential_constraints where delete_rule = 'CASCADE'`
+
+// above are the tables whose deleted rows take rows of this one with them, through others too.
+func above(keys myResult, of protocol.BinlogTable) (out []protocol.BinlogTable) {
+	seen := []protocol.BinlogTable{of}
+	for i := 0; i < len(seen); i++ {
+		for j := range keys.Rows {
+			if keys.text(j, 0) != seen[i].Database || keys.text(j, 1) != seen[i].Name {
+				continue
+			}
+			if p := (protocol.BinlogTable{Database: keys.text(j, 2), Name: keys.text(j, 3)}); !slices.Contains(seen, p) {
+				seen = append(seen, p)
+			}
+		}
+	}
+	return seen[1:]
+}
+
+// searchBinlog reads the binary log between two rounds for what became of the lost tables.
 func (s *Server) searchBinlog(ctx context.Context, t *dbTarget, was tableCensus, lost []lostTable) (walFindings, error) {
-	f := walFindings{files: map[string]walEvent{}, deletes: map[string]map[uint64]walDelete{}, databases: map[int64]walEvent{}}
+	f := walFindings{files: map[string]walEvent{}, deletes: map[string]map[uint64]walDelete{}, databases: map[int64]walEvent{}, kept: map[string]bool{}}
 	from, ok := parseLSN(was.LSN)
 	if !ok {
 		return f, errors.New("the position in the log is not known")
@@ -295,20 +338,34 @@ func (s *Server) searchBinlog(ctx context.Context, t *dbTarget, was tableCensus,
 	if _, err := s.shipBinlogsOf(ctx, t.sv.ID, t.env.ID, *t.dep.NodeID, workloadName(t.sv.Slug, t.dep.ID, 0), target, true); err != nil {
 		return f, fmt.Errorf("copy the newest binary log: %w", err)
 	}
-	copies, err := s.binlogCopies(ctx, t.sv.ID, t.env.ID, int64(from>>32))
+	first, pos := binlogPlace(from)
+	copies, err := s.binlogCopies(ctx, t.sv.ID, t.env.ID, first)
 	if err != nil {
 		return f, err
 	}
-	if len(copies) == 0 || binlogNumber(copies[0].name) != int64(from>>32) {
+	if len(copies) == 0 || binlogNumber(copies[0].name) != first {
 		return f, errors.New("a part of the log was not copied")
 	}
 	files, err := s.binlogRefs(ctx, copies, *t.dep.NodeID)
 	if err != nil {
 		return f, err
 	}
-	req := protocol.BinlogSearchRequest{Files: files, StartPos: int64(from & 0xFFFFFFFF)}
+	req := protocol.BinlogSearchRequest{Files: files, StartPos: pos}
 	for _, l := range lost {
 		req.Tables = append(req.Tables, protocol.BinlogTable{Database: l.Database, Name: l.Name})
+	}
+	parents := map[int][]protocol.BinlogTable{}
+	if slices.ContainsFunc(lost, func(l lostTable) bool { return l.Emptied }) {
+		keys, err := s.myAdmin(ctx, t, mysqlSession(t.mariadb(), mysqlLists)+cascadesSQL+";", false)
+		if err != nil {
+			return f, err
+		}
+		for i, l := range lost {
+			if l.Emptied && len(keys) > 0 {
+				parents[i] = above(keys[0], req.Tables[i])
+				req.Tables = append(req.Tables, parents[i]...)
+			}
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, walTimeout)
 	defer cancel()
@@ -316,14 +373,43 @@ func (s *Server) searchBinlog(ctx context.Context, t *dbTarget, was tableCensus,
 	if err := s.hub.RequestOK(ctx, *t.dep.NodeID, protocol.RequestBinlogSearch, req, nil, &res); err != nil {
 		return f, err
 	}
-	if len(res.Tables) != len(lost) {
+	if len(res.Tables) != len(req.Tables) {
 		return f, errors.New("the answer makes no sense")
 	}
-	for i, w := range res.Tables {
-		f.tookFrom(lost[i], w)
-	}
 	f.complete = !res.Unreadable
+	next := len(lost)
+	for i, l := range lost {
+		w := res.Tables[i]
+		if w.File == "" && f.complete { // no statement took a row of it: another table's rows did, or it is kept
+			w = tookAlong(w, res.Tables[next:next+len(parents[i])])
+		}
+		next += len(parents[i])
+		f.tookFrom(l, w)
+	}
 	return f, nil
+}
+
+// tookAlong is what emptied a table that nothing in the log did: the first transaction that deleted most of
+// what went from a table above it.
+func tookAlong(w protocol.BinlogWent, parents []protocol.BinlogWent) protocol.BinlogWent {
+	for _, p := range parents {
+		if p.Share >= mostOf && (w.File == "" || binlogAt(p.File, p.Pos) < binlogAt(w.File, w.Pos)) {
+			w = p
+		}
+	}
+	return w
+}
+
+// mostOf is the share of all rows deleted from a table that one transaction has to have deleted: with less
+// they went bit by bit, as a queue's do.
+const mostOf = 0.8
+
+// meant: a table of MySQL is no loss for what its log says, or does not say. It was renamed or altered and
+// is there under a name or a number that says nothing. Or it is the same table without its rows, and the
+// log cannot be read (compressed, encrypted, an older agent): a queue looks like that every day.
+func (f *walFindings) meant(l lostTable, same bool) bool {
+	_, ok := f.moment(l)
+	return !ok && (f.kept[l.key()] || same && !f.complete)
 }
 
 // moved are tables that are in another database now: InnoDB numbers them across all.
@@ -337,10 +423,13 @@ func (now tableCensus) moved(l lostTable) bool {
 
 // tookFrom notes what the log says of one table.
 func (f *walFindings) tookFrom(l lostTable, w protocol.BinlogWent) {
+	if w.Kept {
+		f.kept[l.key()] = true
+	}
 	if w.File == "" {
 		return
 	}
-	e := walEvent{lsn: uint64(binlogNumber(w.File))<<32 | uint64(w.Pos), at: time.Unix(w.At, 0).UTC()}
+	e := walEvent{lsn: binlogAt(w.File, w.Pos), at: time.Unix(w.At, 0).UTC()}
 	switch {
 	case l.NoDatabase:
 		if w.Share > 0 {
@@ -353,7 +442,7 @@ func (f *walFindings) tookFrom(l lostTable, w protocol.BinlogWent) {
 		for _, n := range l.Files {
 			f.files[walFile(l.DatabaseID, n)] = e
 		}
-	case w.Share >= 0.8 && len(l.Files) > 0:
+	case w.Share >= mostOf && len(l.Files) > 0:
 		// One transaction took them, or nearly all. How many rows that were is what the table had.
 		f.deletes[walFile(l.DatabaseID, l.Files[0])] = map[uint64]walDelete{e.lsn: {e, max(l.Rows, emptiedFrom)}}
 	}

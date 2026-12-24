@@ -39,13 +39,23 @@ type Went struct {
 	Time  uint32
 }
 
-// Search finds out when tables went (ADR 0126). Give it the files in order with File.
+// Search finds out when tables went (ADR 0126). Give it the files in order with File. A table that is
+// renamed is followed: what happens to it under its new name counts from the renaming on, since only up
+// to there it can be found under the name it is asked for by.
 type Search struct {
 	want    map[Table]bool
+	names   map[Table]renamed // tables asked for that have another name now, by that name
+	away    map[Table]bool    // … and by the one they had, which may be another table's now
+	kept    map[Table]bool    // renamed or altered
 	dropped map[Table]Went
 	deleted map[Table]*deletes
 	// Unreadable: a part of the log is compressed or encrypted, and what it holds is not known.
 	Unreadable bool
+}
+
+type renamed struct {
+	table Table // as it is asked for
+	at    Went
 }
 
 type deletes struct {
@@ -54,21 +64,66 @@ type deletes struct {
 }
 
 func NewSearch(tables []Table) *Search {
-	s := &Search{want: map[Table]bool{}, dropped: map[Table]Went{}, deleted: map[Table]*deletes{}}
+	s := &Search{want: map[Table]bool{}, names: map[Table]renamed{}, away: map[Table]bool{}, kept: map[Table]bool{}, dropped: map[Table]Went{}, deleted: map[Table]*deletes{}}
 	for _, t := range tables {
 		s.want[t.fold()] = true
 	}
 	return s
 }
 
-// Dropped is the first statement that dropped, truncated or replaced a table, or dropped its database.
+// Dropped is the first statement that took all rows of a table: it dropped, truncated or replaced it,
+// deleted without a condition, or dropped its database.
 func (s *Search) Dropped(t Table) (Went, bool) {
-	t = t.fold()
-	w, ok := s.dropped[t]
-	if db, all := s.dropped[Table{Database: t.Database}]; all && (!ok || db.before(w)) {
-		return db, true
-	}
+	w, ok := s.dropped[t.fold()]
 	return w, ok
+}
+
+// Kept: the table was renamed or altered, and nothing dropped it.
+func (s *Search) Kept(t Table) bool {
+	_, dropped := s.dropped[t.fold()]
+	return s.kept[t.fold()] && !dropped
+}
+
+// find is the table asked for that has this name now.
+func (s *Search) find(t Table) (r renamed, ok bool) {
+	t = t.fold()
+	if r, ok = s.names[t]; ok {
+		return r, true
+	}
+	return renamed{table: t}, s.want[t] && !s.away[t]
+}
+
+// in are the tables asked for that are in a database now.
+func (s *Search) in(database string) (out []renamed) {
+	database = strings.ToLower(database)
+	for t := range s.want {
+		if t.Database == database && !s.away[t] {
+			out = append(out, renamed{table: t})
+		}
+	}
+	for t, r := range s.names {
+		if t.Database == database {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (s *Search) rename(from, to Table, at Went) {
+	r, ok := s.find(from)
+	if !ok {
+		return
+	}
+	if r.at.File == "" {
+		r.at = at
+	}
+	s.kept[r.table] = true
+	delete(s.names, from.fold())
+	if to = to.fold(); to == r.table {
+		delete(s.away, r.table)
+		return
+	}
+	s.names[to], s.away[r.table] = r, true
 }
 
 // Deleted is the transaction that deleted the most of a table's rows, and its share of all that were
@@ -79,17 +134,6 @@ func (s *Search) Deleted(t Table) (w Went, share float64) {
 		return Went{}, 0
 	}
 	return d.at, float64(d.most) / float64(d.all)
-}
-
-func (w Went) before(o Went) bool {
-	return w.File == o.File && w.Start < o.Start || w.File != o.File && number(w.File) < number(o.File)
-}
-
-func number(file string) (n int64) {
-	for _, c := range file[strings.LastIndexByte(file, '.')+1:] {
-		n = n*10 + int64(c-'0')
-	}
-	return n
 }
 
 // File reads one file from position from on.
@@ -103,23 +147,29 @@ func (s *Search) File(name string, r io.Reader, from int64) error {
 	}
 	// One transaction at a time: what it dropped, and how much it deleted from which table.
 	at := Went{File: name}
-	var drops []Table
-	rows := map[Table]int64{}
-	tables := map[uint64]Table{}
+	var drops []renamed
+	rows := map[renamed]int64{}
+	tables := map[uint64]renamed{}
+	went := func(r renamed) Went {
+		if r.at.File != "" {
+			return r.at
+		}
+		return at
+	}
 	flush := func() {
-		for _, t := range drops {
-			if _, ok := s.dropped[t]; !ok {
-				s.dropped[t] = at
+		for _, r := range drops {
+			if _, ok := s.dropped[r.table]; !ok {
+				s.dropped[r.table] = went(r)
 			}
 		}
-		for t, n := range rows {
-			d := s.deleted[t]
+		for r, n := range rows {
+			d := s.deleted[r.table]
 			if d == nil {
 				d = &deletes{}
-				s.deleted[t] = d
+				s.deleted[r.table] = d
 			}
 			if d.all += n; n > d.most {
-				d.most, d.at = n, at
+				d.most, d.at = n, went(r)
 			}
 		}
 		drops = nil
@@ -186,18 +236,37 @@ func (s *Search) File(name string, r io.Reader, from int64) error {
 			if int64(len(body)) == size-headerSize {
 				body = body[:max(0, int64(len(body))-checksum)]
 			}
-			for _, t := range taken(statement(body)) {
-				if t = t.fold(); t.Name == "" || s.want[t] {
-					drops = append(drops, t)
+			did := read(statement(body))
+			for _, t := range did.took {
+				if t.Name == "" {
+					drops = append(drops, s.in(t.Database)...)
+				} else if r, ok := s.find(t); ok {
+					drops = append(drops, r)
 				}
+			}
+			for _, t := range did.deleted {
+				if r, ok := s.find(t); ok {
+					rows[r] += size - headerSize
+				}
+			}
+			for _, t := range did.altered {
+				if r, ok := s.find(t); ok {
+					s.kept[r.table] = true
+				}
+			}
+			for _, n := range did.renamed {
+				s.rename(n[0], n[1], at)
 			}
 		case kind == tableMap:
 			if id, t, ok := mapped(body); ok {
-				tables[id] = t.fold()
+				delete(tables, id)
+				if r, ok := s.find(t); ok {
+					tables[id] = r
+				}
 			}
 		case (kind == deleteRowsV1 || kind == deleteRowsV2) && len(body) == 6:
-			if t := tables[tableID(body)]; s.want[t] {
-				rows[t] += size - headerSize
+			if r, ok := tables[tableID(body)]; ok {
+				rows[r] += size - headerSize
 			}
 		case kind == mysqlCompressed, kind >= mariadbEncrypted && kind <= mariadbLast:
 			s.Unreadable = true
@@ -240,54 +309,109 @@ func statement(b []byte) (database, sql string) {
 	return string(b[vars : vars+name]), string(b[vars+name+1:])
 }
 
-// taken are the tables whose rows a statement takes as a whole: DROP TABLE, TRUNCATE, DROP DATABASE (a
-// table without a name) and CREATE OR REPLACE TABLE.
-func taken(database, sql string) (out []Table) {
+// effect is what a statement does to whole tables.
+type effect struct {
+	took    []Table    // their rows are gone; without a name, a whole database is
+	deleted []Table    // some of their rows are, how many is not known
+	altered []Table    // they are what they were, in new files perhaps
+	renamed [][2]Table // from, to
+}
+
+// read says what a statement does: DROP TABLE, TRUNCATE, DROP DATABASE and CREATE OR REPLACE take the
+// rows, and so does DELETE, which the log has as a statement when it is not in ROW format.
+func read(database, sql string) (did effect) {
 	l := lexer{sql: sql}
-	table := func() bool {
-		name, ok := l.name()
-		if !ok {
-			return false
+	table := func(into *[]Table) bool {
+		t, ok := l.table(database)
+		if ok {
+			*into = append(*into, t)
 		}
-		t := Table{Database: database, Name: name}
-		if l.symbol('.') {
-			if t.Name, ok = l.name(); !ok {
-				return false
-			}
-			t.Database = name
+		return ok
+	}
+	exists := func() { _ = l.word("IF") && l.word("EXISTS") }
+	waits := func() { _ = l.word("NOWAIT") || l.word("WAIT") && l.token() } // MariaDB
+	renames := func(from Table) bool {
+		_ = l.word("TO") || l.word("AS") || l.symbol('=')
+		to, ok := l.table(database)
+		if ok {
+			did.renamed = append(did.renamed, [2]Table{from, to})
 		}
-		out = append(out, t)
-		return true
+		return ok
 	}
 	switch {
 	case l.word("DROP"):
 		switch {
 		case l.word("TABLE"), l.word("TABLES"):
-			_ = l.word("IF") && l.word("EXISTS")
-			for table() && l.symbol(',') {
+			exists()
+			for table(&did.took) && l.symbol(',') {
 			}
 		case l.word("DATABASE"), l.word("SCHEMA"):
-			_ = l.word("IF") && l.word("EXISTS")
+			exists()
 			if name, ok := l.name(); ok {
-				out = append(out, Table{Database: name})
+				did.took = append(did.took, Table{Database: name})
 			}
 		}
 	case l.word("TRUNCATE"):
 		_ = l.word("TABLE")
-		table()
+		table(&did.took)
 	case l.word("CREATE"):
 		if l.word("OR") && l.word("REPLACE") {
 			switch {
 			case l.word("TABLE"):
-				table()
+				table(&did.took)
 			case l.word("DATABASE"), l.word("SCHEMA"):
 				if name, ok := l.name(); ok {
-					out = append(out, Table{Database: name})
+					did.took = append(did.took, Table{Database: name})
 				}
 			}
 		}
+	case l.word("DELETE"):
+		for l.word("LOW_PRIORITY") || l.word("QUICK") || l.word("IGNORE") {
+		}
+		if !l.word("FROM") {
+			break
+		}
+		t, ok := l.table(database)
+		if !ok {
+			break
+		}
+		if l.symbol(';'); l.end() {
+			did.took = append(did.took, t)
+		} else {
+			did.deleted = append(did.deleted, t)
+		}
+	case l.word("RENAME"):
+		if !l.word("TABLE") && !l.word("TABLES") {
+			break
+		}
+		exists()
+		for {
+			from, ok := l.table(database)
+			if waits(); !ok || !renames(from) || !l.symbol(',') {
+				break
+			}
+		}
+	case l.word("ALTER"):
+		for l.word("ONLINE") || l.word("IGNORE") {
+		}
+		if !l.word("TABLE") {
+			break
+		}
+		exists()
+		from, ok := l.table(database)
+		if !ok {
+			break
+		}
+		did.altered = append(did.altered, from)
+		for !l.end() {
+			if l.word("RENAME") && !l.word("COLUMN") && !l.word("INDEX") && !l.word("KEY") {
+				renames(from)
+				break
+			}
+			l.token()
+		}
 	}
-	return out
+	return did
 }
 
 // lexer reads the beginning of a statement, as far as its names go.
@@ -346,6 +470,43 @@ func (l *lexer) symbol(c byte) bool {
 	}
 	l.sql = l.sql[1:]
 	return true
+}
+
+func (l *lexer) end() bool {
+	l.skip()
+	return l.sql == ""
+}
+
+// token passes a word, a quoted text or a single character.
+func (l *lexer) token() bool {
+	if l.end() {
+		return false
+	}
+	if n := len(l.bare()); n > 0 {
+		l.sql = l.sql[n:]
+		return true
+	}
+	q, n := l.sql[0], 1
+	if q == '\'' || q == '"' || q == '`' {
+		for ; n < len(l.sql) && l.sql[n] != q; n++ { // a doubled quote is two texts, one after the other
+			if l.sql[n] == '\\' && q != '`' {
+				n++
+			}
+		}
+		n++
+	}
+	l.sql = l.sql[min(n, len(l.sql)):]
+	return true
+}
+
+// table takes a table's name, with its database or in the one the statement ran in.
+func (l *lexer) table(database string) (t Table, ok bool) {
+	t.Database = database
+	if t.Name, ok = l.name(); ok && l.symbol('.') {
+		t.Database = t.Name
+		t.Name, ok = l.name()
+	}
+	return t, ok
 }
 
 func (l *lexer) name() (string, bool) {

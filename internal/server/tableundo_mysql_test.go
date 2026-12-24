@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,7 +177,7 @@ func (f *myPair) answer(kind string, payload json.RawMessage) (any, error) {
 			if !dropped {
 				w, share = search.Deleted(x)
 			}
-			res.Tables = append(res.Tables, protocol.BinlogWent{File: w.File, Pos: w.Start, At: int64(w.Time), Share: share})
+			res.Tables = append(res.Tables, protocol.BinlogWent{File: w.File, Pos: w.Start, At: int64(w.Time), Share: share, Kept: search.Kept(x)})
 		}
 		return res, nil
 	case protocol.RequestBinlogReplay:
@@ -205,7 +206,7 @@ func (f *myPair) answer(kind string, payload json.RawMessage) (any, error) {
 // backup takes the dump a recovery starts from.
 func (f *myPair) backup(t *testing.T) {
 	t.Helper()
-	out, errs, code, err := f.client("", nil, "bash", "-c", `"$(command -v mysqldump || command -v mariadb-dump)" -h `+f.live+` -u root --single-transaction --routines --triggers --events --databases shop my-app 2>/dev/null; "$(command -v mysql || command -v mariadb)" -h `+f.live+` -u root --force -N -B -e "show binary log status; show master status" 2>/dev/null >&2; true`)
+	out, errs, code, err := f.client("", nil, "bash", "-c", `own=; "$(command -v mysql || command -v mariadb)" --version | grep -qi mariadb || own=--set-gtid-purged=OFF; "$(command -v mysqldump || command -v mariadb-dump)" -h `+f.live+` -u root $own --single-transaction --routines --triggers --events --databases shop my-app 2>/dev/null; "$(command -v mysql || command -v mariadb)" -h `+f.live+` -u root --force -N -B -e "show binary log status; show master status" 2>/dev/null >&2; true`)
 	if err != nil || code != 0 {
 		t.Fatal(err, errs)
 	}
@@ -426,6 +427,177 @@ func TestUndoOnMySQL(t *testing.T) {
 	}
 }
 
+// myUndo is one scenario of tables that go, on its own.
+type myUndo struct {
+	*myPair
+	t      *testing.T
+	target *dbTarget
+}
+
+// myRows makes numbers from 0 to 9999.
+const myRows = "(select a.d+10*b.d+100*c.d+1000*e.d as n from (D) a, (D) b, (D) c, (D) e) x"
+
+func newMyUndo(t *testing.T, schema string) *myUndo {
+	t.Helper()
+	f := newMyPair(t)
+	digits := "(select 0 as d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 union all select 8 union all select 9)"
+	users := "create table users (id int primary key, name varchar(40)); insert into users select n, concat('user ', n) from ROWS where n < 500; create table stays (id int primary key); insert into stays values (1), (2);"
+	f.sql(t, f.live, "create database shop; create database `my-app`; use shop; "+strings.NewReplacer("(D)", digits).Replace(strings.ReplaceAll(users+schema, "ROWS", myRows)))
+	f.sql(t, f.live, "do sleep(1)")
+	f.backup(t)
+	watched, err := f.s.watchedDatabases(t.Context())
+	if err != nil || len(watched) != 1 {
+		t.Fatal(watched, err)
+	}
+	u := &myUndo{f, t, watched[0]}
+	if all := u.see(); len(all) != 0 {
+		t.Fatalf("%+v", all)
+	}
+	return u
+}
+
+func (u *myUndo) see() []DataLoss {
+	u.t.Helper()
+	for range 2 {
+		if err := u.s.censusRound(u.t.Context(), u.target); err != nil {
+			u.t.Fatal(err)
+		}
+	}
+	all, err := u.store.losses(u.t.Context(), "l.service_id=$1", u.service.ID)
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	return all
+}
+
+// lost runs what takes these tables, and opens them again.
+func (u *myUndo) lost(sql string, names ...string) DataLoss {
+	u.t.Helper()
+	u.sql(u.t, u.live, "use shop; "+sql)
+	all := u.see()
+	if len(all) != 1 || !all[0].Exact {
+		u.t.Fatalf("%s: %+v", sql, all)
+	}
+	var got []string
+	for _, x := range all[0].Tables {
+		got = append(got, x.Name)
+	}
+	if slices.Sort(got); !slices.Equal(got, names) {
+		u.t.Fatalf("%s: lost are %v, want %v", sql, got, names)
+	}
+	l := u.reopen(u.t, all[0])
+	if l.Copy.State != "ready" {
+		u.t.Fatalf("the copy: %+v", l.Copy)
+	}
+	return l
+}
+
+func (u *myUndo) count(table, want string) {
+	u.t.Helper()
+	if n := u.sql(u.t, u.live, "select count(*) from shop."+table); n != want {
+		u.t.Errorf("%s has %s rows, want %s", table, n, want)
+	}
+}
+
+func (u *myUndo) ended(l DataLoss, state, detail string) {
+	u.t.Helper()
+	got, err := u.store.loss(u.t.Context(), l.ID)
+	if err != nil || got.BringBack.State != state || !strings.Contains(got.BringBack.Detail, detail) || (got.EndedWhy == lossBack) != (state == "done") {
+		u.t.Errorf("%+v ended %q %v, want %s, %q", got.BringBack, got.EndedWhy, err, state, detail)
+	}
+	if n := u.sql(u.t, u.live, "select count(*) from information_schema.schemata where schema_name like 'servera%'"); n != "0" {
+		u.t.Error("the schema beside it is left")
+	}
+}
+
+// Somebody writes while the tables are on their way: what is said has to be what is so.
+func TestUndoMeanwhileOnMySQL(t *testing.T) {
+	u := newMyUndo(t, "create table settings (id int primary key, v varchar(20)); insert into settings select n, 'mine' from ROWS where n < 12;")
+	l := u.lost("drop table users; truncate settings", "settings", "users")
+	// The app makes the table again, as a migration does when it starts.
+	u.bringBack(t, l, "create table shop.users (id int primary key, name varchar(40))")
+	u.ended(l, "failed", "Nothing was changed")
+	u.count("users", "0")
+	// It writes to the one that is there: most of what it had, but none of the rows that went.
+	u.sql(t, u.live, "drop table shop.users")
+	u.bringBack(t, l, "insert into shop.settings select id + 100, 'default' from shop.stays")
+	u.ended(l, "failed", "a table has rows now. Nothing was changed")
+	u.count("settings", "2")
+	u.sql(t, u.live, "delete from shop.settings")
+	u.bringBack(t, l, "")
+	u.ended(l, "done", "")
+	u.count("users", "500")
+	u.count("settings", "12")
+}
+
+// Servera stops in the middle and has to find out how far it came.
+func TestUndoCutOffOnMySQL(t *testing.T) {
+	u := newMyUndo(t, "create table jobs (id int primary key); insert into jobs select n from ROWS where n < 100;")
+	l := u.lost("drop table users; truncate jobs", "jobs", "users")
+	if err := u.store.SetDeploymentEnv(t.Context(), u.deployment.ID, map[string]string{"MYSQL_ROOT_PASSWORD": os.Getenv("MYSQL_PWD")}); err != nil {
+		t.Fatal(err)
+	}
+	l.backTables = []BackTable{{Database: "shop", Name: "users", Action: backCreate}, {Database: "shop", Name: "jobs", Action: backFill}}
+	state := func(name, filled string) string {
+		return "create database servera_back_1; use servera_back_1; create table " + name + " (name varchar(64) character set utf8mb4 primary key, filled int not null); insert into " + name + " values ('shop', " + filled + ")"
+	}
+	for _, c := range []struct{ left, state, detail string }{
+		{"", "failed", "Nothing was changed"},
+		{"create database servera_back_1", "failed", "Nothing was changed"},
+		{state("servera_made", "0"), "failed", "Nothing was changed"},
+		{state("servera_swapped", "0"), "failed", "Back are users, not yet jobs"},
+		{state("servera_swapped", "1"), "done", "cut off after the tables were back"},
+	} {
+		if c.left != "" {
+			u.sql(t, u.live, c.left)
+		}
+		u.exec(t, `UPDATE data_losses SET back_state='running', back_started_at=now() WHERE id=$1`, l.ID)
+		u.s.bringBack(l, nil, nil, nil)
+		u.ended(l, c.state, c.detail)
+	}
+}
+
+// Rows that go with those they point to are not in the log of every version.
+func TestUndoCascadeOnMySQL(t *testing.T) {
+	u := newMyUndo(t, `create table tenants (id int primary key); insert into tenants values (1);
+		create table orders (id int primary key, u int, foreign key (u) references users (id) on delete cascade); insert into orders select n, n % 500 from ROWS where n < 5000;
+		create table lines_ (id int primary key, o int, foreign key (o) references orders (id) on delete cascade); insert into lines_ select n, n from ROWS where n < 3000;
+		create table bills (id int primary key, t int, foreign key (t) references tenants (id) on delete cascade); insert into bills select n, 1 from ROWS where n < 400;
+		create table sessions (id int primary key, u int, foreign key (u) references stays (id) on delete cascade); insert into sessions select n, 1 + n % 2 from ROWS where n < 200;`)
+	// A parent with a single row, and one whose rows go one by one, which is a queue's way.
+	l := u.lost("delete from users; delete from tenants; delete from stays where id = 1; delete from stays where id = 2", "bills", "lines_", "orders", "users")
+	u.bringBack(t, l, "")
+	for name, n := range map[string]string{"users": "500", "orders": "5000", "lines_": "3000", "bills": "400", "sessions": "0"} {
+		u.count(name, n)
+	}
+}
+
+func TestNoLossOnMySQL(t *testing.T) {
+	u := newMyUndo(t, "create table jobs (id int primary key, w varchar(20)); insert into jobs select n, 'x' from ROWS where n < 5000; create table notes (id int primary key); insert into notes select n from ROWS where n < 300;")
+	little := ""
+	for i := 0; i < 5000; i += 250 {
+		little += fmt.Sprintf("delete from shop.jobs where id >= %d and id < %d; ", i, i+250)
+	}
+	if u.template == "mysql" { // a log that cannot be read says nothing
+		little = "set session binlog_transaction_compression=ON; " + little
+	}
+	u.sql(t, u.live, "use shop; rename table users to members; alter table members modify name varchar(400) not null, algorithm=copy; alter table notes engine=MyISAM; "+little)
+	if all := u.see(); len(all) != 0 {
+		t.Errorf("%+v", all)
+	}
+	u.count("members", "500")
+	u.count("jobs", "0")
+}
+
+func TestUndoRenamedOnMySQL(t *testing.T) {
+	u := newMyUndo(t, "create table prices (id int primary key, f float); insert into prices select n, n / 3 from ROWS where n < 100;")
+	l := u.lost("rename table users to members; drop table members; set session binlog_format='STATEMENT'; delete from prices", "prices", "users")
+	u.bringBack(t, l, "")
+	u.ended(l, "done", "FLOAT values of prices are rounded to six digits")
+	u.count("users", "500")
+	u.count("prices", "100")
+}
+
 func (f *myPair) reopen(t *testing.T, l DataLoss) DataLoss {
 	t.Helper()
 	ctx := t.Context()
@@ -476,7 +648,7 @@ func (f *myPair) bringBack(t *testing.T, l DataLoss, meanwhile string) *BackPlan
 	live, copied, _ := f.s.backTargets(t.Context(), l)
 	doing, _ := json.Marshal(plan.Tables)
 	f.exec(t, `UPDATE data_losses SET back_state='running', back_tables=$2, back_started_at=now() WHERE id=$1`, l.ID, doing)
-	l.backTables = plan.Tables
+	l.backTables = slices.Clone(plan.Tables)
 	if meanwhile != "" {
 		f.sql(t, f.live, meanwhile)
 		f.s.bringBack(l, plan, live, copied)

@@ -1,7 +1,9 @@
 # Copies lost tables from the copy into the live MySQL or MariaDB database (ADR 0126). Runs once, in a
 # container of the database's own image beside both. The tables are made and counted in a schema of their
-# own, $SIDE, and take their place with one RENAME. Longer values come packed (gzip, base64) and in
-# pieces: NAME_0, …
+# own, $SIDE, and take their place with one RENAME. What is done is written down there by the same
+# statement that does it: servera_made becomes servera_swapped, and says "filled". With REPORT it only says
+# how far the last attempt came, with CLEAN it removes what is left of it. Longer values come packed (gzip,
+# base64) and in pieces: NAME_0, …
 set -euo pipefail
 work=$(mktemp -d)
 MYSQL=$(command -v mysql || command -v mariadb)
@@ -26,10 +28,20 @@ lines() { # <value> <array>: one name a line
   local -n into=$2
   while IFS= read -r t; do [ -z "$t" ] || into+=("$t"); done < <(value "$1"; echo)
 }
+there() { live -e "SELECT 1 FROM information_schema.tables WHERE table_schema = '$SIDE' AND table_name = '$1'"; }
 
-live -e "DROP DATABASE IF EXISTS $SIDE" # what an attempt left that was cut off
+if [ -n "${REPORT:-}" ]; then
+  # The server may still be at work on a RENAME nobody waits for: it is waited for here, or cannot happen any more.
+  live -e "RENAME TABLE $SIDE.servera_made TO $SIDE.servera_ended" 2>/dev/null || true
+  made=$(there servera_made) # on its own: a server that does not answer ends the script
+  [ -z "$made" ] || die "the last attempt is still at work"
+  swapped=$(there servera_swapped)
+  [ -z "$swapped" ] || live -e "SELECT concat('servera-note: ', if(filled, 'filled ', 'swapped '), hex(name)) FROM $SIDE.servera_swapped"
+  echo "servera-done"
+  exit 0
+fi
+live -e "DROP DATABASE IF EXISTS $SIDE"
 [ -z "${CLEAN:-}" ] || { echo "servera-done"; exit 0; }
-trap 'live -e "DROP DATABASE IF EXISTS $SIDE" >/dev/null 2>&1 || true' EXIT
 
 tables=() triggers=() views=()
 lines TABLES tables

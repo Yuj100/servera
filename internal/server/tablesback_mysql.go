@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -32,6 +33,7 @@ type myBackTable struct {
 
 type myBackColumn struct {
 	name      string
+	float     bool
 	generated bool
 	needed    bool // it takes no row without a value
 }
@@ -58,30 +60,34 @@ func (b myBackSide) table(name string) *myBackTable {
 	return nil
 }
 
-func myBackSQL(database string) string {
-	db := myLit(database)
+func myBackSQL(database string, mariadb bool) string {
+	db, files := myLit(database), "information_schema.innodb_tablespaces"
+	if mariadb {
+		files = "information_schema.innodb_sys_tablespaces"
+	}
 	return `/*!80000 set session information_schema_stats_expiry = 0 */;
 set session lock_wait_timeout = 5, time_zone = '+00:00', sql_mode = '';
 select table_name as t, table_type as k, coalesce(data_length + index_length, 0) as b from information_schema.tables where table_schema = ` + db + ` order by table_name;
-select table_name as t, column_name as c, coalesce(generation_expression, '') <> '' as g, is_nullable = 'NO' and column_default is null and extra not like '%auto_increment%' and extra not like '%DEFAULT_GENERATED%' as n
+select table_name as t, column_name as c, data_type = 'float' as f, coalesce(generation_expression, '') <> '' as g, is_nullable = 'NO' and column_default is null and extra not like '%auto_increment%' and extra not like '%DEFAULT_GENERATED%' as n
   from information_schema.columns where table_schema = ` + db + ` order by table_name, ordinal_position;
 select constraint_name as k, table_name as t, column_name as c, referenced_table_schema as s, referenced_table_name as r, referenced_column_name as rc
   from information_schema.key_column_usage where table_schema = ` + db + ` and referenced_table_name is not null order by table_name, constraint_name, ordinal_position;
 select event_object_table as t, event_manipulation as e from information_schema.triggers where trigger_schema = ` + db + `;
-select (select count(*) from information_schema.routines where routine_schema = ` + db + `) + (select count(*) from information_schema.events where event_schema = ` + db + `) as n;`
+select (select count(*) from information_schema.routines where routine_schema = ` + db + `) + (select count(*) from information_schema.events where event_schema = ` + db + `) as n;
+select name as n, file_size as b from ` + files + ` where name like '%/%';`
 }
 
 // readMyBackSide reads one side; the results come in the order they are asked for.
 func (s *Server) readMyBackSide(ctx context.Context, t *dbTarget, database string) (side myBackSide, err error) {
-	sets, err := s.myAdmin(ctx, t, myBackSQL(database), false)
+	sets, err := s.myAdmin(ctx, t, myBackSQL(database, t.mariadb()), false)
 	if err != nil {
 		return side, err
 	}
-	return parseMyBackSide(sets)
+	return parseMyBackSide(database, sets)
 }
 
-func parseMyBackSide(sets []myResult) (side myBackSide, err error) {
-	if len(sets) != 5 {
+func parseMyBackSide(database string, sets []myResult) (side myBackSide, err error) {
+	if len(sets) != 6 {
 		return side, errors.New("its answer makes no sense")
 	}
 	side = myBackSide{triggers: map[string][]string{}, create: map[string]string{}, full: map[string]bool{}}
@@ -92,7 +98,7 @@ func parseMyBackSide(sets []myResult) (side myBackSide, err error) {
 	}
 	for i, r := 0, sets[1]; i < len(r.Rows); i++ {
 		if j, ok := at[r.text(i, 0)]; ok {
-			side.tables[j].columns = append(side.tables[j].columns, myBackColumn{r.text(i, 1), r.text(i, 2) == "1", r.text(i, 3) == "1"})
+			side.tables[j].columns = append(side.tables[j].columns, myBackColumn{r.text(i, 1), r.text(i, 2) == "1", r.text(i, 3) == "1", r.text(i, 4) == "1"})
 		}
 	}
 	for i, r := 0, sets[2]; i < len(r.Rows); i++ {
@@ -107,6 +113,17 @@ func parseMyBackSide(sets []myResult) (side myBackSide, err error) {
 		side.triggers[r.text(i, 0)] = append(side.triggers[r.text(i, 0)], r.text(i, 1))
 	}
 	side.routines = sets[4].number(0, 0) > 0
+	// The files say how large a table is; the statistics need a while after it was filled.
+	files := map[string]int64{}
+	for i, r := 0, sets[5]; i < len(r.Rows); i++ {
+		schema, file, _ := strings.Cut(r.text(i, 0), "/")
+		if file, _, _ = strings.Cut(file, "#"); mysqlName(schema) == database {
+			files[mysqlName(file)] += r.number(i, 1)
+		}
+	}
+	for i := range side.tables {
+		side.tables[i].bytes = max(side.tables[i].bytes, files[side.tables[i].name])
+	}
 	return side, nil
 }
 
@@ -178,9 +195,31 @@ func (in myBackInput) wanted(name string) bool {
 	return in.whole() || slices.ContainsFunc(in.tables, func(t lostTable) bool { return t.Name == name })
 }
 
-// myReference is a foreign key in a statement that makes a table, as the server itself writes it: a table
-// in the same database is named without it.
-var myReference = regexp.MustCompile("(?m)^(  CONSTRAINT `(?:[^`]|``)+` FOREIGN KEY \\((?:`(?:[^`]|``)+`(?:, ?)?)+\\) REFERENCES )(`(?:[^`]|``)+`)( \\()")
+// myReference is a foreign key in a statement that makes a table, as the server itself writes it, a line
+// of its own: a table in the same database is named without it.
+var myReference = regexp.MustCompile("(?m)^  (CONSTRAINT `(?:[^`]|``)+` FOREIGN KEY \\((?:`(?:[^`]|``)+`(?:, ?)?)+\\) REFERENCES )((?:`(?:[^`]|``)+`\\.)?)(`(?:[^`]|``)+`)( \\(.*?)(,?)\n")
+
+// withoutKeys takes the foreign keys out of a statement that makes a table, but for those to tables that
+// are made with it. A key to a live table holds as soon as it is there, and would keep the app from
+// deleting rows for as long as the tables are copied. They come back as what ALTER TABLE adds.
+func withoutKeys(create, database string, made func(name string) bool) (without string, keys []string) {
+	last := false
+	without = myReference.ReplaceAllStringFunc(create, func(line string) string {
+		m := myReference.FindStringSubmatch(line)
+		if m[2] == "" {
+			if made(strings.ReplaceAll(strings.Trim(m[3], "`"), "``", "`")) {
+				return line
+			}
+			m[2] = myIdent(database) + "."
+		}
+		keys, last = append(keys, "add "+m[1]+m[2]+m[3]+m[4]), last || m[5] == ""
+		return ""
+	})
+	if last { // the line before has a comma too many
+		without = strings.Replace(without, ",\n)", "\n)", 1)
+	}
+	return without, keys
+}
 
 // decide works out what is made, what is filled and what is left alone, and the SQL for it.
 func (in myBackInput) decide() (tables []BackTable, others []BackObject, step *backStep) {
@@ -250,19 +289,18 @@ func (in myBackInput) decide() (tables []BackTable, others []BackObject, step *b
 
 	db, side := myIdent(in.name), "`"+backBeside+"`"
 	step = &backStep{database: in.name}
-	var made, counts, empty, swap, after []string
+	made := []string{"create table servera_made (name varchar(64) character set utf8mb4 primary key, filled int not null) engine=InnoDB;", "insert into servera_made values (" + myLit(in.name) + ", 0);"}
+	swap := []string{side + ".servera_made to " + side + ".servera_swapped"}
+	var counts, keys, empty, after []string
 	for i, name := range work {
 		step.tables = append(step.tables, name)
-		made = append(made, myReference.ReplaceAllStringFunc(in.there.create[name], func(line string) string {
-			m := myReference.FindStringSubmatch(line)
-			// One that stayed is in the live database, not beside those that are made.
-			if to := strings.ReplaceAll(strings.Trim(m[2], "`"), "``", "`"); !created[to] {
-				return m[1] + db + "." + m[2] + m[3]
-			}
-			return line
-		})+";")
+		create, apart := withoutKeys(in.there.create[name], in.name, func(to string) bool { return created[name] && created[to] })
+		made = append(made, create+";")
 		counts = append(counts, fmt.Sprintf("select %d, count(*) from %s;", i, myIdent(name)))
 		if created[name] {
+			if len(apart) > 0 {
+				keys = append(keys, "alter table "+side+"."+myIdent(name)+" "+strings.Join(apart, ", ")+";")
+			}
 			swap = append(swap, side+"."+myIdent(name)+" to "+db+"."+myIdent(name))
 			if len(in.there.triggers[name]) > 0 {
 				triggers = append(triggers, name)
@@ -271,10 +309,12 @@ func (in myBackInput) decide() (tables []BackTable, others []BackObject, step *b
 	}
 	var fill []string
 	if len(filled) > 0 {
-		var locks []string
+		locks := []string{side + ".servera_swapped write"}
+		var copies []string
 		for _, name := range filled {
 			at, from := db+"."+myIdent(name), side+"."+myIdent(name)
 			locks = append(locks, at+" write, "+from+" read")
+			copies = append(copies, from)
 			empty = append(empty, "select (select x.n from (select 1 as n union all select 2) x where exists (select 1 from "+at+"));")
 			var columns []string
 			for _, c := range in.there.table(name).columns {
@@ -287,15 +327,14 @@ func (in myBackInput) decide() (tables []BackTable, others []BackObject, step *b
 		}
 		// Nobody else reads or writes them until this is committed.
 		fill = slices.Concat([]string{"set session sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO', autocommit = 0;", "lock tables " + strings.Join(locks, ", ") + ";"},
-			empty, fill, []string{"commit;", "unlock tables;"})
+			empty, fill, []string{"update " + side + ".servera_swapped set filled = 1;", "commit;", "unlock tables;"})
+		after = append(after, "drop table "+strings.Join(copies, ", ")+";")
 	}
-	var put []string
+	put := keys
 	if in.gone {
 		put = append(put, in.there.database+";")
 	}
-	if len(swap) > 0 {
-		put = append(put, "rename table "+strings.Join(swap, ", ")+";")
-	}
+	put = append(put, "rename table "+strings.Join(swap, ", ")+";")
 	for _, k := range in.there.keys {
 		if !slices.Contains(work, k.table) || created[k.table] && k.schema == in.name && created[k.to] {
 			continue
@@ -309,6 +348,9 @@ func (in myBackInput) decide() (tables []BackTable, others []BackObject, step *b
 			db+"."+myIdent(k.table)+" a where "+strings.Join(given, " and ")+" and not exists (select 1 from "+myIdent(k.schema)+"."+myIdent(k.to)+" b where "+strings.Join(same, " and ")+"));")
 	}
 	for _, name := range work {
+		if slices.ContainsFunc(in.there.table(name).columns, func(c myBackColumn) bool { return c.float && !c.generated }) {
+			after = append(after, "select "+myLit("servera-note: the FLOAT values of "+name+" are rounded to six digits, as in every dump of MySQL. The copy can have more")+";")
+		}
 		after = append(after, "analyze table "+db+"."+myIdent(name)+";")
 	}
 	join := func(l []string) string { return strings.Join(l, "\n") }
@@ -340,32 +382,25 @@ func unfit(had, has []myBackColumn) string {
 }
 
 // whatIsBackMySQL is whatIsBack for MySQL, where the tables that were made come first, at once, and the
-// rows of those that were filled after them. Somebody may have written to one of these meanwhile, and the
-// numbers of two servers differ: with half the rows of the copy they are the copy's.
-func whatIsBackMySQL(tables []BackTable, there, here tableCensus, cause error) error {
-	find := func(c tableCensus, t BackTable) *censusTable {
-		if db := c.db(censusDB{OID: nameNumber(t.Database), Name: t.Database}); db != nil {
-			if i := slices.IndexFunc(db.Tables, func(o censusTable) bool { return o.Name == t.Name }); i >= 0 {
-				return &db.Tables[i]
-			}
-		}
-		return nil
-	}
+// rows of those that were filled after them. said is what the script wrote down of the database it was at,
+// and those before it are done.
+func whatIsBackMySQL(tables []BackTable, said []string, cause error) error {
 	var back, left []string
 	for _, t := range tables {
-		is, was := find(here, t), find(there, t)
-		filled := t.Action != backFill || is != nil && (is.Rows < 0 || was != nil && is.Rows*2 >= was.Rows)
-		if is != nil && filled {
+		at := func(what string) bool {
+			return slices.Contains(said, what+" "+strings.ToUpper(hex.EncodeToString([]byte(t.Database))))
+		}
+		if t.Action == backDone || at("filled") || t.Action == backCreate && at("swapped") {
 			back = append(back, t.Name)
 		} else {
 			left = append(left, t.Name)
 		}
 	}
 	switch {
-	case len(left) == 0:
-		return nil
 	case len(back) == 0:
 		return fmt.Errorf("%w. Nothing was changed", cause)
+	case len(left) == 0:
+		return nil
 	}
 	return fmt.Errorf("%w. Back are %s, not yet %s: try again for those", cause, strings.Join(back, ", "), strings.Join(left, ", "))
 }

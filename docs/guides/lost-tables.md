@@ -86,7 +86,8 @@ given as "around".
 - tables that came and went between two looks, a minute apart
 - databases of [pull request previews](previews.md), without point-in-time recovery, and MongoDB, Redis and
   Valkey
-- on MySQL and MariaDB: tables that are not InnoDB, and MySQL before 8.0
+- on MySQL and MariaDB: tables that are not InnoDB, and MySQL before 8.0; and with a binary log that is not in
+  `ROW` format, rows that one `DELETE` takes from several tables
 
 For all of these [point-in-time recovery](backups.md#restoring) works as before, with a time you choose. A
 database's first backup is taken in its first minutes; what was dropped before that cannot be opened again.
@@ -117,8 +118,11 @@ The buttons, commands and rules are the same. What differs:
 - After a `DROP DATABASE` its views, procedures, functions and events come back too.
 - The copy can be made for as long as the daily backup from before the loss is kept (14 days unless you changed
   it).
-- If you compress or encrypt the binary log, the time is given as "around", and tables that were emptied but are
-  still there are not noticed.
+- If you compress or encrypt the binary log, the time is given as "around", and tables whose rows were deleted are
+  not noticed.
+- A table that was renamed first and dropped then is opened under the name it had, as it was before the renaming.
+- `FLOAT` values come back with six digits, as from every dump of MySQL. The copy can have more, for rows
+  written since the last daily backup: look there before you delete it if the rest matters to you.
 
 The reasons: [ADR 0107](../adr/0107-undo-for-dropped-tables.md), and
 [ADR 0126](../adr/0126-undo-for-lost-tables-on-mysql.md) for MySQL and MariaDB.

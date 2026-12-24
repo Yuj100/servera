@@ -15,6 +15,20 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **A choice of MongoDB versions.** A new MongoDB runs 9.0, or 8.3, 8.0 or 7.0 if you type it
+  (`mongo({ version: "8.0" })` in config as code). Settings → Version offers the newer releases an
+  existing one can move to. The deploy backs it up first, and you can go back until you press **Finish…**
+  ([guide](docs/guides/databases.md#mongodb-versions)).
+
+### Changed
+
+- **MongoDB's data is checked before another image replaces it.** A deployment whose image cannot open
+  the data is refused and the database keeps running, and one that changes the release series is backed up
+  first, also when a tag such as `mongo:8` moved.
+- **A MongoDB imported from Railway keeps its release series** instead of becoming MongoDB 8.
+
 ### Fixed
 
 - **Messages in the corner close by themselves again.** After a right click on one, or a touch that turned
@@ -31,6 +45,10 @@ How to write an entry:
   backup from before the password was reset, the database then answered to the old one only. Its own
   account stays as it is now, and the other accounts come along
   ([guide](docs/guides/import-from-railway.md#mongodb)).
+
+### Upgrade notes
+
+- New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
 
 ## v0.1.0-rc.50 (2026-12-24)
 

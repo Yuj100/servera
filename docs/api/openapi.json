@@ -9520,9 +9520,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/databases": {
@@ -10749,7 +10760,7 @@
     },
     "/services/{serviceID}/database/update-image": {
       "post": {
-        "description": "Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body.",
+        "description": "Stages a database image change for the next deploy. MySQL, MariaDB and MongoDB require a version in the body.",
         "operationId": "dbUpdateImage",
         "parameters": [
           {
@@ -20374,7 +20385,7 @@
       "DbUpdateImageRequest": {
         "properties": {
           "version": {
-            "description": "The target LTS series for MySQL or MariaDB.",
+            "description": "The target series for MySQL, MariaDB or MongoDB, one of the upgrades its version lists.",
             "type": "string"
           }
         },
@@ -24984,11 +24995,21 @@
       },
       "MongoVersionInfo": {
         "properties": {
+          "compatibility": {
+            "description": "The release whose format the data is in (featureCompatibilityVersion): older than the server's until its upgrade is finished.",
+            "type": "string"
+          },
           "image": {
             "type": "string"
           },
           "support": {
             "$ref": "#/components/schemas/Support"
+          },
+          "upgrades": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "version": {
             "type": "string"
@@ -24996,7 +25017,9 @@
         },
         "required": [
           "version",
-          "image"
+          "image",
+          "compatibility",
+          "upgrades"
         ],
         "type": "object"
       },

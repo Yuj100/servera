@@ -678,6 +678,11 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data, err = a.runtime.MySQLProbe(ctx, p)
 		}
+	case protocol.RequestMongoProbe:
+		var p protocol.MongoProbeRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = a.runtime.MongoProbe(ctx, p)
+		}
 	case protocol.RequestImportDB:
 		var p protocol.ImportDBRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {

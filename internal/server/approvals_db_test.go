@@ -281,6 +281,7 @@ func TestAskingRoutesHold(t *testing.T) {
 		"POST /services/{serviceID}/database/rows":      {{db + "/database/rows" + env, `{"table":"public.users","changes":[{"op":"delete","key":{"id":"1"}}]}`, "change the data of"}},
 		"POST /services/{serviceID}/database/key":       {{db + "/database/key" + env, `{}`, "change the data of"}},
 		"POST /services/{serviceID}/database/documents": {{db + "/database/documents" + env, `{}`, "change the data of"}},
+		"POST /services/{serviceID}/database/actions":   {{db + "/database/actions" + env, `{"action":"finish-upgrade"}`, "change the data of"}},
 		"POST /services/{serviceID}/database/extensions": {
 			{db + "/database/extensions" + env, `{"name":"pg_trgm","install":false}`, "change the data of"}},
 		"POST /services/{serviceID}/database/rebuild/rollback": {{db + "/database/rebuild/rollback" + env, "", "take postgres in shop / production back to before its upgrade"}},

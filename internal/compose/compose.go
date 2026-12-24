@@ -977,6 +977,86 @@ func namesHost(k, v, name string) bool {
 		hostKey.MatchString(k) && strings.HasPrefix(v, name)
 }
 
+// What follows a name that is not a host: the rest of a URL's scheme (redis://, mysql+pymysql://,
+// jdbc:mysql:loadbalance://), or that of a key (api=http://api:8000, "api": in JSON, or PHP's
+// mysql:host=mysql).
+var schemeRest, keyRest = regexp.MustCompile(`^(\+[A-Za-z0-9.+-]+)?(:[A-Za-z][A-Za-z0-9.+-]*)*://`), regexp.MustCompile(`^(=|"\s*:|:[A-Za-z_]+=)`)
+
+// What follows a name that is one: its port, or parameters right after it (db:1433;user=sa for SQL
+// Server, redis:6379,password=x in .NET).
+var portRest, paramsRest = regexp.MustCompile(`^:\d`), regexp.MustCompile(`^(:\d+)?[;,][A-Za-z ]+=`)
+
+const (
+	blanks   = " \t\r\n\"'"   // end a URL
+	loginEnd = "/?#" + blanks // end the part of a URL that holds the login and the host
+)
+
+// renameHost puts slug where re finds a service's name as a host in v. The name can also be the URL's
+// scheme (redis://redis:6379), its user or password, its path (the database) or a parameter that
+// holds no host (?user=postgres): those stay. It reads v once, as an imported file can hold a long one.
+func renameHost(re *regexp.Regexp, v, slug string) string {
+	var out strings.Builder
+	// Of the part of v read so far: does it have parameters, and since the last scheme, is the login
+	// over, and was there a comma?
+	var params, scheme, over, comma bool
+	read, last := 0, 0
+	next := map[string]int{} // where one of these characters comes next
+	find := func(chars string, from int) int {
+		if at, ok := next[chars]; !ok || at < from {
+			next[chars] = len(v)
+			if i := strings.IndexAny(v[from:], chars); i >= 0 {
+				next[chars] = from + i
+			}
+		}
+		return next[chars]
+	}
+	for from := 0; ; {
+		m := re.FindStringSubmatchIndex(v[from:])
+		if m == nil {
+			return out.String() + v[last:]
+		}
+		start, end := from+m[3], from+m[4]
+		from = end // what ends this name may begin the next one: postgres@postgres
+		for ; read < start; read++ {
+			switch c := v[read]; {
+			case strings.HasPrefix(v[read:], "://"):
+				scheme, over, comma = true, false, false
+				read += len("://") - 1
+			case c == ',':
+				comma = true
+			case c == '@' || strings.IndexByte(loginEnd, c) >= 0:
+				over = true
+				params = params || c == '?'
+			case c == ';':
+				params = true
+			}
+		}
+		rest := v[end:min(end+100, len(v))]
+		isKey := keyRest.MatchString(rest) || schemeRest.MatchString(rest)
+		path := strings.HasSuffix(v[:start], "/") && (!strings.HasSuffix(v[:start], "//") || strings.HasSuffix(v[:start], "///"))
+		// user:password@host, after a scheme or alone (mysql:pw@tcp(…)). A list has an @ too:
+		// 1@a:9093,2@b:9093. After a scheme, a comma is taken for a part of the password.
+		at := find("@", end)
+		login := !over && at < find(loginEnd, end) && !paramsRest.MatchString(rest) && (scheme || !comma && find(",", end) > at)
+		if isKey || path || login || params && otherParam(v[:start]) && !portRest.MatchString(rest) {
+			continue
+		}
+		out.WriteString(v[last:start] + slug)
+		last = end
+	}
+}
+
+// otherParam says whether before ends with a URL parameter whose value is no host: ?user=, or
+// ;user= in SQL Server's.
+func otherParam(before string) bool {
+	before, ok := strings.CutSuffix(before, "=")
+	if !ok {
+		return false
+	}
+	i := strings.LastIndexAny(before, "?&;="+blanks)
+	return i >= 0 && strings.IndexByte("?&;", before[i]) >= 0 && !hostKey.MatchString(before[i+1:])
+}
+
 // renameHosts follows a service whose slug is not its Compose name (my_app is my-app on Servera)
 // in the other services' variables.
 func renameHosts(plan *Plan) {
@@ -994,7 +1074,7 @@ func renameHosts(plan *Plan) {
 				if !namesHost(k, v, target.Name) {
 					continue
 				}
-				nv := re.ReplaceAllString(v, "${1}"+target.Slug+"${2}")
+				nv := renameHost(re, v, target.Slug)
 				if nv != v {
 					sv.Variables[k] = nv
 					sv.Rewrites = append(sv.Rewrites, Rewrite{Variable: k, From: v, To: nv, Why: target.Name + " is named " + target.Slug + " on Servera"})

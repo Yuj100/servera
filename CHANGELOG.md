@@ -51,6 +51,12 @@ How to write an entry:
   backup from before the password was reset, the database then answered to the old one only. Its own
   account stays as it is now, and the other accounts come along
   ([guide](docs/guides/import-from-railway.md#mongodb)).
+- **Connection URLs stay right when a template's database gets another name.** In a project that has a
+  `postgres` or `redis` already, the template's own is called `postgres-2` or `redis-2`. That name also
+  went into other parts of the apps' URLs, such as `postgres-2://`, so Miniflux, Outline, Twenty and
+  others could not connect. Only the host changes now, for imported Compose files too. Services you
+  have already keep their variables: correct the URL there, or add the template again. For Redis the
+  password was left out too: `redis://default:${{redis-2.REDIS_PASSWORD}}@redis-2:6379`.
 
 ### Upgrade notes
 

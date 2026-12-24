@@ -56,8 +56,9 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
   ○ from every earlier 1.x once 1.0 is out
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
   on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
-  database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); ○ the deeper run of the
-  protocol's model (`TakeoverDeep.cfg`) to its end, on a machine large enough
+  database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); the protocol's
+  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again on the code
+  that takes over on slow links
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -403,7 +404,8 @@ Adding servers should mean a lost server does not take the apps down, not only m
   faults only the simulation had met (`scripts/takeover-faults-test.sh`, passed 2026-12-24, three times
   in a row): a frozen database server (it does not act as the primary when it wakes), a link cut one
   way, a lossy and slow link; it found the register unusable from about 400 ms for a round trip and
-  commits held by a standby that crawls, both fixed; ○ the deeper model check, then out of beta
+  commits held by a standby that crawls, both fixed; ✅ the deeper model check; ○ 12 hours under load on
+  the code with both fixes, then out of beta
 - ○ **Step 2b: highly available MySQL/MariaDB and MongoDB**, after Postgres leaves beta, each with
   its own ADR. MySQL and MariaDB: a semi-synchronous replica that never falls back to asynchronous
   on its own, the fallback decided through the takeover register as Postgres's is. MongoDB: a replica

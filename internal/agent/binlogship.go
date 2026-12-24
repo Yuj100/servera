@@ -107,10 +107,17 @@ func (r *Runtime) ShipBinlogs(ctx context.Context, backupDir string, req protoco
 	return res, nil
 }
 
+// removeBinlogCopy makes room for a copy: one left by a run that never reported it is made again, and so is
+// one that an agent which was killed left half written.
+func removeBinlogCopy(backupDir, location string) {
+	target := filepath.Join(backupDir, filepath.Clean("/"+location))
+	_ = os.Remove(target)
+	_ = os.Remove(target + ".partial")
+}
+
 func (r *Runtime) shipBinlog(ctx context.Context, backupDir string, req protocol.BinlogShipRequest, dir, name string) (*protocol.BinlogFile, error) {
 	location := path.Join(req.ArchiveDir, name)
-	// A copy left by a run that never reported it is made again.
-	_ = os.Remove(filepath.Join(backupDir, filepath.Clean("/"+location)))
+	removeBinlogCopy(backupDir, location)
 	wr, err := writeBackupFile(backupDir, location, func(w io.Writer) error {
 		var stderr strings.Builder
 		code, err := r.execIn(ctx, req.Container, []string{"cat", path.Join(dir, name)}, nil, w, &stderr)

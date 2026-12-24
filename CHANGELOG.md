@@ -35,6 +35,8 @@ How to write an entry:
   were refused for as long as it was fetched.
 - Restoring a MySQL or MariaDB database to a moment could fail with "file exists" when it began in the second in
   which the minute's copy of the binary log was made. The two wait for each other now.
+- A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
+  point-in-time recovery stopped there. The file is copied again now.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 

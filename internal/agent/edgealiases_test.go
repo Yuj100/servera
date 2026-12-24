@@ -16,10 +16,11 @@ import (
 )
 
 // The edge answers to the names it is told to in every environment network, and to no others once they
-// are gone: a bucket's name leads out when the installation is published (ADR 0113).
+// are gone: a bucket's name leads out when the installation is published (ADR 0113). Its address stays.
 func TestEdgeNamesInNetworks(t *testing.T) {
 	const s3 = "s3.k7f3q.servera.run"
 	joined := map[string][]string{} // the edge's names by network
+	addrs, taken := map[string]string{"env-1": "10.129.1.7", "env-2": "10.129.2.7"}, ""
 	var log []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -27,14 +28,17 @@ func TestEdgeNamesInNetworks(t *testing.T) {
 		if r.Method == http.MethodGet {
 			nets := map[string]any{}
 			for n, names := range joined {
-				nets[n] = map[string]any{"Aliases": append([]string{"0123456789ab"}, names...)}
+				nets[n] = map[string]any{"Aliases": append([]string{"0123456789ab"}, names...), "IPAddress": addrs[n]}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"Id": "e", "Name": "/" + edgeContainer, "NetworkSettings": map[string]any{"Networks": nets}})
 			return
 		}
 		var in struct {
 			Container      string
-			EndpointConfig struct{ Aliases []string }
+			EndpointConfig struct {
+				Aliases    []string
+				IPAMConfig *struct{ IPv4Address string }
+			}
 		}
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &in)
@@ -44,7 +48,16 @@ func TestEdgeNamesInNetworks(t *testing.T) {
 			_, _ = io.WriteString(w, `{"message":"endpoint with name servera-edge already exists in network"}`)
 			return
 		}
+		if at := in.EndpointConfig.IPAMConfig; action == "connect" && at != nil {
+			if at.IPv4Address == taken {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, `{"message":"Address already in use"}`)
+				return
+			}
+			network += "@" + at.IPv4Address
+		}
 		log = append(log, action+" "+network)
+		network, _, _ = strings.Cut(network, "@")
 		if action == "connect" {
 			joined[network] = in.EndpointConfig.Aliases
 		} else {
@@ -63,14 +76,15 @@ func TestEdgeNamesInNetworks(t *testing.T) {
 		when string
 		want []string
 		log  string
+		gone string // an address that somebody else has by then
 	}{
-		{"private", []string{s3}, "connect env-1 connect env-2"},
-		{"private still", []string{s3}, ""},
-		{"published", nil, "disconnect env-1 connect env-1 disconnect env-2 connect env-2"},
-		{"published still", nil, ""},
-		{"private again", []string{s3}, "disconnect env-1 connect env-1 disconnect env-2 connect env-2"},
+		{"private", []string{s3}, "connect env-1 connect env-2", ""},
+		{"private still", []string{s3}, "", ""},
+		{"published", nil, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2@10.129.2.7", ""},
+		{"published still", nil, "", ""},
+		{"private again", []string{s3}, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2", "10.129.2.7"},
 	} {
-		log = nil
+		log, taken = nil, step.gone
 		if err := r.joinSystem(t.Context(), protocol.DesiredState{Networks: nets, EdgeAliases: step.want}, []string{edgeContainer}); err != nil {
 			t.Errorf("%s: %v", step.when, err)
 		}

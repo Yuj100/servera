@@ -80,6 +80,9 @@ The last 100 runs are kept per service and environment. A run that Servera was r
 marked failed, as its end was never heard. The job itself goes on, and what comes due before it has ended is
 skipped.
 
+A schedule that matches no date, such as `0 0 30 2 *` (30 February), never runs: a way to switch a job off
+and keep it. **Run Now** still works.
+
 A failed run sends the **Cron run failed** alert (`cron.failed`) to the notification channels and
 webhooks that receive failed deployments ([alerts](alerts.md)).
 

@@ -57,7 +57,8 @@ Thank you!
   that matches no date, such as `0 0 30 2 *` (30 February), ran every minute. It never runs now, so it
   works as a way to switch a job off. Its runs show no next run, and its backups do not count as late.
 - A Redis that comes from a Compose file, Railway or Dokploy no longer gets an older version than it was:
-  `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12.
+  `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12. An image of a PostgreSQL
+  extension that does not name the server's version is no longer taken for that version of PostgreSQL.
 - A service whose data is moving to another server, or is still being restored, could be started without it
   by a redeploy, a rollback, a deploy of one commit, `servera up`, a push or a new database password. All of
   them wait for the data now, as Deploy did, and a move does not begin while a deployment is under way. A
@@ -82,7 +83,7 @@ Thank you!
   every account now, also on installations made without it. An account connected from another workspace is given
   to that one.
 - Builds failed until somebody started `servera-buildkit` when Docker could not start it as the server came up,
-  which happens in the Ubuntu of WSL2. The next build starts it now. Reported by @Yuj100.
+  which happens in the Ubuntu of WSL2. The next build starts it now.
 - When an update brings a new edge, its image is there before the old one stops. Up to now public requests
   were refused for as long as it was fetched.
 - **The installer says at the start when port 8080 is taken.** A first server needs that port on the server
@@ -91,6 +92,10 @@ Thank you!
   of Docker Desktop can have it, it says so.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
+
+Made with @omersrnone (the switch from Dokploy, buckets inside the private network, schedules, and most of
+the reports), @Yuj100 (port 8080, `servera.ts` on Windows, the builder in WSL2) and @merttopuz (Open Notebook).
+Thank you!
 
 ### Upgrade notes
 

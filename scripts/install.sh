@@ -466,13 +466,15 @@ fi
 
 # The control plane is published at 127.0.0.1:8080 of a first server, however that is reached: also
 # with --private and --tunnel. A server that joins has no control plane.
-if [ "$UPGRADE" -eq 0 ] && [ -z "$JOIN_URL" ]; then
+# One whose control plane never started has an .env already, and the port is still not its own.
+if [ -z "$JOIN_URL" ] && { [ "$UPGRADE" -eq 0 ] ||
+  [[ $(docker inspect -f '{{.State.StartedAt}}' servera-server 2>/dev/null || true) = 0001-* ]]; }; then
   # Only a listener that takes 127.0.0.1 too is in the way: not one on another address of this server.
-  # ss names the interface a listener is bound to after a %, and an IPv4 address on an IPv6 socket
-  # (as Java listens) as [::ffff:127.0.0.1].
+  # ss names the interface a listener is bound to after a %, an IPv4 address on an IPv6 socket (as Java
+  # listens) as [::ffff:127.0.0.1], and one for all addresses of both kinds as *; [::] takes IPv6 only.
   taken=$(ss -ltnpH "sport = :8080" | awk '{
     addr = $4; sub(/:8080$/, "", addr); sub(/%.*$/, "", addr)
-    if (addr == "127.0.0.1" || addr == "0.0.0.0" || addr == "*" || addr == "[::]" || addr == "[::ffff:127.0.0.1]") print
+    if (addr == "127.0.0.1" || addr == "0.0.0.0" || addr == "*" || addr == "[::ffff:127.0.0.1]") print
   }')
   if [ -n "$taken" ]; then
     holder=$(sed -nE 's/.*users:\(\("([^"]+)",pid=([0-9]+).*/\1 (process \2)/p' <<<"$taken")

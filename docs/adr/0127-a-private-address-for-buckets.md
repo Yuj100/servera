@@ -19,7 +19,8 @@ Databases have had a private address from the start.
 1. **One name for all buckets, on the edge:** `s3.storage.servera.internal`. The edge is a member of every
    environment's network already and gets the name there (`EdgeAliases`), as it gets a private
    installation's storage host. The bucket is in the path, and the key decides what a request may do, as at
-   the public address. A service's name has no dots, so none can take this one.
+   the public address. A service's name has no dots, so none can take this one, and no service may have it,
+   or a wildcard over it, as a domain: where the edge serves plain HTTP, that would get every app's requests.
 2. **`PRIVATE_ENDPOINT` is `http://s3.storage.servera.internal`**, the same in every installation. `ENDPOINT`
    stays the public address: many apps sign the links that visitors open with it, and a signature covers the
    host. For that reason templates and Compose files keep `ENDPOINT`.
@@ -41,8 +42,10 @@ Databases have had a private address from the start.
 
 - **Once, at the update,** the edge leaves each environment's network and joins it again, because Docker keeps
   the names a container joined with. Requests that are under way between the edge and that environment's
-  services can break, for about as long as the two calls take. Later buckets, new or renamed, change nothing
-  at the edge.
+  services can break, for about as long as the two calls take. It keeps its address, for apps that hold on to
+  the one they looked up. Later buckets, new or renamed, change nothing at the edge.
+- **When an installation is published or made private again,** the same happens once more: the public
+  storage host is among the edge's names only while the installation is private (ADR 0113).
 - **When the edge restarts or is replaced,** requests to the buckets fail until it is back, as they do at the
   public address. S3 clients try again.
 - Databases and the services' own private addresses are not touched.

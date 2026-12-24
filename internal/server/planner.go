@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -862,8 +863,13 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	if s.storageEnabled() && s.hub.hasFeature(nodeID, protocol.FeatureStorageName) {
 		up := s.cfg.StorageGatewayUpstream
 		if !isHome {
-			if up = ""; self.MeshIndex != nil {
-				up = s.homeDoor(ctx)
+			up = ""
+			// A plan without the name takes the edge out of every network once: not for a question that failed.
+			switch here, err := s.homeNode(ctx); {
+			case err == nil && self.MeshIndex != nil:
+				up = homeDoorAddr(here)
+			case err != nil && !errors.Is(err, ErrNotFound):
+				return ds, err
 			}
 		}
 		if up != "" {

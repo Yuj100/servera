@@ -102,10 +102,10 @@ KEY=$(head -c 32 /dev/zero | base64)
 CODE=$(printf '1 %s 2 192.0.2.10:51820 1 %s - srvnode_test' "$KEY" "$KEY" | base64 | tr -d '\n')
 
 let_through "a free port" - "${FIRST[@]}"
-for at in 127.0.0.1 0.0.0.0 :: ":: v6only" ::ffff:127.0.0.1 127.0.0.1%lo 0.0.0.0%eth0; do
+for at in 127.0.0.1 0.0.0.0 :: ::ffff:127.0.0.1 127.0.0.1%lo 0.0.0.0%eth0; do
   stopped "in the way: $at" "in use by python3 (process " "$at" "${FIRST[@]}"
 done
-for at in "$OWN" 127.0.0.2 ::1; do
+for at in "$OWN" 127.0.0.2 ::1 ":: v6only"; do
   let_through "not in the way: $at" "$at" "${FIRST[@]}"
 done
 
@@ -119,7 +119,9 @@ let_through "nor one that joins with a code" 0.0.0.0 --join-code "$CODE"
 
 docker exec "$NAME" sh -c 'mkdir -p /opt/servera && echo SERVERA_PANEL_DOMAIN=servera.localhost >/opt/servera/.env'
 let_through "run again, the port is Servera's own" 127.0.0.1 "${FIRST[@]}"
-docker exec "$NAME" sh -c 'rm -r /opt/servera'
+docker exec "$NAME" sh -c 'printf "#!/bin/sh\necho 0001-01-01T00:00:00Z\n" >bin/docker && chmod +x bin/docker'
+stopped "run again after the control plane could not start" "in use by python3 (process " 127.0.0.1 "${FIRST[@]}"
+docker exec "$NAME" sh -c 'rm -r /opt/servera bin/docker'
 
 KERNEL=6.6.114.1-microsoft-standard-WSL2
 out=$(run 0.0.0.0 "${FIRST[@]}")

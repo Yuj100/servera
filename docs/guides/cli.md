@@ -71,7 +71,8 @@ An [agent](agents.md) that runs `servera login` gives the token its own name: "C
 
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,
 see [API tokens](api-tokens.md)) and either run
-`servera login https://… --token srv_…` or set environment variables, which override the config file:
+`servera login https://… --token srv_…` or set environment variables, which override the saved sign-in for
+that run and are never written to the config file:
 
 ```bash
 export SERVERA_URL=https://servera.example.com
@@ -79,7 +80,7 @@ export SERVERA_TOKEN=srv_...
 ```
 
 `servera whoami` shows who you are (and the token's scope); `servera logout` revokes and removes the
-stored token.
+stored token, never the one in `SERVERA_TOKEN`.
 `SERVERA_CONFIG` points the CLI at another config file.
 
 ## Link a directory

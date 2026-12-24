@@ -55,6 +55,7 @@ func loginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cfg.saved = cfg.signIn
 			if err := cfg.Save(); err != nil {
 				return err
 			}
@@ -205,9 +206,13 @@ func logoutCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		cl, err := NewClient(cfg)
+		inShell := ""
+		if os.Getenv("SERVERA_TOKEN") != "" {
+			inShell = "\nSERVERA_TOKEN is set in this shell: remove it there."
+		}
+		cl, err := NewClient(&Config{signIn: cfg.saved})
 		if err != nil {
-			fmt.Println("You are not signed in.")
+			fmt.Println("You are not signed in." + inShell)
 			return nil
 		}
 		said := "Signed out. The token still works, as you asked; revoke it with `servera token revoke` or in the dashboard."
@@ -220,14 +225,11 @@ func logoutCmd() *cobra.Command {
 				said = fmt.Sprintf("Signed out here. The token could not be revoked (%v): revoke it in the dashboard, under Settings → You → Agents and Tokens.", err)
 			}
 		}
-		if os.Getenv("SERVERA_TOKEN") != "" {
-			said += "\nSERVERA_TOKEN is set in this shell: remove it there."
-		}
-		cfg.Token = ""
+		cfg.saved.Token = ""
 		if err := cfg.Save(); err != nil {
 			return err
 		}
-		fmt.Println(said)
+		fmt.Println(said + inShell)
 		return nil
 	}}
 	c.Flags().BoolVar(&keep, "keep-token", false, "Only forget the token locally")

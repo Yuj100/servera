@@ -23,6 +23,10 @@ How to write an entry:
   ([guide](docs/guides/databases.md#mongodb-versions)).
 - **A menu for each project.** A right-click on a project's card, or a finger held on it, opens the project, here
   or in a new tab, adds it to the favorites or goes to its settings, and its owner can delete it.
+- **See what uses a server.** A server's page lists what takes its CPU, memory or disk, whichever you choose
+  above the list, each with its share of the server. Beside your services it now has every other container
+  there, Servera's own too, and for the disk also images, the build cache and what containers wrote outside
+  their volumes ([guide](docs/guides/servers.md#what-uses-a-server)).
 
 ### Changed
 

@@ -25722,6 +25722,10 @@
             "format": "double",
             "type": "number"
           },
+          "diskBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -25737,7 +25741,8 @@
           "name",
           "state",
           "cpuPercent",
-          "memoryBytes"
+          "memoryBytes",
+          "diskBytes"
         ],
         "type": "object"
       },
@@ -25760,6 +25765,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/NodeDisk"
           },
           "emptying": {
             "$ref": "#/components/schemas/NodeEmptying"
@@ -25798,6 +25806,33 @@
           "deleted",
           "onlyBackups",
           "reported"
+        ],
+        "type": "object"
+      },
+      "NodeDisk": {
+        "properties": {
+          "buildCache": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "images": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherVolumes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "system": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "images",
+          "buildCache",
+          "system",
+          "otherVolumes"
         ],
         "type": "object"
       },
@@ -25951,6 +25986,10 @@
             "format": "double",
             "type": "number"
           },
+          "diskBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "environmentId": {
             "format": "uuid",
             "type": "string"
@@ -26033,6 +26072,7 @@
           "state",
           "cpuPercent",
           "memoryBytes",
+          "diskBytes",
           "restarts",
           "startedAt"
         ],

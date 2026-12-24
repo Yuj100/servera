@@ -1271,12 +1271,9 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 		c    container.Summary
 	}
 	items := make([]item, 0, len(existing))
-	alive := make(map[string]bool, len(existing))
 	for name, c := range existing {
 		items = append(items, item{name: name, c: c})
-		alive[c.ID] = true
 	}
-	pruneCPUSamples(alive)
 
 	out := make([]protocol.WorkloadStatus, len(items))
 	sem := make(chan struct{}, statusConcurrency)

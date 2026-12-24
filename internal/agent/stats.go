@@ -3,12 +3,15 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 type cpuSample struct{ total, system uint64 }
@@ -77,11 +80,40 @@ func pruneCPUSamples(alive map[string]bool) {
 	}
 }
 
+// OtherContainers returns what the running containers that are no workload use: Servera's own, its jobs,
+// and what somebody else runs on the server.
+func (r *Runtime) OtherContainers(ctx context.Context) []protocol.OtherContainer {
+	res, err := r.docker.ContainerList(ctx, client.ContainerListOptions{})
+	if err != nil {
+		return nil
+	}
+	alive := make(map[string]bool, len(res.Items))
+	for _, c := range res.Items {
+		alive[c.ID] = true
+	}
+	pruneCPUSamples(alive)
+	list := slices.DeleteFunc(res.Items, func(c container.Summary) bool { return c.Labels[LabelKind] == "workload" || len(c.Names) == 0 })
+	out := make([]protocol.OtherContainer, len(list))
+	sem := make(chan struct{}, statusConcurrency)
+	var wg sync.WaitGroup
+	for i, c := range list {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			u := r.usage(ctx, c.ID)
+			out[i] = protocol.OtherContainer{Name: strings.TrimPrefix(c.Names[0], "/"), State: string(c.State), CPUPercent: u.cpu, MemoryBytes: u.mem}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
 // Volume sizes are measured every few minutes (walking a volume's files is not free) and
 // reported with every status.
 var (
 	volumeMu    sync.Mutex
 	volumeSizes = map[string]int64{}
+	diskUse     *protocol.DiskUse
 )
 
 func (r *Runtime) measureVolumes(ctx context.Context) {
@@ -98,6 +130,53 @@ func (r *Runtime) measureVolumes(ctx context.Context) {
 	volumeMu.Lock()
 	volumeSizes = sizes
 	volumeMu.Unlock()
+
+	// Asked for on its own: the volumes are known also where Docker cannot say the rest.
+	rest, err := r.docker.DiskUsage(ctx, client.DiskUsageOptions{Images: true, Containers: true, BuildCache: true, Verbose: true})
+	if err != nil {
+		return
+	}
+	rest.Volumes = du.Volumes
+	use := sortDiskUse(rest)
+	volumeMu.Lock()
+	diskUse = use
+	volumeMu.Unlock()
+}
+
+// sortDiskUse says what takes the disk beside the volumes of services.
+func sortDiskUse(du client.DiskUsageResult) *protocol.DiskUse {
+	use := &protocol.DiskUse{Images: du.Images.TotalSize, Containers: map[string]int64{}}
+	for _, b := range du.BuildCache.Items {
+		if !b.Shared { // what an image has too is counted there
+			use.BuildCache += b.Size
+		}
+	}
+	for _, v := range du.Volumes.Items {
+		if v.UsageData == nil || v.UsageData.Size < 0 || strings.HasPrefix(v.Name, "servera-vol-") {
+			continue
+		}
+		switch project := v.Labels["com.docker.compose.project"]; {
+		case project == "servera" && v.Labels["com.docker.compose.volume"] == "servera-buildkit":
+			use.BuildCache += v.UsageData.Size
+		case project == "servera" || strings.HasPrefix(v.Name, "servera"):
+			use.System += v.UsageData.Size
+		default:
+			use.OtherVolumes += v.UsageData.Size
+		}
+	}
+	for _, c := range du.Containers.Items {
+		if len(c.Names) > 0 && c.SizeRw > 0 {
+			use.Containers[strings.TrimPrefix(c.Names[0], "/")] = c.SizeRw
+		}
+	}
+	return use
+}
+
+// DiskUse returns what was measured last beside the volumes; nil until it was.
+func (r *Runtime) DiskUse() *protocol.DiskUse {
+	volumeMu.Lock()
+	defer volumeMu.Unlock()
+	return diskUse // replaced as a whole, never changed
 }
 
 // VolumeSizes returns the last measured size of each Servera volume on this node.
@@ -111,7 +190,7 @@ func (r *Runtime) VolumeSizes() map[string]int64 {
 	return out
 }
 
-// RunVolumeMeter measures volume sizes now and every five minutes until ctx ends.
+// RunVolumeMeter measures what takes the disk now and every five minutes until ctx ends.
 func (r *Runtime) RunVolumeMeter(ctx context.Context) {
 	for {
 		r.measureVolumes(ctx)

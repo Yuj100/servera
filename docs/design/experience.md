@@ -315,7 +315,9 @@ list. A meter is neutral until something is wrong with what it measures; then it
 colour of that problem, amber or red. A busy processor is no problem, and stays grey.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
-runs on it with the memory each takes, the largest first. Its system, versions, private address and
+uses its CPU, memory or disk, the largest first, each with its share of the server: services, the other
+containers, and for the disk volumes, images and the build cache. What has no name of its own is one row at
+the end. Its system, versions, private address and
 disks are under **Details** in its menu, with what can be done with it. One that is offline has no meters: nobody can read them.
 A build server says so where others are simply online, and lists what it is building before what runs on it.
 What has to do with build servers shows in a service's settings and in Search only once there is one.

@@ -7412,6 +7412,8 @@ export interface components {
         NodeContainer: {
             /** Format: double */
             cpuPercent: number;
+            /** Format: int64 */
+            diskBytes: number;
             memoryBytes: number;
             name: string;
             state: string;
@@ -7420,12 +7422,23 @@ export interface components {
             building: components["schemas"]["NodeBuild"][];
             buildsFor: string[];
             deleted: string[];
+            disk?: components["schemas"]["NodeDisk"];
             emptying?: components["schemas"]["NodeEmptying"];
             onlyBackups: number;
             others: components["schemas"]["NodeContainer"][];
             reported: boolean;
             services: components["schemas"]["NodeService"][];
             volumes: components["schemas"]["NodeVolume"][];
+        };
+        NodeDisk: {
+            /** Format: int64 */
+            buildCache: number;
+            /** Format: int64 */
+            images: number;
+            /** Format: int64 */
+            otherVolumes: number;
+            /** Format: int64 */
+            system: number;
         };
         NodeEmptying: {
             detail?: string;
@@ -7469,6 +7482,8 @@ export interface components {
             containers: number;
             /** Format: double */
             cpuPercent: number;
+            /** Format: int64 */
+            diskBytes: number;
             /** Format: uuid */
             environmentId: string;
             environmentName: string;

@@ -159,6 +159,9 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		return nil, fmt.Errorf("connect to buildkit: %w", err)
 	}
 	defer bkc.Close()
+	if err := b.wakeBuildKit(ctx, func(ctx context.Context) error { _, err := bkc.Info(ctx); return err }, logf); err != nil {
+		return nil, err
+	}
 
 	platform := platforms.Normalize(platforms.DefaultSpec())
 	platform.OS = "linux"

@@ -10,12 +10,14 @@ import { api, errorMessage } from '@/lib/api'
 import { noIdentity } from '@/lib/identity'
 import { meQuery } from '@/lib/queries'
 import { Identity } from '../Identity'
+import { aboutNewEmail } from './newEmail'
 
 /**
  * Another address to sign in with, for the password. With an email server it changes once the code
  * mailed to it is entered; `fixed` says why it cannot change at all.
  */
 export function EmailDialog({ open, fixed, onClose, onChanged }: { open: boolean; fixed?: string; onClose: () => void; onChanged: () => void }) {
+  const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState('')
   const changed = () => {
     onClose()
@@ -33,7 +35,11 @@ export function EmailDialog({ open, fixed, onClose, onChanged }: { open: boolean
           </DialogFooter>
         ) : (
           <DialogStep step={sentTo ? 'code' : 'email'}>
-            {sentTo ? <CodeForm onClose={onClose} onChanged={changed} /> : <EmailForm onClose={onClose} onSent={setSentTo} onChanged={changed} />}
+            {sentTo ? (
+              <CodeForm onBack={() => setSentTo('')} onChanged={changed} />
+            ) : (
+              <EmailForm email={email} onEmail={setEmail} onClose={onClose} onSent={setSentTo} onChanged={changed} />
+            )}
           </DialogStep>
         )}
       </DialogContent>
@@ -41,9 +47,20 @@ export function EmailDialog({ open, fixed, onClose, onChanged }: { open: boolean
   )
 }
 
-function EmailForm({ onClose, onSent, onChanged }: { onClose: () => void; onSent: (email: string) => void; onChanged: () => void }) {
+function EmailForm({
+  email,
+  onEmail,
+  onClose,
+  onSent,
+  onChanged,
+}: {
+  email: string
+  onEmail: (email: string) => void
+  onClose: () => void
+  onSent: (email: string) => void
+  onChanged: () => void
+}) {
   const now = useQuery(meQuery).data?.user.email
-  const [email, setEmail] = useState('')
   const [identity, setIdentity] = useState(noIdentity)
   const next = email.trim()
   const change = useMutation({
@@ -51,9 +68,11 @@ function EmailForm({ onClose, onSent, onChanged }: { onClose: () => void; onSent
     // The form shows a failure itself.
     meta: { silent: true },
     onSuccess: (r) => (r.codeSent ? onSent(next) : onChanged()),
+    // The code may be spent, and none works twice.
+    onError: () => setIdentity((v) => ({ ...v, code: '' })),
   })
   const why = change.error ? errorMessage(change.error) : ''
-  const about = /address/.test(why)
+  const about = aboutNewEmail(why)
   return (
     <Form className="flex flex-col gap-5" onSend={() => change.mutate()}>
       <Field label="New email" htmlFor="email-next" error={about && why} wants={(!next && 'Enter the new address') || (next === now && 'This is the address you have')}>
@@ -64,7 +83,7 @@ function EmailForm({ onClose, onSent, onChanged }: { onClose: () => void; onSent
           aria-invalid={about || undefined}
           value={email}
           onChange={(e) => {
-            setEmail(e.target.value)
+            onEmail(e.target.value)
             if (change.isError) change.reset()
           }}
         />
@@ -87,7 +106,7 @@ function EmailForm({ onClose, onSent, onChanged }: { onClose: () => void; onSent
   )
 }
 
-function CodeForm({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+function CodeForm({ onBack, onChanged }: { onBack: () => void; onChanged: () => void }) {
   const [code, setCode] = useState('')
   const confirm = useMutation({
     mutationFn: () => api.confirmEmail({ code }),
@@ -112,7 +131,7 @@ function CodeForm({ onClose, onChanged }: { onClose: () => void; onChanged: () =
         />
       </Field>
       <DialogFooter>
-        <DialogCancel onClick={onClose} />
+        <Button onClick={onBack}>Back</Button>
         <Button type="submit" variant="primary" loading={confirm.isPending}>
           Change
         </Button>

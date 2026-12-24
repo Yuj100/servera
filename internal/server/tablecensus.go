@@ -18,10 +18,10 @@ import (
 	"github.com/servera-build/servera/internal/protocol"
 )
 
-// The table census (ADR 0107): once a minute each running Postgres database that can be recovered to
+// The table census (ADR 0107): once a minute each running database that can be recovered to
 // a point in time is asked which tables it has. It reads the catalog and the statistics, never a
 // table, so it waits for nothing and nothing waits for it. What two rounds in a row miss is a loss
-// (tablelosses.go).
+// (tablelosses.go). This file asks Postgres; tablecensus_mysql.go asks MySQL and MariaDB.
 
 const (
 	censusAtOnce   = 8                  // databases asked at a time
@@ -161,6 +161,9 @@ echo '@@end'`
 // takeCensus asks a running database. An error means that nothing is known, never that something is
 // missing.
 func (s *Server) takeCensus(ctx context.Context, t *dbTarget) (tableCensus, error) {
+	if t.engine == "mysql" {
+		return s.takeMySQLCensus(ctx, t, nil)
+	}
 	ctx, cancel := context.WithTimeout(ctx, censusTimeout)
 	defer cancel()
 	res := &protocol.ExecCaptureResult{}

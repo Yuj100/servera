@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -261,10 +262,68 @@ func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRec
 	return r
 }
 
-// mysqlPointInTimeRestore creates a new database whose data is the source's as it was at target.
-// The source is never modified.
-func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
-	target, err := pastMoment(target, time.Now())
+// mysqlBase is the dump a recovery to a moment starts from, and where in the log it stands.
+func (s *Server) mysqlBase(ctx context.Context, svc, env uuid.UUID, target time.Time) (id uuid.UUID, file string, pos int64, err error) {
+	err = s.store.db.QueryRow(ctx, `SELECT id, binlog_file, binlog_pos FROM backups WHERE service_id=$1 AND environment_id=$2
+		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND coalesce(finished_at, created_at) <= $3 ORDER BY created_at DESC LIMIT 1`,
+		svc, env, target).Scan(&id, &file, &pos)
+	return id, file, pos, err
+}
+
+// binlogCopy is a copied file of the log.
+type binlogCopy struct {
+	name, loc, sha, key, status string
+	node                        *uuid.UUID
+	last                        *time.Time
+}
+
+// binlogCopies are the copied files from a number on, in order. One that is missing between them is an
+// error: what is after it cannot be reached.
+func (s *Server) binlogCopies(ctx context.Context, svc, env uuid.UUID, from int64) ([]binlogCopy, error) {
+	rows, err := s.store.db.Query(ctx, `SELECT name, location, sha256, offsite_key, offsite_status, node_id, last_at FROM binlog_files
+		WHERE service_id=$1 AND environment_id=$2 AND split_part(name, '.', 2)::bigint >= $3 ORDER BY split_part(name, '.', 2)::bigint`, svc, env, from)
+	if err != nil {
+		return nil, err
+	}
+	files, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (f binlogCopy, err error) {
+		err = r.Scan(&f.name, &f.loc, &f.sha, &f.key, &f.status, &f.node, &f.last)
+		return f, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := 1; i < len(files); i++ {
+		if binlogNumber(files[i].name) != binlogNumber(files[i-1].name)+1 {
+			return nil, validationError{fmt.Errorf("a binary log file is missing after %s: the time cannot be reached", files[i-1].name)}
+		}
+	}
+	return files, nil
+}
+
+// binlogRefs tell a server where to read the files: its own, or the copies elsewhere.
+func (s *Server) binlogRefs(ctx context.Context, files []binlogCopy, node uuid.UUID) (refs []protocol.BinlogRef, err error) {
+	target, _ := s.backupTarget(ctx)
+	identity, _, _ := s.backupIdentity(ctx)
+	for _, f := range files {
+		r := protocol.BinlogRef{Name: f.name, Location: f.loc, SHA256: f.sha}
+		if target != nil && f.key != "" && f.status == "uploaded" {
+			r.Offsite = &protocol.OffsiteRef{Target: *target, Key: f.key, Identity: identity}
+		}
+		if f.node == nil || *f.node != node {
+			r.Location = ""
+			if r.Offsite == nil {
+				return nil, fmt.Errorf("%s is on another server, and no copy of it is kept elsewhere", f.name)
+			}
+		}
+		refs = append(refs, r)
+	}
+	return refs, nil
+}
+
+// mysqlPointInTimeRestore creates a new database whose data is the source's as it was at the target,
+// or right before a position in its log. The source is never modified.
+func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, to recoverTo) (Service, error) {
+	target, err := pastMoment(to.target, time.Now())
 	if err != nil {
 		return Service{}, err
 	}
@@ -282,45 +341,29 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 			return Service{}, fmt.Errorf("copy the newest binary log: %w", err)
 		}
 	}
-	var baseID uuid.UUID
-	var baseFile string
-	var basePos int64
-	if err := s.store.db.QueryRow(ctx, `SELECT id, binlog_file, binlog_pos FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND coalesce(finished_at, created_at) <= $3 ORDER BY created_at DESC LIMIT 1`,
-		src.ID, envID, target).Scan(&baseID, &baseFile, &basePos); err != nil {
+	baseID, baseFile, basePos, err := s.mysqlBase(ctx, src.ID, envID, target)
+	if err != nil {
 		return Service{}, validationError{errors.New("no backup to start from was made before that moment: choose a later one")}
 	}
 	base, err := s.store.GetBackup(ctx, baseID)
 	if err != nil {
 		return Service{}, err
 	}
-	type file struct {
-		name, loc, sha, key, status string
-		node                        *uuid.UUID
-		last                        *time.Time
-	}
-	rows, err := s.store.db.Query(ctx, `SELECT name, location, sha256, offsite_key, offsite_status, node_id, last_at FROM binlog_files
-		WHERE service_id=$1 AND environment_id=$2 ORDER BY split_part(name, '.', 2)::bigint`, src.ID, envID)
+	files, err := s.binlogCopies(ctx, src.ID, envID, binlogNumber(baseFile))
 	if err != nil {
 		return Service{}, err
 	}
-	var files []file
-	for rows.Next() {
-		var f file
-		if rows.Scan(&f.name, &f.loc, &f.sha, &f.key, &f.status, &f.node, &f.last) == nil && binlogNumber(f.name) >= binlogNumber(baseFile) {
-			files = append(files, f)
-		}
-	}
-	rows.Close()
 	if len(files) == 0 || files[0].name != baseFile {
 		return Service{}, validationError{fmt.Errorf("the binary log from the backup's position (%s) was not copied: it may have been removed from the database before it could be", baseFile)}
 	}
-	for i := 1; i < len(files); i++ {
-		if binlogNumber(files[i].name) != binlogNumber(files[i-1].name)+1 {
-			return Service{}, validationError{fmt.Errorf("a binary log file is missing after %s: the time cannot be reached", files[i-1].name)}
+	stopFile, stopPos := "", int64(0)
+	if lsn, ok := parseLSN(to.lsn); ok { // told as searchBinlog does
+		last := slices.IndexFunc(files, func(f binlogCopy) bool { return binlogNumber(f.name) == int64(lsn>>32) })
+		if last < 0 {
+			return Service{}, validationError{errors.New("the part of the binary log it has to be read up to was not copied")}
 		}
-	}
-	if last := files[len(files)-1].last; !running && last != nil && target.After(last.Add(time.Minute)) {
+		files, stopFile, stopPos = files[:last+1], files[last].name, int64(lsn&0xFFFFFFFF)
+	} else if last := files[len(files)-1].last; !running && last != nil && target.After(last.Add(time.Minute)) {
 		return Service{}, validationError{fmt.Errorf("the copied binary log reaches %s (UTC): choose a time before it", last.UTC().Format("2006-01-02 15:04:05"))}
 	}
 
@@ -338,12 +381,17 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if err != nil {
 		return Service{}, err
 	}
-	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
+	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(to.name, src, target), Kind: "database", Template: src.Template,
 		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID, RestoringTo: &target, RestoringIn: &envID})
 	if err != nil {
 		return Service{}, err
 	}
 	s.announceService(ctx)
+	if to.made != nil {
+		if err := to.made(nsv); err != nil {
+			return nsv, err
+		}
+	}
 	values := map[string]string{}
 	var sealed []string // a sealed credential stays sealed on the copy (ADR 0051)
 	for _, v := range vars {
@@ -361,7 +409,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if running {
 		_ = s.store.SetInstanceNode(ctx, nsv.ID, envID, *srcDep.NodeID)
 	}
-	dep, err := s.enqueueDeployment(ctx, nsv.ID, envID, "restore", by)
+	dep, err := s.enqueueDeployment(ctx, nsv.ID, envID, "restore", to.by)
 	if err != nil {
 		return nsv, err
 	}
@@ -377,30 +425,17 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if err != nil {
 		return nsv, err
 	}
-	identity, _, _ := s.backupIdentity(ctx)
-	ref := func(key, status string) *protocol.OffsiteRef {
-		if offTarget == nil || key == "" || status != "uploaded" {
-			return nil
-		}
-		return &protocol.OffsiteRef{Target: *offTarget, Key: key, Identity: identity}
+	refs, err := s.binlogRefs(ctx, files, *active.NodeID)
+	if err != nil {
+		return nsv, err
 	}
 	req := protocol.BinlogReplayRequest{
-		Container: workloadName(nsv.Slug, active.ID, 0), MariaDB: src.Template == "mariadb", StartPos: basePos, Target: target.Unix(),
+		Container: workloadName(nsv.Slug, active.ID, 0), MariaDB: src.Template == "mariadb", StartPos: basePos, Target: target.Unix(), StopFile: stopFile, StopPos: stopPos, Files: refs,
 		Base: protocol.RestoreRequest{BackupID: base.ID.String(), Engine: "mysql", Container: workloadName(nsv.Slug, active.ID, 0), Env: env,
 			Location: base.Location, SHA256: base.SHA256, Offsite: s.offsiteRef(ctx, base)},
 	}
 	if base.NodeID != nil && *base.NodeID != *active.NodeID {
 		req.Base.Location = "" // that file is on another server
-	}
-	for _, f := range files {
-		r := protocol.BinlogRef{Name: f.name, Location: f.loc, SHA256: f.sha, Offsite: ref(f.key, f.status)}
-		if f.node == nil || *f.node != *active.NodeID {
-			r.Location = ""
-			if r.Offsite == nil {
-				return nsv, fmt.Errorf("%s is on another server, and no copy of it is kept elsewhere", f.name)
-			}
-		}
-		req.Files = append(req.Files, r)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 3*time.Hour)
 	defer cancel()

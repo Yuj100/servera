@@ -343,8 +343,8 @@ func (s *Server) censusAnswered(t *dbTarget, err error) {
 	censusBlind.Store(t.dep.ID, b)
 }
 
-// watchedDatabases are the running Postgres databases that archive their log: without it nothing could
-// be opened again. A standby shows what its database shows, and a pull request's preview is made to be
+// watchedDatabases are the running databases whose log is kept: without it nothing could be opened
+// again. A standby shows what its database shows, and a pull request's preview is made to be
 // thrown away.
 func (s *Server) watchedDatabases(ctx context.Context) ([]*dbTarget, error) {
 	deps, err := s.store.DeploymentsByStatus(ctx, string(StatusActive))
@@ -359,20 +359,34 @@ func (s *Server) watchedDatabases(ctx context.Context) ([]*dbTarget, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows, err = s.store.db.Query(ctx, `SELECT service_id::text || environment_id::text FROM binlog_shipping WHERE enabled`)
+	if err != nil {
+		return nil, err
+	}
+	shipped, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
 	var out []*dbTarget
 	for _, d := range deps {
-		if d.NodeID == nil || !s.hub.Online(*d.NodeID) || !strings.Contains(d.Config.Deploy.StartCommand, "archive_mode=on") || slices.Contains(previews, d.EnvironmentID) {
+		archives, ships := strings.Contains(d.Config.Deploy.StartCommand, "archive_mode=on"), slices.Contains(shipped, d.ServiceID.String()+d.EnvironmentID.String())
+		if d.NodeID == nil || !s.hub.Online(*d.NodeID) || !archives && !ships || slices.Contains(previews, d.EnvironmentID) {
 			continue
 		}
 		sv, err := s.store.GetService(ctx, d.ServiceID)
-		if err != nil || engineOf(sv.Template) != "postgres" || sv.StandbyOf != nil {
+		if err != nil || sv.StandbyOf != nil {
+			continue
+		}
+		engine := engineOf(sv.Template)
+		// MySQL runs while a restore reads the log into it, with every DROP that is in there.
+		if engine == "postgres" && !archives || engine == "mysql" && (!ships || sv.RestoringTo != nil) || engine != "postgres" && engine != "mysql" {
 			continue
 		}
 		env, err := s.store.GetEnvironment(ctx, d.EnvironmentID)
 		if err != nil {
 			continue
 		}
-		out = append(out, &dbTarget{sv: sv, env: env, dep: d, engine: "postgres"})
+		out = append(out, &dbTarget{sv: sv, env: env, dep: d, engine: engine})
 	}
 	return out, nil
 }
@@ -392,7 +406,12 @@ func (s *Server) censusRound(ctx context.Context, t *dbTarget) error {
 	if err != nil || held {
 		return err
 	}
-	now, err := s.takeCensus(ctx, t)
+	var now tableCensus
+	if t.engine == "mysql" && good != nil && !been {
+		now, err = s.takeMySQLCensus(ctx, t, &good.list)
+	} else {
+		now, err = s.takeCensus(ctx, t)
+	}
 	if err != nil {
 		return err
 	}
@@ -464,7 +483,18 @@ type newLoss struct {
 // judgeLosses looks up in the log when the tables went. What went at different times is a loss each: only
 // so can every table be opened as it was right before it went.
 func (s *Server) judgeLosses(ctx context.Context, t *dbTarget, was tableCensus, v *verdict) ([]newLoss, error) {
-	found, err := s.searchWAL(ctx, t, was, *v.keep, v.lost)
+	var found walFindings
+	var err error
+	if t.engine == "mysql" {
+		v.lost = slices.DeleteFunc(v.lost, v.keep.moved)
+		for i := range v.lost {
+			// A truncated table has a new number, and so has one that took its place: the log knows which.
+			v.lost[i].Unsure = v.lost[i].Emptied
+		}
+		found, err = s.searchBinlog(ctx, t, was, v.lost)
+	} else {
+		found, err = s.searchWAL(ctx, t, was, *v.keep, v.lost)
+	}
 	if err != nil {
 		s.log.Warn("lost tables: the exact time is not known", "service", t.sv.Name, "err", err)
 	}
@@ -882,7 +912,7 @@ type listLossesRequest struct {
 
 var lossRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/losses", Access: accessViewer,
-		Description: "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107).",
+		Description: "Tables that disappeared from the project's Postgres, MySQL and MariaDB databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107).",
 		Request:     listLossesRequest{}, Response: []DataLoss{}, Handler: (*Server).listLosses},
 	{Method: http.MethodGet, Path: "/losses/{lossID}", Access: accessSignedIn,
 		Request: lossParams{}, Response: DataLoss{}, Handler: (*Server).getLoss},
@@ -893,7 +923,7 @@ var lossRoutes = []route{
 		Description: "What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready.",
 		Request:     lossParams{}, Response: BackPlan{}, Handler: (*Server).planBringBack},
 	{Method: http.MethodPost, Path: "/losses/{lossID}/bring-back", Access: accessSignedIn, NoAsk: onlyAdds, // no row that is there changes
-		Description: "Copies the tables from the copy into the live database. A table that has rows there is never touched; everything else happens in one transaction per database, counted before it commits. Runs in the background: read bringBack.state. Takes the admin role.",
+		Description: "Copies the tables from the copy into the live database. A table that has rows there is never touched. On Postgres everything else happens in one transaction per database, counted before it commits; on MySQL and MariaDB the tables are made and counted beside the database and take their place at once, and those that are there and empty are filled after them. Runs in the background: read bringBack.state. Takes the admin role.",
 		Request:     lossParams{}, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).bringBackLoss},
 	{Method: http.MethodPost, Path: "/losses/{lossID}/dismiss", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the Activity Log. Takes the member role; it refuses every API token.",

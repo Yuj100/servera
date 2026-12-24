@@ -19,6 +19,11 @@ How to write an entry:
 
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
 
+### Changed
+
+- **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
+  wakes all at once, so its database keeps 7 connections open instead of 17.
+
 ## v0.1.0-rc.53 (2026-12-24)
 
 ### Security

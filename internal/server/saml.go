@@ -82,7 +82,7 @@ func (s *Server) samlStart(w http.ResponseWriter, r *http.Request, p SignInProvi
 		s.ssoFail(w, r, "Signing in failed. Try again.")
 		return
 	}
-	c := &http.Cookie{Name: samlStateCookie, Value: ssoBinding(state), Path: "/api/v1/auth/saml", HttpOnly: true, MaxAge: 600,
+	c := &http.Cookie{Name: hostCookie(r, samlStateCookie), Value: ssoBinding(state), Path: "/", HttpOnly: true, MaxAge: 600,
 		Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}
 	if isHTTPS(r) {
 		c.SameSite = http.SameSiteNoneMode
@@ -110,8 +110,8 @@ func (s *Server) samlACS(w http.ResponseWriter, r *http.Request) {
 	}
 	state := r.PostForm.Get("RelayState")
 	fl, ok := signIns.take(state)
-	c, cerr := r.Cookie(samlStateCookie)
-	http.SetCookie(w, &http.Cookie{Name: samlStateCookie, Path: "/api/v1/auth/saml", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r)})
+	c, cerr := r.Cookie(hostCookie(r, samlStateCookie))
+	http.SetCookie(w, &http.Cookie{Name: hostCookie(r, samlStateCookie), Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r)})
 	if !ok || cerr != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(ssoBinding(state))) != 1 || fl.samlRequest == "" {
 		// IdP-initiated sign-ins land here too: they cannot be bound to a browser (ADR 0073).
 		s.ssoFail(w, r, "The sign-in link expired or was opened in another browser. Start again here.")

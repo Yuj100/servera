@@ -15,7 +15,8 @@ remove people, its own two-step rules. Developers expect "Sign in with GitHub".
    encrypted secret); the sign-in page shows a button for each. The authorization code flow with
    PKCE and a nonce; the identity token's signature, issuer, audience and expiry are checked by
    go-oidc against the provider's published keys. The trip is bound to the browser that started it
-   (a cookie with a hash of its state), so nobody can sign someone into an account of theirs.
+   (a cookie with a hash of its state, `__Host-` over HTTPS), so nobody can sign someone into an account
+   of theirs.
 2. **GitHub through the installation's GitHub App**, which already has a client: new apps get the
    callback URL. **Email addresses: read** is added on GitHub by hand, as Servera's steps say: an
    app's manifest cannot ask for an account's permission (GitHub refuses it whole, which kept new

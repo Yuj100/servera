@@ -413,7 +413,7 @@ func (s *Server) ssoStart(w http.ResponseWriter, r *http.Request) {
 	fl := ssoFlow{provider: p.ID, verifier: oauth2.GenerateVerifier(), nonce: hex.EncodeToString(randomBytes(16)),
 		redirect: localRedirect(r.URL.Query().Get("redirect")), at: time.Now()}
 	state := signIns.start(fl)
-	http.SetCookie(w, &http.Cookie{Name: ssoStateCookie, Value: ssoBinding(state), Path: "/api/v1/auth/sso", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: hostCookie(r, ssoStateCookie), Value: ssoBinding(state), Path: "/", HttpOnly: true,
 		Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode, MaxAge: 600})
 	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(fl.verifier)}
 	if p.Kind == "oidc" {
@@ -453,8 +453,8 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state := q.Get("state")
 	fl, ok := signIns.take(state)
-	c, cerr := r.Cookie(ssoStateCookie)
-	http.SetCookie(w, &http.Cookie{Name: ssoStateCookie, Path: "/api/v1/auth/sso", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r)})
+	c, cerr := r.Cookie(hostCookie(r, ssoStateCookie))
+	http.SetCookie(w, &http.Cookie{Name: hostCookie(r, ssoStateCookie), Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r)})
 	if !ok || cerr != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(ssoBinding(state))) != 1 {
 		s.ssoFail(w, r, "The sign-in link expired or was opened in another browser. Start again here.")
 		return

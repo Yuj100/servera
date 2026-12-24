@@ -441,9 +441,14 @@
     "autoDeploy": true,
     "ports": [
       {
-        "publishedPort": 9000,
-        "targetPort": 9000,
+        "publishedPort": 2223,
+        "targetPort": 22,
         "protocol": "tcp"
+      },
+      {
+        "publishedPort": 5353,
+        "targetPort": 53,
+        "protocol": "udp"
       }
     ],
     "redirects": [],
@@ -630,7 +635,7 @@
     "sourceType": "raw",
     "composeType": "docker-compose",
     "env": "DB_PASSWORD=stats-secret\nLEVEL=${{environment.LOG_LEVEL}}",
-    "composeFile": "services:\n  umami:\n    image: ghcr.io/umami-software/umami:3\n    command: [\"node\", \"server.js\"]\n    entrypoint: [\"sh\", \"-c\"]\n    environment:\n      DATABASE_URL: postgresql://umami:${DB_PASSWORD}@postgres:5432/umami\n      LOG_LEVEL: ${LEVEL}\n      STACK: ${APP_NAME}\n      UNSET: \"${NOWHERE}\"\n    volumes:\n      - umami-files:/files\n  postgres:\n    image: postgres:17-alpine\n    environment:\n      POSTGRES_USER: umami\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n      POSTGRES_DB: umami\n    volumes:\n      - umami-db:/var/lib/postgresql/data\nvolumes:\n  umami-files:\n  umami-db:\n"
+    "composeFile": "services:\n  umami:\n    image: ghcr.io/umami-software/umami:3\n    ports: [\"3000:3000\", \"2525:25\", \"9090:9090\"]\n    command: [\"node\", \"server.js\"]\n    entrypoint: [\"sh\", \"-c\"]\n    environment:\n      DATABASE_URL: postgresql://umami:${DB_PASSWORD}@postgres:5432/umami\n      LOG_LEVEL: ${LEVEL}\n      STACK: ${APP_NAME}\n      UNSET: \"${NOWHERE}\"\n    volumes:\n      - umami-files:/files\n  postgres:\n    image: postgres:17-alpine\n    environment:\n      POSTGRES_USER: umami\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n      POSTGRES_DB: umami\n    volumes:\n      - umami-db:/var/lib/postgresql/data\nvolumes:\n  umami-files:\n  umami-db:\n"
   },
   "compose.one?composeId=compose-git": {
     "description": null,

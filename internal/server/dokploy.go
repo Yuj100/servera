@@ -218,6 +218,8 @@ type dkService struct {
 	Security      []struct{} `json:"security"`
 	Ports         []struct {
 		Published dkNumber `json:"publishedPort"`
+		Target    dkNumber `json:"targetPort"`
+		Protocol  string   `json:"protocol"`
 	} `json:"ports"`
 	GitLab *struct {
 		URL string `json:"gitlabUrl"`
@@ -563,7 +565,7 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 		sp.warn("Runs as one server, not as a replica set")
 	}
 	if d.ExternalPort > 0 {
-		sp.warn(fmt.Sprintf("Port %d is not public here: create a TCP proxy if something outside needs it", int(d.ExternalPort)))
+		p.public(&sp, int(d.ExternalPort), tpl.Port)
 	}
 	if len(d.Backups) > 0 {
 		sp.warn("Its backups on Dokploy stay there: here it is backed up every day")
@@ -612,7 +614,11 @@ func (p *dkPlanner) application(id string, d dkService, envName string, env map[
 		sp.warn("It is no longer behind Dokploy's user name and password: anyone with the address can open it")
 	}
 	for _, port := range d.Ports {
-		sp.warn(fmt.Sprintf("Port %d is not public here: create a TCP proxy if something outside needs it", int(port.Published)))
+		if port.Protocol == "udp" {
+			sp.warn(fmt.Sprintf("Port %d is not public here: it is UDP, and Servera forwards TCP only", int(port.Published)))
+			continue
+		}
+		p.public(&sp, int(port.Published), int(port.Target))
 	}
 	return sp
 }
@@ -747,6 +753,22 @@ func (p *dkPlanner) buildVars(sp *ImportServicePlan, d dkService, env map[string
 	}
 }
 
+// public gives a port that Dokploy published a TCP proxy, unless a domain leads to it. Its number is one
+// of Servera's own, so what connects from outside has to change.
+func (p *dkPlanner) public(sp *ImportServicePlan, published, target int) {
+	if target < 1 || target > 65535 || target == sp.DomainPort || slices.Contains(sp.TCPProxyPorts, target) {
+		return
+	}
+	sp.TCPProxyPorts = append(sp.TCPProxyPorts, target)
+	if p.s.tunnelEnabled() || p.s.private() {
+		return // the import says that it cannot be public
+	}
+	sp.warn(fmt.Sprintf("Port %d gets a new public address here, shown in its settings: update what connects from outside", published))
+	if key, value := publicURLVariable(sp.Template); key != "" && sp.vars[key] == "" {
+		sp.vars[key] = value
+	}
+}
+
 // domains takes over the domains of whole hosts. The names Dokploy gave out lead to its own server, so
 // the service gets one of Servera's for them.
 func (sp *ImportServicePlan) domains(all []dkDomain) {
@@ -833,12 +855,15 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 			sp.warn("It is built from a folder on Dokploy's server: connect a repository after the import")
 		}
 		for _, n := range cs.NotCarried {
-			sp.warn(n.What + ": " + n.Why)
-		}
-		if len(cs.Published) > 0 {
-			sp.warn("Its published ports are not public here: add a domain or a TCP proxy if something outside needs it")
+			// A published port gets its TCP proxy below.
+			if !slices.ContainsFunc(cs.Published, func(port int) bool { return n.What == fmt.Sprintf("port %d", port) }) {
+				sp.warn(n.What + ": " + n.Why)
+			}
 		}
 		sp.domains(slices.DeleteFunc(slices.Clone(d.Domains), func(dom dkDomain) bool { return dom.ServiceName != cs.Name }))
+		for _, port := range cs.Published {
+			p.public(&sp, port, port)
+		}
 		out = append(out, sp)
 	}
 	return out, notes

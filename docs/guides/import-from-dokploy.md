@@ -56,6 +56,7 @@ which is the better choice when an app must not start on an empty database.
 | PostgreSQL, MySQL, MariaDB, MongoDB, Redis | A [managed database](databases.md) with the same user, password and database name, empty |
 | Compose file written in Dokploy | Its services, as with a [Compose file](compose.md) |
 | Domain | A custom domain, or a generated one for `*.sslip.io` |
+| Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
 | Volume, bind mount | A [volume](volumes.md) at the same path, empty |
 | Replicas, CPU and memory limits, command | The same |
 
@@ -81,7 +82,7 @@ What comes over names each of these on the service it belongs to:
 - libSQL databases
 - domains for a path, redirects, and names and passwords in front of an app: **the app is open to anyone with
   its address**, so look at these before you deploy
-- published ports and Swarm settings
+- published UDP ports and Swarm settings
 
 ## Over the API
 

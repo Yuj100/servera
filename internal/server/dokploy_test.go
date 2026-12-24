@@ -127,8 +127,12 @@ func TestDokployPlan(t *testing.T) {
 		!slices.Equal(api.Config.Networking.Aliases, []string{"shop-api-q7w8e9"}) {
 		t.Errorf("api: %+v", api.Config)
 	}
-	for _, part := range []string{"acme-bot", "Port 9000", "Swarm"} {
+	for _, part := range []string{"acme-bot", "Port 2223 gets", "Port 5353 is not public", "Swarm"} {
 		warns("api", part)
+	}
+	if !slices.Equal(api.TCPProxyPorts, []int{22}) || !slices.Equal(all["postgres"].TCPProxyPorts, []int{5432}) || len(all["orders"].TCPProxyPorts) > 0 ||
+		!slices.Equal(all["umami"].TCPProxyPorts, []int{25, 9090}) || strings.Contains(strings.Join(all["umami"].Warnings, " "), "one port per service") {
+		t.Errorf("public: %v, %v, %v, umami says %q", api.TCPProxyPorts, all["postgres"].TCPProxyPorts, all["umami"].TCPProxyPorts, all["umami"].Warnings)
 	}
 	if d := all["docs"].Config; d.Source.Repo != "https://gitlab.example.test/acme/team/docs.git" || d.Source.AutoDeploy || d.Build != (model.BuildConfig{Builder: model.BuilderStatic, StaticDir: "dist", SPAFallback: true}) {
 		t.Errorf("docs: %+v", d)
@@ -332,6 +336,11 @@ func TestImportDokploy(t *testing.T) {
 	}
 	if env, warnings, err = srv.ResolvedEnv(ctx, res.Project.ID, res.Environments[0].ID, bySlug["umami"].ID, nil); err != nil || len(warnings) > 0 || !strings.Contains(env["DATABASE_URL"], "umami:stats-secret@postgres-production:5432/umami") {
 		t.Errorf("umami starts with %v (%v, %v)", env, warnings, err)
+	}
+
+	proxies, err := store.EnvironmentTCPProxies(ctx, res.Environments[0].ID)
+	if err != nil || len(proxies) != 4 {
+		t.Errorf("TCP proxies: %+v %v", proxies, err)
 	}
 
 	move := "/projects/" + res.Project.ID.String() + "/migration"

@@ -51,8 +51,8 @@ exit 0
 
 // upgrade runs upgrade.sh on a stand-in for an installation of v1 whose database is PostgreSQL pg.
 // Servera says it runs healthy. agentEnv is a variable its agent has. It returns what was changed, in
-// order, what was said, and the .env.
-func upgrade(t *testing.T, pg, healthy, service, agentEnv string) (did []string, said, env string, err error) {
+// order, what was said, and the .env, which has the given lines besides the images.
+func upgrade(t *testing.T, pg, healthy, service, agentEnv string, lines ...string) (did []string, said, env string, err error) {
 	t.Helper()
 	dir := t.TempDir()
 	write := func(name, content string, mode os.FileMode) {
@@ -63,9 +63,13 @@ func upgrade(t *testing.T, pg, healthy, service, agentEnv string) (did []string,
 	write("docker", standInDocker, 0o755)
 	write("curl", "#!/bin/sh\necho '{\"version\":\""+healthy+"\"}'\n", 0o755)
 	write("compose.yaml", "", 0o644)
-	write(".env", "SERVERA_SERVER_IMAGE=x-server:v1\nSERVERA_AGENT_IMAGE=x-agent:v1\n", 0o600)
+	write(".env", strings.Join(append(lines, "SERVERA_SERVER_IMAGE=x-server:v1", "SERVERA_AGENT_IMAGE=x-agent:v1", ""), "\n"), 0o600)
+	server, agent := "x-server:v2", "x-agent:v2"
+	if len(lines) > 0 {
+		server, agent = "registry.example:5000/o/servera-server:v2", "registry.example:5000/o/servera-agent:v2"
+	}
 	cmd := exec.Command("bash", "upgrade.sh", "--dir", dir, "--backup-dir", filepath.Join(dir, "backups"), "--no-pull", "--keep-stack",
-		"--timeout", "1", "--server-image", "x-server:v2", "--agent-image", "x-agent:v2")
+		"--timeout", "1", "--server-image", server, "--agent-image", agent)
 	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "STATE="+dir, "PG="+pg, "SERVICE="+service, "AGENT_ENV="+agentEnv, "SERVERA_UPGRADE_LOCKED=1")
 	out, err := cmd.CombinedOutput()
 	b, _ := os.ReadFile(filepath.Join(dir, "did"))
@@ -130,5 +134,43 @@ func TestUpgradeNamesAServiceCalledLikeServera(t *testing.T) {
 	guide, err := os.ReadFile("../docs/guides/upgrading.md")
 	if err != nil || !strings.Contains(string(guide), "# A service with one of Servera's names") {
 		t.Errorf("the guide has no such part: %v", err)
+	}
+}
+
+// An installation built from source that moves to a published version finds the images of new databases
+// and functions, and the edge, where that version is: nothing builds them on its servers any more. One
+// that goes back looks for them on its servers again.
+func TestUpgradeFromSourceToTheRegistry(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("no bash")
+	}
+	built := []string{"SERVERA_POSTGRES_IMAGE='servera/postgres:<major>-<version>'", "SERVERA_FUNCTION_IMAGE='servera/function-<runtime>:<version>'", "SERVERA_EDGE_IMAGE=servera/edge:2.11.9-4"}
+	_, said, env, err := upgrade(t, "18", "v2", "", "SERVERA_UPGRADE_REGISTRY=", built...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	for _, want := range []string{"SERVERA_POSTGRES_IMAGE='registry.example:5000/o/servera-postgres:<major>-<version>'\n", "SERVERA_FUNCTION_IMAGE='registry.example:5000/o/servera-function-<runtime>:<version>'\n"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("no %q in\n%s", want, env)
+		}
+	}
+	if strings.Contains(env, "SERVERA_EDGE_IMAGE") {
+		t.Errorf("the edge is still the one built here:\n%s", env)
+	}
+
+	_, said, env, err = upgrade(t, "18", "v1", "", "SERVERA_UPGRADE_REGISTRY=", built...)
+	if err == nil || !strings.Contains(said, "rolled back to x-server:v1") {
+		t.Errorf("a version that does not become healthy: %v\n%s", err, said)
+	}
+	for _, want := range built {
+		if !strings.Contains(env, want+"\n") {
+			t.Errorf("went back without %q:\n%s", want, env)
+		}
+	}
+
+	// Somebody's own images stay theirs.
+	own := "SERVERA_POSTGRES_IMAGE=registry.example/team/postgres:<major>"
+	if _, said, env, err = upgrade(t, "18", "v2", "", "SERVERA_UPGRADE_REGISTRY=", own); err != nil || !strings.Contains(env, own+"\n") {
+		t.Errorf("%v\n%s\n%s", err, said, env)
 	}
 }

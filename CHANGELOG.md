@@ -20,13 +20,26 @@ How to write an entry:
 - **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
   command for its server. It stops the apps there and sends the databases and the files of the volumes here
   over HTTPS; Servera then points the domains here, and **Move Back…** undoes it. If it fails, the apps start
-  again there as they were, by the command itself where Servera cannot reach Dokploy, and what you did not import is named, as it goes on running there
-  ([guide](docs/guides/import-from-dokploy.md#switch)).
+  again there as they were, by the command itself where Servera cannot reach Dokploy. What you did not import
+  is named, as it goes on running there ([guide](docs/guides/import-from-dokploy.md#switch)).
+- **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
+  SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
+  providers you choose. It asks for a generated password from the first minute.
 
 ### Changed
 
 - The switch from Dokploy brings the data itself, so copying it before is a choice now: **⋯ → Copy the Data
   First…** on the map, to try the project here ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+
+### Fixed
+
+- An installation built from source that moved to a published version could make no new databases or
+  functions: it went on looking for their images on its own servers. They come from the registry now, the
+  edge too, and going back to the version before brings the old settings back.
+- When an update brings a new edge, its image is there before the old one stops. Up to now public requests
+  were refused for as long as it was fetched.
+- **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
+  local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 
 ### Upgrade notes
 

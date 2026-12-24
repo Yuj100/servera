@@ -71,6 +71,16 @@ export default defineConfig(({ environment }) => {
 	}
 }
 
+// The file is imported by its name beside the entry, never by its whole path: one on Windows begins
+// with a drive letter (C:\), which reads as the name of a package, and those are refused.
+func TestServeraTSEntryImportsALocalFile(t *testing.T) {
+	path := writeTS(t, map[string]string{"servera.ts": ""})
+	entry := serveraTSEntry(path)
+	if !strings.HasPrefix(entry, `import config from "./servera.ts";`) {
+		t.Errorf("the entry of %s does not import ./servera.ts:\n%s", path, entry)
+	}
+}
+
 func TestEvalServeraTSErrors(t *testing.T) {
 	cases := map[string]string{
 		"unknown option": `import { defineConfig, service } from "servera/config";

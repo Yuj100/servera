@@ -89,6 +89,9 @@ export function duration(ms: number): string {
 
 const two = (a: number, one: string, b: number, other: string) => (b ? `${a} ${one} ${b} ${other}` : `${a} ${one}`)
 
+/** "api, web and worker". */
+export const listed = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
 /** A clock that runs while something is under way: "0:42", "12:05", "1:02:05". */
 export function stopwatch(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))

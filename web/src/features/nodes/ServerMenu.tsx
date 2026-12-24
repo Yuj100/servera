@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Ban, BrushCleaning, CircleArrowUp, CircleCheck, Ellipsis, House, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
+import { Ban, BrushCleaning, Hammer, CircleArrowUp, CircleCheck, Ellipsis, House, Info, Plus, SquareTerminal, Trash2, Truck } from 'lucide-react'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -15,7 +15,7 @@ import { withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { ClusterNode, DrainResult, NodeContents, NodeSummary, NodeVolume } from '@/lib/types'
 import { JoinDialog } from './AddServerDialog'
-import { lostWith } from './contents'
+import { buildsLost, lostWith } from './contents'
 import { DetailsDialog } from './DetailsDialog'
 import { EmptyDialog } from './Emptying'
 import { useNodeNames } from './useHome'
@@ -61,9 +61,11 @@ export function ServerMenu({
   const join = useDialog()
   const refresh = () => void qc.invalidateQueries({ queryKey: keys.nodes })
   const takes = useMutation({
-    mutationFn: (schedulable: boolean) => api.updateNode(n.id, { schedulable }),
+    mutationFn: (change: { schedulable: boolean } | { buildServer: boolean }) => api.updateNode(n.id, change),
     onSuccess: refresh,
   })
+  const stop = useDialog()
+  const lost = buildsLost(n, servers, contents)
   const joining = n.status === 'pending'
   return (
     <>
@@ -87,12 +89,24 @@ export function ServerMenu({
                   Update…
                 </MenuItem>
               )}
-              {(several || !n.schedulable) && (
+              {n.buildServer ? (
                 <>
                   <MenuSeparator />
-                  <MenuItem icon={n.schedulable ? <Ban /> : <CircleCheck />} disabled={takes.isPending} onSelect={() => takes.mutate(!n.schedulable)}>
+                  <MenuItem icon={<Hammer />} disabled={takes.isPending} onSelect={() => (lost ? stop.show() : takes.mutate({ buildServer: false }))}>
+                    Stop Using as Build Server{lost && '…'}
+                  </MenuItem>
+                </>
+              ) : (several || !n.schedulable) && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon={n.schedulable ? <Ban /> : <CircleCheck />} disabled={takes.isPending} onSelect={() => takes.mutate({ schedulable: !n.schedulable })}>
                     {n.schedulable ? 'Stop Taking New Services' : 'Take New Services'}
                   </MenuItem>
+                  {several && n.canBuild && (
+                    <MenuItem icon={<Hammer />} disabled={takes.isPending} onSelect={() => takes.mutate({ buildServer: true })}>
+                      Use as Build Server
+                    </MenuItem>
+                  )}
                 </>
               )}
               {canMove && (
@@ -131,10 +145,19 @@ export function ServerMenu({
         </MenuContent>
       </MenuRoot>
 
+      <ConfirmDialog
+        open={stop.open}
+        onOpenChange={(o) => !o && stop.close()}
+        title={`Stop Using ${n.name} as Build Server?`}
+        description={lost}
+        confirmLabel="Stop"
+        loading={takes.isPending}
+        onConfirm={() => takes.mutate({ buildServer: false }, { onSettled: stop.close })}
+      />
       <DetailsDialog node={n} open={details.open} onOpenChange={(o) => !o && details.close()} />
       <MoveDialog key={`move${move.key}`} node={n} servers={servers} contents={contents} open={move.open} close={move.close} />
       <NewJoinCommand key={`join${join.key}`} node={n} open={join.open} close={join.close} />
-      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
+      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} builds={lost} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
     </>
   )
 }
@@ -260,6 +283,7 @@ function NewJoinCommand({ node: n, open, close }: { node: ClusterNode; open: boo
 function RemoveDialog({
   node: n,
   contents,
+  builds,
   canMove,
   open,
   close,
@@ -268,6 +292,8 @@ function RemoveDialog({
 }: {
   node: ClusterNode
   contents: NodeContents | undefined
+  /** What cannot be deployed without it. */
+  builds: string
   canMove: boolean
   open: boolean
   close: () => void
@@ -337,6 +363,7 @@ function RemoveDialog({
       loading={remove.isPending || (n.status !== 'pending' && (!contents || names.isPending))}
       onConfirm={() => remove.mutate()}
     >
+      {builds && <p className="text-body leading-relaxed text-danger">{builds}</p>}
       {leads.length > 0 && <p className="text-body leading-relaxed text-danger">{lead(leads)} still {leads.length === 1 ? 'leads' : 'lead'} here and will stop working.</p>}
       {(unread.length > 0 || names.isError) && (
         <p className="text-body leading-relaxed text-danger">Could not check whether {unread.length > 0 ? lead(unread) : 'names'} still {unread.length === 1 ? 'leads' : 'lead'} here.</p>

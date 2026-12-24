@@ -376,9 +376,11 @@ func (s *Server) agentDownloadUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only the node building a deployment of this upload may fetch it: source code is not
 	// shared with every node of the installation.
-	var building bool
-	_ = s.store.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM deployments WHERE source->>'upload'=$1 AND node_id=$2
-		AND status `+sqlIn(inProgressStatuses())+`)`, id.String(), node.ID).Scan(&building)
+	building := s.buildsUpload(r.Context(), node.ID, id)
+	if !building { // one built on a build server is for that one alone (ADR 0120)
+		_ = s.store.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM deployments WHERE source->>'upload'=$1 AND node_id=$2
+			AND status `+sqlIn(inProgressStatuses())+` AND NOT `+buildsElsewhereSQL+`)`, id.String(), node.ID).Scan(&building)
+	}
 	if !building {
 		http.NotFound(w, r)
 		return

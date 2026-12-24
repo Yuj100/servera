@@ -36,7 +36,8 @@ import (
 
 // maxConcurrentBuilds is how many deployments build at once. Only what builds takes a slot, and only
 // until its image is there. An image, a database or something put back takes none, and nobody waits
-// while another's containers start, which for a broken app takes minutes.
+// while another's containers start, which for a broken app takes minutes. Nor does a build on a build
+// server (ADR 0120), which has places of its own.
 const maxConcurrentBuilds = 2
 
 type deployer struct {
@@ -107,9 +108,14 @@ func (d *deployer) kick() {
 // waitingFor begins a status detail that names what a deployment waits for; the dashboard and the apps
 // read the names after it.
 const (
-	waitingFor       = "Waiting for "
-	waitingForServer = waitingFor + "a server to come online"
+	waitingFor            = "Waiting for "
+	waitingForServer      = waitingFor + "a server to come online"
+	waitingForBuildServer = waitingFor + "a build server" // its places are taken (ADR 0120)
 )
+
+// waitsForServers is what a deployment says while it is in the middle of nothing: a restart of Servera
+// breaks nothing off.
+var waitsForServers = []string{waitingForServer, waitingForBuildServer}
 
 // sayWhyQueued tells what queued deployments wait for: the builds under way, when there are as many as
 // may be. One that builds nothing waits for none of them, and with room for one more nothing has to be said.
@@ -571,10 +577,35 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		d.fail(dep, err)
 		return
 	}
-	ctx, late := context.WithTimeout(ctx, 60*time.Minute)
-	defer late()
 	dep.NodeID = &nodeID
 	_ = d.srv.store.SetDeploymentNode(ctx, dep.ID, nodeID)
+	// It waits for a place on a build server before its hour begins, before anybody hears that it is
+	// built, and before its variables and its token are read: they are those of when the build begins.
+	var builder *Node
+	takeBuilder := func() bool {
+		n, err := d.buildServer(ctx, dep, nodeID)
+		if err != nil {
+			if !d.brokeOff(ctx, dep, "build", tooLong) {
+				d.fail(dep, err)
+			}
+			return false
+		}
+		builder = &n
+		return true
+	}
+	defer func() {
+		if builder != nil {
+			d.srv.builders.release(builder.ID, dep.ID)
+		}
+	}()
+	if dep.buildsElsewhere() && dep.Source.ReuseOf == "" && !takeBuilder() {
+		return
+	}
+	whole := ctx
+	var late context.CancelFunc
+	anHour := func() { ctx, late = context.WithTimeout(whole, 60*time.Minute) }
+	anHour()
+	defer func() { late() }()
 	d.srv.reportStatus(dep, "pending", "Building")
 	d.srv.emitDeployment(dep, EventDeploymentStarted, "")
 
@@ -606,16 +637,24 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		// node can give the image, it is built again from that deployment's exact source.
 		if d.reuseImage(ctx, &dep, nodeID) {
 			sourceType = "reuse"
+		} else if dep.buildsElsewhere() {
+			late()
+			ctx = whole // its hour begins again when it has a place
+			if !takeBuilder() {
+				return
+			}
+			anHour()
 		}
 	}
 	// An agent from before the static builder would build the service as a Railpack app and
-	// serve whatever it detects, not the chosen folder (ADR 0048).
-	if sourceType != "reuse" && cfg.Build.Builder == model.BuilderStatic && !d.srv.hub.hasFeature(nodeID, protocol.FeatureStaticBuild) {
+	// serve whatever it detects, not the chosen folder (ADR 0048). One on a build server is asked before it
+	// gets the build (buildServersFor).
+	if sourceType != "reuse" && cfg.Build.Builder == model.BuilderStatic && (builder == nil || builder.ID == nodeID) && !d.srv.hub.hasFeature(nodeID, protocol.FeatureStaticBuild) {
 		d.fail(dep, errors.New("this server's agent is older than the static builder: update Servera on it (Settings → Updates → Update Servers), then deploy again"))
 		return
 	}
 	// Not held any more after waiting for a server, and not yet by an image that has to be built again.
-	if slices.Contains(buildingSources, sourceType) && !slot.take(ctx) {
+	if slices.Contains(buildingSources, sourceType) && builder == nil && !slot.take(ctx) {
 		d.brokeOff(ctx, dep, "build", "no build place became free within an hour")
 		return
 	}
@@ -632,14 +671,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			StaticDir: cfg.Build.StaticDir, SPAFallback: cfg.Build.SPAFallback,
 			CacheID: dep.ServiceID.String(),
 		}
-		var res protocol.BuildResult
-		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestBuild, req, func(lines []protocol.LogLine) {
-			out := make([]LogLine, len(lines))
-			for i, l := range lines {
-				out[i] = LogLine{TS: l.TS, Stream: "build", Line: l.Line}
-			}
-			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
-		}, &res)
+		res, err := d.build(ctx, dep, nodeID, builder, req)
 		if err != nil {
 			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return
@@ -658,7 +690,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		repoURL, _ := model.NormalizeRepoURL(cfg.Source.Repo)
 		image := fmt.Sprintf("servera/%s:%s", dep.ServiceID, dep.ID)
 		// GitHub's App or token, or a GitLab, Gitea or Forgejo connection's (ADR 0044).
-		cred := d.srv.gitCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), cfg.Source.Repo)
+		cred := d.srv.fetchCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), cfg.Source.Repo)
 		// Plain HTTP reaches the installation's own network: only through a Git server an
 		// administrator connected and gave this workspace, never to an address a member typed.
 		if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {
@@ -673,14 +705,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			GitToken: cred.token, GitUser: cred.user,
 			CacheID: dep.ServiceID.String(),
 		}
-		var res protocol.BuildResult
-		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestBuild, req, func(lines []protocol.LogLine) {
-			out := make([]LogLine, len(lines))
-			for i, l := range lines {
-				out[i] = LogLine{TS: l.TS, Stream: "build", Line: l.Line}
-			}
-			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
-		}, &res)
+		res, err := d.build(ctx, dep, nodeID, builder, req)
 		if err != nil {
 			if d.brokeOff(ctx, dep, "build", "the build did not finish within an hour") {
 				return

@@ -60,6 +60,8 @@ export interface Line extends Named {
 export interface World extends Rights {
   projects: ProjectListItem[]
   servers: Array<{ id: string; name: string }>
+  /** One of the servers builds for the others. */
+  buildServer?: boolean
   workspaces: Workspace[]
   workspaceId?: string
   theme: ThemePreference

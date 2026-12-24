@@ -85,6 +85,23 @@ const (
 var failures = []failureRule{
 	// Deployments.
 	said(`^the server's disk is full`, always("The server's disk is full", "Make room on it, then deploy again.")),
+	said(`^the disk of (\S+) is full`, func(m []string) Failure {
+		return Failure{Title: "The disk of " + m[1] + " is full", Detail: "Make room on it, then deploy again."}
+	}),
+	// Build servers (internal/server/buildserver.go).
+	said(`^there is no build server`, always("There is no build server", "")),
+	said(`^no build server is online`, always("No build server is online", "Deploy again when one is back.")),
+	said(`^no build server has the processor of (\S+) \((\w+)\)`, func(m []string) Failure {
+		return Failure{Title: "No build server fits " + m[1], Detail: m[1] + " is " + m[2] + "."}
+	}),
+	said(`^\S+ needs an update before it can build`, always("The build server needs an update first", "")),
+	said(`^(\S+) does not reach (\S+): ((?s:.*))$`, func(m []string) Failure {
+		return Failure{Title: m[1] + " does not reach " + m[2], Detail: full(m[3])}
+	}),
+	said(`^copy the image from (\S+): ((?s:.*))$`, func(m []string) Failure {
+		return Failure{Title: "The image could not be copied from " + m[1], Detail: why(m[2])}
+	}),
+	said(`^(\S+): (?:the server is offline|the agent restarted|agent disconnected)`, func(m []string) Failure { return Failure{Title: m[1] + " does not answer"} }),
 	said(`^build failed: .*process "(?:/bin/(?:ba)?sh (?:-o pipefail )?-c )?((?s:.+?))" did not complete successfully: (?:exit code: (\d+)|(cannot allocate memory))`, func(m []string) Failure {
 		if m[2] == "137" || m[3] != "" {
 			return Failure{Title: "The build failed", Detail: "“" + m[1] + "” was killed, usually for lack of memory."}

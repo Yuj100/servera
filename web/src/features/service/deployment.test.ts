@@ -112,6 +112,20 @@ describe('why it failed', () => {
     return [p.title, p.line ?? p.detail, p.fix && ('section' in p.fix ? p.fix.section : 'tab' in p.fix ? p.fix.tab : 'pane' in p.fix ? p.fix.pane : Object.keys(p.fix)[1])]
   }
 
+  test('every way a build on a build server fails', () => {
+    expect(says('there is no build server: turn off Build on a build server, or make a server one in Servers')).toEqual(['There is no build server', undefined, 'ownServer'])
+    expect(says('no build server is online: deploy again when one is back')).toEqual(['No build server is online', 'Deploy again when one is back.', 'source'])
+    // A directory that was sent has that row too; over an image it has none.
+    const away = (type: '' | 'image') => says('no build server is online: deploy again when one is back', { config: config({ source: { type, autoDeploy: false } }) })[2]
+    expect([away(''), away('image')]).toEqual(['source', undefined])
+    expect(says('no build server has the processor of hel1 (amd64): turn off Build on a build server, or add one that has it')).toEqual(['No build server fits hel1', 'hel1 is amd64.', 'ownServer'])
+    expect(says('fsn1 needs an update before it can build for other servers: update Servera on it (Settings → Updates → Update Servers), then deploy again')).toEqual(['The build server needs an update first', undefined, 'updates'])
+    expect(says('fsn1 does not reach hel1: the firewall of hel1 has to let in UDP 51820')).toEqual(['fsn1 does not reach hel1', 'The firewall of hel1 has to let in UDP 51820.', undefined])
+    expect(says('copy the image from fsn1: the server it runs on is offline')).toEqual(['The image could not be copied from fsn1', 'The server it runs on is offline.', undefined])
+    expect(says('the disk of fsn1 is full. Make room on it, then deploy again')).toEqual(['The disk of fsn1 is full', 'Make room on it, then deploy again.', 'servers'])
+    expect(says('fsn1: the agent restarted')).toEqual(['fsn1 does not answer', undefined, undefined])
+  })
+
   test('every way a build fails', () => {
     expect(says("the server's disk is full. Make room on it, then deploy again")).toEqual(["The server's disk is full", 'Make room on it, then deploy again.', 'servers'])
     expect(says('build failed: process "/bin/sh -c npm run build" did not complete successfully: exit code: 2')).toEqual(['The build failed', '“npm run build” ended with exit code 2.', 'build'])
@@ -345,6 +359,8 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for unit tests' }))).toBe('Unit tests')
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for CI' }))).toBe('')
   expect(waitsFor(deployment({ status: 'queued', statusDetail: 'Waiting for Postgres' }))).toBe('Waiting for Postgres')
+  // It has no place on a build server yet, so nothing is built.
+  expect(['Waiting for a build server', 'Copying the image to hel1'].map((statusDetail) => wordOf(deployment({ status: 'building', statusDetail })).label)).toEqual(['Queued', 'Building'])
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'port 9999 is not accepting connections' }))).toBe('Port 9999 does not answer')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up returned 503' }))).toBe('/up answers 503')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused' }))).toBe('Port 3000 does not answer')

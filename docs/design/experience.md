@@ -314,6 +314,8 @@ colour of that problem, amber or red. A busy processor is no problem, and stays 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and
 disks are under **Details** in its menu, with what can be done with it. One that is offline has no meters: nobody can read them.
+A build server says so where others are simply online, and lists what it is building before what runs on it.
+What has to do with build servers shows in a service's settings and in Search only once there is one.
 
 ### Settings
 
@@ -475,6 +477,7 @@ formatters write, differs.
 | **Waiting for Checks** | Waiting for CI |
 | **Deployments**; the verb is **Deploy** | Deploys, Releases, Ship |
 | **Server** | Node, machine, host |
+| **Build server** | Builder, runner, build node |
 | **Usage** (CPU, memory, requests over time) | Metrics, Activity |
 | **Activity** (what happened in a project), **Activity Log** (in the workspace) | Feed, Audit log |
 | **Search** | Find, Command Palette |

@@ -22,6 +22,13 @@ export function firstSentence(reason: string | null | undefined): string {
 /** What a failed deployment ends with (internal/server/deployer.go, internal/agent), in the words of its page. */
 const meanings: Array<[RegExp, string]> = [
   [/^.*\bout of memory$/, 'It ran out of memory'],
+  [/^there is no build server:.*/, 'There is no build server'],
+  [/^no build server is online:.*/, 'No build server is online'],
+  [/^no build server has the processor of (\S+).*/, 'No build server fits $1'],
+  [/^\S+ needs an update before it can build.*/, 'The build server needs an update first'],
+  [/^(\S+ does not reach \S+): .*/, '$1'],
+  [/^copy the image from (\S+): .*/, 'The image could not be copied from $1'],
+  [/^(\S+): (?:the server is offline|the agent restarted|agent disconnected)$/, '$1 does not answer'],
   [/^build failed\b.*/, 'The build failed'],
   [/^railpack could not determine .*/, 'Servera cannot tell how to build this app'],
   [/^railpack\b.*/, 'The build could not be planned'],

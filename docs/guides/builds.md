@@ -1,6 +1,7 @@
 # Builds
 
-Servera builds every Git or uploaded (`servera up`) source on the server that runs it, with BuildKit
+Servera builds every Git or uploaded (`servera up`) source on the server that runs it, or on a
+[build server](#on-a-build-server) when the service asks for one, with BuildKit
 ([ADR 0006](../adr/0006-builds.md)):
 
 - **Railpack** (zero-config) when there is no Dockerfile: it detects Node, Python, Go, PHP, Ruby,
@@ -96,6 +97,33 @@ cd /opt/servera && docker compose up -d servera-buildkit
 `docker exec servera-buildkit buildctl du` shows what the cache holds, and
 `docker exec servera-buildkit buildctl prune` empties it; the next build of every service is then a
 full one. That is the quickest way to make room when a deployment ends with "The server's disk is full".
+
+## On a build server
+
+A build can need far more processor and memory than the app it makes. A build server takes that off the
+servers your apps run on: the service is built there, the finished image is copied to its own server, and
+starts there ([ADR 0120](../adr/0120-build-servers.md)).
+
+1. [Add a server](servers.md#adding-a-server), at any provider or at home, with the processor your other
+   servers have (`amd64` or `arm64`).
+2. In **Servers**, choose **Use as Build Server** in its menu. It takes no new services then; what runs on
+   it already stays until you move it. The server Servera itself runs on cannot be one. **Stop Using as
+   Build Server** makes it an ordinary server again.
+3. In a service's **Settings → Source → Advanced**, turn on **Build on a build server**, which is there once
+   you have one. In `servera.ts` it is `build: { buildServer: true }`.
+
+Good to know:
+
+- **It gets the source and the variables of what it builds:** use a server you trust as much as the ones
+  your apps run on. Lose one, and you replace those variables and any lasting Git token it could have used.
+- **It builds two at once.** More say **Waiting for a build server**, and the oldest is next. The server's
+  page shows what it is building.
+- **Nothing is built elsewhere instead.** While no build server is online a deployment waits up to five
+  minutes, then fails and says so; what runs keeps running. Deploy again when one is back, or turn the
+  setting off. When there is none at all, **Build on Its Own Server** on the failed deployment does that and
+  deploys.
+
+A service that is not built, from an image or a function, runs the same with the setting on.
 
 ## Symlinks
 

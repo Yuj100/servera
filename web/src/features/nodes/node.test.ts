@@ -12,6 +12,8 @@ const server = (name: string, over: Partial<ClusterNode> = {}, capacity: Partial
   status: 'online',
   online: true,
   schedulable: true,
+  buildServer: false,
+  canBuild: true,
   public: true,
   controlPlane: false,
   address: '203.0.113.7',
@@ -47,6 +49,12 @@ describe('how a server is', () => {
     expect(standing(server('a', {}, low), undefined, now)).toEqual({ tone: 'warning', word: undefined, answers: true })
     expect(standing(server('a', { meshUnreachable: ['b'] }, low), undefined, now)).toMatchObject({ tone: 'danger', word: 'Cannot reach b' })
     expect(standing(server('a', { schedulable: false }), undefined, now)).toMatchObject({ tone: 'success', word: 'Takes no new services' })
+    expect(standing(server('a', { schedulable: false, buildServer: true }), undefined, now)).toMatchObject({ tone: 'success', word: 'Build server' })
+    const alone = server('a', { schedulable: false, buildServer: true, canBuild: false }, { arch: 'arm64' })
+    expect(standing(alone, undefined, now)).toMatchObject({ tone: 'warning', word: 'No other server runs what it builds' })
+    expect(troubles(alone).map((t) => t.detail)).toEqual(['It is arm64.'])
+    // That it could not build for another one is no trouble of a server that is not asked to.
+    expect(troubles(server('a', { canBuild: false }))).toEqual([])
   })
 })
 
@@ -88,12 +96,13 @@ it('puts trouble first, then what is joining, then the names in order', () => {
   const list = [
     server('fsn1-10'),
     server('fsn1-2'),
+    server('fsn1-3', { schedulable: false, buildServer: true }),
     server('quiet', { schedulable: false }),
     server('new', { status: 'pending', online: false, lastSeenAt: null }),
     server('too-full', {}, { diskFree: 2 * GB }),
     server('away', { online: false, lastSeenAt: null }),
   ]
-  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'too-full', 'new', 'quiet', 'fsn1-2', 'fsn1-10'])
+  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'too-full', 'new', 'quiet', 'fsn1-2', 'fsn1-3', 'fsn1-10'])
 })
 
 it('measures shares only where both figures are known', () => {
@@ -133,6 +142,16 @@ describe('what becomes of the services of a server that is away', () => {
   it('lets nothing move off one behind a router, or where nothing can take it', () => {
     expect(meanwhile(server('a', { online: false, public: false }), on(['web']), true)).toBe('Its services start again when it is back.')
     expect(meanwhile(away, on(['web']), false)).toBe('Its services start again when it is back.')
+  })
+  it('says what the last build server being away means for deployments', () => {
+    const builder = server('a', { online: false, schedulable: false, buildServer: true })
+    const asked = (services: string[], over = {}) => ({ ...on(services), buildsFor: ['api'], ...over })
+    const stuck = 'What is built on it cannot be deployed until it is back.'
+    expect(meanwhile(builder, asked([]), true, [builder])).toBe(stuck)
+    expect(meanwhile(builder, asked([], { reported: false }), true, [builder])).toBe(stuck)
+    expect(meanwhile(builder, asked(['web']), true, [builder])).toBe(`Its services start on your other servers. ${stuck}`)
+    expect(meanwhile(builder, asked([]), true, [builder, server('b', { buildServer: true })])).toBe('Nothing waits for it.')
+    expect(meanwhile(builder, asked([], { buildsFor: [] }), true, [builder])).toBe('Nothing waits for it.')
   })
   it('says when nothing waits, and nothing when that is not known', () => {
     expect(meanwhile(away, on([]), true)).toBe('Nothing waits for it.')

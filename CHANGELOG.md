@@ -31,6 +31,18 @@ REPORTER. Thank you!
   instead of `information_schema`; a query that asks there is told where to look
   ([guide](docs/guides/databases.md)).
 
+### Added
+
+- **Build on a server of its own.** A build no longer has to take processor and memory from what runs on
+  your server. Choose **Use as Build Server** in the menu of another server, at any provider or at home, and
+  turn on **Build on a build server** in a service's Source settings: it is built there, and the finished
+  image is copied to the server it runs on ([guide](docs/guides/builds.md#on-a-build-server)).
+
+### Changed
+
+- With the GitHub App, a server that fetches a repository gets a token that can only read code. It used to get
+  the one Servera reports deployments with.
+
 ### Fixed
 
 - **Automatic takeover works between servers that are far apart.** With 400 ms or more for a round

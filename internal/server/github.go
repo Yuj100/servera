@@ -84,12 +84,18 @@ type ghClient struct {
 
 	mu        sync.Mutex
 	states    map[string]githubFlow // manifest and installation flow states
-	tokens    map[int64]cachedToken
+	tokens    map[tokenKey]cachedToken
 	installs  []githubInstallation
 	installAt time.Time
 	// public is whether the app may be installed on other accounts, as GitHub last said.
 	public   map[string]bool
 	publicAt time.Time
+}
+
+// tokenKey is an installation of the app, and whether its token only reads code.
+type tokenKey struct {
+	installation int64
+	readOnly     bool
 }
 
 type cachedToken struct {
@@ -98,7 +104,7 @@ type cachedToken struct {
 }
 
 func newGHClient(s *Server) *ghClient {
-	return &ghClient{srv: s, http: &http.Client{Timeout: 30 * time.Second}, states: map[string]githubFlow{}, tokens: map[int64]cachedToken{}, public: map[string]bool{}}
+	return &ghClient{srv: s, http: &http.Client{Timeout: 30 * time.Second}, states: map[string]githubFlow{}, tokens: map[tokenKey]cachedToken{}, public: map[string]bool{}}
 }
 
 func (g *ghClient) app(ctx context.Context) (*githubApp, error) {
@@ -251,10 +257,15 @@ func (g *ghClient) installations(ctx context.Context, refresh bool) ([]githubIns
 	return out, nil
 }
 
-// installationToken returns a cached or fresh token (valid one hour, renewed 5 minutes early).
-func (g *ghClient) installationToken(ctx context.Context, id int64) (string, error) {
+// readsCode is all that a server gets to do with GitHub: fetch the code it builds.
+var readsCode = map[string]string{"contents": "read", "metadata": "read"}
+
+// installationToken returns a cached or fresh token (valid one hour, renewed 5 minutes early): with
+// everything the app may do, or readOnly for a server that fetches code.
+func (g *ghClient) installationToken(ctx context.Context, id int64, readOnly bool) (string, error) {
+	key := tokenKey{id, readOnly}
 	g.mu.Lock()
-	if t, ok := g.tokens[id]; ok && time.Until(t.expires) > 5*time.Minute {
+	if t, ok := g.tokens[key]; ok && time.Until(t.expires) > 5*time.Minute {
 		g.mu.Unlock()
 		return t.token, nil
 	}
@@ -271,11 +282,15 @@ func (g *ghClient) installationToken(ctx context.Context, id int64) (string, err
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if err := g.do(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", id), "Bearer "+jwt, nil, &res); err != nil {
+	var body any
+	if readOnly {
+		body = map[string]any{"permissions": readsCode}
+	}
+	if err := g.do(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", id), "Bearer "+jwt, body, &res); err != nil {
 		return "", err
 	}
 	g.mu.Lock()
-	g.tokens[id] = cachedToken{token: res.Token, expires: res.ExpiresAt}
+	g.tokens[key] = cachedToken{token: res.Token, expires: res.ExpiresAt}
 	g.mu.Unlock()
 	return res.Token, nil
 }
@@ -298,6 +313,10 @@ func repoOwner(repo string) (owner, name string, ok bool) {
 // workspace was given it (ADR 0042), else "" (public repositories). Repositories that are not on
 // github.com get no token: a GitHub credential must never be sent to another host.
 func (s *Server) tokenForRepo(ctx context.Context, workspace uuid.UUID, repo string) string {
+	return s.repoToken(ctx, workspace, repo, false)
+}
+
+func (s *Server) repoToken(ctx context.Context, workspace uuid.UUID, repo string, readOnly bool) string {
 	owner, _, ok := repoOwner(repo)
 	if !ok || workspace == uuid.Nil {
 		return ""
@@ -310,7 +329,7 @@ func (s *Server) tokenForRepo(ctx context.Context, workspace uuid.UUID, repo str
 		if insts, err := s.github.installations(ctx, false); err == nil {
 			for _, in := range insts {
 				if strings.EqualFold(in.Account, owner) {
-					if tok, err := s.github.installationToken(ctx, in.ID); err == nil {
+					if tok, err := s.github.installationToken(ctx, in.ID, readOnly); err == nil {
 						return tok
 					}
 				}
@@ -802,7 +821,7 @@ func (s *Server) githubDisconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.github.mu.Lock()
-	s.github.installs, s.github.tokens = nil, map[int64]cachedToken{}
+	s.github.installs, s.github.tokens = nil, map[tokenKey]cachedToken{}
 	s.github.mu.Unlock()
 	s.audit(r, nil, "github.app.disconnect", "settings", nil, nil)
 	w.WriteHeader(http.StatusNoContent)
@@ -880,7 +899,7 @@ func (s *Server) githubRepoList(ctx context.Context, grant githubGrant) ([]gitRe
 		if !grant.account(in.Account) {
 			continue // not given to this workspace
 		}
-		tok, err := s.github.installationToken(ctx, in.ID)
+		tok, err := s.github.installationToken(ctx, in.ID, false)
 		if err != nil {
 			continue
 		}

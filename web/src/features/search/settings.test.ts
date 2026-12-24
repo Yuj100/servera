@@ -43,6 +43,8 @@ test('offers a service only the settings it has', () => {
   expect(section('replicas', postgres)).toEqual([])
   expect(section('bun', code)).toEqual(['source'])
   expect(section('failover', { ...postgres, template: 'mysql' })).toEqual([])
+  // Not before there is a build server to build on.
+  expect([section('build server', web), section('build server', { ...web, buildServer: true }), section('build server', { ...image, buildServer: true })]).toEqual([[], ['source'], []])
   // A standby's password and backups are its database's.
   expect(section('password', { ...postgres, standby: true })).toEqual([])
   expect(SERVICE.filter((s) => s.fits(bucket)).map((s) => s.name)).toEqual(['Name', 'Browser access (CORS)', 'Keys'])

@@ -40,7 +40,8 @@ type createNodeRequest struct {
 
 type updateNodeRequest struct {
 	nodeParams
-	Schedulable *bool `json:"schedulable,omitempty"`
+	Schedulable *bool `json:"schedulable,omitempty" description:"Whether it takes new services. A build server that takes them is an ordinary server again."`
+	BuildServer *bool `json:"buildServer,omitempty" description:"Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again."`
 }
 
 type nodeJoin struct {
@@ -61,6 +62,7 @@ type nodeSummary struct {
 	Online      bool      `json:"online"`
 	Schedulable bool      `json:"schedulable"`
 	Public      bool      `json:"public"`
+	BuildServer bool      `json:"buildServer"`
 }
 
 type clusterNode struct {
@@ -72,6 +74,9 @@ type clusterNode struct {
 	Services     int  `json:"services"`
 	Volumes      int  `json:"volumes"`
 	ControlPlane bool `json:"controlPlane"`
+	// CanBuild: it can be made a build server, and builds for the others where it is one: it is neither the
+	// home nor a witness, and another server has its processor (ADR 0120).
+	CanBuild bool `json:"canBuild"`
 	// Tunnel: the server is reached through a Cloudflare Tunnel, not a public address (ADR 0086).
 	Tunnel bool `json:"tunnel,omitempty"`
 	// MeshUnreachable are the servers this one has had no private network with for a while,
@@ -222,10 +227,42 @@ func (s *Server) updateNode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if in.Schedulable != nil && in.BuildServer != nil {
+		writeError(w, http.StatusUnprocessableEntity, "give schedulable or buildServer, not both: a build server takes no new services")
+		return
+	}
+	if in.BuildServer != nil {
+		if *in.BuildServer {
+			nodes, err := s.store.ListNodes(r.Context())
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			why := s.cannotBuild(r.Context(), n, nodes)
+			if m, _, err := s.homeMove(r.Context()); err != nil {
+				s.fail(w, err)
+				return
+			} else if m.State == homeMoveRunning && m.ToID == n.ID {
+				why = "Servera is moving to " + n.Name + ": choose another server for builds"
+			}
+			if why != "" {
+				writeError(w, http.StatusConflict, why)
+				return
+			}
+		}
+		if err := s.store.SetNodeBuildServer(r.Context(), n.ID, *in.BuildServer); err != nil {
+			s.fail(w, err)
+			return
+		}
+		s.audit(r, nil, "node.update", "node", &n.ID, in)
+	}
 	if in.Schedulable != nil {
 		if err := s.store.SetNodeSchedulable(r.Context(), n.ID, *in.Schedulable); err != nil {
 			s.fail(w, err)
 			return
+		}
+		if n.BuildServer && *in.Schedulable {
+			in.BuildServer = new(bool) // for the activity: it is an ordinary server again
 		}
 		s.audit(r, nil, "node.update", "node", &n.ID, in)
 	}

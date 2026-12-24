@@ -29,7 +29,8 @@ ALL=(
   redis-image-test volume-gc-test address-taken-test put-back-test previews-test git-providers-test tcp-tls-test
   cron-test cron-request-test
   workspaces-test:signin invitations-test:signin roles-test:signin
-  multinode-test:one replica-spread-test:one node-loss-test:one image-copy-test:one standby-test:one
+  multinode-test:one replica-spread-test:one node-loss-test:one image-copy-test:one build-server-test:one
+  standby-test:one
   takeover-test:three client-matrix-test
 )
 want=("$@")

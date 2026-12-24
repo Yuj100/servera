@@ -17559,6 +17559,9 @@
           "buildCommand": {
             "type": "string"
           },
+          "buildServer": {
+            "type": "boolean"
+          },
           "builder": {
             "enum": [
               "railpack",
@@ -18486,6 +18489,12 @@
           "address": {
             "type": "string"
           },
+          "buildServer": {
+            "type": "boolean"
+          },
+          "canBuild": {
+            "type": "boolean"
+          },
           "capacity": {
             "anyOf": [
               {
@@ -18576,11 +18585,13 @@
           "meshEndpoint",
           "schedulable",
           "public",
+          "buildServer",
           "online",
           "workloads",
           "services",
           "volumes",
-          "controlPlane"
+          "controlPlane",
+          "canBuild"
         ],
         "type": "object"
       },
@@ -25499,6 +25510,9 @@
           "address": {
             "type": "string"
           },
+          "buildServer": {
+            "type": "boolean"
+          },
           "capacity": {
             "anyOf": [
               {
@@ -25564,7 +25578,74 @@
           "meshIndex",
           "meshEndpoint",
           "schedulable",
-          "public"
+          "public",
+          "buildServer"
+        ],
+        "type": "object"
+      },
+      "NodeBuild": {
+        "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environmentName": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "serviceIcon": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceKind": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "serviceTemplate": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deploymentId",
+          "startedAt",
+          "projectId",
+          "projectName",
+          "environmentId",
+          "environmentName",
+          "serviceId",
+          "serviceName",
+          "serviceKind",
+          "serviceTemplate",
+          "serviceIcon",
+          "sourceType"
         ],
         "type": "object"
       },
@@ -25639,6 +25720,18 @@
       },
       "NodeContents": {
         "properties": {
+          "building": {
+            "items": {
+              "$ref": "#/components/schemas/NodeBuild"
+            },
+            "type": "array"
+          },
+          "buildsFor": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "deleted": {
             "items": {
               "type": "string"
@@ -25677,6 +25770,8 @@
           "services",
           "others",
           "volumes",
+          "building",
+          "buildsFor",
           "deleted",
           "onlyBackups",
           "reported"
@@ -25922,6 +26017,9 @@
       },
       "NodeSummary": {
         "properties": {
+          "buildServer": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -25948,7 +26046,8 @@
           "status",
           "online",
           "schedulable",
-          "public"
+          "public",
+          "buildServer"
         ],
         "type": "object"
       },
@@ -32001,7 +32100,12 @@
       },
       "UpdateNodeRequest": {
         "properties": {
+          "buildServer": {
+            "description": "Make it a build server: services that ask for one are built on it, and it takes no new ones. What runs on it stays. false makes it an ordinary server again.",
+            "type": "boolean"
+          },
           "schedulable": {
+            "description": "Whether it takes new services. A build server that takes them is an ordinary server again.",
             "type": "boolean"
           }
         },

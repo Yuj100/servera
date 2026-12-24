@@ -11,6 +11,7 @@ Run the test scripts named here against a dev stack to check a control still hol
 | Application code (running containers) | its own environment's network and volumes | other environments, the control plane's internals, the node |
 | Build code (Dockerfile, Railpack steps, repository content) | its own source and its service's build cache | node files, other services' caches, the database, the agent, Git credentials for other hosts |
 | Worker nodes (agent with a node token) | the workloads placed on them | other nodes' secrets, the control plane database |
+| Build servers ([ADR 0120](../adr/0120-build-servers.md)) | the source, the variables and the Git token of what they build, while they build it; the image it becomes | uploads and variables of anything else, images of other services |
 | The internet | the public edge (dashboards, apps, TCP proxies) | everything else |
 
 ## Builds
@@ -20,7 +21,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
 - Symlinks that resolve outside the source are removed before the agent reads it; the root directory
   and Dockerfile must resolve inside it.
 - Git credentials are sent only to `https://<host>/<owner>/` of the repository; submodules may only use
-  HTTPS; repository URLs with credentials are rejected; GitHub tokens are never sent to other hosts.
+  HTTPS; repository URLs with credentials are rejected; GitHub tokens are never sent to other hosts. With
+  the GitHub App a server fetches code with a token that can only read code; `SERVERA_GITHUB_TOKEN` and an
+  access token of another Git server can do what they were made for.
 - Build caches (Railpack and Dockerfile cache mounts) and the layers of build commands are per service.
 - Only BuildKit's built-in Dockerfile frontend runs (`# syntax=` is ignored).
 - BuildKit is reachable only through a unix socket shared with the agent and runs on its own network,
@@ -56,7 +59,10 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   its owner, signed in ([sign-in](../guides/sign-in.md#who-gets-in)). Resetting a password or two-step
   sign-in on the server revokes the account's API tokens too; restricted tokens cannot see nodes or GitHub. See [API tokens](../guides/api-tokens.md).
 - Rotating a node's token or removing the node disconnects its agent immediately. Uploaded source
-  is served only to the node building it.
+  is served only to the node building it: while a build server builds it to that one, not to the one its
+  service runs on ([ADR 0120](../adr/0120-build-servers.md)).
+- A node takes an image from another one only under the name it was asked to fetch, so a build server that
+  was taken over cannot replace another service's image ([ADR 0120](../adr/0120-build-servers.md)).
 - Variables and frozen deployment environments are encrypted with AES-256-GCM, bound to their row id.
 - The installation's own secrets, the key of that encryption among them, can be replaced with one
   command on the server ([guide](../guides/disaster-recovery.md#replacing-the-secrets-of-the-installation),

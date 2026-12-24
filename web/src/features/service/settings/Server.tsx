@@ -24,7 +24,7 @@ function about(n: Server, admin: boolean): Pick<Option<string>, 'hint' | 'disabl
   if (!n.schedulable && !admin) return { hint: 'Takes no new services', disabled: true }
   const { memoryBytes = 0, memoryUsed = 0 } = ('capacity' in n && n.capacity) || {}
   const free = memoryBytes > 0 && `${bytes(memoryBytes - memoryUsed)} of ${bytes(memoryBytes)} free`
-  return { hint: [!n.public && 'Behind a router', !n.schedulable && 'Takes no new services', free].filter(Boolean).join(' · ') || undefined }
+  return { hint: [!n.public && 'Behind a router', !n.schedulable && (n.buildServer ? 'Build server' : 'Takes no new services'), free].filter(Boolean).join(' · ') || undefined }
 }
 
 /** The server it runs on. Another one is a move, which asks first and shows here how far it is (ADR 0090). */

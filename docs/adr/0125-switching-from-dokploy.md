@@ -75,6 +75,10 @@ there. Its key is not kept.
    or Swarm settings is started with `application.reload`, and a Swarm stack with `compose.redeploy`, whose end
    Servera waits for. It then says that they run with the settings saved there. What was deleted there since is
    nothing left to start.
+   An application may run on another server of the same Dokploy. The script finds no service of it, says so with
+   each question, and Servera starts it as it does without a script. The script never claims that such an
+   application runs again. What the script has started itself is not deployed once more when Dokploy
+   answers again: that is left to Move Back.
 11. **What was not imported is named**, before the command runs and at the end: it goes on running there, and may
     write to a database that has moved.
 

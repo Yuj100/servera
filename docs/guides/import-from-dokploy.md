@@ -82,7 +82,8 @@ It starts off when a domain has to be changed by hand, as the site would be down
   Dokploy, with as many replicas as they had. If Servera cannot start them, as with a key that may not deploy or a
   Dokploy that does not answer, or if it went away itself for three minutes, the command starts them, and both say
   so. Dokploy may show such an app as stopped although it runs: **Move Back…** with a key that can deploy puts
-  that right.
+  that right. An application on another server of the same Dokploy is out of the command's reach: Servera starts it
+  with the settings saved on Dokploy, and if it cannot, both name it.
 - **Stopping the command** ends the switch only until all the data was sent. After that Servera goes on without it.
 - **What was stopped on Dokploy stays stopped.** Only in a Compose file every service starts again, also one
   you had stopped by hand.

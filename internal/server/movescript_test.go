@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +34,7 @@ type moveTaker struct {
 	ends   int // after how many of those the switch is over; 0 is never
 	// answers says how a request is answered, by its method and path; 0 is as usual.
 	answers func(what string) int
+	queries func(what, query string) // sees each request first
 }
 
 func newMoveTaker(t *testing.T) *moveTaker {
@@ -53,6 +55,9 @@ func newMoveTaker(t *testing.T) *moveTaker {
 		if m.refuse == r.Method+" "+r.URL.Path {
 			http.Error(w, "not known here", http.StatusGone)
 			return
+		}
+		if m.queries != nil {
+			m.queries(r.Method+" "+r.URL.Path, r.URL.RawQuery)
 		}
 		if m.answers != nil {
 			if code := m.answers(r.Method + " " + r.URL.Path); code != 0 {
@@ -330,6 +335,49 @@ func TestMoveScriptStartsAgain(t *testing.T) {
 			}
 			if got := started(); got != tc.started {
 				t.Errorf("started %q, want %q\n%s", got, tc.started, out)
+			}
+		})
+	}
+}
+
+// An app that is on another server of Dokploy's has nothing here to start again. The script says so to Servera
+// before anything stops, and does not say that all of them run.
+func TestMoveScriptSaysWhatItCannotStart(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		apps, started string
+		told          bool // that the others run
+	}{
+		"one of three runs here": {"app web shop-web ''\n", "service scale -d shop-web=3\n", true},
+		"none does":              {"", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			var asked []string
+			m.answers = func(what string) int {
+				if what == "DELETE /switch" {
+					return http.StatusConflict
+				}
+				return 0
+			}
+			m.queries = func(what, query string) { asked = append(asked, what+"?"+query) }
+			tools := "docker() {\n  case \"$*\" in\n    \"service inspect\"*shop-web) echo 3 ;;\n    \"service inspect\"*shop-off) echo 0 ;;\n    \"ps -aq\"*shop-stack*) echo c1 ;;\n    \"service inspect\"*) return 1 ;;\n    \"service scale\"*) echo \"$*\" >>\"$TMPDIR.log\" ;;\n  esac\n}\n"
+			cmd := moveBash(t, m.URL, tools+tc.apps+"app off shop-off ''\napp job shop-stack job\napp api shop-api ''\napp cron shop-cron ''\nswitching svm_s "+t.TempDir()+"/lock svm_back\nexit 1\n")
+			dir := t.TempDir() + "/tmp"
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Env = append(cmd.Env, "TMPDIR="+dir)
+			out, _ := cmd.CombinedOutput()
+			log, _ := os.ReadFile(dir + ".log")
+			if string(log) != tc.started || !strings.Contains(string(out), "api, cron did not run on this server and may still be stopped: press Move Back") || strings.Contains(string(out), "The apps run again") {
+				t.Errorf("started %q\n%s", log, out)
+			}
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if !slices.Contains(asked, "GET /switch?not=shop-api,shop-cron") || slices.Contains(asked, "POST /switch?not=shop-api,shop-cron") != tc.told {
+				t.Errorf("Servera was asked %v", asked)
 			}
 		})
 	}

@@ -371,7 +371,10 @@ func (j *cutoverJob) start(ctx context.Context, id string, alone bool) (started,
 	if j.d == nil {
 		return asItWas, errDokployKey
 	}
-	how, err := j.d.start(ctx, id, !alone && !slices.Contains(j.left, id) && j.s.sends.helps(j.sw))
+	// What was stopped before has no replicas for the script to write down.
+	left := slices.Contains(j.left, id)
+	there, not := j.s.sends.isThere(j.sw)
+	how, err := j.d.start(ctx, id, !alone && !left && j.s.sends.helps(j.sw), !left && there, not)
 	if how == asIsSaved && err == nil {
 		j.saved.Store(true)
 	}
@@ -423,8 +426,8 @@ func (j *cutoverJob) write() error {
 	defer cancel()
 	_, err := j.s.store.UpdateMigration(ctx, j.projectID, func(m *Migration) error {
 		if e := m.env(j.envID); e != nil && e.Cutover != nil {
-			if j.s.sends.isThere(j.sw) {
-				j.co.sayThere()
+			if there, not := j.s.sends.isThere(j.sw); there {
+				j.co.sayThere(j.services, not)
 			}
 			e.Cutover = &j.co
 			if j.co.FinishedAt != nil {
@@ -807,19 +810,32 @@ const (
 	lookThere     = ": check DNS and the apps on "
 	lookOrGoBack  = "Check the domains; Move Back puts DNS and the apps back."
 	startedByThem = "The apps run again: the command on Dokploy's server started them. Press Move Back, so that Dokploy shows it too. "
+	startedSome   = "The command on Dokploy's server started the apps again, but not "
 )
 
-// sayThere says so where a switch failed and Dokploy still has apps as stopped.
-func (co *Cutover) sayThere() {
-	if co.State != "failed" || len(co.Stopped) == 0 || hasStep(co, "resume") || strings.HasPrefix(co.Error, startedByThem) {
+// sayThere says so where a switch failed and Dokploy still has apps as stopped. Of those the command could not
+// start the ones in not, which are services in Docker.
+func (co *Cutover) sayThere(services []MigrationService, not []string) {
+	if co.State != "failed" || len(co.Stopped) == 0 || hasStep(co, "resume") || strings.HasPrefix(co.Error, startedByThem) || strings.HasPrefix(co.Error, startedSome) {
 		return
+	}
+	says := startedByThem
+	var rest []string
+	for _, ms := range services {
+		if app := dokployApp(ms); ms.Kind == "app" && slices.Contains(not, strings.Replace(ms.Container, "/", "_", 1)) &&
+			(slices.Contains(co.Stopped, app) || slices.Contains(co.Stopped, strings.Replace(app, "compose:", "stack:", 1))) {
+			rest = append(rest, ms.Name)
+		}
+	}
+	if len(rest) > 0 {
+		says = startedSome + strings.Join(rest, ", ") + ", which did not run there. Press Move Back to start what is still stopped. "
 	}
 	why := strings.Replace(co.Error, lookThere+sourceNames[sourceDokploy], "", 1)
 	left := ""
 	if hasSwitched(co) {
 		left = "Check the domains."
 	}
-	co.Error = startedByThem + strings.TrimSpace(strings.Replace(why, lookOrGoBack, left, 1))
+	co.Error = says + strings.TrimSpace(strings.Replace(why, lookOrGoBack, left, 1))
 }
 
 // startAgain is how long a Dokploy that does not answer is asked to start an app again, every startPause.
@@ -841,7 +857,13 @@ func (j *cutoverJob) startApps(ctx context.Context) <-chan []string {
 			j.s.sends.tell(j.sw, good, nil)
 		}
 		if len(half) == 0 {
-			end(appsDone)
+			// An application may have run with more replicas than Dokploy has saved, which only the script knows.
+			// Nothing waits for it.
+			if slices.ContainsFunc(stopped, func(id string) bool { return strings.HasPrefix(id, "application:") }) {
+				end(appsHalf)
+			} else {
+				end(appsDone)
+			}
 		} else if end(appsHalf); j.s.sends.takes(j.sw) {
 			j.runs(half...)
 		} else { // it is gone
@@ -933,6 +955,12 @@ func removeString(list []string, v string) []string {
 	return out
 }
 
+var errNothingToMoveBack = conflictError{errors.New("there is nothing to move back")}
+
+func (co *Cutover) canMoveBack() bool {
+	return co != nil && co.State != "running" && co.State != "moving-back" && (hasSwitched(co) || len(co.Stopped) > 0)
+}
+
 // startMoveBack reverses a cutover: DNS as it was, the apps running again where they were. What was
 // written on Servera since stays here.
 func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration, envID uuid.UUID, token string) (*Migration, error) {
@@ -941,8 +969,8 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 		return nil, ErrNotFound
 	}
 	co := env.Cutover
-	if co == nil || co.State == "running" || co.State == "moving-back" || (!hasSwitched(co) && len(co.Stopped) == 0) {
-		return nil, conflictError{errors.New("there is nothing to move back")}
+	if !co.canMoveBack() {
+		return nil, errNothingToMoveBack
 	}
 	if token == "" && len(co.Stopped) > 0 {
 		var err error
@@ -978,6 +1006,9 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 	}
 	m, err := s.store.UpdateMigration(ctx, m.ProjectID, func(m *Migration) error {
 		co := m.env(envID).Cutover
+		if !co.canMoveBack() { // Dokploy took a while to answer, and another switch began meanwhile
+			return errNothingToMoveBack
+		}
 		co.State, co.Error, co.FinishedAt = "moving-back", "", nil
 		co.Steps = []CutoverStep{}
 		if hasSwitched(co) {

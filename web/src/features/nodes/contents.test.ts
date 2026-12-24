@@ -3,14 +3,14 @@ import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/t
 import { buildsLost, lostWith, takers } from './contents'
 
 const MB = 2 ** 20
-const node = { name: 'a', online: true, capacity: { diskBytes: 1000 * MB, diskFree: 400 * MB } } as ClusterNode
+const node = { name: 'a', online: true, capacity: { diskBytes: 1000 * MB, diskFree: 400 * MB, memoryBytes: 1000 * MB, memoryUsed: 500 * MB, cpus: 2, cpuPercent: 75 } } as ClusterNode
 const service = (name: string, memory: number, cpuPercent: number, over: Partial<NodeService> = {}) =>
-  ({ serviceId: name, serviceName: name, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', state: 'healthy', containers: 1, healthy: 1, restarts: 0, memoryBytes: memory * MB, cpuPercent, ...over }) as NodeService
+  ({ serviceId: name, serviceName: name, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', state: 'healthy', containers: 1, healthy: 1, restarts: 0, memoryBytes: memory * MB, diskBytes: 0, cpuPercent, ...over }) as NodeService
 const volume = (id: string, serviceName: string, used: number, over: Partial<NodeVolume> = {}) =>
   ({ id, name: id, mountPath: `/${id}`, usedBytes: used * MB, serviceId: serviceName || null, serviceName, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', ...over }) as NodeVolume
 const contents: NodeContents = {
   services: [service('small', 10, 80), service('large', 300, 1, { environmentName: 'staging' })],
-  others: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB }],
+  others: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB, diskBytes: 0 }],
   building: [],
   buildsFor: [],
   volumes: [volume('one', 'large', 20), volume('two', 'large', 100), volume('left', '', 5)],
@@ -19,21 +19,25 @@ const contents: NodeContents = {
   reported: true,
 }
 
-it('puts what takes the most of the measure first', () => {
-  expect(takers(node, contents, 'memory').map((t) => [t.name, t.figure])).toEqual([
-    ['large', '300 MB'],
-    ['Builds and jobs', '100 MB'],
-    ['small', '10 MB'],
+it('puts what takes the most of the measure first, and at the end what runs in no container', () => {
+  expect(takers(node, contents, 'memory').map((t) => [t.name, t.figure, t.share])).toEqual([
+    ['large', '300 MB', 30],
+    ['build', '100 MB', 10],
+    ['small', '10 MB', 1],
+    ['Outside containers', '90 MB', 9],
   ])
   expect(takers(node, contents, 'cpu').map((t) => [t.name, t.figure])).toEqual([
     ['small', '0.8 vCPU'],
-    ['Builds and jobs', '0.5 vCPU'],
+    ['build', '0.5 vCPU'],
     ['large', '0.01 vCPU'],
+    ['Outside containers', '0.19 vCPU'],
   ])
+  // An older agent does not say what else runs: the rest is no longer only the system.
+  expect(takers(node, { ...contents, others: [] }, 'memory').map((t) => t.name)).toEqual(['large', 'small'])
 })
 
 it('names an environment only where it is not production', () => {
-  expect(takers(node, contents, 'memory').map((t) => t.of)).toEqual(['shop · staging', undefined, 'shop'])
+  expect(takers(node, contents, 'memory').map((t) => t.of)).toEqual(['shop · staging', undefined, 'shop', undefined])
 })
 
 it('shows what takes the disk, and at the end what has no name', () => {
@@ -48,6 +52,17 @@ it('shows what takes the disk, and at the end what has no name', () => {
   expect(list.map((t) => t.trouble?.text)).toEqual([undefined, undefined, 'No service uses it', undefined])
 })
 
+it('says what images, the build cache and containers take of the disk', () => {
+  const list = takers(node, { ...contents, services: [service('web', 1, 1, { diskBytes: 50 * MB }), service('idle', 1, 1, { diskBytes: 1000 })], volumes: [volume('data', 'db', 20)], disk: { images: 200 * MB, buildCache: 90 * MB, system: 0, otherVolumes: 0 } }, 'disk')
+  expect(list.map((t) => [t.name, t.of, t.figure, t.share])).toEqual([
+    ['Images', undefined, '200 MB', 20],
+    ['Build cache', undefined, '90 MB', 9],
+    ['web', 'shop · outside volumes', '50 MB', 5],
+    ['db', 'shop', '20 MB', 2],
+    ['Everything else', undefined, '240 MB', 24],
+  ])
+})
+
 it('knows whose a volume is while its service does not run there', () => {
   const [db] = takers(node, { ...contents, services: [], volumes: [volume('data', 'db', 5, { serviceTemplate: 'postgres' })] }, 'disk')
   expect(db.service?.serviceTemplate).toBe('postgres')
@@ -57,6 +72,7 @@ it('says how a service is only when it is not simply online', () => {
   const said = (over: Partial<NodeService>) => takers(node, { ...contents, others: [], services: [service('a', 1, 1, over)] }, 'memory')[0].trouble?.text
   expect(said({})).toBeUndefined()
   expect(said({ state: 'failed', restarts: 3 })).toBe('Down, restarted 3 times')
+  expect(said({ containers: 3, healthy: 3 })).toBe('3 containers')
   expect(said({ containers: 3, healthy: 2 })).toBe('2 of 3 online')
   expect(said({ state: 'starting', healthy: 0, restarts: 1 })).toBe('Starting, restarted once')
 })

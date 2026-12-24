@@ -6,12 +6,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/build"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 func TestPruneCPUSamples(t *testing.T) {
@@ -141,4 +147,51 @@ func TestRuntimeStatusParallelAndOneShot(t *testing.T) {
 	}
 	t.Logf("Status(%d containers, %v/call) completed in %v (max concurrent stats=%d; sequential baseline >= %v)",
 		numContainers, perCallDelay, elapsed, maxInFlight.Load(), time.Duration(numContainers)*2*perCallDelay)
+}
+
+func TestSortDiskUse(t *testing.T) {
+	vol := func(name string, size int64, labels map[string]string) volume.Volume {
+		return volume.Volume{Name: name, Labels: labels, UsageData: &volume.UsageData{Size: size}}
+	}
+	own := func(name string) map[string]string {
+		return map[string]string{"com.docker.compose.project": "servera", "com.docker.compose.volume": name}
+	}
+	var du client.DiskUsageResult
+	du.Images.TotalSize = 100
+	du.BuildCache.Items = []build.CacheRecord{{Size: 1}, {Size: 60, Shared: true}}
+	du.Volumes.Items = []volume.Volume{
+		vol("servera-vol-x", 1000, nil), // a service's: reported with its own size
+		vol("servera_servera-buildkit", 40, own("servera-buildkit")),
+		vol("servera_servera-db", 7, own("servera-db")),
+		vol("somebody-else", 3, nil),
+		vol("unknown", -1, nil), // Docker could not measure it
+	}
+	du.Containers.Items = []container.Summary{{Names: []string{"/srv-web"}, SizeRw: 9}, {Names: []string{"/srv-idle"}}}
+	got := sortDiskUse(du)
+	want := &protocol.DiskUse{Images: 100, BuildCache: 41, System: 7, OtherVolumes: 3, Containers: map[string]int64{"srv-web": 9}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// What is no workload is told on its own: a workload is in the other list.
+func TestOtherContainers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/stats") {
+			_, _ = w.Write([]byte(`{"memory_stats":{"usage":500}}`))
+			return
+		}
+		_, _ = fmt.Fprintf(w, `[{"Id":"a","Names":["/servera-edge"],"State":"running"},{"Id":"b","Names":["/srv-web"],"State":"running","Labels":{%q:"workload"}}]`, LabelKind)
+	}))
+	defer srv.Close()
+	cli, err := client.New(client.WithHost(srv.URL), client.WithHTTPClient(srv.Client()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cli.Close()
+	got := NewRuntime(cli, nil, nil).OtherContainers(t.Context())
+	if len(got) != 1 || got[0].Name != "servera-edge" || got[0].State != "running" || got[0].MemoryBytes != 500 {
+		t.Errorf("got %+v, want only servera-edge", got)
+	}
 }

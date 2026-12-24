@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **See what uses a server.** A server's page lists what takes its CPU, memory or disk, whichever you choose
+  above the list, each with its share of the server. Beside your services it now has every other container
+  there, Servera's own too, and for the disk also images, the build cache and what containers wrote outside
+  their volumes ([guide](docs/guides/servers.md#what-uses-a-server)).
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

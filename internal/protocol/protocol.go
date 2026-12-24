@@ -565,7 +565,11 @@ type NodeStatus struct {
 	Capacity   Capacity         `json:"capacity"`
 	Workloads  []WorkloadStatus `json:"workloads"`
 	VolumeSize map[string]int64 `json:"volumeSize,omitempty"` // Docker volume name → bytes used
-	Error      string           `json:"error,omitempty"`
+	// Others are the running containers that are no workload: Servera's own, its jobs, and what somebody
+	// else runs on the server. Disk is what takes the disk beside the volumes. Older agents send neither.
+	Others []OtherContainer `json:"others,omitempty"`
+	Disk   *DiskUse         `json:"disk,omitempty"`
+	Error  string           `json:"error,omitempty"`
 	// EnvNetworks are the environment networks on the node (FeatureNetworkPrune); null until
 	// the agent has listed them, so the control plane keeps their subnets.
 	EnvNetworks []string `json:"envNetworks"`
@@ -583,6 +587,27 @@ type NodeStatus struct {
 	// the peer's public key, in Unix seconds (0: never). Nil until the agent has read them
 	// (ADR 0085): the dashboard shows servers whose private network does not connect.
 	MeshHandshakes map[string]int64 `json:"meshHandshakes,omitempty"`
+}
+
+// OtherContainer is a running container that is no workload.
+type OtherContainer struct {
+	Name        string  `json:"name"`
+	State       string  `json:"state"` // as Docker says it: running, paused, restarting
+	CPUPercent  float64 `json:"cpuPercent"`
+	MemoryBytes uint64  `json:"memoryBytes"`
+}
+
+// DiskUse is what Docker keeps on the server's disk beside the volumes of services (NodeStatus.VolumeSize),
+// in bytes.
+type DiskUse struct {
+	Images     int64 `json:"images"`
+	BuildCache int64 `json:"buildCache"`
+	// System is Servera's own volumes: its database, certificates and files.
+	System int64 `json:"system"`
+	// OtherVolumes are the volumes Servera did not make.
+	OtherVolumes int64 `json:"otherVolumes"`
+	// Containers is what each container wrote outside its volumes, by its name.
+	Containers map[string]int64 `json:"containers,omitempty"`
 }
 
 // FunctionStatus is what a gateway reports of one serverless function (ADR 0067).

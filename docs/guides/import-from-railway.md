@@ -243,7 +243,7 @@ A generated domain outside the main environment gets the environment's name:
 | Custom domains (+ target port) | custom domains |
 | `*.up.railway.app` domains | a generated `<service>-<project>.<base domain>` domain |
 | No domain | none: the service stays inside the project |
-| Volume mount paths | volumes |
+| Volume mount paths | volumes, [backed up daily](volumes.md#backups) |
 
 ## What is not imported (the plan tells you)
 

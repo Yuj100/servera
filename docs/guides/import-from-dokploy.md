@@ -65,7 +65,7 @@ which is the better choice when an app must not start on an empty database.
 | Compose file, written in Dokploy or kept in a repository | Its services, as with a [Compose file](compose.md) |
 | Domain | A custom domain, or a generated one for `*.sslip.io` |
 | Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
-| Volume, bind mount | A [volume](volumes.md) at the same path, empty |
+| Volume, bind mount | A [volume](volumes.md) at the same path, empty, backed up daily |
 | Replicas, CPU and memory limits, command | The same |
 
 - **A service exists only in its own environment**, as on Dokploy. When two environments have a service

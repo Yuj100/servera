@@ -869,6 +869,9 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 	if cfg.Networking.Port == 0 && sp.DomainPort > 0 {
 		cfg.Networking.Port = sp.DomainPort
 	}
+	if sp.VolumeMount != "" {
+		cfg = withVolumeBackups(cfg, sv.Kind) // as CreateService did: the plan's settings replace those
+	}
 	if err := s.store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
 		return err
 	}

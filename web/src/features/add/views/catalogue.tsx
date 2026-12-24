@@ -31,8 +31,12 @@ export function listed(items: Item[], w: World, text: string): Pick<View, 'items
 }
 
 /** What the most people look for comes first; a new category stands at the end until it is given a place. */
-const CATEGORIES = ['Publishing', 'Automation', 'Analytics', 'Communication', 'Productivity', 'AI', 'Content', 'Developer tools', 'Monitoring', 'Security', 'Business', 'Marketing', 'Design', 'Finance', 'Media']
+export const YOURS = 'Your Templates'
+const CATEGORIES = [YOURS, 'Publishing', 'Automation', 'Analytics', 'Communication', 'Productivity', 'AI', 'Content', 'Developer tools', 'Monitoring', 'Security', 'Business', 'Marketing', 'Design', 'Finance', 'Media']
 const rank = (t: Stack) => (CATEGORIES.indexOf(t.category) + 1 || CATEGORIES.length + 1) - 1
+
+/** What a person wrote about a template of their own stands as it is. */
+export const aboutOf = (t: Stack) => (t.saved ? t.description : inShort(t))
 
 export function templateView(text: string, w: World): View {
   const typed = !!text.trim()
@@ -41,9 +45,9 @@ export function templateView(text: string, w: World): View {
     id: t.key,
     mark: <TemplateMark template={t} />,
     name: t.name,
-    about: inShort(t),
+    about: aboutOf(t),
     heading: !typed && t.category !== found[i - 1]?.category ? t.category : undefined,
-    act: () => w.create.template(t),
+    act: () => w.template(t),
   }))
   return {
     ask: 'Which app?',

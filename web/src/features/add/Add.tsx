@@ -4,10 +4,12 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { BackArrow } from '@/components/ui/BackArrow'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import type { ProjectTemplate } from '@/lib/types'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
 import { staying } from './arrive'
 import { runLine } from './dockerRun'
+import { AskedValuesDialog } from './AskedValuesDialog'
 import { MethodMenu } from './MethodMenu'
 import { OnlyLooking } from './OnlyLooking'
 import { Rows } from './Rows'
@@ -111,6 +113,7 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
     return true
   }
 
+  const [asking, ask] = useState<ProjectTemplate>()
   const world = useWorld({
     step: frame.step,
     text: said,
@@ -121,6 +124,7 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
     settle: steps.settle,
     still,
     chooseFile: () => chooser.current?.click(),
+    ask,
     done: onDone,
   })
   const view = viewOf(frame.step, said, world)
@@ -282,6 +286,7 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
           </div>
         </div>
       </div>
+      <AskedValuesDialog template={asking} onClose={() => ask(undefined)} create={world.create.saved} />
       <input
         ref={chooser}
         type="file"

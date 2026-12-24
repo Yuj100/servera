@@ -26,6 +26,10 @@ export function NameProjectDialog({ create, open, onClose }: { create: (name: st
               readOnly={make.isPending}
               value={name}
               onFocus={(e) => e.target.select()}
+              // The Enter that opened the dialog may still be held down: it must not send it too.
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.repeat) e.preventDefault()
+              }}
               onChange={(e) => {
                 setName(e.target.value)
                 make.reset()

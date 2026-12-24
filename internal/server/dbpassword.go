@@ -181,7 +181,7 @@ func (s *Server) redeployActive(ctx context.Context, serviceID, envID uuid.UUID,
 		}
 		d.Config, d.NodeID = cfg, inst.NodeID
 	}
-	if err := s.store.CreateDeployment(ctx, &d); err != nil {
+	if err := s.createDeployment(ctx, &d); err != nil {
 		return err
 	}
 	s.deployer.kick()
@@ -208,6 +208,10 @@ func (s *Server) resetDatabasePassword(w http.ResponseWriter, r *http.Request) {
 	dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID)
 	if err != nil || dep.Status != StatusActive {
 		writeError(w, http.StatusConflict, "the database must be running to change its password")
+		return
+	}
+	if err := s.mayDeploy(r.Context(), sv, env.ID, "password-rotation"); err != nil { // it is deployed with the new one
+		s.fail(w, err)
 		return
 	}
 	rk := sv.ID.String() + "/" + env.ID.String()

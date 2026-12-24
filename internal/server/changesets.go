@@ -398,12 +398,15 @@ type deployFailure struct {
 	Error     string    `json:"error"`
 }
 
-// errorText is what a person is told of an error: a validation message as it is, anything else
-// in general words.
+// errorText is what a person is told of an error: why it is refused, or in general words that it failed.
 func errorText(err error) string {
 	var v validationError
 	if errors.As(err, &v) {
 		return v.Error()
+	}
+	var c conflictError
+	if errors.As(err, &c) {
+		return c.Error()
 	}
 	return "the deploy could not start"
 }
@@ -507,7 +510,7 @@ func (s *Server) deployChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	out := deployChangesResponse{ChangeSet: cs, Deployments: []Deployment{}, Failed: []deployFailure{}}
 	for _, e := range entries {
-		d, err := s.enqueueDeploymentIn(r.Context(), e.Service.ID, envID, "manual", &uid, &cs)
+		d, err := s.enqueueDeploymentOf(r.Context(), e.Service.ID, envID, "manual", &uid, "", &cs)
 		if err != nil {
 			out.Failed = append(out.Failed, deployFailure{ServiceID: e.Service.ID, Name: e.Service.Name, Error: errorText(err)})
 			continue

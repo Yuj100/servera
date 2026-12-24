@@ -28,7 +28,8 @@ import (
 //	receiver → "OK <hex> <bytes>\n" (or "ERR <message>\n")
 //
 // The receiver writes the stream to a file, and loads it into Docker only once its SHA-256 and
-// length match the sender's: an image that did not arrive whole is never loaded.
+// length match the sender's, and once it brings no name but its own: an image that did not arrive whole is
+// never loaded, nor one that would replace another.
 
 const imageCopyMagic = "SERVERA-IMAGE/1 "
 
@@ -94,7 +95,13 @@ func receiveImage(ctx context.Context, docker *client.Client, br *bufio.Reader, 
 		return nil, fmt.Errorf("checksum mismatch: sent %s (%d bytes), received %s (%d bytes)", want, wantN, sum, n)
 	}
 
-	// Verified: load it.
+	// It arrived whole. That says nothing of what is in it: the sender made the checksum too.
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if err := onlyNamed(f, image); err != nil {
+		return nil, err
+	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}

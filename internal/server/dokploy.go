@@ -118,9 +118,10 @@ func isGone(err error) bool {
 }
 
 // passes says whether Dokploy is away and may be back in a while, and fails whether it is there and could not do
-// it: that hardly changes.
+// it: that hardly changes. While its own database is away it knows no key, and says no more than that; a key that
+// may not do something is told so with a reason.
 func (e dokployError) passes() bool {
-	return e.status == 0 || e.status == http.StatusTooManyRequests || e.status >= 500 && e.said == ""
+	return e.status == 0 || e.status == http.StatusTooManyRequests || (e.status >= 500 || e.status == http.StatusUnauthorized) && e.said == ""
 }
 
 func (e dokployError) fails() bool { return e.status >= 500 && e.said != "" }
@@ -251,6 +252,7 @@ func (e dkEnvironment) services() int {
 type dkService struct {
 	Name     string     `json:"name"`
 	AppName  string     `json:"appName"`
+	ServerID string     `json:"serverId"` // empty for Dokploy's own
 	Env      string     `json:"env"`
 	Command  string     `json:"command"`
 	Args     []string   `json:"args"`

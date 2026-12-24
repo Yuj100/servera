@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/ids"
@@ -85,29 +86,49 @@ type moveItem struct {
 
 // loadsUntil is a database here with the first version of a source whose data it cannot load; empty where any
 // will do, or nobody knows.
-type loadsUntil struct{ product, here, from string }
+type loadsUntil struct {
+	product, here, from string
+	format              string // of Redis: the newest format of its files that the one here reads
+	offered             bool   // there is one here that can
+}
+
+// redisFormats are the formats of the files that each Redis writes, as measured. Not every series brings one.
+var redisFormats = map[string]string{"8.2": "12", "8.12": "17"}
 
 // loadsUntilOf goes by the image that a database runs. Dumps of an older or the same version always load, and
 // most of a newer one do: only those are named that a dump of a newer version cannot get past.
-func loadsUntilOf(template, image string) loadsUntil {
+func loadsUntilOf(template, image string) (u loadsUntil) {
 	here := compose.ImageVersion(image)
 	major, minor, exact := strings.Cut(here, ".")
 	switch {
 	case here == "":
 	case template == "redis" && !strings.Contains(image, "valkey"):
-		// It reads no file of a newer format, which any series may bring. Valkey is told to read those too.
+		// It reads no file of a newer format. Valkey is told to read those too.
+		u = loadsUntil{product: "Redis", from: strconv.Itoa(mustAtoi(major) + 1), format: redisFormats[here]}
 		if exact {
-			return loadsUntil{"Redis", here, major + "." + strconv.Itoa(mustAtoi(minor)+1)}
+			u.from = major + "." + strconv.Itoa(mustAtoi(minor)+1)
 		}
-		return loadsUntil{"Redis", here, strconv.Itoa(mustAtoi(major) + 1)}
 	case template == "postgres" && versionBefore(here, "17"):
-		return loadsUntil{"PostgreSQL", here, "17"} // whose dumps set transaction_timeout, unknown before
+		u = loadsUntil{product: "PostgreSQL", from: "17"} // whose dumps set transaction_timeout, unknown before
 	case template == "mysql" && versionBefore(here, "8"):
-		return loadsUntil{"MySQL", here, "8"} // whose default collation is unknown before
+		u = loadsUntil{product: "MySQL", from: "8"} // whose default collation is unknown before
 	case template == "mariadb" && exact && versionBefore(here, "10.10"):
-		return loadsUntil{"MariaDB", here, "11.6"} // the same, with the collation of 10.10
+		u = loadsUntil{product: "MariaDB", from: "11.6"} // the same, with the collation of 10.10
 	}
-	return loadsUntil{}
+	if u.from != "" {
+		u.here = here
+		u.offered = slices.ContainsFunc(catalog.Offered(template), func(v string) bool { return !versionBefore(v, u.from) })
+	}
+	return u
+}
+
+// words are what the script is told of it, the last of them what a person can do.
+func (u loadsUntil) words(name string) []string {
+	do := "give " + name + " a newer version in Servera"
+	if !u.offered {
+		do = "update Servera, which has no newer " + u.product + " yet"
+	}
+	return []string{u.product, u.here, u.from, u.format, do}
 }
 
 // loadsUntil looks up what a database runs here, or will once it is deployed.
@@ -164,9 +185,10 @@ func (m *moveSends) script(token string) string {
 			token, c.run = newToken("svm_")
 			first := slices.Clone(sw.first)
 			for _, it := range c.items {
+				app, service, _ := strings.Cut(it.ms.Container, "/")
+				first = append(first, compose.ShellJoin([]string{"there", it.ms.Name, app, service, it.path}))
 				if it.until.from != "" {
-					app, service, _ := strings.Cut(it.ms.Container, "/")
-					first = append(first, compose.ShellJoin([]string{"fits", it.name(), app, service, it.until.product, it.until.here, it.until.from}))
+					first = append(first, compose.ShellJoin(append([]string{"fits", it.name(), app, service}, it.until.words(it.name())...)))
 				}
 			}
 			b.WriteString(strings.Join(slices.Concat(first, []string{"switching " + token + " /run/servera-switch-" + c.env.String() + " " + sw.back}, sw.halt), "\n") + "\n")
@@ -182,7 +204,7 @@ func (m *moveSends) script(token string) string {
 			if it.path != "" {
 				line[0], line[5] = "volume", it.path
 			} else if it.until.from != "" {
-				line = append(line, it.until.product, it.until.here, it.until.from)
+				line = append(line, it.until.words(it.name())...)
 			}
 			b.WriteString(compose.ShellJoin(line) + "\n")
 		}
@@ -589,7 +611,7 @@ func readMoveReport(in io.Reader) (moveReport, error) {
 		f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
 		switch {
 		case len(f) == 2 && f[0] == "failed":
-			rep.failed = words.Cut(f[1], 1000)
+			rep.failed = words.Cut(strings.TrimSpace(f[1]), 1000)
 		case len(f) == 2 && f[0] == "warn":
 			rep.warnings = append(rep.warnings, words.Cut(f[1], 1000))
 		case len(f) == 2 && f[0] == "pieces":
@@ -912,6 +934,7 @@ func moveScript(url, what string, stops bool) string {
 		shell, script, _ := dbengine.Dump(engine)
 		b.WriteString("shell_" + engine + "=" + shell + "\ndump_" + engine + "=" + compose.ShellJoin([]string{script}) + "\n")
 	}
+	b.WriteString("format_redis=" + compose.ShellJoin([]string{dbengine.RedisFormat}) + "\n")
 	b.WriteString(moveFunctions)
 	return b.String()
 }
@@ -933,6 +956,7 @@ leave() {
   trap '' INT TERM HUP PIPE USR1
   [ -z "$beat" ] || kill "$beat" 2>/dev/null
   if [ -n "$job" ]; then kill -- "-$job" 2>/dev/null; wait "$job" 2>/dev/null; fi
+  dotted
   # Those that were still stopping: Servera may have started them before they stopped, which does nothing.
   rerun "$tmp/stopping" >/dev/null
   if [ -n "$item" ]; then
@@ -946,9 +970,32 @@ leave() {
   rm -rf "$tmp"
 }
 trap leave EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
-trap 'why=$(head -c 300 "$tmp/ended"); echo "Nothing more is done here: $why" >&2; [ ! -e "$tmp/away" ] || gone=1; exit 1' USR1
+trap 'why=$(head -c 300 "$tmp/ended"); dotted; echo "Nothing more is done here: $why" >&2; [ ! -e "$tmp/away" ] || gone=1; exit 1' USR1
+# What is said next begins on a line of its own, and not behind the dots of what was being sent.
+dotted() { [ ! -s "$tmp/pieces" ] || { echo; : >"$tmp/pieces"; }; }
 # The end of a switch: Servera starts the apps again, and says when it has. 1 when that is to be done here.
 undone() {
+  become; local ok=$? left
+  # One that restarted knows from its record whether the switch may have gone on, once it had all of the data.
+  if [ "$code" = 410 ] && [ -e "$tmp/sent" ] && [ -n "$back" ]; then
+    printf 'Authorization: Bearer %s\n' "$back" >"$tmp/auth"
+    become; ok=$?
+  fi
+  case "$code" in
+    200) # An application that Dokploy started has one replica, and a stack of a Swarm was left to this.
+      grep '^scale ' "$tmp/ran" >"$tmp/scale" 2>/dev/null
+      left=$(rerun "$tmp/scale")
+      if [ -n "$left" ]; then echo "Not all of them could be started: look at ${left% } on Dokploy." >&2; else echo "The apps run again."; fi ;;
+    2* | 409) ;;
+    *) # It may have gone on.
+      if [ -z "$known" ]; then
+        [ ! -e "$tmp/sent" ] || echo "Servera does not say how the switch ended, so nothing is started here. If the site is down, press Move Back in Servera." >&2
+        return 0
+      fi ;;
+  esac
+  return "$ok"
+}
+become() { # what becomes of the apps: 1 when Servera could not start them, takes too long or does not know them
   local n=0
   while call 5 -X DELETE --data-binary "@$tmp/report" "$url/switch"; do
     [ "$code" = 202 ] || return 0
@@ -956,8 +1003,7 @@ undone() {
     n=$((n + 1)); [ "$n" -le 30 ] || return 1
     sleep 2
   done
-  # 409: it could not. Where it does not know the switch, or does not answer, that may have gone on.
-  [ "$code" != 409 ] && [ -z "$known" ]
+  return 1
 }
 
 # A request to Servera, made again when the connection breaks: curl does that by itself only from 7.71 on.
@@ -983,6 +1029,8 @@ refusal() {
   [ -s "$tmp/answer" ] || [ -s "$tmp/curl" ] || echo "Servera answered with an error" >"$tmp/curl"
   { head -c 300 "$tmp/answer"; head -c 300 "$tmp/curl"; } | tr '\n\t' '  '
 }
+# Why something was not taken: once its switch is over Servera knows none of the tokens any more.
+untaken() { if [ -n "$switch" ] && [ "$code" = 410 ]; then echo "The switch ended in Servera"; else refusal; fi; }
 begin() { # token name
   printf 'Authorization: Bearer %s\n' "$1" >"$tmp/auth"
   rm -f "$tmp/refused"; : >"$tmp/pieces"; : >"$tmp/said"; : >"$tmp/report"
@@ -992,7 +1040,7 @@ begin() { # token name
 send() {
   local n=0
   while dd bs=1M count="$piece" iflag=fullblock status=none of="$tmp/piece" 2>"$tmp/refused" || return 1; [ -s "$tmp/piece" ]; do
-    call 8 -T "$tmp/piece" "$url/data/$n" || { refusal >"$tmp/refused"; return 1; }
+    call 8 -T "$tmp/piece" "$url/data/$n" || { untaken >"$tmp/refused"; return 1; }
     echo x >>"$tmp/pieces"; printf .
     n=$((n + 1))
   done
@@ -1010,8 +1058,8 @@ end() { # status
     [ -n "$failed" ] || failed="It could not be read on the Dokploy server"
     printf 'failed\t%s\n' "$failed" >"$tmp/report"
   fi
-  call 8 --data-binary "@$tmp/report" "$url/done" || failed=${failed:-"Servera did not take the end of it: $(refusal)"}
-  item=""
+  call 8 --data-binary "@$tmp/report" "$url/done" || failed=${failed:-"Servera did not take the end of it: $(untaken)"}
+  item=""; : >"$tmp/pieces"
   if [ -z "$failed" ]; then
     echo "  sent"; grep "^warn$(printf '\t')" "$tmp/report" | cut -f 2- | sed 's/^/  /'
     return
@@ -1040,7 +1088,7 @@ container() { # app, service of a Compose file, more for docker ps
 }
 # What an older version in Servera cannot load is known before anything stops or is sent. An answer that says no
 # version is no reason to stop.
-newer() { # app, service, what it is, the first version that is too new: which it is, if it is
+newer() { # app, service, and what fits has after them: which version it is, if it is too new
   local c v=""
   c=$(container "$1" "$2"); [ -n "$c" ] || return 1
   case "$3" in
@@ -1050,19 +1098,28 @@ newer() { # app, service, what it is, the first version that is too new: which i
     MariaDB) v=$(docker exec "$c" sh -c 'mariadbd --version || mysqld --version' </dev/null | grep MariaDB) ;;
   esac 2>/dev/null
   v=$(printf '%s\n' "$v" | grep -oE '[0-9]+(\.[0-9]+)*' | head -n 1)
-  awk -v is="$v" -v from="$4" 'BEGIN { split(is, a, "."); split(from, b, "."); exit !(a[1] + 0 > b[1] + 0 || a[1] + 0 == b[1] + 0 && a[2] + 0 >= b[2] + 0) }' || return 1
+  awk -v is="$v" -v from="$5" 'BEGIN { split(is, a, "."); split(from, b, "."); exit !(a[1] + 0 > b[1] + 0 || a[1] + 0 == b[1] + 0 && a[2] + 0 >= b[2] + 0) }' || return 1
+  # Not every series of Redis brings a new format of its files.
+  if [ -n "${6:-}" ] && [ "$(docker exec "$c" sh -c "$format_redis" </dev/null 2>/dev/null)" -le "$6" ] 2>/dev/null; then return 1; fi
   echo "$v"
 }
-fits() { # name app service, and what database has: what it is, its version in Servera, the first that is too new
+fits() { # name app service, and: what it is, its version in Servera, the first that is too new, the format it reads, what to do
   local v
-  v=$(newer "$2" "$3" "$4" "$6") || return 0
-  echo "$1 is $4 $v here and $5 in Servera, which cannot read its data. Cancel the switch in Servera, give $1 a newer version there, and switch again." >&2; exit 1
+  v=$(newer "${@:2}") || return 0
+  echo "$1 is $4 $v here and $5 in Servera, which cannot read its data. Cancel the switch in Servera, $8, and switch again." >&2; exit 1
+}
+there() { # name app service, and the path of a volume: what is not here is known before anything stops, too
+  if [ -n "$4" ]; then
+    [ -z "$(folder "$2" "$3" "$4")" ] || return 0
+    echo "$1 has no folder at $4 on this server. Cancel the switch in Servera, deploy $1 on Dokploy or delete the volume in Servera, and switch again." >&2; exit 1
+  fi
+  [ -n "$(container "$2" "$3")" ] || { echo "$1 does not run on this server. Cancel the switch in Servera, start $1 on Dokploy or delete it in Servera, and switch again." >&2; exit 1; }
 }
 database() { # token name app service engine, and for one that cannot load every version what fits has
   begin "$1" "$2"
   local c v shell="shell_$5" dump="dump_$5"
-  if [ -n "${6:-}" ] && v=$(newer "$3" "$4" "$6" "$8"); then
-    echo "It is $6 $v on Dokploy and $7 in Servera, which cannot read its data. Give it a newer version in Servera, and copy again" >"$tmp/said"; end 1; return
+  if [ -n "${6:-}" ] && v=$(newer "$3" "$4" "${@:6}"); then
+    echo "It is $6 $v on Dokploy and $7 in Servera, which cannot read its data. To copy it, ${10}" >"$tmp/said"; end 1; return
   fi
   c=$(container "$3" "$4")
   if [ -z "$c" ]; then echo "It does not run on this server" >"$tmp/said"; end 1; return; fi
@@ -1073,17 +1130,22 @@ database() { # token name app service engine, and for one that cannot load every
 }
 volume() { # token name app service path
   begin "$1" "$2"
-  local c src=""
-  c=$(container "$3" "$4"); [ -n "$c" ] || c=$(container "$3" "$4" -a)
-  # An app that was stopped on Dokploy has no container any more: its service still knows its volumes.
-  if [ -z "$c" ]; then src=$(stopped "$3${4:+_$4}" "$5"); fi
-  [ -n "$src" ] || [ -z "$c" ] || src=$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{"\n"}}{{end}}' "$c" | at="$5" awk -F '\t' '{ d = $1; if (d != "/") sub(/\/+$/, "", d) } d == ENVIRON["at"] { print $2; exit }')
-  if [ -z "$src" ] || [ ! -d "$src" ]; then echo "Its app has no folder at $5 on this server" >"$tmp/said"; end 1; return; fi
+  local src
+  src=$(folder "$3" "$4" "$5")
+  if [ -z "$src" ]; then echo "Its app has no folder at $5 on this server" >"$tmp/said"; end 1; return; fi
   apart pack "$src"
   local ok=$? changed
   changed=$(grep -c -E 'file changed as we read it|No such file|File removed' "$tmp/said")
   if [ "$changed" -gt 0 ]; then printf 'warn\t%s: %s of its files changed while they were copied. Stop the app on Dokploy and copy again to have them whole.\n' "$5" "$changed" >"$tmp/report"; fi
   end "$ok"
+}
+folder() { # app service path: where the volume is on this server; nothing where it is not
+  local c src=""
+  c=$(container "$1" "$2"); [ -n "$c" ] || c=$(container "$1" "$2" -a)
+  # An app that was stopped on Dokploy has no container any more: its service still knows its volumes.
+  if [ -z "$c" ]; then src=$(stopped "$1${2:+_$2}" "$3"); fi
+  [ -n "$src" ] || [ -z "$c" ] || src=$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{"\n"}}{{end}}' "$c" | at="$3" awk -F '\t' '{ d = $1; if (d != "/") sub(/\/+$/, "", d) } d == ENVIRON["at"] { print $2; exit }')
+  [ ! -d "$src" ] || echo "$src"
 }
 stopped() { # Swarm service, path
   local from
@@ -1119,7 +1181,7 @@ idle() { # name app service: it was stopped on Dokploy, so nothing stops it here
   [ -z "$(container "$2" "$3")" ] || { echo "$1 runs, though Dokploy had it as stopped. Cancel the switch in Servera, start or stop $1 on Dokploy, and switch again." >&2; exit 1; }
 }
 replicated() { # name, Swarm service: one on every server has no number of them that could be 0
-  [ "$(docker service inspect -f '{{if .Spec.Mode.Global}}global{{end}}' "$2" 2>/dev/null)" != global ] || { echo "$1 runs in the Swarm mode Global, which cannot be stopped. Cancel the switch in Servera, set $1 to Replicated on Dokploy and deploy it there, and switch again." >&2; exit 1; }
+  [ "$(docker service inspect -f '{{if .Spec.Mode.Global}}global{{end}}' "$2" 2>/dev/null)" != global ] || { echo "$1 runs in the Swarm mode Global, which cannot be stopped, and Docker does not change the mode of a service. Cancel the switch in Servera, set $1 to Replicated on Dokploy, run “docker service rm $2” here, deploy $1 there again, and switch again." >&2; exit 1; }
 }
 replicas() { # Swarm service; 0 without one
   local n
@@ -1128,11 +1190,15 @@ replicas() { # Swarm service; 0 without one
 }
 again() {
   [ -s "$tmp/ran" ] || return
-  echo "Servera could not start all of the apps again, so they are started here." >&2
-  local left
+  local left offers=""
+  if [ "$code" = 202 ]; then
+    echo "Servera is still starting the apps. They are started here meanwhile." >&2; offers=" if it offers that"
+  else
+    echo "Servera could not start all of the apps again, so they are started here." >&2
+  fi
   left=$(rerun "$tmp/ran")
   if [ -n "$left" ]; then echo "Not all of them could be started: look at ${left% } on Dokploy." >&2; return; fi
-  echo "The apps run again. Press Move Back in Servera, so that Dokploy shows it too." >&2
+  echo "The apps run again. Press Move Back in Servera$offers, so that Dokploy shows it too." >&2
   [ -n "$back" ] || return
   # Servera cannot see that they run. The site is up, so there is time to wait for it.
   trap 'rm -rf "$tmp"; exit 1' INT TERM
@@ -1160,7 +1226,7 @@ switching() { # token, a file to hold while this runs, the token to say with tha
   # While this runs Servera hears from it, also when nothing is sent, and says when it is over. One that stays away
   # is given up, but not once it has all of the data: it may have gone on.
   (heard=$SECONDS
-  while command sleep 20 && kill -0 $$; do
+  while command sleep 5 && kill -0 $$; do
     case "$(curl -sS -m 30 -o "$tmp/ended" -w '%{http_code}' -H "@$tmp/switch" "$url/switch")" in
       410) kill -USR1 $$; exit ;;
       2*) heard=$SECONDS ;;

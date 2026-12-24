@@ -39,6 +39,7 @@ type moveSwitch struct {
 	seen  time.Time // when something last came from the script
 	ended error     // why it goes no further
 	apps  movedApps // what becomes of the apps, for the script
+	told  bool      // the script knows, where something of it is left to do for it
 }
 
 // movedApps is what becomes of the apps that a switch stopped. Its script stays until that is clear, as it can
@@ -48,6 +49,7 @@ type movedApps int
 const (
 	appsStay  movedApps = iota // they stay stopped while the switch goes on
 	appsStart                  // Servera starts them
+	appsHalf                   // Servera did, but for what it leaves to the script (dokployClient.start)
 	appsDone                   // nothing is left to do: they run, or the switch is done
 	appsDown                   // Servera could not start all of them
 )
@@ -165,18 +167,30 @@ func (s *Server) moveSwitchReady(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/move/switch: the script stops, and why, and asks what becomes of the apps: 202 Servera starts them,
-// ask again; 204 nothing is left to do; 409 it could not. 410 is for a script that it does not know, as after a
-// restart. After the last two the script starts them.
+// ask again; 200 it did, and the script gives each the replicas it had; 204 nothing is left to do; 409 it could
+// not. 410 is for a script that it does not know, as after a restart: once all was sent, that asks again with
+// moveBackToken. After 409 and 410 the script starts them.
 func (s *Server) moveSwitchStopped(w http.ResponseWriter, r *http.Request) {
 	said, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 2000))
+	if envID := moveBackEnv(bearer(r)); envID != uuid.Nil {
+		s.moveSwitchInterrupted(w, r, envID)
+		return
+	}
 	s.sends.mu.Lock()
 	defer s.sends.mu.Unlock()
 	sw, copies := s.sends.switchOf(bearer(r))
+	if sw != nil {
+		sw.seen = time.Now()
+	}
 	switch {
 	case sw == nil:
-		http.Error(w, "Servera does not know this switch any more", http.StatusGone)
+		http.Error(w, unknownSwitch.Error(), http.StatusGone)
+	case sw.apps == appsHalf:
+		sw.told = true
+		w.WriteHeader(http.StatusOK)
 	case sw.apps == appsDown:
-		http.Error(w, "Servera could not start all of the apps", http.StatusConflict)
+		sw.told = true
+		http.Error(w, couldNotStart, http.StatusConflict)
 	case sw.apps == appsStart || copies && sw.ran:
 		if sw.ended == nil {
 			why := strings.Join(strings.Fields(storable(string(said))), " ")
@@ -188,29 +202,74 @@ func (s *Server) moveSwitchStopped(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+var unknownSwitch = errors.New("Servera does not know this switch any more")
+
+const couldNotStart = "Servera could not start all of the apps"
+
+// moveSwitchInterrupted answers a script that had sent everything when Servera restarted. That ended the switch,
+// and the record says whether it may have gone on: if not, the apps are the script's to start.
+func (s *Server) moveSwitchInterrupted(w http.ResponseWriter, r *http.Request, envID uuid.UUID) {
+	var co *Cutover
+	env, err := s.store.GetEnvironment(r.Context(), envID)
+	if err == nil {
+		var m *Migration
+		if m, err = s.store.ProjectMigration(r.Context(), env.ProjectID); err == nil {
+			co, err = s.cutoverOf(m, envID, bearer(r))
+		}
+	}
+	switch {
+	case errors.Is(err, unknownSwitch) || errors.Is(err, ErrNotFound) || errors.Is(err, errNoMigration):
+		http.Error(w, unknownSwitch.Error(), http.StatusGone)
+	case err != nil:
+		http.Error(w, "this could not be read", http.StatusInternalServerError)
+	case co.State == "moving-back":
+		w.WriteHeader(http.StatusAccepted)
+	case co.State == "failed" && len(co.Stopped) > 0 && co.wentOn():
+		http.Error(w, "the switch may have gone on", http.StatusGone)
+	case co.State == "failed" && len(co.Stopped) > 0:
+		http.Error(w, couldNotStart, http.StatusConflict)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// wentOn says whether a switch that ended may have pointed domains here that still are.
+func (co *Cutover) wentOn() bool {
+	is := func(id, state string) bool {
+		return slices.ContainsFunc(co.Steps, func(st CutoverStep) bool { return (id == "" || st.ID == id) && st.State == state })
+	}
+	return hasSwitched(co) || is("copy", "done") && !is("", "failed") // where one failed, all of it was being put back
+}
+
 // moveBackToken is what the script of a switch says with that it started the apps itself. It is made from the
 // switch and kept nowhere, as this is said above all to a Servera that restarted since.
 func (s *Server) moveBackToken(env uuid.UUID, co *Cutover) string {
 	return "svm_" + env.String() + "_" + hex.EncodeToString(s.store.box.Derive("move switch\x00"+env.String()+"\x00"+co.StartedAt.UTC().Format(time.RFC3339Nano)))
 }
 
+// moveBackEnv is the environment that a moveBackToken names, uuid.Nil in any other token.
+func moveBackEnv(token string) uuid.UUID {
+	id, _, _ := strings.Cut(strings.TrimPrefix(token, "svm_"), "_")
+	env, _ := uuid.Parse(id)
+	return env
+}
+
+// cutoverOf is the switch of an environment, for the token that was made from it.
+func (s *Server) cutoverOf(m *Migration, env uuid.UUID, token string) (*Cutover, error) {
+	if e := m.env(env); e != nil && e.Cutover != nil && subtle.ConstantTimeCompare([]byte(token), []byte(s.moveBackToken(env, e.Cutover))) == 1 {
+		return e.Cutover, nil
+	}
+	return nil, unknownSwitch
+}
+
 // POST /api/move/switch: the script started the apps itself, where Servera could not, or did not know its switch
 // any more. Dokploy hears nothing of that, so Servera says it.
 func (s *Server) moveSwitchThere(w http.ResponseWriter, r *http.Request) {
-	token := bearer(r)
-	id, _, _ := strings.Cut(strings.TrimPrefix(token, "svm_"), "_")
-	envID, _ := uuid.Parse(id) // any other is no environment's
-	unknown := errors.New("Servera does not know this switch any more")
-	its := func(m *Migration) (*Cutover, error) {
-		if e := m.env(envID); e != nil && e.Cutover != nil && subtle.ConstantTimeCompare([]byte(token), []byte(s.moveBackToken(envID, e.Cutover))) == 1 {
-			return e.Cutover, nil
-		}
-		return nil, unknown
-	}
+	envID := moveBackEnv(bearer(r))
 	env, err := s.store.GetEnvironment(r.Context(), envID)
 	if err == nil {
 		_, err = s.store.UpdateMigration(r.Context(), env.ProjectID, func(m *Migration) error {
-			co, err := its(m)
+			co, err := s.cutoverOf(m, envID, bearer(r))
 			if err == nil {
 				s.sends.saidThere(envID) // for a switch that is still being put back, which says it at its end
 				co.sayThere()
@@ -221,8 +280,8 @@ func (s *Server) moveSwitchThere(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, unknown) || errors.Is(err, ErrNotFound) || errors.Is(err, errNoMigration):
-		http.Error(w, unknown.Error(), http.StatusGone)
+	case errors.Is(err, unknownSwitch) || errors.Is(err, ErrNotFound) || errors.Is(err, errNoMigration):
+		http.Error(w, unknownSwitch.Error(), http.StatusGone)
 	default:
 		http.Error(w, "this could not be written down", http.StatusInternalServerError)
 	}
@@ -245,6 +304,29 @@ func (m *moveSends) isThere(sw *moveSwitch) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return sw != nil && sw.there
+}
+
+// helps says whether the script of a switch is there, and has not started the apps by itself yet.
+func (m *moveSends) helps(sw *moveSwitch) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return sw != nil && !sw.there && time.Since(sw.seen) < time.Minute
+}
+
+// scriptComes is how long the script of a switch may take until it asks what is left to do for it: it looks every
+// five seconds whether the switch goes on.
+var scriptComes = 30 * time.Second
+
+// takes waits until the script of a switch knows what is left to do for it, and says whether it does.
+func (m *moveSends) takes(sw *moveSwitch) bool {
+	for until := time.Now().Add(scriptComes); ; time.Sleep(moveSwitchLook / 5) {
+		m.mu.Lock()
+		told := sw.told || sw.there
+		m.mu.Unlock()
+		if told || time.Now().After(until) {
+			return told
+		}
+	}
 }
 
 // awaitSwitch looks at the switch every second until done says so.
@@ -275,8 +357,8 @@ func (j *cutoverJob) awaitSwitch(ctx context.Context, done func(sw *moveSwitch) 
 var (
 	// moveSwitchLook is how often a switch looks at how far its command is.
 	moveSwitchLook = time.Second
-	// moveSwitchQuiet is how long nothing may come of its script, which says three times a minute that it
-	// is there: the apps are down meanwhile.
+	// moveSwitchQuiet is how long nothing may come of its script, which says every few seconds that it is there:
+	// the apps are down meanwhile.
 	moveSwitchQuiet = 5 * time.Minute
 	// moveSwitchLimit is how long a switch may take from when its command runs until all the data is in place.
 	// One load alone may take six hours.
@@ -340,8 +422,8 @@ func dokployApp(ms MigrationService) string {
 const stopAtOnce = 4
 
 // stopsWithin is how long an app may go on after Dokploy says that it stopped: Docker ends one that does not
-// listen after ten seconds.
-var stopsWithin = 15 * time.Second
+// listen after ten seconds. One that Dokploy still shows then gets stopsAtLast.
+var stopsWithin, stopsAtLast = 15 * time.Second, 2 * time.Minute
 
 // pauseDokploy stops the environment's apps on Dokploy, recording each one so it can be started again.
 // Stopping a stack there stops its databases too, which the copy still needs: with a command, its script
@@ -393,8 +475,52 @@ func (j *cutoverJob) pauseDokploy(ctx context.Context, env MigrationEnv, command
 			return 0, ctx.Err()
 		case <-time.After(stopsWithin):
 		}
+		for _, ms := range apps {
+			if err := j.d.ends(ctx, runs[dokployApp(ms)]); err != nil {
+				return 0, fmt.Errorf("could not stop %s on Dokploy: %w", ms.Name, err)
+			}
+		}
 	}
 	return len(services), nil
+}
+
+// ends waits until no container of an app runs any more: Dokploy says that it stopped one also where Docker
+// refused. It sees only those of one server, and where it does not say, nothing is known.
+func (c *dokployClient) ends(ctx context.Context, app string) error {
+	var sv dkService
+	if c.one(ctx, app, &sv) != nil || sv.AppName == "" {
+		return nil
+	}
+	q, its := url.Values{"appName": {sv.AppName}}, sv.AppName+"."
+	switch {
+	case strings.HasPrefix(app, "stack:"):
+		its = sv.AppName + "_"
+	case strings.HasPrefix(app, "compose:"):
+		q.Set("appType", "docker-compose") // by its label: a container may have any name
+		its = ""
+	}
+	if sv.ServerID != "" {
+		q.Set("serverId", sv.ServerID)
+	}
+	for until := time.Now().Add(stopsAtLast); ; {
+		var there []struct{ Name, State string }
+		if c.get(ctx, "docker.getContainersByAppNameMatch", q, &there) != nil {
+			return nil
+		}
+		if !slices.ContainsFunc(there, func(c struct{ Name, State string }) bool {
+			return c.State == "running" && strings.HasPrefix(c.Name, its)
+		}) {
+			return nil
+		}
+		if time.Now().After(until) {
+			return errors.New("it still runs, though Dokploy says that it stopped")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(moveSwitchLook):
+		}
+	}
 }
 
 // aFewAtOnce does something with each of a list, stopAtOnce at a time. After the first that fails it begins no
@@ -461,7 +587,10 @@ func (c *dokployClient) running(ctx context.Context, env *MigrationEnv, stopped 
 			return nil, unread(ms.Name, err)
 		}
 		if sv.global { // also one that shows as stopped there: it may run all the same
-			return nil, validationError{fmt.Errorf("%s has the Swarm mode Global, which Dokploy cannot stop: it would say so and leave it running. Set it to Replicated there and deploy it, or switch without pausing the apps", ms.Name)}
+			return nil, validationError{fmt.Errorf("%[1]s has the Swarm mode Global, which Dokploy cannot stop: it would say so and leave it running. Docker does not change the mode of a service either. Set %[1]s to Replicated on Dokploy, run “docker service rm %[2]s” on that server and deploy it there again, or switch without pausing the apps", ms.Name, sv.AppName)}
+		}
+		if (sv.Replicas > 1 || sv.swarm) && sv.ApplicationStatus == "error" || sv.ComposeType == "stack" && sv.ComposeStatus == "error" {
+			return nil, validationError{fmt.Errorf("the last deployment of %s on Dokploy failed, and to start it again there, as Move Back does, would repeat that. Deploy it there until it works, or switch without pausing the apps", ms.Name)}
 		}
 		as := app
 		if sv.ComposeType == "stack" {
@@ -486,7 +615,7 @@ var errDokployDeploy = validationError{errors.New("this API key may not stop and
 
 func (c *dokployClient) do(ctx context.Context, procedure string, in map[string]string) error {
 	err := c.post(ctx, procedure, in)
-	if de := (dokployError{}); errors.As(err, &de) && de.refused() {
+	if de := (dokployError{}); errors.As(err, &de) && de.refused() && !de.passes() {
 		return errDokployDeploy
 	}
 	return err
@@ -497,30 +626,46 @@ func (c *dokployClient) stop(ctx context.Context, app string) error {
 	return c.do(ctx, kind+".stop", map[string]string{kind + "Id": id})
 }
 
+// started is how an app on Dokploy was started again.
+type started int
+
+const (
+	asItWas   started = iota
+	byScript          // it needs the script of the switch, for the replicas it had
+	asIsSaved         // set up from its settings on Dokploy, also those that were saved and never deployed
+)
+
 // start starts what was stopped, unless it was deleted there since. Dokploy's own start gives an application
-// one replica, and does nothing for a stack of a Swarm: those are set up again from what Dokploy has, without a
-// build. One without a service in Docker never had a deployment that worked: there is nothing to start.
-func (c *dokployClient) start(ctx context.Context, app string) error {
+// one replica, and does nothing for a stack of a Swarm. The script of the switch knows how many each had, and where
+// it helps nothing else about them changes. Without it they are set up again from what Dokploy has, without a build.
+// One without a service in Docker never had a deployment that worked: there is nothing to start.
+func (c *dokployClient) start(ctx context.Context, app string, helped bool) (how started, err error) {
 	var sv dkService
 	if err := c.one(ctx, app, &sv); isGone(err) {
-		return nil
+		return asItWas, nil
 	} else if err != nil {
-		return err
+		return asItWas, err
 	}
 	kind, id := dokployKind(app)
-	var err error
+	stack := strings.HasPrefix(app, "stack:")
+	if stack || kind == "application" && (sv.Replicas > 1 || sv.swarm) {
+		if how = asIsSaved; helped {
+			how = byScript
+		}
+	}
 	switch {
-	case strings.HasPrefix(app, "stack:"):
-		return c.redeployStack(ctx, app, id)
-	case kind == "application" && (sv.Replicas > 1 || sv.swarm):
+	case stack && helped: // it was the script that stopped its apps, too
+	case stack:
+		return how, c.redeployStack(ctx, app, id)
+	case how == asIsSaved:
 		err = c.do(ctx, "application.reload", map[string]string{"applicationId": id, "appName": sv.AppName})
 	default:
 		err = c.do(ctx, kind+".start", map[string]string{kind + "Id": id})
 	}
 	if de := (dokployError{}); errors.As(err, &de) && sv.AppName != "" && strings.Contains(de.said, "service "+sv.AppName+" not found") {
-		return nil
+		return asItWas, nil
 	}
-	return err
+	return how, err
 }
 
 // stackDeploys is how long Dokploy may take to deploy a stack again: other deployments there go first, also
@@ -594,6 +739,7 @@ func (pr dkProject) others(env *MigrationEnv) (names []string) {
 // still runs, and halt, which stop those that run, or see that they stopped.
 func haltLines(env *MigrationEnv, runs map[string]string) (first, halt []string) {
 	var stop [][]string
+	stopped := []string{"halt"} // by Dokploy already: the script only waits for them, and no other has to
 	for _, ms := range env.Services {
 		if ms.Kind != "app" || ms.Container == "" {
 			continue
@@ -604,10 +750,19 @@ func haltLines(env *MigrationEnv, runs map[string]string) (first, halt []string)
 			first = append(first, compose.ShellJoin(append([]string{"idle"}, one...)))
 			continue
 		}
-		first, stop = append(first, compose.ShellJoin(append([]string{"app"}, one...))), append(stop, one)
+		first = append(first, compose.ShellJoin(append([]string{"app"}, one...)))
+		if service == "" {
+			stopped = append(stopped, one...)
+		} else {
+			stop = append(stop, one)
+		}
 	}
 	for some := range slices.Chunk(stop, stopAtOnce) {
-		halt = append(halt, compose.ShellJoin(append([]string{"halt"}, slices.Concat(some...)...)))
+		halt = append(halt, compose.ShellJoin(slices.Concat(stopped, slices.Concat(some...))))
+		stopped = stopped[:1]
+	}
+	if len(stopped) > 1 {
+		halt = append(halt, compose.ShellJoin(stopped))
 	}
 	return first, halt
 }

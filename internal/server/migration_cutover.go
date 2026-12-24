@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -337,6 +338,9 @@ type cutoverJob struct {
 	d    *dokployClient
 	from string
 	sw   *moveSwitch // the one whose script copies, nil without
+	left []string    // what was stopped before this began: its script does not know how that ran
+	// saved is set once an app was set up from its settings on Dokploy to start it again.
+	saved atomic.Bool
 
 	// How it stands. The record is written from it, and never the other way: while the database is away
 	// everything can be put back all the same.
@@ -350,6 +354,7 @@ func (s *Server) newCutoverJob(uid uuid.UUID, m *Migration, envID uuid.UUID, tok
 	env := m.env(envID)
 	j := &cutoverJob{s: s, projectID: m.ProjectID, envID: envID, uid: uid, services: env.Services, from: sourceNames[m.Source], co: *env.Cutover}
 	j.co.Steps, j.co.Domains, j.co.Stopped = slices.Clone(j.co.Steps), slices.Clone(j.co.Domains), slices.Clone(j.co.Stopped)
+	j.left = slices.Clone(j.co.Stopped)
 	if m.Source != sourceDokploy {
 		j.c = newRailwayClient(token)
 	} else if token != "" {
@@ -358,15 +363,19 @@ func (s *Server) newCutoverJob(uid uuid.UUID, m *Migration, envID uuid.UUID, tok
 	return j
 }
 
-// start runs again what the pause stopped.
-func (j *cutoverJob) start(ctx context.Context, id string) error {
+// start runs again what the pause stopped, alone or with the help of the switch's script.
+func (j *cutoverJob) start(ctx context.Context, id string, alone bool) (started, error) {
 	if j.c != nil {
-		return j.c.redeploy(ctx, id)
+		return asItWas, j.c.redeploy(ctx, id)
 	}
 	if j.d == nil {
-		return errDokployKey
+		return asItWas, errDokployKey
 	}
-	return j.d.start(ctx, id)
+	how, err := j.d.start(ctx, id, !alone && !slices.Contains(j.left, id) && j.s.sends.helps(j.sw))
+	if how == asIsSaved && err == nil {
+		j.saved.Store(true)
+	}
+	return how, err
 }
 
 // app names what was stopped by the services a person knows it as.
@@ -784,6 +793,9 @@ func (j *cutoverJob) revert() (string, bool) {
 	if len(problems) > 0 {
 		return "Could not put everything back (" + strings.Join(problems, "; ") + ")" + lookThere + j.from + ".", false
 	}
+	if j.saved.Load() {
+		return "Everything was put back: DNS is as it was, and the apps on " + j.from + " run again with the settings saved there.", true
+	}
 	if did {
 		return "Everything was put back: DNS and the apps on " + j.from + " are as they were.", true
 	}
@@ -819,49 +831,78 @@ func (j *cutoverJob) startApps(ctx context.Context) <-chan []string {
 	j.mu.Lock()
 	stopped := slices.Clone(j.co.Stopped)
 	j.mu.Unlock()
-	failed := make([]string, len(stopped))
-	var all sync.WaitGroup
-	for i, id := range stopped {
-		all.Go(func() {
-			if err := j.startApp(ctx, id); err != nil {
-				failed[i] = j.app(id) + ": " + err.Error()
-				return
-			}
-			j.mu.Lock()
-			defer j.mu.Unlock()
-			j.co.Stopped = removeString(j.co.Stopped, id)
-		})
-	}
 	out := make(chan []string, 1)
 	go func() {
-		all.Wait()
-		failed = slices.DeleteFunc(failed, func(s string) bool { return s == "" })
-		if len(failed) > 0 {
-			j.s.sends.tell(j.sw, appsDown, nil)
-		} else {
-			j.s.sends.tell(j.sw, appsDone, nil)
+		half, failed := j.startEach(ctx, stopped, false)
+		end := func(good movedApps) {
+			if len(failed) > 0 {
+				good = appsDown
+			}
+			j.s.sends.tell(j.sw, good, nil)
+		}
+		if len(half) == 0 {
+			end(appsDone)
+		} else if end(appsHalf); j.s.sends.takes(j.sw) {
+			j.runs(half...)
+		} else { // it is gone
+			_, more := j.startEach(ctx, half, true)
+			failed = append(failed, more...)
+			end(appsDone)
 		}
 		out <- failed
 	}()
 	return out
 }
 
+// startEach starts apps side by side. Half are those that need the script of the switch, and failed says why others
+// could not be started.
+func (j *cutoverJob) startEach(ctx context.Context, apps []string, alone bool) (half, failed []string) {
+	var mu sync.Mutex
+	var all sync.WaitGroup
+	for _, id := range apps {
+		all.Go(func() {
+			how, err := j.startApp(ctx, id, alone)
+			if err == nil && how != byScript {
+				j.runs(id)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failed = append(failed, j.app(id)+": "+err.Error())
+			} else {
+				half = append(half, id)
+			}
+		})
+	}
+	all.Wait()
+	slices.Sort(failed)
+	return half, failed
+}
+
+// runs notes that apps run again. It is written down with the next change.
+func (j *cutoverJob) runs(apps ...string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.co.Stopped = slices.DeleteFunc(j.co.Stopped, func(id string) bool { return slices.Contains(apps, id) })
+}
+
 // startApp starts one of them. What broke the switch may be Dokploy itself, and the key is gone afterwards:
 // it is asked again for a while. One that is there and could not do it is asked startTries times: that is an
 // answer, and the end of the switch waits for it.
-func (j *cutoverJob) startApp(ctx context.Context, id string) error {
+func (j *cutoverJob) startApp(ctx context.Context, id string, alone bool) (started, error) {
 	failed := 0
 	for until := time.Now().Add(startAgain); ; time.Sleep(startPause) {
-		err := j.start(ctx, id)
+		how, err := j.start(ctx, id, alone)
 		de := dokployError{}
 		if !errors.As(err, &de) || time.Now().After(until) {
-			return err
+			return how, err
 		}
 		if de.fails() {
 			failed++
 		}
 		if !de.passes() && !de.fails() || failed == startTries {
-			return err
+			return how, err
 		}
 	}
 }

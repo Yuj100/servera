@@ -72,8 +72,12 @@ It starts off when a domain has to be changed by hand, as the site would be down
 - **What cannot work is refused before anything stops**, by the dialog or by the command:
   - *A database that is newer than the one here.* Press **Cancel**, give it a newer version here
     ([PostgreSQL](databases.md#rebuilds-another-image-major-or-sorting), [Redis](databases.md#redis-valkey-or-redis-itself), [MySQL and MariaDB](databases.md#mysql-and-mariadb-versions)), and switch again.
-  - *An app with the Swarm mode Global*, which Dokploy cannot stop. Set it to Replicated there and deploy it, or
-    switch without pausing the apps.
+  - *A database that does not run there, or a volume without a folder there.* Start it on Dokploy, or delete it here.
+  - *An app with the Swarm mode Global*, which Dokploy cannot stop. Docker does not change the mode of a service that
+    exists, so set the app to Replicated on Dokploy, remove its service on that server with `docker service rm <name>`
+    (the message names it), and deploy it there again: it is down in between. Or switch without pausing the apps.
+  - *An app with several replicas or Swarm settings, or a Swarm stack, whose last deployment failed.* Move Back would
+    deploy that again. Deploy it on Dokploy until it works, or switch without pausing the apps.
 - **If anything fails**, or you press **Cancel** or stop the command, DNS is put back and the apps start again on
   Dokploy, with as many replicas as they had. If Servera cannot start them, as with a key that may not deploy or a
   Dokploy that does not answer, or if it went away itself for three minutes, the command starts them, and both say
@@ -86,7 +90,9 @@ It starts off when a domain has to be changed by hand, as the site would be down
   such applications and Compose files; stop them on Dokploy if they use the same data.
 - **The copy may take 12 hours.** If nothing is heard from the command for five minutes while it sends, the switch
   fails.
-- **Move Back…** does the same later, and asks for the key again. What was written here since stays here.
+- **Move Back…** does the same later, and asks for the key again. What was written here since stays here. An
+  application with several replicas or Swarm settings, and a Swarm stack, start with the settings that are saved on
+  Dokploy, also those you never deployed.
 - **If all the data is here already**, you can turn the last copy off. There is no command then, and what was
   written on Dokploy since the last copy stays there.
 - Turn off automatic deploys on Dokploy: a push would start the app there again.
@@ -124,7 +130,8 @@ it.
 These need your eye:
 
 - **Versions**: a database cannot come into one that is too old for it, such as Redis 8.12 into 8.2 or PostgreSQL 17
-  into 16. Only that one fails then; give it a newer version here and press **Try Again…**.
+  into 16. Only that one fails then; give it a newer version here and press **Try Again…**. If Servera offers none
+  that is new enough, the message says so.
 - **PostgreSQL**: the database that the service is set up with comes over, with its roles. Others on the same
   server are named in the log.
 - **MySQL, MariaDB, MongoDB**: all databases come over, with their accounts, passwords and rights. The

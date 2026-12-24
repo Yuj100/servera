@@ -28,7 +28,7 @@ by redeploying the database with that port on every interface of its server, and
    version's tools: all of a PostgreSQL database with its roles, all databases of MySQL and MariaDB, all of
    MongoDB, an RDB file of Redis. A volume is a tar of the folder that the app has at that path.
    A database that is too new for the one here is not read, and the command says which version it needs:
-   a Redis of a newer series, a PostgreSQL from 17 on into an older one than 17 (its dumps set
+   a Redis of a newer series, if its files have a format that the one here does not read, a PostgreSQL from 17 on into an older one than 17 (its dumps set
    `transaction_timeout`), MySQL 8 into 5.7 and MariaDB 11.6 into one before 10.10 (their default collations).
    Other newer ones are let through, as their dumps load. An import never makes an older one where it can choose.
 4. **In pieces of 48 MB**, one after the other. Cloudflare lets 100 MB through, and a piece that broke off

@@ -16,6 +16,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/servera-build/servera/internal/catalog"
+	"github.com/servera-build/servera/internal/compose"
 )
 
 // moveTaker stands in for Servera: it breaks off as many requests as it is told to, and keeps the rest.
@@ -95,8 +98,11 @@ func moveBash(t *testing.T, url, lines string) *exec.Cmd {
 	if !ok {
 		t.Fatal("the script begins otherwise")
 	}
-	functions = strings.Replace(functions, "command sleep 20", "command sleep 0.2", 1)
+	functions = strings.Replace(functions, "command sleep 5", "command sleep 0.2", 1)
 	functions = strings.Replace(functions, "\naway=180\n", "\naway=${AWAY:-180}\n", 1)
+	if !strings.Contains(functions, "command sleep 0.2") || !strings.Contains(functions, "AWAY") {
+		t.Fatal("the script waits otherwise")
+	}
 	file := filepath.Join(t.TempDir(), "move.sh")
 	script := "set -u -o pipefail\nurl='" + url + "'\npiece=1\ntmp=$(mktemp" + functions + "\nsleep() { :; }\ndd() { [ -e \"$tmp/read\" ] && : >\"$tmp/piece\" || cat >\"$tmp/piece\"; : >\"$tmp/read\"; }\n"
 	script += "setsid() { \"$@\"; }\n"                // it runs the docker of a test, which is a function
@@ -300,6 +306,7 @@ func TestMoveScriptStartsAgain(t *testing.T) {
 		"Servera could not":          {always("DELETE /switch", http.StatusConflict), "exit 1\n", allStarted},
 		"Servera takes too long":     {always("DELETE /switch", http.StatusAccepted), "exit 1\n", allStarted},
 		"it was never let in":        {always("GET /switch", http.StatusGone), "", ""},
+		"the rest is left to it":     {always("DELETE /switch", http.StatusOK), "exit 1\n", strings.SplitAfter(allStarted, "worker=3\n")[0]},
 		"it may have been all":       {from("POST /done"), "last=1\nbegin svm_a db\nprintf x | send\nend 0\nfinish\n", ""},
 		"it is broken off for good":  {always("DELETE /switch", http.StatusGone), "last=1\nbegin svm_a db\nend 1\nfinish\n", allStarted},
 		"a restart at the first one": {from("POST /done"), two, allStarted},
@@ -505,17 +512,100 @@ func TestMoveScriptUndoesALateStop(t *testing.T) {
 	}
 }
 
-// What would go on writing where nobody stops it keeps the command from beginning.
+// Once all was sent, the switch may have gone on in a Servera that restarted: it says so by its record, to the
+// token that outlives it.
+func TestMoveScriptAsksOneThatRestarted(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		became        int
+		started, says string
+	}{
+		"it had not":     {http.StatusConflict, allStarted, "The apps run again. Press Move Back in Servera"},
+		"it is starting": {http.StatusAccepted, allStarted, "Servera is still starting the apps. They are started here meanwhile.\nThe apps run again. Press Move Back in Servera if it offers that"},
+		"it had":         {http.StatusNoContent, "", ""},
+		"nobody knows":   {http.StatusGone, "", "nothing is started here. If the site is down, press Move Back in Servera."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			first := ""
+			m.Config.Handler = func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method != http.MethodDelete {
+						next.ServeHTTP(w, r)
+						return
+					}
+					m.mu.Lock()
+					defer m.mu.Unlock()
+					if first == "" {
+						first = r.Header.Get("Authorization")
+					}
+					if r.Header.Get("Authorization") != "Bearer svm_back" {
+						w.WriteHeader(http.StatusGone)
+						return
+					}
+					w.WriteHeader(tc.became)
+				})
+			}(m.Config.Handler)
+			lines := strings.Replace(startsTools, "switching svm_s\n", "switching svm_s "+t.TempDir()+"/lock svm_back\n", 1)
+			m.ends = 5
+			cmd := moveBash(t, m.URL, lines+"last=1\nbegin svm_a db\nprintf x | send\nend $?\nfinish\n")
+			dir := t.TempDir() + "/tmp"
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Env = append(cmd.Env, "TMPDIR="+dir)
+			out, err := cmd.CombinedOutput()
+			log, _ := os.ReadFile(dir + ".log")
+			if err != nil || first != "Bearer svm_s" || string(log) != tc.started || !strings.Contains(string(out), tc.says) {
+				t.Errorf("%v, started %q\n%s", err, log, out)
+			}
+		})
+	}
+}
+
+// A piece that Servera refuses because the switch is over says so, and on a line of its own.
+func TestMoveScriptSaysThatTheSwitchEnded(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	pieces := 0
+	m.answers = func(asked string) int {
+		if strings.HasPrefix(asked, "PUT /data/") {
+			if pieces++; pieces == 3 {
+				return http.StatusGone
+			}
+		}
+		return 0
+	}
+	cmd, _ := startsBash(t, m.URL, "dd() { echo x >\"$tmp/piece\"; }\nbegin svm_a db\nsend\nend $?\nfinish\n")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "..  failed: The switch ended in Servera\n") {
+		t.Errorf("%v: %s", err, out)
+	}
+	m = newMoveTaker(t)
+	m.ends = 3
+	cmd, _ = startsBash(t, m.URL, "begin svm_a db\necho x >\"$tmp/pieces\"; printf .\ncommand sleep 3\n")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "\n.\nNothing more is done here: it was cancelled\n") {
+		t.Errorf("%v: %s", err, out)
+	}
+}
+
+// What would go on writing where nobody stops it keeps the command from beginning, and so does what is to be
+// copied and is not there.
 func TestMoveScriptLooksFirst(t *testing.T) {
 	t.Parallel()
-	const tools = "docker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; [ \"$1 $2 $SHOWS\" != 'service inspect global' ] || echo global; return 0; }\n"
+	const tools = "docker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; [ \"$1 $2 $SHOWS\" != 'service inspect global' ] || echo global; [ \"$1\" != inspect ] || printf '/data\\t/\\n/lost\\t/no/such\\n'; return 0; }\n"
 	for name, tc := range map[string]struct{ shows, line, says string }{
 		"a stack elsewhere":     {"", "app worker shop-stack worker", "worker is on another server"},
 		"a stack here":          {"-aq", "app worker shop-stack worker", ""},
 		"an application":        {"", "app web shop-web ''", ""},
 		"a stopped one runs":    {"-q", "idle old shop-old ''", "old runs, though"},
 		"a stopped one is down": {"-aq", "idle old shop-old ''", ""},
-		"on every server":       {"global", "app web shop-web ''", "web runs in the Swarm mode Global"},
+		"on every server":       {"global", "app web shop-web ''", "run “docker service rm shop-web” here, deploy web there again"},
+		"a database":            {"-q", "there db shop-db '' ''", ""},
+		"one that is down":      {"-aq", "there db shop-db '' ''", "db does not run on this server. Cancel the switch in Servera, start db on Dokploy"},
+		"a volume":              {"-q", "there web shop-web '' /data", ""},
+		"one without a folder":  {"-q", "there web shop-web '' /lost", "web has no folder at /lost on this server"},
+		"one that is not there": {"-q", "there web shop-web '' /other", "web has no folder at /other on this server"},
 		"the same, as stopped":  {"global", "idle old shop-old ''", "old runs in the Swarm mode Global"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -595,7 +685,7 @@ func TestMoveScriptKnowsTheVersions(t *testing.T) {
 			if tc.until.from == "" {
 				t.Fatal("any version will do")
 			}
-			has := tc.until.product + " " + tc.until.here + " " + tc.until.from
+			has := compose.ShellJoin(tc.until.words("cache"))
 			m := newMoveTaker(t)
 			m.ends = 1
 			run := func(lines string) (string, error) {
@@ -629,6 +719,43 @@ func TestLoadsUntil(t *testing.T) {
 		if got := loadsUntilOf(tc.template, tc.image).from; got != tc.from {
 			t.Errorf("%s: %q, want %q", tc.image, got, tc.from)
 		}
+	}
+	// Nobody is sent to look for a version that is not there.
+	for image, want := range map[string]string{"redis:8.2-alpine": "give cache a newer version in Servera", "redis:8.12-alpine": "update Servera, which has no newer Redis yet"} {
+		if got := loadsUntilOf("redis", image).words("cache"); got[len(got)-1] != want {
+			t.Errorf("%s: %q, want %q", image, got, want)
+		}
+	}
+	for _, v := range catalog.Offered("redis") {
+		if redisFormats[v] == "" {
+			t.Errorf("the format of the files of Redis %s is not written down", v)
+		}
+	}
+}
+
+// A Redis of a newer series whose files have the format that the one here reads goes in.
+func TestMoveScriptKnowsTheFormat(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		writes, here string
+		goes         bool
+	}{
+		"the same format":  {"0017", "redis:8.12-alpine", true},
+		"an older one":     {"0012", "redis:8.12-alpine", true},
+		"a newer one":      {"0018", "redis:8.12-alpine", false},
+		"it does not say":  {"", "redis:8.12-alpine", false},
+		"nor does Servera": {"0012", "redis:8.0-alpine", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			m.ends = 1
+			lines := "docker() { case \"$1 $*\" in \"ps \"*) echo c1 ;; *redis-server*) echo 'Redis server v=8.99.1' ;; *) echo '" + tc.writes + "' ;; esac; }\nformat_redis=x\n"
+			lines += "fits cache shop-cache '' " + compose.ShellJoin(loadsUntilOf("redis", tc.here).words("cache")) + "\nswitching svm_s\nfinish\n"
+			if out, err := moveBash(t, m.URL, lines).CombinedOutput(); (err == nil) != tc.goes || (m.asked > 0) != tc.goes {
+				t.Errorf("%v: %s", err, out)
+			}
+		})
 	}
 }
 

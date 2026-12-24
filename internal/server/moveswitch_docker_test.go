@@ -136,6 +136,9 @@ func TestDokploySwitchDocker(t *testing.T) {
 		return c
 	}
 
+	was := scriptComes
+	defer func() { scriptComes = was }()
+	scriptComes = 20 * time.Second // an app of the stack takes ten to stop
 	f.start(t, `{"pause":true,"token":"key"}`)
 	out, err := command().CombinedOutput()
 	t.Logf("%s", out)
@@ -209,6 +212,9 @@ func TestDokploySwitchDocker(t *testing.T) {
 		stop(c)
 		_ = c.Wait()
 		_ = said.Close()
+		for i := 0; i < 60 && f.now(t).Cutover.State == "running"; i++ {
+			time.Sleep(time.Second)
+		}
 		co := f.cutover(t, func(co *Cutover) bool { return co.State != "running" })
 		if co.State != "failed" || !strings.Contains(co.Error, "Everything was put back") {
 			t.Errorf("after %s: %+v", name, co)

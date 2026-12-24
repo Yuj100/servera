@@ -282,7 +282,7 @@ export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number 
     const note = pause
       ? global.length > 0
         ? // It may be changed by now, which only the server can see.
-          `${names(global)} ran in the Swarm mode Global, which ${from} cannot stop. Set ${global.length > 1 ? 'them' : 'it'} to Replicated there first`
+          `${names(global)} ran in the Swarm mode Global, which ${from} cannot stop. Set ${global.length > 1 ? 'them' : 'it'} to Replicated there, remove ${global.length > 1 ? 'their services' : 'its service'} with docker service rm and deploy again first`
         : byHand.length > 0 || !data
           ? down
           : `${down}, so that nothing written there is lost`

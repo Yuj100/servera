@@ -338,7 +338,7 @@ describe('the plan of a switch', () => {
 
   it('names what Dokploy cannot stop, but only where the apps are paused', () => {
     const p = plan({ source: 'dokploy', apps: ['web', 'agent'], global: ['agent'] })
-    expect(switchSteps(p, true, 1000)[1].note).toBe('agent ran in the Swarm mode Global, which Dokploy cannot stop. Set it to Replicated there first')
+    expect(switchSteps(p, true, 1000)[1].note).toBe('agent ran in the Swarm mode Global, which Dokploy cannot stop. Set it to Replicated there, remove its service with docker service rm and deploy again first')
     expect(switchSteps(p, false, 1000)[1].note).toBe('No downtime, but what is written there meanwhile is left behind')
   })
 

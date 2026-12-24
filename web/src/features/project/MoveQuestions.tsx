@@ -60,6 +60,7 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
       title={`Move Back to ${from}?`}
       description={[
         domains.length === 0 ? `Starts the apps on ${from} again.` : `Points ${names(domains)} back to ${from}${paused ? ' and starts the apps there again' : ''}.`,
+        paused && m.source === 'dokploy' && 'Apps with several replicas or Swarm settings start with the settings saved there, also those never deployed.',
         'What was written here since the switch stays here.',
         byHand.length > 0 && `The ${byHand.length > 1 ? 'records' : 'record'} of ${names(byHand)} ${byHand.length > 1 ? 'are' : 'is'} yours to change back.`,
       ]

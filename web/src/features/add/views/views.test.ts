@@ -233,6 +233,9 @@ describe('databases, templates and images', () => {
     expect(templateView('', w).items[0]).toMatchObject({ name: 'Shop', heading: YOURS, about: 'api, worker' })
     expect(rows(templateView('shop', w))[0]).toBe('Shop')
   })
+  it('waits for all of them before it lists any', () => {
+    expect(templateView('', world({ ready: false }))).toMatchObject({ items: [], waiting: true })
+  })
   it('says why there is nothing', () => {
     expect(databaseView('oracle', world())).toMatchObject({ items: [], note: { text: 'Nothing here is called “oracle”' } })
     const unread = world({ all: { ...catalogue, databases: [], templates: [], runtimes: [] }, unread: 'Servera did not answer' })
@@ -241,6 +244,15 @@ describe('databases, templates and images', () => {
       expect(rows(v)).toEqual(['Try Again'])
     }
     expect(databaseView('', { ...unread, ready: false, unread: undefined })).toMatchObject({ waiting: true })
+  })
+  it('lists the templates that could be read beside why the others could not', () => {
+    const w = world({ unread: 'Servera did not answer' })
+    expect(templateView('', w).note).toEqual({ text: 'Servera did not answer', bad: true })
+    expect(rows(templateView('', w))).toEqual(['Try Again', 'WordPress', 'Mealie'])
+    // Enter still takes what was looked for.
+    expect(rows(templateView('blog', w))).toEqual(['WordPress', 'Try Again'])
+    void press(templateView('blog', w), 'Try Again')
+    expect(w.readAll).toHaveBeenCalled()
   })
   it('runs an image by its name', () => {
     expect(rows(imageView('ghcr.io/acme/web:2', world()))).toEqual(['Run ghcr.io/acme/web:2'])

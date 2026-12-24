@@ -1252,15 +1252,14 @@ func NewMCPServer() *mcp.Server {
 	type searchIn struct {
 		Query string `json:"query,omitempty"`
 	}
-	// allTemplates are the saved projects, the app templates (an app with its databases) and the
-	// database templates, each marked with its kind.
-	allTemplates := func(ctx context.Context, cl *Client) ([]map[string]any, error) {
-		var ts, stacks []map[string]any
+	// builtinTemplates are the app templates (an app with its databases) and the database templates, each
+	// marked with its kind.
+	builtinTemplates := func(ctx context.Context, cl *Client) (stacks, ts []map[string]any, err error) {
 		if err := cl.Do(ctx, http.MethodGet, "/templates", nil, &ts); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := cl.Do(ctx, http.MethodGet, "/stacks", nil, &stacks); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, t := range ts {
 			t["kind"] = "database"
@@ -1269,28 +1268,31 @@ func NewMCPServer() *mcp.Server {
 			delete(st, "mark")
 			st["kind"] = "app"
 		}
-		saved, err := savedTemplates(ctx, cl)
-		if err != nil {
-			return nil, err
-		}
-		out := []map[string]any{}
-		for _, t := range saved {
-			out = append(out, map[string]any{"kind": "saved", "key": t.ID, "name": t.Name, "description": t.Description, "services": t.Services, "asks": t.Asks, "workspaceId": t.WorkspaceID})
-		}
-		return append(append(out, stacks...), ts...), nil
+		return stacks, ts, nil
+	}
+	savedOut := func(t savedTemplate) map[string]any {
+		return map[string]any{"kind": "saved", "key": t.ID, "name": t.Name, "description": t.Description, "services": t.Services, "asks": t.Asks, "workspaceId": t.WorkspaceID}
 	}
 	tool(s, "search-templates", "Search one-click templates: projects the workspace saved as templates (kind saved), apps with their databases (kind app: n8n, Uptime Kuma, Umami…) and databases (kind database).", func(ctx context.Context, in searchIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
 		}
-		ts, err := allTemplates(ctx, cl)
+		stacks, databases, err := builtinTemplates(ctx, cl)
 		if err != nil {
 			return nil, err
 		}
+		saved, _, err := savedTemplates(ctx, cl)
+		if err != nil {
+			return nil, err
+		}
+		all := []map[string]any{}
+		for _, t := range saved {
+			all = append(all, savedOut(t))
+		}
 		qq := strings.ToLower(in.Query)
 		out := []map[string]any{}
-		for _, t := range ts {
+		for _, t := range append(append(all, stacks...), databases...) {
 			raw, _ := json.Marshal(t)
 			if qq == "" || strings.Contains(strings.ToLower(string(raw)), qq) {
 				out = append(out, t)
@@ -1307,14 +1309,39 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		ts, err := allTemplates(ctx, cl)
+		stacks, databases, err := builtinTemplates(ctx, cl)
 		if err != nil {
 			return nil, err
 		}
-		for _, t := range ts {
-			if strings.EqualFold(fmt.Sprint(t["key"]), in.Template) || strings.EqualFold(fmt.Sprint(t["name"]), in.Template) {
-				return t, nil
+		called := func(list []map[string]any, field, name string) map[string]any {
+			for _, t := range list {
+				if strings.EqualFold(fmt.Sprint(t[field]), name) {
+					return t
+				}
 			}
+			return nil
+		}
+		// In the order of deploy-template, which does not know the names of the built-in ones.
+		if t := called(stacks, "key", in.Template); t != nil {
+			return t, nil
+		}
+		if t := called(databases, "key", templateKey(in.Template)); t != nil {
+			return t, nil
+		}
+		saved, hidden, err := savedTemplates(ctx, cl)
+		if err != nil {
+			return nil, err
+		}
+		if t, err := findSaved(saved, in.Template); err != nil {
+			return nil, err
+		} else if t != nil {
+			return savedOut(*t), nil
+		}
+		if t := called(append(stacks, databases...), "name", in.Template); t != nil {
+			return t, nil
+		}
+		if hidden {
+			return nil, fmt.Errorf("template %q not found; %w", in.Template, errTemplatesHidden)
 		}
 		return nil, fmt.Errorf("template %q not found", in.Template)
 	}, readOnly)
@@ -1367,8 +1394,17 @@ func NewMCPServer() *mcp.Server {
 		if err := serverBody(ctx, tg.client, in.Server, body); err != nil {
 			return nil, err
 		}
+		noAnswers := func() error {
+			if len(in.Answers) == 0 {
+				return nil
+			}
+			return fmt.Errorf("%s is a built-in template, which takes no answers; deploy a saved one of that name by its key (search-templates)", in.Template)
+		}
 		for _, st := range stacks {
 			if strings.EqualFold(st.Key, in.Template) {
+				if err := noAnswers(); err != nil {
+					return nil, err
+				}
 				var created []Service
 				return created, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+st.Key, body, &created)
 			}
@@ -1392,6 +1428,8 @@ func NewMCPServer() *mcp.Server {
 				}
 				return saved.use(ctx, tg, answers, in.Server)
 			}
+		} else if err := noAnswers(); err != nil {
+			return nil, err
 		}
 		body["template"], body["name"], body["deploy"] = templateKey(in.Template), in.Name, true
 		var sv Service

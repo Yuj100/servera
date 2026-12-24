@@ -392,7 +392,11 @@ func requestSource(address, method string) map[string]any {
 // "list" lists the templates. A built-in one goes before a saved one of the same name.
 func addStack(ctx context.Context, tg *target, key string, given map[string]string, server string, asJSON bool) error {
 	if key == "list" {
-		return listTemplates(ctx, "", asJSON)
+		w, err := workspaceOf(ctx, tg)
+		if err != nil {
+			return err
+		}
+		return listTemplates(ctx, "", asJSON, w)
 	}
 	var stacks []listing
 	if err := tg.client.Do(ctx, http.MethodGet, "/stacks", nil, &stacks); err != nil {
@@ -1049,11 +1053,13 @@ type listing struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Category    string `json:"category"`
+	Workspace   string `json:"workspace,omitempty"` // of a saved one, when the person has several
 	Add         string `json:"add"`
 }
 
-// listTemplates prints what `servera add` can add, all of it or what has query in it.
-func listTemplates(ctx context.Context, query string, asJSON bool) error {
+// listTemplates prints what `servera add` can add, all of it or what has query in it. The saved ones are
+// those of the given workspaces, or of all of the person's.
+func listTemplates(ctx context.Context, query string, asJSON bool, workspaces ...string) error {
 	cl, err := apiClient()
 	if err != nil {
 		return err
@@ -1065,13 +1071,13 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 	if err := cl.Do(ctx, http.MethodGet, "/templates", nil, &databases); err != nil {
 		return err
 	}
-	own, err := savedTemplates(ctx, cl)
+	own, _, err := savedTemplates(ctx, cl, workspaces...)
 	if err != nil {
 		return err
 	}
 	all := []listing{}
 	for _, t := range own {
-		all = append(all, listing{Key: t.ID, Name: t.Name, Description: t.what(), Category: "Your Templates", Add: addWith(t, apps)})
+		all = append(all, listing{Key: t.ID, Name: t.Name, Description: t.what(), Category: "Your Templates", Workspace: t.workspace, Add: addWith(t, apps)})
 	}
 	for i := range apps {
 		apps[i].Add = "servera add -t " + apps[i].Key
@@ -1081,7 +1087,7 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 	}
 	found := []listing{}
 	for _, x := range append(append(all, apps...), databases...) {
-		if strings.Contains(strings.ToLower(x.Key+" "+x.Name+" "+x.Description+" "+x.Category), strings.ToLower(query)) {
+		if strings.Contains(strings.ToLower(x.Key+" "+x.Name+" "+x.Description+" "+x.Category+" "+x.Workspace), strings.ToLower(query)) {
 			found = append(found, x)
 		}
 	}
@@ -1090,7 +1096,11 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 	}
 	rows := [][]string{{dim("NAME"), dim("KIND"), dim("WHAT IT IS"), dim("ADD IT WITH")}}
 	for _, x := range found {
-		rows = append(rows, []string{x.Name, x.Category, words.Cut(x.Description, 60), x.Add})
+		kind := x.Category
+		if x.Workspace != "" {
+			kind += " · " + x.Workspace
+		}
+		rows = append(rows, []string{x.Name, kind, words.Cut(x.Description, 60), x.Add})
 	}
 	listed(rows, fmt.Sprintf("No template matches %q", query))
 	return nil

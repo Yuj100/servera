@@ -10,21 +10,13 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { keys, useProject } from '@/lib/queries'
 import type { Project, TemplateDraftValue } from '@/lib/types'
-
-type Use = TemplateDraftValue['suggested']
-
-const USES: Array<[Use, string]> = [
-  ['keep', 'Keep'],
-  ['generate', 'Generate New'],
-  ['ask', 'Ask Each Time'],
-]
+import { chosenFor, idOf, LONGEST, nameFrom, usesOf, type Use } from './templateDraft'
 
 /** Which variables hold a value, as one line: "api, worker · JWT_SECRET". */
 function placeOf({ places }: TemplateDraftValue) {
   const services = [...new Set(places.map((p) => p.service || 'shared'))].join(', ')
   return { services, name: [...new Set(places.map((p) => p.key))].join(', ') }
 }
-const idOf = (v: TemplateDraftValue) => `${v.places[0].service}.${v.places[0].key}`
 
 /** An environment saved as a template of the workspace (ADR 0124): its name, and what becomes of each value. */
 export function SaveTemplateDialog({ project, open, onClose }: { project: Project; open: boolean; onClose: () => void }) {
@@ -40,7 +32,7 @@ export function SaveTemplateDialog({ project, open, onClose }: { project: Projec
 function SaveTemplate({ project, onClose }: { project: Project; onClose: () => void }) {
   const qc = useQueryClient()
   const environments = (useProject(project.id).data?.environments ?? []).filter((e) => !e.preview)
-  const [name, setName] = useState(project.name)
+  const [name, setName] = useState(() => nameFrom(project.name))
   const [description, setDescription] = useState('')
   const [picked, setPicked] = useState<string>()
   const environment = environments.find((e) => e.id === picked) ?? environments[0]
@@ -54,17 +46,13 @@ function SaveTemplate({ project, onClose }: { project: Project; onClose: () => v
   })
   const [uses, setUses] = useState<Record<string, Use>>({})
   const values = draft.data?.values ?? []
-  const chosenFor = (v: TemplateDraftValue): Use => {
-    const use = uses[idOf(v)]
-    return !use || (v.secret && use === 'keep') ? v.suggested : use
-  }
   const save = useMutation({
     mutationFn: () =>
       api.saveTemplate(project.id, {
         environmentId: environment.id,
         name: name.trim(),
         description: description.trim() || undefined,
-        values: values.flatMap((v) => v.places.map((p) => ({ ...p, use: chosenFor(v) }))),
+        values: values.flatMap((v) => v.places.map((p) => ({ ...p, use: chosenFor(v, uses) }))),
       }),
     meta: { silent: true },
     onSuccess: async (saved) => {
@@ -83,7 +71,7 @@ function SaveTemplate({ project, onClose }: { project: Project; onClose: () => v
   return (
     <Form className="flex flex-col gap-5" onSend={() => draft.data && !save.isPending && save.mutate()}>
       <Field label="Name" htmlFor="template-name" wants={!name.trim() && 'Enter a name'}>
-        <Input id="template-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <Input id="template-name" maxLength={LONGEST} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label="Description" htmlFor="template-description">
         <Input id="template-description" maxLength={200} placeholder="Optional" value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -115,14 +103,14 @@ function SaveTemplate({ project, onClose }: { project: Project; onClose: () => v
                   <li key={idOf(v)} className="flex items-center gap-4 py-2.5 max-sm:flex-wrap">
                     <div className="min-w-0 flex-1 max-sm:basis-full">
                       <p className="text-body font-medium break-all">{key}</p>
-                      <p className="truncate text-caption text-fg-muted">
+                      <p className="truncate text-caption text-fg-muted" title={v.value}>
                         {services}
                         {v.value && ` · ${v.value}`}
                       </p>
                     </div>
                     <div className="w-44 shrink-0 max-sm:w-full">
-                      <Select aria-label={`${key} of ${services}`} value={chosenFor(v)} onChange={(e) => setUses((was) => ({ ...was, [idOf(v)]: e.target.value as Use }))}>
-                        {USES.filter(([use]) => use !== (v.secret ? 'keep' : 'generate')).map(([use, label]) => (
+                      <Select aria-label={`${key} of ${services}`} value={chosenFor(v, uses)} onChange={(e) => setUses((was) => ({ ...was, [idOf(v)]: e.target.value as Use }))}>
+                        {usesOf(v).map(([use, label]) => (
                           <option key={use} value={use}>
                             {label}
                           </option>

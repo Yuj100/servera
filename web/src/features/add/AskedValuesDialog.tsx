@@ -7,6 +7,7 @@ import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
 import type { ProjectTemplate } from '@/lib/types'
+import { oneLine, pasted, typed } from './askedValue'
 
 interface Props {
   template?: ProjectTemplate
@@ -31,7 +32,14 @@ function Values({ template, create, onClose }: Props & { template: ProjectTempla
   const [answers, setAnswers] = useState(() => Object.fromEntries(template.asks.map((a) => [a.id, ''])))
   const send = useMutation({ mutationFn: () => create(template, answers), meta: { silent: true } })
   return (
-    <Form className="flex flex-col gap-5" onSend={() => !send.isPending && send.mutate()}>
+    <Form
+      className="flex flex-col gap-5"
+      onSend={() => !send.isPending && send.mutate()}
+      // The Enter that opened the dialog may still be held down: it must not send it too.
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.repeat) e.preventDefault()
+      }}
+    >
       {template.asks.map((a) => (
         <Field key={a.id} label={a.key} htmlFor={`ask-${a.id}`} hint={a.for.length ? `For ${a.for.join(', ')}` : 'For every service'}>
           <Input
@@ -40,8 +48,15 @@ function Values({ template, create, onClose }: Props & { template: ProjectTempla
             // Not a password of this site: the browser neither fills it in nor offers to keep it.
             autoComplete={a.secret ? 'new-password' : 'off'}
             spellCheck={false}
-            value={answers[a.id]}
-            onChange={(e) => setAnswers((was) => ({ ...was, [a.id]: e.target.value }))}
+            value={oneLine(answers[a.id])}
+            onChange={(e) => setAnswers((was) => ({ ...was, [a.id]: typed(was[a.id], e.target.value) }))}
+            onPaste={(e) => {
+              const given = e.clipboardData.getData('text')
+              if (!given.trim().includes('\n')) return
+              e.preventDefault()
+              const { selectionStart, selectionEnd } = e.currentTarget
+              setAnswers((was) => ({ ...was, [a.id]: pasted(was[a.id], given, selectionStart, selectionEnd) }))
+            }}
           />
         </Field>
       ))}

@@ -30,6 +30,8 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   const { data: templates } = useQuery({ ...projectTemplatesQuery(workspace.id), enabled: manages })
   const [open, setOpen] = useState<'workspace' | 'delete' | 'new' | 'templates'>()
   const close = () => setOpen(undefined)
+  // With the last one the dialog goes, and does not come back with the next.
+  if (open === 'templates' && templates && !templates.length) close()
   const save = useMutation({
     mutationFn: async ({ name, picture }: { name?: string; picture?: Blob | null }) => {
       if (picture) await api.setWorkspaceLogo(workspace.id, picture)
@@ -69,7 +71,7 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
 
       {manages && !!templates?.length && <Row title="Templates" value={templates.length} onPress={() => setOpen('templates')} />}
 
-      <TemplatesDialog open={open === 'templates' && !!templates?.length} onOpenChange={(o) => !o && close()} workspaceId={workspace.id} templates={templates ?? []} />
+      <TemplatesDialog open={open === 'templates'} onOpenChange={(o) => !o && close()} workspaceId={workspace.id} templates={templates ?? []} />
       <NamePictureDialog
         open={open === 'workspace'}
         onOpenChange={(o) => !o && close()}

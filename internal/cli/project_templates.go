@@ -27,6 +27,7 @@ type savedTemplate struct {
 	Asks []templateAsk `json:"asks"`
 
 	WorkspaceID string `json:"workspaceId,omitempty"`
+	workspace   string // its name, when the person has several
 }
 
 // templateAsk is a value that a template was saved without.
@@ -49,35 +50,44 @@ func (t savedTemplate) what() string {
 	return strings.Join(names, ", ")
 }
 
+// errTemplatesHidden is what a lookup that found nothing adds when it could not read them all.
+var errTemplatesHidden = errors.New("not every saved template can be read with this token: it is limited to projects or a role, or you are a viewer of the workspace")
+
 // savedTemplates are those of the given workspaces, of all of the person's without one. A token for one
-// project may not list them, and a server from before ADR 0124 has none: neither is an error of a list.
-func savedTemplates(ctx context.Context, cl *Client, workspaces ...string) ([]savedTemplate, error) {
+// project may not list them, and a server from before ADR 0124 has none: neither is an error of a list,
+// but hidden says that there may be more.
+func savedTemplates(ctx context.Context, cl *Client, workspaces ...string) (all []savedTemplate, hidden bool, err error) {
+	names := map[string]string{}
 	if len(workspaces) == 0 {
 		me, err := whoami(ctx, cl)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, w := range me.Workspaces {
 			workspaces = append(workspaces, w.ID)
+			if len(me.Workspaces) > 1 {
+				names[w.ID] = w.Name
+			}
 		}
 	}
-	all := []savedTemplate{}
+	all = []savedTemplate{}
 	for _, w := range workspaces {
 		var list []savedTemplate
 		var ae *APIError
 		err := cl.Do(ctx, http.MethodGet, "/workspaces/"+w+"/templates", nil, &list)
 		if errors.As(err, &ae) && (ae.Status == http.StatusForbidden || ae.Status == http.StatusNotFound) {
+			hidden = hidden || ae.Status == http.StatusForbidden
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, t := range list {
-			t.WorkspaceID = w
+			t.WorkspaceID, t.workspace = w, names[w]
 			all = append(all, t)
 		}
 	}
-	return all, nil
+	return all, hidden, nil
 }
 
 // findSaved is the template with that ID or name, nil when there is none.
@@ -97,29 +107,45 @@ func findSaved(list []savedTemplate, ref string) (*savedTemplate, error) {
 	return found, nil
 }
 
-// savedFor finds a template among those of the target project's workspace.
-func savedFor(ctx context.Context, tg *target, ref string) (*savedTemplate, error) {
+// workspaceOf is the ID of the target project's workspace.
+func workspaceOf(ctx context.Context, tg *target) (string, error) {
 	var there struct {
 		Project struct {
 			WorkspaceID string `json:"workspaceId"`
 		} `json:"project"`
 	}
-	if err := tg.client.Do(ctx, http.MethodGet, "/projects/"+tg.project.ID, nil, &there); err != nil {
-		return nil, err
-	}
-	list, err := savedTemplates(ctx, tg.client, there.Project.WorkspaceID)
+	err := tg.client.Do(ctx, http.MethodGet, "/projects/"+tg.project.ID, nil, &there)
+	return there.Project.WorkspaceID, err
+}
+
+// savedFor finds a template among those of the target project's workspace, nil when there is none.
+func savedFor(ctx context.Context, tg *target, ref string) (*savedTemplate, error) {
+	w, err := workspaceOf(ctx, tg)
 	if err != nil {
 		return nil, err
 	}
-	return findSaved(list, ref)
+	list, hidden, err := savedTemplates(ctx, tg.client, w)
+	if err != nil {
+		return nil, err
+	}
+	t, err := findSaved(list, ref)
+	if t == nil && err == nil && hidden {
+		return nil, fmt.Errorf("no built-in template %q, and %w", ref, errTemplatesHidden)
+	}
+	return t, err
 }
 
 // answers pairs what was given, by variable or by service.VARIABLE, with what the template asks for, and
-// says what is still missing. An empty answer is one: the value is then set later.
+// says what is still missing. An empty answer is one: the value is then set later. A variable that is
+// itself the ID of one of the values answers only that one.
 func (t savedTemplate) answers(given map[string]string) (answers map[string]string, missing []templateAsk, err error) {
 	answers, used := map[string]string{}, map[string]bool{}
 	for _, a := range t.Asks {
-		for _, name := range []string{a.ID, a.Key} {
+		names := []string{a.ID}
+		if !slices.ContainsFunc(t.Asks, func(b templateAsk) bool { return b.ID == a.Key }) {
+			names = append(names, a.Key)
+		}
+		for _, name := range names {
 			if v, ok := given[name]; ok {
 				answers[a.ID], used[name] = v, true
 				break
@@ -163,6 +189,9 @@ func addSaved(ctx context.Context, tg *target, t savedTemplate, given map[string
 	}
 	if len(missing) > 0 && !asking {
 		return nil, fmt.Errorf("%s asks for %s: pass each with -v %s=VALUE (-v %s= sets it later)", t.Name, asked(missing), missing[0].ID, missing[0].ID)
+	}
+	if len(missing) > 0 {
+		ui()
 	}
 	for _, a := range missing {
 		who := "For every service"
@@ -217,18 +246,23 @@ func decisions(ctx context.Context, tg *target, chosen map[string]string) ([]dec
 	out, used := []decision{}, map[string]bool{}
 	for _, v := range draft.Values {
 		d := decision{Value: v.Value, Secret: v.Secret, Use: v.Suggested, places: v.Places}
-		exact := false
+		by, exact := "", false
 		for _, p := range v.Places {
 			d.Variables = append(d.Variables, p.String())
 			for _, name := range []string{p.String(), p.Key} {
-				if use, ok := chosen[name]; ok {
-					used[name] = true
-					if !exact {
-						d.Use = use
-					}
-					exact = exact || name == p.String()
-					break
+				use, ok := chosen[name]
+				if !ok {
+					continue
 				}
+				used[name] = true
+				own := name == p.String()
+				if by != "" && own == exact && use != d.Use {
+					return nil, fmt.Errorf("%s and %s hold the same secret: %s and %s cannot both be done with it", by, name, d.Use, use)
+				}
+				if by == "" || own && !exact {
+					d.Use, by, exact = use, name, own
+				}
+				break
 			}
 		}
 		if !slices.Contains([]string{"keep", "generate", "ask"}, d.Use) {
@@ -288,7 +322,7 @@ func saveTemplateCmd() *cobra.Command {
 				return err
 			}
 			name := firstNonEmpty(strings.Join(args, ""), tg.project.Name)
-			if !yes && !asJSON && len(ds) > 0 {
+			if !yes && len(ds) > 0 {
 				rows := [][]string{{dim("VARIABLE"), dim("VALUE"), dim("IN THE TEMPLATE")}}
 				for _, d := range ds {
 					value := d.Value
@@ -297,7 +331,11 @@ func saveTemplateCmd() *cobra.Command {
 					}
 					rows = append(rows, []string{strings.Join(d.Variables, ", "), value, map[string]string{"keep": "kept as it is", "generate": "a new one each time", "ask": "asked for"}[d.Use]})
 				}
-				table(rows)
+				out := os.Stdout
+				if asJSON {
+					out = os.Stderr
+				}
+				tableTo(out, rows)
 			}
 			if err := confirm(fmt.Sprintf("Save %s / %s as the template %s?", tg.project.Name, tg.env.Name, name), yes); err != nil {
 				return err
@@ -328,13 +366,16 @@ func deleteSaved(ctx context.Context, ref string, agree func(savedTemplate) erro
 	if err != nil {
 		return savedTemplate{}, err
 	}
-	list, err := savedTemplates(ctx, cl)
+	list, hidden, err := savedTemplates(ctx, cl)
 	if err != nil {
 		return savedTemplate{}, err
 	}
 	t, err := findSaved(list, ref)
 	if err != nil {
 		return savedTemplate{}, err
+	}
+	if t == nil && hidden {
+		return savedTemplate{}, fmt.Errorf("no saved template %q found; %w", ref, errTemplatesHidden)
 	}
 	if t == nil {
 		return savedTemplate{}, fmt.Errorf("no saved template %q", ref)

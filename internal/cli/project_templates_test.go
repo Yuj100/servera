@@ -2,7 +2,11 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
+	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -125,5 +129,141 @@ func TestSavedTemplatesForAgents(t *testing.T) {
 	}
 	if out, bad := text("delete-template", map[string]any{"template": "t1"}); bad {
 		t.Errorf("delete: %s", out)
+	}
+}
+
+// Everything that finds a template takes a built-in one before a saved one of its name.
+func TestABuiltinTemplateGoesBeforeASavedOne(t *testing.T) {
+	got := templateShop(t)
+	call := agentCall(t)
+	text := func(tool string, args map[string]any) (string, bool) {
+		res := call(tool, args)
+		return res.Content[0].(*mcp.TextContent).Text, res.IsError
+	}
+	for ref, want := range map[string]string{"N8N": `"kind": "app"`, "t2": `"description": "ours"`, "postgresql": `"kind": "database"`, "Shop": `"key": "t1"`} {
+		if out, bad := text("describe-template", map[string]any{"template": ref}); bad || !strings.Contains(out, want) {
+			t.Errorf("describe %s: no %s in %s", ref, want, out)
+		}
+	}
+	for _, ref := range []string{"n8n", "postgres"} {
+		if out, bad := text("deploy-template", map[string]any{"template": ref, "answers": map[string]string{"api.X": "sk"}}); !bad || !strings.Contains(out, "takes no answers") || len(*got) != 0 {
+			t.Errorf("%s with answers: %s, sent %v", ref, out, *got)
+		}
+	}
+	if out, bad := text("deploy-template", map[string]any{"template": "n8n"}); bad || (*got)["POST /projects/p1/stacks/n8n"] == nil {
+		t.Errorf("deploy: %s", out)
+	}
+}
+
+func TestSavedTemplatesThatATokenCannotRead(t *testing.T) {
+	sent := installation(t, func(method, path string, body map[string]any) (int, string) {
+		switch method + " " + path {
+		case "GET /me":
+			return 200, `{"workspaces":[{"id":"w1","name":"Acme"}]}`
+		case "GET /projects/p1":
+			return 200, `{"project":{"id":"p1","workspaceId":"w1"},"environments":[{"id":"e1","name":"production"}]}`
+		case "GET /stacks", "GET /templates":
+			return 200, `[{"key":"postgres","name":"PostgreSQL"}]`
+		case "GET /workspaces/w1/templates":
+			return 403, `{"error":"forbidden"}`
+		}
+		return shop(method, path, body)
+	})
+	for _, args := range [][]string{{"add", "-t", "Shop"}, {"templates", "delete", "Shop", "-y"}} {
+		if _, err := said(t, args...); err == nil || !strings.Contains(err.Error(), "read with this token") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	call := agentCall(t)
+	for _, tool := range []string{"describe-template", "deploy-template"} {
+		if res := call(tool, map[string]any{"template": "Shop"}); !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "read with this token") {
+			t.Errorf("%s: %v", tool, res.Content[0])
+		}
+	}
+	if len(*sent) != 0 {
+		t.Errorf("sent %v", *sent)
+	}
+	if out, err := said(t, "templates"); err != nil || !strings.Contains(out, "postgres") {
+		t.Errorf("the list goes without them: %v\n%s", err, out)
+	}
+}
+
+func TestAnswersGoToTheValueTheyName(t *testing.T) {
+	shared := templateAsk{ID: "API_KEY", Key: "API_KEY"}
+	own := templateAsk{ID: "api.API_KEY", Key: "API_KEY"}
+	worker := templateAsk{ID: "worker.API_KEY", Key: "API_KEY"}
+	for _, c := range []struct {
+		asks    []templateAsk
+		given   map[string]string
+		want    map[string]string
+		missing string
+	}{
+		{[]templateAsk{shared, own}, map[string]string{"API_KEY": "x"}, map[string]string{"API_KEY": "x"}, "api.API_KEY"},
+		{[]templateAsk{own, shared}, map[string]string{"API_KEY": "x", "api.API_KEY": "y"}, map[string]string{"API_KEY": "x", "api.API_KEY": "y"}, ""},
+		{[]templateAsk{own, worker}, map[string]string{"API_KEY": "x"}, map[string]string{"api.API_KEY": "x", "worker.API_KEY": "x"}, ""},
+	} {
+		answers, missing, err := savedTemplate{Asks: c.asks}.answers(c.given)
+		if err != nil || !maps.Equal(answers, c.want) || asked(missing) != c.missing {
+			t.Errorf("%v: %v, missing %q, %v", c.given, answers, asked(missing), err)
+		}
+	}
+}
+
+func TestTemplatesOfSeveralWorkspaces(t *testing.T) {
+	installation(t, func(method, path string, body map[string]any) (int, string) {
+		switch method + " " + path {
+		case "GET /me":
+			return 200, `{"workspaces":[{"id":"w1","name":"Acme"},{"id":"w2","name":"Agency"}]}`
+		case "GET /projects/p1":
+			return 200, `{"project":{"id":"p1","workspaceId":"w1"},"environments":[{"id":"e1","name":"production"}]}`
+		case "GET /stacks", "GET /templates":
+			return 200, `[]`
+		case "GET /workspaces/w1/templates":
+			return 200, `[{"id":"t1","name":"Shop","services":[],"asks":[]}]`
+		case "GET /workspaces/w2/templates":
+			return 200, `[{"id":"t9","name":"Blog","services":[],"asks":[]}]`
+		}
+		return shop(method, path, body)
+	})
+	if out, err := said(t, "templates"); err != nil || !strings.Contains(out, "Your Templates · Acme") || !strings.Contains(out, "Your Templates · Agency") {
+		t.Errorf("templates: %v\n%s", err, out)
+	}
+	if out, err := said(t, "templates", "--json"); err != nil || !strings.Contains(out, `"workspace": "Agency"`) {
+		t.Errorf("templates --json: %v\n%s", err, out)
+	}
+	if out, err := said(t, "add", "-t", "list"); err != nil || !strings.Contains(out, "Shop") || strings.Contains(out, "Blog") {
+		t.Errorf("add -t list has what can be added here: %v\n%s", err, out)
+	}
+}
+
+func TestOneSecretHasOneRule(t *testing.T) {
+	got := templateShop(t)
+	_, err := said(t, "templates", "save", "Mine", "-y", "--ask", "api.JWT_SECRET", "--generate", "worker.JWT_SECRET")
+	if err == nil || !strings.Contains(err.Error(), "api.JWT_SECRET and worker.JWT_SECRET hold the same secret") || len(*got) != 0 {
+		t.Errorf("two rules for one secret: %v, sent %v", err, *got)
+	}
+	for _, args := range [][]string{{"--ask", "api.JWT_SECRET", "--ask", "worker.JWT_SECRET"}, {"--ask", "api.JWT_SECRET", "--generate", "JWT_SECRET"}, {"--generate", "JWT_SECRET", "--ask", "worker.JWT_SECRET"}} {
+		clear(*got)
+		_, err := said(t, append([]string{"templates", "save", "Mine", "-y"}, args...)...)
+		if raw, _ := json.Marshal((*got)["POST /projects/p1/template"]["values"]); err != nil || strings.Count(string(raw), `"use":"ask"`) != 2 {
+			t.Errorf("%v: %v, sent %s", args, err, raw)
+		}
+	}
+}
+
+func TestSaveShowsTheValuesBeforeItAsksAlsoForJSON(t *testing.T) {
+	got := templateShop(t)
+	f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = f
+	out, err := said(t, "templates", "save", "Mine", "--json")
+	os.Stderr = was
+	_, _ = f.Seek(0, io.SeekStart)
+	shown, _ := io.ReadAll(f)
+	if err == nil || len(*got) != 0 || strings.Contains(out, "NOTE") || !strings.Contains(string(shown), "api.NOTE") || !strings.Contains(string(shown), "hello") {
+		t.Errorf("%v, sent %v\nstdout %s\nstderr %s", err, *got, out, shown)
 	}
 }

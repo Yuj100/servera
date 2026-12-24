@@ -92,7 +92,7 @@ export function useWorld({
   const create = useCreate({ place, workspaceId, still, done })
   const projectName = project.data?.project.name
 
-  const catalogue = [databases, templates, runtimes]
+  const catalogue = [databases, templates, runtimes, ...(workspaceId ? [saved] : [])]
   const unread = catalogue.find((q) => q.error && !q.data)?.error
   const all = useMemo(
     () => ({ databases: databases.data ?? [], templates: [...(saved.data ?? []).map(asStack), ...(templates.data ?? [])], repos: repos.data ?? [], runtimes: runtimes.data ?? [] }),

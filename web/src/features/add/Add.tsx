@@ -290,7 +290,14 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
           </div>
         </div>
       </div>
-      <AskedValuesDialog template={asking} onClose={() => ask(undefined)} create={world.create.saved} />
+      <AskedValuesDialog
+        template={asking}
+        create={world.create.saved}
+        onClose={() => {
+          turn() // as for a name below
+          ask(undefined)
+        }}
+      />
       <input
         ref={chooser}
         type="file"

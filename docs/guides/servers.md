@@ -134,7 +134,8 @@ list; each row says how much it takes and how much of the whole server that is.
   from 1 MB), **Images**, **Build cache**, **Servera's own data** and **Volumes of other software**.
   **Everything else** is logs, backups and the system.
 
-The disk is measured every five minutes, the rest every few seconds. A server whose agent is older than the
+The disk is measured every five minutes and after **Free Up Space**, the rest every few seconds. A
+container that does not answer keeps the figures it had. A server whose agent is older than the
 dashboard lists its services and volumes only, until it is updated.
 
 ## Disk: old images

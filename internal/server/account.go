@@ -799,12 +799,30 @@ func (st *Store) takeBack(ctx context.Context, uid uuid.UUID, change func(pgx.Tx
 	})
 }
 
+// noAccount says why the server's commands found no account by its address, and where one had that address
+// and changed it, the one it has now: whoever is locked out may not know it.
+func (st *Store) noAccount(ctx context.Context, email string, err error) error {
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	var now string
+	err = st.db.QueryRow(ctx, `SELECT u.email FROM audit_log a JOIN users u ON u.id=a.actor_id
+		WHERE a.action='auth.email.change' AND lower(a.data->>'from')=lower($1) ORDER BY a.created_at DESC LIMIT 1`, email).Scan(&now)
+	switch {
+	case errors.Is(mapErr(err), ErrNotFound):
+		return fmt.Errorf("no account with the email %s", email)
+	case err != nil:
+		return err
+	}
+	return fmt.Errorf("no account with the email %s: it was changed to %s", email, now)
+}
+
 // ResetPassword gives an account a new random password, removes its passkeys and signs it out
 // everywhere; for whoever runs commands on the control plane's server (ADR 0034).
 func ResetPassword(ctx context.Context, st *Store, email string) (string, error) {
 	u, err := st.UserByEmail(ctx, email)
 	if err != nil {
-		return "", fmt.Errorf("no account with the email %s", email)
+		return "", st.noAccount(ctx, email, err)
 	}
 	pw := base64.RawURLEncoding.EncodeToString(randomBytes(15))
 	hash := hashPassword(pw)
@@ -823,7 +841,7 @@ func ResetPassword(ctx context.Context, st *Store, email string) (string, error)
 func ResetTwoStep(ctx context.Context, st *Store, email string) error {
 	u, err := st.UserByEmail(ctx, email)
 	if err != nil {
-		return fmt.Errorf("no account with the email %s", email)
+		return st.noAccount(ctx, email, err)
 	}
 	keys, err := st.passkeys(ctx, u.ID)
 	if err != nil {

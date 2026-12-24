@@ -119,6 +119,30 @@ func TestChangeEmailWithoutMail(t *testing.T) {
 	b.address(member, "member@example.com")
 }
 
+// The commands on the server name the address an account has now to whoever knows only the one it had.
+func TestServerRecoveryNamesTheChangedAddress(t *testing.T) {
+	t.Parallel()
+	b := newEmailBench(t)
+	sess := b.session(b.user("admin@example.com", true))
+	for _, email := range []string{"second@example.com", "third@example.com"} {
+		b.want("changing it", b.change(sess, email), http.StatusOK, "")
+	}
+	for name, reset := range map[string]func(string) error{
+		"reset-password": func(email string) error { _, err := ResetPassword(t.Context(), b.s.store, email); return err },
+		"reset-two-step": func(email string) error { return ResetTwoStep(t.Context(), b.s.store, email) },
+	} {
+		for email, want := range map[string]string{
+			"Admin@example.com":  "no account with the email Admin@example.com: it was changed to third@example.com",
+			"nobody@example.com": "no account with the email nobody@example.com",
+		} {
+			if err := reset(email); err == nil || err.Error() != want {
+				t.Errorf("%s: %v, want %s", name, err, want)
+			}
+		}
+	}
+	b.want("still signed in", b.call(sess, http.MethodGet, "/me", ""), http.StatusOK, "third@example.com")
+}
+
 // With an email server the new address changes nothing until its code comes back, and the old one is told.
 func TestChangeEmailWithACode(t *testing.T) {
 	t.Parallel()

@@ -156,7 +156,8 @@ docker exec servera-server servera-server account reset-password you@example.com
 ```
 
 The second one also gives a password to an account that never had one: an administrator who signs in only
-through an identity provider needs it to update Servera or to change its address.
+through an identity provider needs it to update Servera or to change its address. Where the account's
+[address was changed](#your-email-address), both name the one it has now: run the command again with that.
 
 Both remove every passkey of the account: one that somebody else added, or has on a stolen device, would
 outlive the new password. Add yours again after signing in. A stolen device alone needs neither command

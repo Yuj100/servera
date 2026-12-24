@@ -857,9 +857,11 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		d.srv.announceEnvironment(ctx, nodeID, dep.EnvironmentID)
 		if byHand, err := d.srv.store.RunsOnlyByHand(ctx, dep.ID); err == nil && byHand {
 			d.logf(dep.ID, "deploy", "In a preview the request is not sent on its schedule, only with Run Now")
-			return
+		} else {
+			d.logf(dep.ID, "deploy", "Cron schedule %q is active", cfg.Deploy.CronSchedule)
 		}
-		d.logf(dep.ID, "deploy", "Cron schedule %q is active", cfg.Deploy.CronSchedule)
+		d.srv.reportStatus(dep, "success", "Deployed")
+		d.srv.emitDeployment(dep, EventDeploymentSucceeded, "")
 		return
 	}
 

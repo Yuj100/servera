@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **A cron job's deployment says that it is live.** Its "Deployed" notification and webhook never came, and
+  the commit on GitHub, GitLab or Gitea stood at "Building".
+- **Which URL? takes web addresses only.** `ftp://…` was read as `https://ftp://…`. Headers pasted with the
+  line ends of Windows are coloured like any others.
+
 ## v0.1.0-rc.49 (2026-12-24)
 
 ### Added

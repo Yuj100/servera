@@ -15,7 +15,7 @@ workspace can then create its services again, already connected to each other.
 4. Press **Save**.
 
 Servera takes a value for a secret when the variable is [sealed](variables.md) or named like one, or when
-it is a connection string with a password in it. Look through the other values yourself: a secret in a
+it is a connection string with a password in it. A sealed one is sealed in the new project too. Look through the other values yourself: a secret in a
 variable called `NOTE` is not recognised. A secret in a start command or in a request's header is saved
 with the settings; put it in a variable first.
 
@@ -52,12 +52,14 @@ need an API token of yours that is not limited to one project, and deleting wait
 | Services, databases and buckets with their settings | Their data and files |
 | Volumes, empty | Backups |
 | Variables, references and shared variables | Secrets |
-| Whether a service had a domain | Custom domains and TCP proxies |
+| Whether a service had a domain, and sign-in before it | Custom domains and TCP proxies |
 | Repository, branch and folder, or image | The server it ran on |
 
 - An app that was uploaded (`servera up`, or a dropped folder) has no source to save: its service is
   created and waits for an upload.
 - A shared variable that the project already has keeps its value.
+- From a project that was imported from Railway, references to `RAILWAY_*` become `SERVERA_*`. An app that
+  reads `RAILWAY_*` itself needs the new names in its code or variables.
 - A template is a snapshot. Changing the project later does not change it, and the other way round. To
   change a template, delete it and save the project again.
 

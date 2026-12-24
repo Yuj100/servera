@@ -223,6 +223,18 @@ func TestAProjectIsSavedAndMadeAgain(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM domains WHERE service_id=$1 AND kind='generated'`, now["api"].ID); n != 1 {
 		t.Errorf("%d domains", n)
 	}
+	sealed := map[string]bool{}
+	sv := now["api"].ID
+	vars, err := f.store.ListVariables(t.Context(), env.ID, &sv, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vars {
+		sealed[v.Key] = v.Sealed
+	}
+	if !sealed["SEALED_NOTE"] || sealed["LOG_LEVEL"] {
+		t.Errorf("sealed: %v", sealed)
+	}
 	// Only what had an address gets one: the worker stays inside also when it answers HTTP.
 	for name, open := range map[string]bool{"api": true, "worker": false} {
 		if n := f.count(t, `SELECT count(*) FROM service_instances WHERE service_id=$1 AND auto_domain`, now[name].ID); (n == 1) != open {
@@ -266,6 +278,14 @@ func TestWhoMaySaveAndUseTemplates(t *testing.T) {
 	}
 	f.request(t, f.owner, http.MethodPost, "/projects/"+elsewhere.ID.String()+"/templates/"+saved.ID.String(), nil, nil, http.StatusNotFound)
 
+	// A token for one project has no say in what the workspace shares.
+	bot := f.member(t, "admin")
+	f.exec(t, `UPDATE api_tokens SET project_ids=$2 WHERE token_hash=$1`, hashToken(bot), []uuid.UUID{p.ID})
+	in.Name = "Bot"
+	f.request(t, bot, http.MethodGet, project+"/template?environment="+env.ID.String(), nil, nil, http.StatusOK)
+	f.request(t, bot, http.MethodPost, project+"/template", in, nil, http.StatusForbidden)
+	f.request(t, bot, http.MethodPost, project+"/templates/"+saved.ID.String(), nil, nil, http.StatusForbidden)
+
 	f.request(t, member, http.MethodDelete, list+"/"+saved.ID.String(), nil, nil, http.StatusForbidden)
 	f.request(t, f.owner, http.MethodDelete, list+"/"+saved.ID.String(), nil, nil, http.StatusNoContent)
 	f.request(t, f.owner, http.MethodDelete, list+"/"+saved.ID.String(), nil, nil, http.StatusNotFound)
@@ -284,6 +304,225 @@ func TestSecretsKeepTheirForm(t *testing.T) {
 		}
 		if made, err := newSecret(form); err != nil || value != "short" && len(made) != len(value) {
 			t.Errorf("%s made %q, %v", form, made, err)
+		}
+	}
+}
+
+// made is a project of services that run an image, with their variables.
+func (f *planFixture) made(t *testing.T, name string, list ...NewService) (Project, Environment, map[string]Service) {
+	t.Helper()
+	p, env, err := f.store.CreateProject(t.Context(), f.ws, name, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := map[string]Service{}
+	for _, ns := range list {
+		ns.ProjectID, ns.Kind = p.ID, "app"
+		if ns.Config.Source.Type == "" {
+			ns.Config.Source = model.SourceConfig{Type: model.SourceImage, Image: "nginx:1.27"}
+		}
+		sv, err := f.store.CreateService(t.Context(), ns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[sv.Slug] = sv
+	}
+	return p, env, made
+}
+
+// again saves an environment as it is suggested and makes it in a project, every asked value being "given".
+func (f *planFixture) again(t *testing.T, p Project, env Environment, into Project) []Service {
+	t.Helper()
+	var saved ProjectTemplate
+	f.request(t, f.owner, http.MethodPost, "/projects/"+p.ID.String()+"/template", f.draft(t, p, env).as("T "+into.Name, env), &saved, http.StatusCreated)
+	answers := map[string]string{}
+	for _, a := range saved.Asks {
+		answers[a.ID] = "given"
+	}
+	var list []Service
+	f.request(t, f.owner, http.MethodPost, "/projects/"+into.ID.String()+"/templates/"+saved.ID.String(), useTemplateRequest{Answers: answers}, &list, http.StatusCreated)
+	return list
+}
+
+func (f *planFixture) config(t *testing.T, sv Service, env Environment) model.ServiceConfig {
+	t.Helper()
+	inst, err := f.store.GetInstance(t.Context(), sv.ID, env.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inst.Config
+}
+
+func TestATemplateKeepsNoSecret(t *testing.T) {
+	f := newPlanFixture(t)
+	secret := map[string]string{
+		"JDBC_URL":       "jdbc:postgresql://db.example.com/app?user=app&password=jdbcvalue",
+		"MSSQL":          "Server=db;User Id=sa;Password=adovalue;",
+		"LIBPQ":          "host=db user=app password=kvvalue",
+		"MYSQL":          "app:govalue@tcp(db.example.com:3306)/app",
+		"SMTP_URL":       "smtp://me@example.com:smtpvalue@smtp.example.com:587",
+		"CACHE_URL":      "redis://default:ab/value=@cache.example.com:6379",
+		"QUEUE_URL":      "amqp://app:p@value@queue.example.com",
+		"ADMIN_PASSWORD": "482913",
+		"SALT":           "saltvalue",
+		"ROOT_URL":       "mysql://root:hunter2hunter2@db.example.com/x",
+		"LEGACY_LOGIN":   "root/hunter2hunter2",
+	}
+	plain := map[string]string{
+		"TOKEN_TTL":     "3600",
+		"USE_PASSWORD":  "true",
+		"PROFILE_URL":   "https://example.com:8080/@user",
+		"SITE":          "https://example.com/a:b@c",
+		"MONGO":         "mongodb://one:27017,two:27017/app?x=a@b",
+		"CONTACT":       "me@example.com",
+		"PASSWORD_HINT": "off",
+		"LEADS_URL":     "redis://:${{OTHER}}@cache:6379",
+		"LEADS":         "host=db password=${{OTHER}} user=app",
+	}
+	vars := map[string]string{"OTHER": "x"}
+	for _, m := range []map[string]string{secret, plain} {
+		for k, v := range m {
+			vars[k] = v
+		}
+	}
+	p, env, _ := f.made(t, "Secrets", NewService{Name: "api", Variables: vars})
+	d := f.draft(t, p, env)
+	seen := map[string]templateDraftValue{}
+	for _, v := range d.Values {
+		for _, at := range v.Places {
+			seen[at.Key] = v
+		}
+	}
+	for k := range secret {
+		if v := seen[k]; !v.Secret || v.Value != "" || v.Suggested == useKeep {
+			t.Errorf("%s is no secret: %+v", k, v)
+		}
+	}
+	for k, value := range plain {
+		if v := seen[k]; v.Secret || v.Value != value {
+			t.Errorf("%s: %+v", k, v)
+		}
+	}
+	if seen["SALT"].Suggested != useGenerate {
+		t.Errorf("a salt is %s", seen["SALT"].Suggested)
+	}
+}
+
+// A password that is an ordinary word is one only where a password stands.
+func TestATemplateOfADatabaseCalledLikeItsPassword(t *testing.T) {
+	f := newPlanFixture(t)
+	p, env, made := f.made(t, "Word", NewService{Name: "api", Variables: map[string]string{
+		"DATABASE_URL": "${{postgres.DATABASE_URL}}", "DB_USER": "postgres", "DB_HOST": "postgres", "DB_PASSWORD": "postgres",
+		"WRITTEN": "postgresql://postgres:postgres@postgres:5432/postgres",
+	}})
+	db, _ := templateByKey("postgres")
+	cfg, vars, err := f.s.instantiate(db, "", "postgres", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars["POSTGRES_PASSWORD"] = "postgres"
+	if _, err := f.store.CreateService(t.Context(), NewService{ProjectID: p.ID, Name: "Postgres", Slug: "postgres", Kind: "database", Template: "postgres", Config: cfg, Variables: vars, VolumeMount: db.MountPath}); err != nil {
+		t.Fatal(err)
+	}
+	var secrets []string
+	for _, v := range f.draft(t, p, env).Values {
+		if v.Secret {
+			secrets = append(secrets, v.Places[0].name())
+		}
+	}
+	if !slices.Equal(secrets, []string{"postgres.POSTGRES_PASSWORD"}) {
+		t.Errorf("secrets: %v", secrets)
+	}
+	list := f.again(t, p, env, p)
+	api := f.values(t, env.ID, list[slices.IndexFunc(list, func(sv Service) bool { return sv.Name == "api 2" || sv.Slug == "api-2" })])
+	for k, want := range map[string]string{
+		"DATABASE_URL": "${{Postgres 2.DATABASE_URL}}", "DB_USER": "postgres", "DB_HOST": "postgres-2", "DB_PASSWORD": "${{Postgres 2.POSTGRES_PASSWORD}}",
+		"WRITTEN": "postgresql://postgres:${{Postgres 2.POSTGRES_PASSWORD}}@postgres-2:5432/postgres",
+	} {
+		if api[k] != want {
+			t.Errorf("%s: %q, want %q", k, api[k], want)
+		}
+	}
+	if v := f.values(t, env.ID, made["api"]); v["DB_HOST"] != "postgres" {
+		t.Errorf("the first api has %v", v)
+	}
+}
+
+// What is written out leads to the copy, in settings too, also when a new name is another's old one.
+func TestATemplateLeadsToItself(t *testing.T) {
+	f := newPlanFixture(t)
+	job := model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceHTTP, Request: &model.RequestConfig{
+		URL: "http://api:3000/tick", Headers: []string{"Origin: https://shop.example.com"}, Body: `{"from":"https://shop.example.com/${{API_DOMAIN}}"}`}}}
+	job.Deploy.CronSchedule = "0 3 * * *"
+	web := model.ServiceConfig{}
+	web.Deploy.StartCommand = "wait-for api:3000 -- serve"
+	old := model.ServiceConfig{}
+	old.Networking.Aliases = []string{"old-name", "mine"}
+	p, env, made := f.made(t, "From",
+		NewService{Name: "api", Config: old},
+		NewService{Name: "api-2"},
+		NewService{Name: "web", Config: web, Variables: map[string]string{
+			"PORT_OF": "http://api:${{api.PORT}}/x", "A": "http://api:3000", "B": "http://api-2:3000", "HOSTS": "api:3000,api-2:3000", "API_HOST": "api", "NOTE": "api", "OLD": "http://old-name:3000", "MINE": "http://mine:3000"}},
+		NewService{Name: "tick", Config: job, Variables: map[string]string{"API_DOMAIN": "api.partner.com"}},
+		NewService{Name: "alone"})
+	d, err := f.store.CreateDomain(t.Context(), made["api"].ID, env.ID, "shop.example.com", "custom", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SetDomainProtected(t.Context(), d.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// It is in another environment alone.
+	f.exec(t, `DELETE FROM service_instances WHERE service_id=$1`, made["alone"].ID)
+
+	taken := model.ServiceConfig{}
+	taken.Networking.Aliases = []string{"old-name"}
+	into, at, _ := f.made(t, "Into", NewService{Name: "api", Config: taken})
+	list := f.again(t, p, env, into)
+	if len(list) != 4 || list[0].Slug != "api-2" || list[1].Slug != "api-2-2" {
+		t.Fatalf("%+v", list)
+	}
+	v := f.values(t, at.ID, list[2])
+	for k, want := range map[string]string{
+		"PORT_OF": "http://api-2:${{api-2.PORT}}/x", "A": "http://api-2:3000", "B": "http://api-2-2:3000", "HOSTS": "api-2:3000,api-2-2:3000", "API_HOST": "api-2", "NOTE": "api", "OLD": "http://api-2:3000", "MINE": "http://mine:3000",
+	} {
+		if v[k] != want {
+			t.Errorf("%s: %q, want %q", k, v[k], want)
+		}
+	}
+	if got := f.config(t, list[2], at).Deploy.StartCommand; got != "wait-for api-2:3000 -- serve" {
+		t.Errorf("starts with %q", got)
+	}
+	if got := f.config(t, list[0], at).Networking.Aliases; !slices.Equal(got, []string{"mine"}) {
+		t.Errorf("aliases %v", got)
+	}
+	req := f.config(t, list[3], at).Source.Request
+	if req.URL != "http://api-2:3000/tick" || req.Headers[0] != "Origin: https://${{API_DOMAIN_2}}" || req.Body != `{"from":"https://${{API_DOMAIN_2}}/${{API_DOMAIN}}"}` {
+		t.Errorf("asks %+v", req)
+	}
+	if v := f.values(t, at.ID, list[3]); v["API_DOMAIN"] != "api.partner.com" || v["API_DOMAIN_2"] != "${{api-2.SERVERA_PUBLIC_DOMAIN}}" {
+		t.Errorf("the job has %v", v)
+	}
+	if n := f.count(t, `SELECT count(*) FROM domains WHERE service_id=$1 AND protected`, list[0].ID); n != 1 {
+		t.Errorf("%d addresses behind sign-in", n)
+	}
+}
+
+// A project from Railway has names no other project has.
+func TestATemplateOfAProjectFromRailway(t *testing.T) {
+	f := newPlanFixture(t)
+	p, env, _ := f.made(t, "Rail", NewService{Name: "api"}, NewService{Name: "web", Variables: map[string]string{
+		"API": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000", "WRITTEN": "http://api.railway.internal:3000", "SELF": "${{RAILWAY_PUBLIC_DOMAIN}}", "SHA": "${{api.RAILWAY_GIT_COMMIT_SHA}}",
+	}})
+	f.exec(t, `UPDATE projects SET railway_compat=true WHERE id=$1`, p.ID)
+	into, at, _ := f.made(t, "New")
+	list := f.again(t, p, env, into)
+	v := f.values(t, at.ID, list[1])
+	for k, want := range map[string]string{
+		"API": "http://${{api.SERVERA_PRIVATE_DOMAIN}}:3000", "WRITTEN": "http://api.servera.internal:3000", "SELF": "${{SERVERA_PUBLIC_DOMAIN}}", "SHA": "${{api.RAILWAY_GIT_COMMIT_SHA}}",
+	} {
+		if v[k] != want {
+			t.Errorf("%s: %q, want %q", k, v[k], want)
 		}
 	}
 }

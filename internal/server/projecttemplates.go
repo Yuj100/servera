@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/plan"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // A project saved as a template (ADR 0124): one environment's services, settings, volumes without what
@@ -29,6 +31,8 @@ const (
 	templateNameMax        = 60
 	templateDescriptionMax = 200
 )
+
+const restrictedTemplates = "templates are the workspace's: a restricted token cannot save or use them"
 
 // What becomes of a value in a template.
 const (
@@ -73,7 +77,8 @@ type templateContent struct {
 type templateVariables struct {
 	Kept map[string]string `json:"kept,omitempty"`
 	// From names, for a variable whose value is not kept, its place in templateContent.Values.
-	From map[string]int `json:"from,omitempty"`
+	From   map[string]int `json:"from,omitempty"`
+	Sealed []string       `json:"sealed,omitempty"`
 }
 
 type templateService struct {
@@ -87,7 +92,9 @@ type templateService struct {
 	Config    model.ServiceConfig `json:"config"`
 	Volumes   []string            `json:"volumes,omitempty"`
 	Domain    bool                `json:"domain,omitempty"`
-	Port      *int                `json:"port,omitempty"` // the domain's, when it is not the service's
+	Port      *int                `json:"port,omitempty"`      // the domain's, when it is not the service's
+	Protected bool                `json:"protected,omitempty"` // every address it had is behind sign-in
+	RateLimit *protocol.RateLimit `json:"rateLimit,omitempty"`
 	Variables templateVariables   `json:"variables"`
 }
 
@@ -145,14 +152,6 @@ type useTemplateRequest struct {
 	NodeID     *uuid.UUID        `json:"nodeId,omitempty" description:"The server the services run on from the start (GET /nodes), instead of the ones Servera picks."`
 }
 
-var (
-	// urlPassword is a password written out in a connection string, once its references are taken out.
-	urlPassword = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
-	// plainSetting is a value nobody has to hide, whatever its variable is called: TOKEN_TTL=3600.
-	plainSetting = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|\d{1,6}[a-z]{0,2})$`)
-	hexSecret    = regexp.MustCompile(`^(?:[0-9a-f]{2}){8,256}$`)
-)
-
 // readTemplate reads what a template of an environment holds, with every variable's own value, and the
 // values to decide about.
 func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (c templateContent, values []templateDraftValue, err error) {
@@ -170,13 +169,29 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 	}
 	// A standby is one server's copy of a database, not a part of the project (ADR 0032).
 	services = slices.DeleteFunc(services, func(sv Service) bool { return sv.StandbyOf != nil })
-	own := map[string]Service{} // the service each domain leads to
+	configs := map[uuid.UUID]model.ServiceConfig{}
 	for _, sv := range services {
 		inst, err := s.store.GetInstance(ctx, sv.ID, envID)
-		if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			continue // another environment's alone
+		} else if err != nil {
 			return c, nil, err
 		}
-		ts := templateService{Name: sv.Name, Slug: sv.Slug, Kind: sv.Kind, Template: sv.Template, Icon: sv.Icon, X: sv.CanvasX, Y: sv.CanvasY, Config: inst.Config}
+		configs[sv.ID] = inst.Config
+	}
+	services = slices.DeleteFunc(services, func(sv Service) bool { _, here := configs[sv.ID]; return !here })
+	plainly := func(value string) string { return value }
+	if p.RailwayCompat {
+		own := map[string]bool{}
+		for _, v := range vars {
+			own[v.Key] = true
+		}
+		plainly = notRailways(own)
+	}
+	own := map[string]Service{} // the service each domain leads to
+	for _, sv := range services {
+		ts := templateService{Name: sv.Name, Slug: sv.Slug, Kind: sv.Kind, Template: sv.Template, Icon: sv.Icon, X: sv.CanvasX, Y: sv.CanvasY, Config: configs[sv.ID]}
+		eachText(&ts.Config, plainly)
 		if othersBuiltImage(ts.Config.Source.Image, uuid.Nil) {
 			ts.Config.Source = model.SourceConfig{} // it went back to a build of its own, which no other service may run
 		}
@@ -190,8 +205,12 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 				continue
 			}
 			own[d.Hostname] = sv
-			if !d.Unasked && (!ts.Domain || d.Kind == "generated") {
-				ts.Domain, ts.Port = true, d.TargetPort
+			if d.Unasked {
+				continue
+			}
+			ts.Protected = d.Protected && (!ts.Domain || ts.Protected)
+			if !ts.Domain || d.Kind == "generated" {
+				ts.Domain, ts.Port, ts.RateLimit = true, d.TargetPort, d.RateLimit
 			}
 		}
 		c.Services = append(c.Services, ts)
@@ -200,7 +219,7 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 	lead := leadHere(services, own)
 	passwords := map[string]string{} // a database's password, and the reference that leads to it
 	for _, v := range vars {
-		if sv, ok := serviceOf(services, v.ServiceID); ok && sv.Kind == "database" && v.Key == passwordVariable(engineOf(sv.Template)) && len(v.Value) >= 8 {
+		if sv, ok := serviceOf(services, v.ServiceID); ok && sv.Kind == "database" && v.Key == passwordVariable(engineOf(sv.Template)) && v.Value != "" {
 			passwords[v.Value] = "${{" + scopeOf(services, sv) + "." + v.Key + "}}"
 		}
 	}
@@ -217,7 +236,7 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 		if v.ServiceID != nil && !ok {
 			continue
 		}
-		r := read{at: templatePlace{Key: v.Key}, value: v.Value, sealed: v.Sealed}
+		r := read{at: templatePlace{Key: v.Key}, value: plainly(v.Value), sealed: v.Sealed}
 		if ok {
 			r.at.Service = sv.Slug
 			if sv.Kind == "database" {
@@ -232,10 +251,14 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 			}
 		}
 		if !r.sealed && !r.db {
-			for pw, ref := range passwords {
-				r.value = strings.ReplaceAll(r.value, pw, ref)
+			for _, pw := range slices.Sorted(maps.Keys(passwords)) {
+				r.value = leadToPassword(v.Key, r.value, pw, passwords[pw])
 			}
 			r.value = lead(r.value)
+		}
+		if r.sealed {
+			at := c.variables(r.at.Service)
+			at.Sealed = append(at.Sealed, v.Key)
 		}
 		all = append(all, r)
 	}
@@ -244,21 +267,29 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 	})
 
 	secret := make([]bool, len(all))
-	var known []string
+	var known []string // secrets that can be told wherever they are written out once more
 	for i, r := range all {
-		written := strings.TrimSpace(refRe.ReplaceAllString(r.value, ""))
-		secret[i] = r.sealed || r.db || written != "" && (plan.Hides(r.at.Key) && !plainSetting.MatchString(written) || urlPassword.MatchString(written))
-		if secret[i] && len(r.value) >= 8 {
-			known = append(known, r.value)
+		secret[i] = r.db || r.sealed && written(r.value) != "" || isSecret(r.at.Key, r.value)
+		if !secret[i] {
+			continue
+		}
+		known = append(known, r.value)
+		if from, to, ok := findPassword(r.value); ok {
+			known = append(known, r.value[from:to])
+			if plain, err := url.PathUnescape(r.value[from:to]); err == nil {
+				known = append(known, plain)
+			}
 		}
 	}
+	known = slices.DeleteFunc(known, func(k string) bool { return !distinctive(k) })
 	for i, r := range all {
-		// A secret written out once more inside another value.
-		secret[i] = secret[i] || slices.ContainsFunc(known, func(k string) bool { return strings.Contains(r.value, k) })
+		if v := withoutRefs(r.value); !r.given {
+			secret[i] = secret[i] || slices.ContainsFunc(known, func(k string) bool { return strings.Contains(v, k) })
+		}
 	}
 	shared := map[string]int{}
 	for i, r := range all {
-		if !secret[i] && (r.given || strings.TrimSpace(refRe.ReplaceAllString(r.value, "")) == "") {
+		if !secret[i] && (r.given || written(r.value) == "") {
 			c.variables(r.at.Service).keep(r.at.Key, r.value)
 			continue
 		}
@@ -279,7 +310,11 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 		}
 		values = append(values, d)
 	}
-	c.leadRequests(services, own)
+	held := map[templatePlace]string{}
+	for _, r := range all {
+		held[r.at] = r.value
+	}
+	c.leadRequests(services, own, held)
 	return c, values, nil
 }
 
@@ -355,25 +390,41 @@ func leadHere(services []Service, own map[string]Service) func(string) string {
 }
 
 // leadRequests does the same for the requests cron jobs send. A request may only name its own service's
-// variables (ADR 0118), so the domain becomes one of them.
-func (c *templateContent) leadRequests(services []Service, own map[string]Service) {
+// variables (ADR 0118), so the domain becomes one of them, beside those held already.
+func (c *templateContent) leadRequests(services []Service, own map[string]Service, held map[templatePlace]string) {
 	for i := range c.Services {
 		ts := &c.Services[i]
 		if ts.Config.Source.Request == nil {
 			continue
 		}
-		req := *ts.Config.Source.Request
-		for host, sv := range own {
-			key := strings.ToUpper(strings.ReplaceAll(sv.Slug, "-", "_")) + "_DOMAIN"
-			if key[0] >= '0' && key[0] <= '9' {
-				key = "_" + key
+		for _, host := range slices.Sorted(maps.Keys(own)) {
+			sv := own[host]
+			ref := "${{" + scopeOf(services, sv) + ".SERVERA_PUBLIC_DOMAIN}}"
+			name := strings.ToUpper(strings.ReplaceAll(sv.Slug, "-", "_")) + "_DOMAIN"
+			if name[0] >= '0' && name[0] <= '9' {
+				name = "_" + name
 			}
-			if to := swapHost(hostPattern(host), req.URL, "${{"+key+"}}"); to != req.URL {
-				req.URL = to
-				ts.Variables.keep(key, "${{"+scopeOf(services, sv)+".SERVERA_PUBLIC_DOMAIN}}")
+			key := name
+			for n := 2; ; n++ {
+				if value, ok := held[templatePlace{ts.Slug, key}]; !ok || value == ref {
+					break
+				}
+				key = fmt.Sprintf("%s_%d", name, n)
 			}
+			at, used := hostPattern(host), false
+			eachText(&model.ServiceConfig{Source: ts.Config.Source}, func(text string) string {
+				used = used || at.MatchString(text)
+				return text
+			})
+			if !used {
+				continue
+			}
+			request := model.ServiceConfig{Source: ts.Config.Source}
+			eachText(&request, func(text string) string { return swapHost(at, text, "${{"+key+"}}") })
+			ts.Config.Source = request.Source
+			ts.Variables.keep(key, ref)
+			held[templatePlace{ts.Slug, key}] = ref
 		}
-		ts.Config.Source.Request = &req
 	}
 }
 
@@ -502,6 +553,10 @@ func (s *Server) saveTemplate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if principal(r.Context()).Scope.restricted() {
+		writeError(w, http.StatusForbidden, restrictedTemplates)
+		return
+	}
 	var in saveTemplateRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
@@ -605,6 +660,10 @@ func (s *Server) useTemplate(w http.ResponseWriter, r *http.Request) {
 	p, err := s.projectFromURL(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if principal(r.Context()).Scope.restricted() {
+		writeError(w, http.StatusForbidden, restrictedTemplates)
 		return
 	}
 	id, err := uuidParam(r, "templateID")
@@ -717,11 +776,15 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 		if err != nil {
 			return err
 		}
-		anew, hosts := renamer(before, after), privateHosts(before, created)
+		renamed, err := s.newPrivateNames(ctx, list, created, existing, envs)
+		if err != nil {
+			return err
+		}
+		anew, hosts := renamer(before, after), privateHosts(renamed)
 		fill := func(v templateVariables) map[string]string {
 			out := map[string]string{}
 			for k, value := range v.Kept {
-				out[k] = hosts(anew(value))
+				out[k] = hosts(k, anew(value))
 			}
 			for k, i := range v.From {
 				out[k] = values[i]
@@ -730,7 +793,17 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 		}
 		for _, e := range envs {
 			for i, ts := range list {
-				if err := s.store.UpsertVariables(ctx, p.ID, e.ID, &created[i].ID, fill(ts.Variables), nil); err != nil {
+				if err := s.store.UpsertVariablesSealing(ctx, p.ID, e.ID, &created[i].ID, fill(ts.Variables), nil, ts.Variables.Sealed); err != nil {
+					return err
+				}
+				if len(renamed) == 0 {
+					continue
+				}
+				if _, err := s.store.ChangeInstanceConfig(ctx, created[i].ID, e.ID, func(cfg *model.ServiceConfig) error {
+					eachText(cfg, func(text string) string { return hosts("", text) })
+					cfg.Networking.Aliases = slices.DeleteFunc(cfg.Networking.Aliases, func(a string) bool { return renamed[a] != "" })
+					return nil
+				}); err != nil {
 					return err
 				}
 			}
@@ -743,7 +816,8 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 			maps.DeleteFunc(shared, func(k, _ string) bool {
 				return slices.ContainsFunc(had, func(v Variable) bool { return v.Key == k })
 			})
-			if err := s.store.UpsertVariables(ctx, p.ID, e.ID, nil, shared, nil); err != nil {
+			sealed := slices.DeleteFunc(slices.Clone(t.content.Shared.Sealed), func(k string) bool { _, added := shared[k]; return !added })
+			if err := s.store.UpsertVariablesSealing(ctx, p.ID, e.ID, nil, shared, nil, sealed); err != nil {
 				return err
 			}
 		}
@@ -753,6 +827,7 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 		return nil, err
 	}
 
+	ctx = context.WithoutCancel(ctx) // they are there: whoever asked may go
 	// Every node gets their addresses before any of them starts (see announceService).
 	s.announceService(ctx)
 	warn := func(what string, sv Service, err error) {
@@ -767,7 +842,16 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 				warn("bucket", sv, err)
 			}
 			if list[i].Domain && s.baseDomain() != "" {
-				_, err := s.store.CreateDomain(ctx, sv.ID, e.ID, s.generatedHost(ctx, sv, p, e, e.Slug == "production"), "generated", list[i].Port)
+				err := s.store.atomically(ctx, func(ctx context.Context) error {
+					d, err := s.store.CreateDomain(ctx, sv.ID, e.ID, s.generatedHost(ctx, sv, p, e, e.Slug == "production"), "generated", list[i].Port)
+					if err == nil && list[i].Protected {
+						err = s.store.SetDomainProtected(ctx, d.ID, true)
+					}
+					if err == nil && list[i].RateLimit != nil {
+						err = s.store.SetDomainRateLimit(ctx, d.ID, list[i].RateLimit)
+					}
+					return err
+				})
 				warn("generated domain", sv, err)
 			}
 		}
@@ -791,24 +875,37 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 	return created, nil
 }
 
-// privateHosts writes the private names of services that are called otherwise now, where a value has
-// them written out: http://api:3000 would lead to the project's own api.
-func privateHosts(before, after []Service) func(string) string {
-	swaps := map[*regexp.Regexp]string{}
-	for i, was := range before {
-		if was.Slug != after[i].Slug {
-			at := regexp.MustCompile(`((?://|@)|^|,)` + regexp.QuoteMeta(was.Slug) + `(\.servera\.internal|:\d)`)
-			swaps[at] = "${1}" + after[i].Slug + "${2}"
-			at = regexp.MustCompile(`(//|@)` + regexp.QuoteMeta(was.Slug) + `([/,?]|$)`)
-			swaps[at] = "${1}" + after[i].Slug + "${2}"
+// newPrivateNames are the names a template's services were found by and are not in this project: a slug
+// that was taken, and an alias that another service here answers to.
+func (s *Server) newPrivateNames(ctx context.Context, list []templateService, created, existing []Service, envs []Environment) (map[string]string, error) {
+	renamed, taken := map[string]string{}, map[string]bool{}
+	for _, sv := range existing {
+		taken[sv.Slug] = true
+		for _, e := range envs {
+			inst, err := s.store.GetInstance(ctx, sv.ID, e.ID)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			for _, a := range inst.Config.Networking.Aliases {
+				taken[a] = true
+			}
 		}
 	}
-	return func(value string) string {
-		for at, with := range swaps {
-			value = at.ReplaceAllString(value, with)
+	for i, ts := range list {
+		for _, a := range ts.Config.Networking.Aliases {
+			if taken[a] {
+				renamed[a] = created[i].Slug
+			}
 		}
-		return value
 	}
+	for i, ts := range list {
+		if ts.Slug != created[i].Slug {
+			renamed[ts.Slug] = created[i].Slug
+		}
+	}
+	return renamed, nil
 }
 
 func templateAAD(id uuid.UUID) []byte { return append([]byte("template:"), id[:]...) }

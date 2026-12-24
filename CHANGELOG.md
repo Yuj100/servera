@@ -29,6 +29,12 @@ REPORTER. Thank you!
   `SHOW TRIGGERS` and `SHOW EVENTS` in MySQL and MariaDB, large objects in PostgreSQL, and `PUBLISH` in
   Redis ([guide](docs/guides/databases.md)).
 
+### Fixed
+
+- **A PostgreSQL import brings the source's roles whatever its superuser is called.** From PostgreSQL 16
+  on, one role being a member of another stopped the import when the two databases' users had different
+  names.
+
 ### Upgrade notes
 
 - Nothing to do. You will see a user `servera_reader` in your databases; if you remove it, the next

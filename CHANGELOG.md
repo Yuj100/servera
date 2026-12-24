@@ -18,9 +18,14 @@ How to write an entry:
 ### Added
 
 - **Build on a server of its own.** A build no longer has to take processor and memory from what runs on
-  your server. Mark another server with **Use for Builds Only**, at any provider or at home, and turn on
-  **Build on a build server** for a service: it is built there, and the finished image comes back to the
-  server it runs on ([guide](docs/guides/builds.md#on-a-build-server)).
+  your server. Choose **Use as Build Server** in the menu of another server, at any provider or at home, and
+  turn on **Build on a build server** in a service's Source settings: it is built there, and the finished
+  image is copied to the server it runs on ([guide](docs/guides/builds.md#on-a-build-server)).
+
+### Changed
+
+- A server that fetches a repository from GitHub gets a token that can only read code. It used to get the one
+  Servera reports deployments with.
 
 ## v0.1.0-rc.49 (2026-12-24)
 

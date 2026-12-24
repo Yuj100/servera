@@ -59,7 +59,9 @@ without `--no-public-address` (join it again with the flag).
 - A service stays on its server across deployments.
 - A service with a volume (databases) always runs on the server that holds the volume.
 - A server that **takes no new services** keeps the ones it has (**Stop Taking New Services** in its
-  menu). One **used for builds only** takes none either ([Builds](builds.md#on-a-build-server)).
+  menu).
+- A **build server** builds for the others and takes no new services
+  ([Builds](builds.md#on-a-build-server)).
 - The **replicas** of a service without a volume go to different servers: the second replica to the
   least loaded server that runs none yet, and so on; they share a server only when there are more
   replicas than servers. **Server**, under the service's Settings → Scale, names the ones they run on. A
@@ -299,6 +301,7 @@ scripts/dev-node.sh up        # adds a simulated second server (Docker-in-Docker
 NODE_NAME=home1 BEHIND_ROUTER=1 scripts/dev-node.sh up  # a server behind a router of its own (NAT)
 scripts/multinode-test.sh     # routing between servers, private names, isolation, volume move, drain
 scripts/image-copy-test.sh    # image copies, moves and drains without rebuilding
+scripts/build-server-test.sh  # built on one server, running on another; waiting, and a build server that is off
 scripts/replica-spread-test.sh  # replicas on both servers, by domain and private name, restart, drain
 scripts/node-loss-test.sh     # the second server loses power under load; what keeps answering, what moves
 scripts/image-gc-test.sh      # old built images removed on both servers; what must stay, stays

@@ -111,7 +111,7 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ✅ Servera itself moves between servers, and a server is emptied as a whole
   ([guide](guides/servers.md#moving-servera-to-another-server), [ADR
   0115](adr/0115-moving-the-home.md))
-- ✅ Builds on a server marked for them ([guide](guides/builds.md#on-a-build-server), [ADR
+- ✅ Build servers: built on one server, run on another ([guide](guides/builds.md#on-a-build-server), [ADR
   0120](adr/0120-build-servers.md))
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
   with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved

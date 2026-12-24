@@ -104,23 +104,25 @@ A build can need far more processor and memory than the app it makes. A build se
 servers your apps run on: the service is built there, the finished image is copied to its own server, and
 starts there ([ADR 0120](../adr/0120-build-servers.md)).
 
-1. [Add a server](servers.md#adding-a-server), at any provider or at home. Its processor must be of the
-   kind your other servers have (`amd64` or `arm64`).
-2. An administrator chooses **Use for Builds Only** in its menu, in **Servers**. It takes no new services
-   then; what runs on it already stays until you move it. **Take New Services** makes it an ordinary server
-   again. The server Servera itself runs on cannot be one.
-3. Turn it on for a service: **Settings → Source → Advanced → Build on a build server**, or
-   `build: { buildServer: true }` in `servera.ts`.
+1. [Add a server](servers.md#adding-a-server), at any provider or at home, with the processor your other
+   servers have (`amd64` or `arm64`).
+2. In **Servers**, choose **Use as Build Server** in its menu. It takes no new services then; what runs on
+   it already stays until you move it. The server Servera itself runs on cannot be one. **Stop Using as
+   Build Server** makes it an ordinary server again.
+3. In a service's **Settings → Source → Advanced**, turn on **Build on a build server**, which is there once
+   you have one. In `servera.ts` it is `build: { buildServer: true }`.
 
 Good to know:
 
-- **Two builds at once on each build server**, of any service with the setting; more wait for a place. The
-  limit of two builds on your other servers does not count here.
-- **There is no quiet way back.** With no build server online, the deployment fails and says so; what runs
-  keeps running. Turn the setting off to build on the service's own server.
-- **The image stays on the build server too**, as long as Servera keeps it on any, so it survives the loss
-  of the server the service runs on.
-- Functions are not built there: making one takes next to nothing.
+- **It gets the source and the variables of what it builds:** use a server you trust as much as the ones
+  your apps run on. Lose one, and you replace those variables and any lasting Git token it could have used.
+- **It builds two at once.** More say **Waiting for a build server**, and the oldest is next. The server's
+  page shows what it is building.
+- **Nothing is built elsewhere instead.** While no build server is online a deployment waits up to five
+  minutes, then fails and says so; what runs keeps running. **Build on Its Own Server**, on the failed
+  deployment, turns the setting off and deploys.
+
+A service that is not built, from an image or a function, runs the same with the setting on.
 
 ## Symlinks
 

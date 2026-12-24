@@ -367,6 +367,32 @@ func TestMoveCommandAgain(t *testing.T) {
 	}
 }
 
+// The last copy, made again after everything was here, and broken off: what it did not get to is not here as
+// it is on Dokploy now, and does not look like it.
+func TestMoveBrokenOffLeavesTheRest(t *testing.T) {
+	t.Parallel()
+	f := newMoveFixture(t)
+	_, script := f.send(f.command(t), http.MethodGet, "/script", "")
+	db, vol := itemTokens(t, script)
+	for path, token := range map[string]string{"": db, "/data": vol} {
+		f.send(token, http.MethodPut, "/data/00000", "first")
+		f.send(token, http.MethodPost, "/done", "pieces\t1\n")
+		if c := f.copied(t, path); c.State != "done" {
+			t.Fatalf("the first copy: %+v", c)
+		}
+	}
+	_, script = f.send(f.command(t), http.MethodGet, "/script", "")
+	if n := len(f.now(t).Copies); n != 2 {
+		t.Errorf("a command that has sent nothing yet leaves %d copies of 2", n)
+	}
+	db, _ = itemTokens(t, script)
+	f.send(db, http.MethodPut, "/data/00000", "half")
+	f.s.recoverMigrations(t.Context())
+	if c := f.now(t).Copies; len(c) != 1 || c[0].Path != "" || c[0].State != "failed" {
+		t.Errorf("after the second broke off: %+v", c)
+	}
+}
+
 // A connection that hangs in the middle of a piece does not hold up the command that takes its place.
 func TestMoveCommandAfterHanging(t *testing.T) {
 	t.Parallel()

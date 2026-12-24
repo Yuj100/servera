@@ -63,7 +63,8 @@ sends every database and every volume of the environment here over HTTPS
 - **It replaces what is here.** That is backed up first, also the volume of a stopped app. If a database
   fails halfway, [restore that backup](backups.md).
 - **The command works once, within the hour.** It is used up when the first data arrives. After a failure,
-  **Try Again…** makes a new one for the services that are missing.
+  **Try Again…** makes a new one for the services that are missing, also those that an earlier command had
+  brought and this one did not get to.
 - **A connection that breaks is tried again** for about two minutes. If you stop the command, or close its
   terminal, what it was sending has failed. A new command ends the one before.
 - Databases that you only imported are started for it. Apps are not, so with **Import Without Deploying** an

@@ -546,10 +546,17 @@ func (s *Server) recordMove(it *moveItem, fn func(cp *MigrationCopy)) error {
 		if e == nil {
 			return nil
 		}
-		fn(e.copyAt(it.ms.ServiceID, it.path))
 		if e.Command == nil || !e.Command.MadeAt.Equal(it.send.made) {
+			fn(e.copyAt(it.ms.ServiceID, it.path))
 			return nil // a newer one's
 		}
+		// A command that has begun copies all it was made for anew. What an earlier one brought counts no more:
+		// broken off after the first, this one would leave the rest as old as it was and look complete.
+		e.Copies = slices.DeleteFunc(e.Copies, func(cp MigrationCopy) bool {
+			return cp.State == "done" && cp.FinishedAt != nil && cp.FinishedAt.Before(it.send.made) &&
+				slices.ContainsFunc(it.send.items, func(o *moveItem) bool { return o.ms.ServiceID == cp.ServiceID && o.path == cp.Path })
+		})
+		fn(e.copyAt(it.ms.ServiceID, it.path))
 		if !slices.ContainsFunc(it.send.items, func(o *moveItem) bool { return !o.ended.Load() }) {
 			e.Command = nil
 		} else if until := time.Now().UTC().Add(moveQuiet); until.After(e.Command.ExpiresAt) {

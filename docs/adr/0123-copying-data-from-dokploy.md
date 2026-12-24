@@ -1,6 +1,6 @@
 # 0123. Copying the data from Dokploy: one command that sends it here
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context

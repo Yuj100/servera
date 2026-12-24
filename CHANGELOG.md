@@ -41,6 +41,8 @@ identity provider.
 
 - Workspaces that a provider gives by its SCIM groups stay when somebody signs in and the provider sends no
   groups along.
+- With two or more highly available databases on one server, automatic takeover (beta) could move one of them
+  for nothing after that server had been cut off or restarted. No data was lost.
 
 ### Upgrade notes
 

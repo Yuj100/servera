@@ -19,9 +19,12 @@ import (
 type moveTaker struct {
 	*httptest.Server
 	mu     sync.Mutex
-	breaks int // connections closed without a word
-	busy   int // answers of a proxy without its server
+	breaks int    // connections closed without a word
+	busy   int    // answers of a proxy without its server
+	refuse string // a request that is refused for good: its method and path
 	got    []string
+	asked  int // how often the script of a switch asked
+	ends   int // after how many of those the switch is over; 0 is never
 }
 
 func newMoveTaker(t *testing.T) *moveTaker {
@@ -39,6 +42,18 @@ func newMoveTaker(t *testing.T) *moveTaker {
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
+		if m.refuse == r.Method+" "+r.URL.Path {
+			http.Error(w, "not known here", http.StatusGone)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/switch" {
+			if m.asked++; m.ends > 0 && m.asked > m.ends {
+				http.Error(w, "it was cancelled", http.StatusGone)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		m.got = append(m.got, r.URL.Path+" "+r.Header.Get("Authorization")+" "+string(body))
 		if strings.Contains(string(body), "full disk") {
 			http.Error(w, "the disk is full", http.StatusInsufficientStorage)
@@ -69,6 +84,7 @@ func moveBash(t *testing.T, url, lines string) *exec.Cmd {
 	if !ok {
 		t.Fatal("the script begins otherwise")
 	}
+	functions = strings.Replace(functions, "command sleep 20", "command sleep 0.2", 1)
 	file := filepath.Join(t.TempDir(), "move.sh")
 	script := "set -u -o pipefail\nurl='" + url + "'\npiece=1\ntmp=$(mktemp" + functions + "\nsleep() { :; }\ndd() { [ -e \"$tmp/read\" ] && : >\"$tmp/piece\" || cat >\"$tmp/piece\"; : >\"$tmp/read\"; }\n" + lines
 	if err := os.WriteFile(file, []byte(script), 0o600); err != nil {
@@ -189,5 +205,119 @@ func TestMoveScriptOfASwitch(t *testing.T) {
 				t.Errorf("it ended with %q", last)
 			}
 		})
+	}
+}
+
+// Where Servera does not know a switch any more, as after a crash, its script starts the apps as they were. It
+// does not where Servera does so itself, or may have all of the data and go on.
+func TestMoveScriptStartsAgain(t *testing.T) {
+	t.Parallel()
+	const tools = `setsid() { "$@"; }
+docker() {
+  case "$1 $2" in
+    "service inspect") echo 3 ;;
+    "ps -aq") echo c1 ;;
+    "ps -q") echo c1; echo c2 ;;
+    "service scale" | "start "*) echo "$*" >>"$TMPDIR.log" ;;
+  esac
+}
+app web shop-web ''
+app worker shop-stack worker
+switching svm_s
+`
+	const all = "service scale -d shop-web=3\nservice scale -d shop-stack_worker=3\nstart c1\nstart c2\n"
+	for name, tc := range map[string]struct{ refuse, lines, started string }{
+		"Servera does it":           {"", "exit 1\n", ""},
+		"Servera does not know it":  {"DELETE /switch", "exit 1\n", all},
+		"it was never let in":       {"GET /switch", "", ""},
+		"it may have been all":      {"POST /done", "begin svm_a db\nprintf x | send\nend 0\nfinish\n", ""},
+		"it is broken off for good": {"DELETE /switch", "begin svm_a db\nend 1\nfinish\n", all},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			m.refuse = tc.refuse
+			cmd := moveBash(t, m.URL, tools+tc.lines)
+			dir := t.TempDir() + "/tmp"
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Env = append(cmd.Env, "TMPDIR="+dir)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Errorf("it went through: %s", out)
+			}
+			if started, _ := os.ReadFile(dir + ".log"); string(started) != tc.started {
+				t.Errorf("started %q, want %q\n%s", started, tc.started, out)
+			}
+		})
+	}
+}
+
+// An application that the script stopped after the switch had ended runs again: Servera started it before that.
+func TestMoveScriptUndoesALateStop(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	m.ends = 2 // the switch begins, and the application may be stopped
+	out, err := moveBash(t, m.URL, `setsid() { "$@"; }
+docker() { case "$1 $2" in "service inspect") echo 3 ;; "service scale") echo "did $*" >&2 ;; esac; }
+switching svm_s
+halt web shop-web ''
+`).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "did service scale -d shop-web=3") || !strings.Contains(string(out), "it was cancelled") {
+		t.Errorf("%v: %s", err, out)
+	}
+}
+
+// What would go on writing where nobody stops it keeps the command from beginning.
+func TestMoveScriptLooksFirst(t *testing.T) {
+	t.Parallel()
+	const tools = "setsid() { \"$@\"; }\ndocker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; return 0; }\n"
+	for name, tc := range map[string]struct{ shows, line, says string }{
+		"a stack elsewhere":     {"", "app worker shop-stack worker", "worker is on another server"},
+		"a stack here":          {"-aq", "app worker shop-stack worker", ""},
+		"an application":        {"", "app web shop-web ''", ""},
+		"a stopped one runs":    {"-q", "idle old shop-old ''", "old runs, though"},
+		"a stopped one is down": {"-aq", "idle old shop-old ''", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoveTaker(t)
+			cmd := moveBash(t, m.URL, tools+tc.line+"\nswitching svm_s\nfinish\n")
+			cmd.Env = append(cmd.Env, "SHOWS="+tc.shows)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != (tc.says == "") || !strings.Contains(string(out), tc.says) || (m.asked > 0) != (tc.says == "") || m.all() != "" {
+				t.Errorf("%v, asked %d times, told %q: %s", err, m.asked, m.all(), out)
+			}
+		})
+	}
+}
+
+// Servera hears from the script of a switch for as long as it lives, and no longer.
+func TestMoveScriptIsHeard(t *testing.T) {
+	t.Parallel()
+	m := newMoveTaker(t)
+	cmd := moveBash(t, m.URL, "setsid() { :; }\nswitching svm_s\ncommand sleep 30\n")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	asked := func() int {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.asked
+	}
+	for i := 0; asked() < 4; i++ {
+		if i > 200 {
+			t.Fatalf("it asked %d times", asked())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill() // the process that this test started
+	_ = cmd.Wait()
+	time.Sleep(time.Second)
+	was := asked()
+	time.Sleep(time.Second)
+	if now := asked(); now != was {
+		t.Errorf("it is heard after its end: %d, then %d", was, now)
 	}
 }

@@ -3,12 +3,15 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -55,24 +58,37 @@ func TestDokploySwitchDocker(t *testing.T) {
 	t.Cleanup(clean)
 	sh(compose)
 	sh(swarm)
-	sh(`docker service create -q --name sw-web --mount type=volume,source=sw-files,target=/files postgres:18-alpine sh -c 'echo kept >/files/x; exec sleep 100000'`)
+	sh(`docker service create -q --name sw-web --replicas 2 --mount type=volume,source=sw-files,target=/files postgres:18-alpine sh -c 'echo kept >/files/x; exec sleep 100000'`)
 
+	// As in Dokploy's source: its start gives an application one replica, and does nothing for a stack.
 	do := map[string]string{
 		"application.stop web": "docker service scale sw-web=0", "application.start web": "docker service scale sw-web=1",
-		"compose.start stack": compose, "compose.start swarm": swarm,
+		"application.reload web": "docker service scale sw-web=2", "compose.start stack": compose, "compose.start swarm": "true",
+		"compose.redeploy swarm": swarm,
 	}
+	there := map[string]string{
+		"web": `{"applicationStatus":"done","replicas":2,"appName":"sw-web"}`, "stack": `{"composeStatus":"done","composeType":"docker-compose"}`,
+	}
+	var deploys atomic.Int32
 	dokploy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			for _, id := range in {
-				line := do[strings.TrimPrefix(r.URL.Path, "/api/")+" "+id]
-				if out, err := exec.Command("sh", "-c", line).CombinedOutput(); line == "" || err != nil {
-					t.Errorf("%s %s: %v %s", r.URL.Path, id, err, out)
-				}
+			id := in["applicationId"] + in["composeId"]
+			line := do[strings.TrimPrefix(r.URL.Path, "/api/")+" "+id]
+			if out, err := exec.Command("sh", "-c", line).CombinedOutput(); line == "" || err != nil {
+				t.Errorf("%s %s: %v %s", r.URL.Path, id, err, out)
+			}
+			if strings.HasSuffix(r.URL.Path, "compose.redeploy") {
+				deploys.Add(1)
 			}
 		}
-		_, _ = w.Write([]byte("{}"))
+		id := r.URL.Query().Get("applicationId") + r.URL.Query().Get("composeId")
+		if id == "swarm" {
+			_, _ = fmt.Fprintf(w, `{"composeStatus":"done","composeType":"stack","deployments":[{"deploymentId":"%d","status":"done"}]}`, deploys.Load())
+			return
+		}
+		_, _ = w.Write([]byte(cmp.Or(there[id], "{}")))
 	}))
 	defer dokploy.Close()
 	f.exec(t, `UPDATE migrations SET source_url=$2 WHERE project_id=$1`, f.project.ID, dokploy.URL)
@@ -88,7 +104,14 @@ func TestDokploySwitchDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE volumes SET mount_path='/files' WHERE id=$1`, f.volume.ID)
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.mux.ServeHTTP(w, r) }))
+	var lost atomic.Bool // Servera does not know the command any more, as after a crash
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if lost.Load() {
+			http.Error(w, "not known here", http.StatusGone)
+			return
+		}
+		f.mux.ServeHTTP(w, r)
+	}))
 	defer ts.Close()
 	f.s.cfg.PublicURL = ts.URL
 
@@ -104,7 +127,7 @@ func TestDokploySwitchDocker(t *testing.T) {
 		}
 		t.Fatalf("running: %s, want %s\n%s", got, want, sh("docker ps -a"))
 	}
-	const all, databases = "1 2 1 1", "0 1 0 1"
+	const all, databases = "2 2 1 1", "0 1 0 1"
 	runs(all)
 	sh(`c=$(docker ps -q --filter label=com.docker.compose.project=sw-stack --filter label=com.docker.compose.service=db); for i in $(seq 60); do docker exec $c psql -h 127.0.0.1 -U shop -d shop -c 'create table if not exists users(id int)' && exit 0; sleep 1; done; exit 1`)
 	command := func() *exec.Cmd {
@@ -143,13 +166,22 @@ func TestDokploySwitchDocker(t *testing.T) {
 	}
 	runs(all)
 
-	// Ctrl-C, or Cancel in Servera, while an app of the stack is stopping: everything runs again.
+	cancel := func(*exec.Cmd) {
+		if code, body := f.call(http.MethodPost, "/move-back", "{}"); code != http.StatusAccepted {
+			t.Errorf("Cancel: %d %s", code, body)
+		}
+	}
+	// Ctrl-C, or Cancel in Servera, while an app of the stack is stopping: everything runs again. Where Servera
+	// is lost, the command does that by itself.
 	for name, stop := range map[string]func(c *exec.Cmd){
 		"Ctrl-C": func(c *exec.Cmd) { _ = syscall.Kill(-c.Process.Pid, syscall.SIGINT) },
-		"Cancel": func(*exec.Cmd) {
-			if code, body := f.call(http.MethodPost, "/move-back", "{}"); code != http.StatusAccepted {
-				t.Errorf("Cancel: %d %s", code, body)
-			}
+		"Cancel": cancel,
+		"a crash": func(c *exec.Cmd) {
+			lost.Store(true)
+			_ = c.Wait()
+			runs(all)
+			lost.Store(false)
+			cancel(c)
 		},
 	} {
 		f.start(t, `{"pause":true,"token":"key"}`)

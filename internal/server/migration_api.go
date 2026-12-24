@@ -128,6 +128,17 @@ func (s *Server) postMoveBack(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if env := m.env(envID); env != nil && env.Cutover != nil && env.Cutover.State == "running" {
+		ends := s.sends.end(envID, errMoveCancelled)
+		if ends {
+			s.audit(r, &m.ProjectID, "migration.cutover.cancel", "project", &m.ProjectID, map[string]any{"environment": env.Name})
+		}
+		// The switch puts back what it did, and says so.
+		if ends || env.Cutover.puttingBack() {
+			writeJSON(w, http.StatusAccepted, m)
+			return
+		}
+	}
 	m, err = s.startMoveBack(r.Context(), principal(r.Context()).UserID, m, envID, in.Token)
 	if err != nil {
 		s.fail(w, err)

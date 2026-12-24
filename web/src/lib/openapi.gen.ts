@@ -2146,7 +2146,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. */
+        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. While a switch waits it is the switch's: that requires an instance admin, and copies everything, without serviceIds. */
         post: operations["postMigrationCommand"];
         delete?: never;
         options?: never;
@@ -2214,7 +2214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies. */
+        /** @description Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies, and answers 202 too while one that failed is being put back. */
         post: operations["postMoveBack"];
         delete?: never;
         options?: never;
@@ -5888,10 +5888,14 @@ export interface components {
         };
         CurrentTokenResponse: components["schemas"]["CurrentSessionResponse"] | components["schemas"]["CurrentAPITokenResponse"];
         Cutover: {
+            /** @description It failed because a person cancelled it, and everything was put back. */
+            cancelled?: boolean;
             domains: components["schemas"]["CutoverDomain"][];
             error?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** @description The apps of the environment on Dokploy that are no part of the move and go on running there. */
+            others?: string[];
             pause: boolean;
             /** Format: date-time */
             startedAt: string;

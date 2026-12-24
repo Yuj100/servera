@@ -6499,7 +6499,7 @@
     },
     "/projects/{projectID}/migration/command": {
       "post": {
-        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place.",
+        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. While a switch waits it is the switch's: that requires an instance admin, and copies everything, without serviceIds.",
         "operationId": "postMigrationCommand",
         "parameters": [
           {
@@ -6804,7 +6804,7 @@
     },
     "/projects/{projectID}/migration/move-back": {
       "post": {
-        "description": "Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies.",
+        "description": "Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies, and answers 202 too while one that failed is being put back.",
         "operationId": "postMoveBack",
         "parameters": [
           {
@@ -20368,6 +20368,10 @@
       },
       "Cutover": {
         "properties": {
+          "cancelled": {
+            "description": "It failed because a person cancelled it, and everything was put back.",
+            "type": "boolean"
+          },
           "domains": {
             "items": {
               "$ref": "#/components/schemas/CutoverDomain"
@@ -20380,6 +20384,13 @@
           "finishedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "others": {
+            "description": "The apps of the environment on Dokploy that are no part of the move and go on running there.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pause": {
             "type": "boolean"

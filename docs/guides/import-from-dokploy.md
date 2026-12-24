@@ -14,7 +14,7 @@ apps there, and Servera then points the domains here.
   network, as the answers carry the project's secrets. If you open Dokploy at `http://<ip>:3000`,
   [give it a domain first](#give-dokploy-a-domain-with-https).
 - **An API key**, from your profile in Dokploy. Make one for the move, and delete it there
-  after the import: Servera does not keep it ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
+  once you have switched: Servera does not keep it, and asks for it again then ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
 - If your repositories are private: the [GitHub App](github.md) installed on their owner, or your
   [Git server](git-servers.md) connected.
 
@@ -40,7 +40,8 @@ apps there, and Servera then points the domains here.
 
 **Import** makes the projects, one after the other, and deploys them. If one fails, those before it stay, and
 pressing Import again goes on with the rest. **Import Without Deploying**, under **⋯**, only makes them,
-which is the better choice when an app must not start on an empty database.
+which is the better choice when an app must not start on an empty database: [copy the data](#copy-the-data) then,
+and deploy.
 
 ### After the import
 
@@ -57,7 +58,7 @@ which is the better choice when an app must not start on an empty database.
 deploy. Then ([ADR 0125](../adr/0125-switching-from-dokploy.md)):
 
 1. You get **one command**. Run it on the server that Dokploy runs on, as root or with `sudo`, within the
-   hour. Nothing stops before you do.
+   hour. Nothing stops before you do. If you lose it, **New Command…** makes another, and the first stops working.
 2. The apps stop on Dokploy, their databases stay up, and all the data is sent here.
 3. Servera points the domains here. This needs [Cloudflare connected](domains.md) in Settings; for domains
    elsewhere it shows the records to change yourself.
@@ -68,11 +69,15 @@ Turn **Pause the apps on Dokploy** off to go without downtime; what is written t
 It starts off when a domain has to be changed by hand, as the site would be down until you did.
 
 - **If anything fails**, or you press **Cancel** or stop the command, DNS is put back and the apps start again on
-  Dokploy.
+  Dokploy, with as many replicas as they had. If Servera itself went away meanwhile, the command starts them.
+- **What was stopped on Dokploy stays stopped.** Only in a Compose file every service starts again, also one
+  you had stopped by hand.
+- **What you did not import goes on running there**, and may write to a database that has moved. The switch names
+  such applications and Compose files; stop them on Dokploy if they use the same data.
+- **The copy may take 12 hours.** If nothing is heard from the command for five minutes, the switch fails.
 - **Move Back…** does the same later, and asks for the key again. What was written here since stays here.
 - **If all the data is here already**, you can turn the last copy off. There is no command then, and what was
   written on Dokploy since the last copy stays there.
-- Dokploy starts an application with one replica again. Deploy it there if it had more.
 - Turn off automatic deploys on Dokploy: a push would start the app there again.
 
 A project without a domain of its own has no switch: copy its data instead.
@@ -115,8 +120,10 @@ These need your eye:
 - **An app that keeps a database in its volume**, such as SQLite: a switch stops it first. For a copy
   before that, stop it on Dokploy, or the file may be half written. A stopped app's volume is copied like
   any other; a database has to run.
-- **Several servers**: the command finds and stops only what runs on the server it is run on.
-- A project that was imported with v0.1.0-rc.51 can neither copy nor switch: import it again.
+- **Several servers**: the command finds and stops only what runs on the server it is run on. A switch refuses,
+  before anything stops, if a Compose file runs on another one: stop it on Dokploy first.
+- A project that was imported with v0.1.0-rc.51 can neither copy nor switch if it has databases or volumes:
+  import it again.
 
 ## How things are mapped
 
@@ -179,5 +186,6 @@ What comes over names each of these on the service it belongs to:
 - `POST …/migration/command?environment= {serviceIds?}` makes the command that copies the data. Until all of it
   has ended, the environment's `command` in `GET …/migration` says since when and until when it is waited for.
 - `GET|POST …/migration/cutover?environment=` (`{pause, skipCopy?, hashes, token}`, where `token` is the key)
-  shows and starts the switch. It waits until the command of `…/migration/command` runs.
+  shows and starts the switch. It waits until the command of `…/migration/command` runs, which only an
+  administrator of the installation can make then, and without `serviceIds`.
 - `POST …/migration/move-back?environment= {token}` undoes it, or ends one that still waits or copies.

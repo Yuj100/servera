@@ -279,9 +279,10 @@ func TestAskingRoutesHold(t *testing.T) {
 		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the copy kept elsewhere over assets in shop / production"}},
 		"POST /services/{serviceID}/bucket/mirror": {
 			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
-		"POST /projects/{projectID}/migration/copy":     {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},
-		"POST /projects/{projectID}/migration/command":  {{project + "/migration/command" + env, `{}`, "copy the data from Dokploy again over shop / production"}},
-		"POST /projects/{projectID}/migration/cutover":  {{project + "/migration/cutover" + env, `{}`, "move shop / production from Railway to Servera"}},
+		"POST /projects/{projectID}/migration/copy":    {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},
+		"POST /projects/{projectID}/migration/command": {{project + "/migration/command" + env, `{}`, "copy the data from Dokploy again over shop / production"}},
+		"POST /projects/{projectID}/migration/cutover": {{project + "/migration/cutover" + env, `{}`, "move shop / production from Railway to Servera"},
+			{project + "/migration/cutover" + env, `{"skipCopy":true}`, "move shop / production from Railway to Servera"}},
 		"POST /services/{serviceID}/database/rebuild":   {{db + "/database/rebuild" + env, `{"image":"example.com/mine"}`, "run another image on the data of postgres in shop / production"}},
 		"POST /services/{serviceID}/database/query":     {{db + "/database/query" + env, `{"query":"drop table users","write":true}`, "change the data of postgres in shop / production"}, {db + "/database/query" + env, `{"query":"select dblink_exec('x','drop table users')"}`, "change the data of"}},
 		"POST /services/{serviceID}/database/rows":      {{db + "/database/rows" + env, `{"table":"public.users","changes":[{"op":"delete","key":{"id":"1"}}]}`, "change the data of"}},
@@ -337,6 +338,9 @@ func TestAskingRoutesHold(t *testing.T) {
 			}
 			if !strings.HasPrefix(a.held.Approval.What, c.says) {
 				t.Errorf("%s: the question is %q, want %q", key, a.held.Approval.What, c.says)
+			}
+			if skips := strings.Contains(c.body, "skipCopy"); skips && strings.Contains(a.body, "written over") {
+				t.Errorf("%s: nothing is written over: %s", key, a.body)
 			}
 			if strings.Contains(a.body, "hunter2") {
 				t.Errorf("%s: the question shows a password: %s", key, a.body)

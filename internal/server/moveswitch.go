@@ -24,7 +24,8 @@ import (
 
 // moveSwitch is a switch that waits for its command or copies with it. moveSends.mu guards it.
 type moveSwitch struct {
-	halt  []string // the script's lines that see to it that the apps stopped
+	first []string // the script's lines that look at the apps while they still run
+	halt  []string // those that see to it that the apps stopped
 	send  *moveSend
 	ran   bool      // the script runs, and asked whether it may read
 	ready bool      // the apps were stopped: the script may read
@@ -45,13 +46,13 @@ func (e *MigrationEnv) copiedAll(items []*moveItem) bool {
 
 // begin has a switch wait for its command. One left over from before would write over what is written here
 // after it.
-func (m *moveSends) begin(env uuid.UUID, halt []string) {
+func (m *moveSends) begin(env uuid.UUID, first, halt []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.switches == nil {
 		m.switches = map[uuid.UUID]*moveSwitch{}
 	}
-	m.switches[env] = &moveSwitch{halt: halt}
+	m.switches[env] = &moveSwitch{first: first, halt: halt}
 }
 
 // end stops a switch that has not changed DNS yet; it then puts back what it did.
@@ -66,6 +67,16 @@ func (m *moveSends) end(env uuid.UUID, why error) bool {
 		sw.ended = why
 	}
 	return true
+}
+
+// endedBy says why the switch of an environment goes no further, nil while it does.
+func (m *moveSends) endedBy(env uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if sw := m.switches[env]; sw != nil {
+		return sw.ended
+	}
+	return nil
 }
 
 // waiting is the switch of an environment whose command has not run yet.
@@ -109,15 +120,22 @@ func (s *Server) moveSwitchReady(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// DELETE /api/move/switch: the script stopped before it had sent everything, and why.
+// DELETE /api/move/switch: the script stopped before it had sent everything, and why. 204 says that Servera
+// starts the apps again, or has. 410 is for a script it does not know, as after a restart: that starts them
+// itself.
 func (s *Server) moveSwitchStopped(w http.ResponseWriter, r *http.Request) {
 	said, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 2000))
 	s.sends.mu.Lock()
 	env, sw := s.sends.switchOf(bearer(r))
 	ran := sw != nil && sw.ran
+	known := sw != nil || slices.ContainsFunc(s.sends.past, func(run []byte) bool { return isToken(bearer(r), run) })
 	s.sends.mu.Unlock()
+	if !known {
+		http.Error(w, "Servera does not know this switch any more", http.StatusGone)
+		return
+	}
 	if ran {
-		why := strings.Join(strings.Fields(string(said)), " ")
+		why := strings.Join(strings.Fields(storable(string(said))), " ")
 		if why == "" {
 			why = "the command on Dokploy's server was stopped"
 		}
@@ -145,19 +163,28 @@ func (j *cutoverJob) awaitSwitch(ctx context.Context, done func(sw *moveSwitch) 
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("the copy took longer than %s", plural(int(moveSwitchLimit.Hours()), "hour"))
 		case <-time.After(moveSwitchLook):
 		}
 	}
 }
 
-// moveSwitchLook is how often a switch looks at how far its command is.
-var moveSwitchLook = time.Second
+var (
+	// moveSwitchLook is how often a switch looks at how far its command is.
+	moveSwitchLook = time.Second
+	// moveSwitchQuiet is how long nothing may come of its script, which says three times a minute that it
+	// is there: the apps are down meanwhile.
+	moveSwitchQuiet = 5 * time.Minute
+	// moveSwitchLimit is how long a switch may take from when its command runs until all the data is in place.
+	// One load alone may take six hours.
+	moveSwitchLimit = 12 * time.Hour
+)
 
-// awaitCommand waits until the person has run the command.
-func (j *cutoverJob) awaitCommand(ctx context.Context) error {
+// awaitCommand waits until the person has run the command. Nothing has stopped yet, so a new command makes it
+// wait for another hour.
+func (j *cutoverJob) awaitCommand() error {
 	until := time.Now().Add(moveCommandTTL)
-	return j.awaitSwitch(ctx, func(sw *moveSwitch) (bool, error) {
+	return j.awaitSwitch(context.Background(), func(sw *moveSwitch) (bool, error) {
 		if sw.send != nil && sw.send.expires.After(until) {
 			until = sw.send.expires
 		}
@@ -180,7 +207,7 @@ func (j *cutoverJob) awaitCopies(ctx context.Context) error {
 				return false, fmt.Errorf("could not copy %s (%w)", it.name(), it.err)
 			}
 		}
-		if !arrived && time.Since(sw.seen) > moveQuiet {
+		if !arrived && time.Since(sw.seen) > moveSwitchQuiet {
 			return false, errors.New("nothing more came from Dokploy's server")
 		}
 		return placed, nil
@@ -196,8 +223,8 @@ func (j *cutoverJob) endCommand() {
 	j.s.forgetCommand(j.projectID, j.envID, nil)
 }
 
-// dokployApp is what is stopped and started on Dokploy for a service: "application:<id>", or
-// "compose:<id>" for the stack it is in.
+// dokployApp names the application or the stack on Dokploy that a service is, or is in: "application:<id>" or
+// "compose:<id>".
 func dokployApp(ms MigrationService) string {
 	if id, _, ok := strings.Cut(ms.SourceID, "/"); ok {
 		return "compose:" + id
@@ -209,14 +236,21 @@ func dokployApp(ms MigrationService) string {
 // Stopping a stack there stops its databases too, which the copy still needs: with a command, its script
 // stops the stack's apps instead.
 func (j *cutoverJob) pauseDokploy(ctx context.Context, env MigrationEnv, command bool) (int, error) {
+	runs, err := j.d.running(ctx, &env, env.Cutover.Stopped)
+	if err != nil {
+		return 0, err
+	}
 	n := 0
 	done := map[string]bool{}
 	for _, ms := range env.Services {
-		if ms.Kind != "app" {
+		app := runs[dokployApp(ms)]
+		if ms.Kind != "app" || app == "" {
 			continue
 		}
+		if err := j.s.sends.endedBy(j.envID); err != nil {
+			return n, err
+		}
 		n++
-		app := dokployApp(ms)
 		if done[app] {
 			continue
 		}
@@ -227,37 +261,171 @@ func (j *cutoverJob) pauseDokploy(ctx context.Context, env MigrationEnv, command
 				co.Stopped = append(co.Stopped, app)
 			}
 		})
-		if command && strings.HasPrefix(app, "compose:") {
+		if command && !strings.HasPrefix(app, "application:") {
 			continue
 		}
-		if err := j.d.run(ctx, app, "stop"); err != nil {
+		if err := j.d.stop(ctx, app); err != nil {
 			return n, fmt.Errorf("could not stop %s on Dokploy: %w", ms.Name, err)
 		}
 	}
 	return n, nil
 }
 
-// run starts or stops an application or a stack.
-func (c *dokployClient) run(ctx context.Context, app, do string) error {
-	kind, id, _ := strings.Cut(app, ":")
-	return c.post(ctx, kind+"."+do, map[string]string{kind + "Id": id})
+// one reads an application or a stack.
+func (c *dokployClient) one(ctx context.Context, app string, into any) error {
+	kind, id := dokployKind(app)
+	return c.get(ctx, kind+".one", url.Values{kind + "Id": {id}}, into)
+}
+
+// dokployKind is what the API calls an app that was recorded, and its ID.
+func dokployKind(app string) (kind, id string) {
+	kind, id, _ = strings.Cut(app, ":")
+	if kind == "stack" {
+		kind = "compose"
+	}
+	return kind, id
+}
+
+// running reads which of the environment's apps run on Dokploy, and what each is recorded as once it is
+// stopped: as itself, or "stack:<id>" for a stack of a Swarm, which starts otherwise. One that was stopped there
+// is left out, so that putting everything back does not start it, but not one that an earlier switch stopped.
+func (c *dokployClient) running(ctx context.Context, env *MigrationEnv, stopped []string) (map[string]string, error) {
+	runs, asked := map[string]string{}, map[string]bool{}
+	for _, ms := range env.Services {
+		app := dokployApp(ms)
+		if ms.Kind != "app" || asked[app] {
+			continue
+		}
+		asked[app] = true
+		var sv dkService
+		if err := c.one(ctx, app, &sv); err != nil {
+			if de := (dokployError{}); errors.As(err, &de) && de.status == http.StatusNotFound { // deleted there since
+				continue
+			}
+			return nil, validationError{fmt.Errorf("could not read %s on Dokploy: %w", ms.Name, err)}
+		}
+		as := app
+		if sv.ComposeType == "stack" {
+			as = strings.Replace(app, "compose:", "stack:", 1)
+		}
+		if sv.ApplicationStatus != "idle" && sv.ComposeStatus != "idle" || slices.Contains(stopped, as) {
+			runs[app] = as
+		}
+	}
+	return runs, nil
+}
+
+func (c *dokployClient) do(ctx context.Context, procedure string, in map[string]string) error {
+	err := c.post(ctx, procedure, in)
+	if de := (dokployError{}); errors.As(err, &de) && de.refused() {
+		return validationError{errors.New("this API key may not stop and start apps there")}
+	}
+	return err
+}
+
+func (c *dokployClient) stop(ctx context.Context, app string) error {
+	kind, id := dokployKind(app)
+	return c.do(ctx, kind+".stop", map[string]string{kind + "Id": id})
+}
+
+// start starts what was stopped. Dokploy's own start gives an application one replica, and does nothing for a
+// stack of a Swarm: those are set up again from what Dokploy has, without a build.
+func (c *dokployClient) start(ctx context.Context, app string) error {
+	kind, id := dokployKind(app)
+	if strings.HasPrefix(app, "stack:") {
+		return c.redeployStack(ctx, app, id)
+	}
+	if kind == "application" {
+		var sv dkService
+		if err := c.one(ctx, app, &sv); err != nil {
+			return err
+		}
+		if sv.Replicas > 1 || sv.swarm {
+			return c.do(ctx, "application.reload", map[string]string{"applicationId": id, "appName": sv.AppName})
+		}
+	}
+	return c.do(ctx, kind+".start", map[string]string{kind + "Id": id})
+}
+
+// stackDeploys is how long Dokploy may take to deploy a stack again: other deployments there go first.
+const stackDeploys = 15 * time.Minute
+
+// redeployStack waits until a new deployment has ended: Dokploy answers once it has queued it.
+func (c *dokployClient) redeployStack(ctx context.Context, app, id string) error {
+	type deployment struct {
+		ID     string `json:"deploymentId"`
+		Status string `json:"status"`
+	}
+	type deployments struct {
+		Deployments []deployment `json:"deployments"`
+	}
+	var before, now deployments
+	if err := c.one(ctx, app, &before); err != nil {
+		return err
+	}
+	if err := c.do(ctx, "compose.redeploy", map[string]string{"composeId": id}); err != nil {
+		return err
+	}
+	for until := time.Now().Add(stackDeploys); time.Now().Before(until); {
+		now = deployments{}
+		if err := c.one(ctx, app, &now); err != nil {
+			return err
+		}
+		for _, d := range now.Deployments {
+			if d.Status == "running" || slices.ContainsFunc(before.Deployments, func(b deployment) bool { return b.ID == d.ID }) {
+				continue
+			}
+			if d.Status != "done" {
+				return errors.New("its deployment there failed")
+			}
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(moveSwitchLook):
+		}
+	}
+	return errors.New("Dokploy has not deployed it yet")
 }
 
 // checkKey asks for the project with the key, before anything depends on it.
-func (c *dokployClient) checkKey(ctx context.Context, projectID string) error {
-	var pr dkProject
-	return c.get(ctx, "project.one", url.Values{"projectId": {projectID}}, &pr)
+func (c *dokployClient) checkKey(ctx context.Context, projectID string) (pr dkProject, err error) {
+	return pr, c.get(ctx, "project.one", url.Values{"projectId": {projectID}}, &pr)
 }
 
-// haltLines are the script's lines that stop the apps of an environment, or see that they stopped.
-func haltLines(env *MigrationEnv) []string {
-	var out []string
+// others names the apps of an environment there that were not imported and run: a switch does not stop them.
+func (pr dkProject) others(env *MigrationEnv) (names []string) {
+	for _, e := range pr.Environments {
+		if e.EnvironmentID != env.SourceID {
+			continue
+		}
+		for _, r := range slices.Concat(e.Applications, e.Compose) {
+			if r.ApplicationStatus != "idle" && r.ComposeStatus != "idle" && !slices.ContainsFunc(env.Services, func(ms MigrationService) bool {
+				id, _, _ := strings.Cut(ms.SourceID, "/")
+				return id == r.id()
+			}) {
+				names = append(names, r.Name)
+			}
+		}
+	}
+	return names
+}
+
+// haltLines are the script's lines for the apps of an environment: first, which look at each while everything
+// still runs, and halt, which stop those that run, or see that they stopped.
+func haltLines(env *MigrationEnv, runs map[string]string) (first, halt []string) {
 	for _, ms := range env.Services {
 		if ms.Kind != "app" || ms.Container == "" {
 			continue
 		}
 		app, service, _ := strings.Cut(ms.Container, "/")
-		out = append(out, compose.ShellJoin([]string{"halt", ms.Name, app, service}))
+		line := func(do string) string { return compose.ShellJoin([]string{do, ms.Name, app, service}) }
+		if runs[dokployApp(ms)] == "" {
+			first = append(first, line("idle"))
+			continue
+		}
+		first, halt = append(first, line("app")), append(halt, line("halt"))
 	}
-	return out
+	return first, halt
 }

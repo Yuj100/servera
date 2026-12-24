@@ -19,7 +19,8 @@ How to write an entry:
 
 - **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
   command for its server. It stops the apps there and sends the databases and the files of the volumes here
-  over HTTPS; Servera then points the domains here, and **Move Back…** undoes it
+  over HTTPS; Servera then points the domains here, and **Move Back…** undoes it. If it fails, the apps start
+  again there as they were, and what you did not import is named, as it goes on running there
   ([guide](docs/guides/import-from-dokploy.md#switch)).
 
 ### Changed
@@ -29,8 +30,8 @@ How to write an entry:
 
 ### Upgrade notes
 
-- A project you moved from Dokploy with v0.1.0-rc.51 can neither copy its data nor switch: import
-  it again for that, or point its domains here yourself.
+- A project with databases or volumes that you moved from Dokploy with v0.1.0-rc.51 can neither copy its data
+  nor switch: import it again for that, or point its domains here yourself.
 
 ## v0.1.0-rc.52 (2026-12-24)
 

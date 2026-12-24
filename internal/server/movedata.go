@@ -88,6 +88,7 @@ type moveSends struct {
 	files map[string]uuid.UUID // an upload that a server is told to load, and which one
 	// The switches that a command copies for, by environment (ADR 0125).
 	switches map[uuid.UUID]*moveSwitch
+	past     [][]byte // the scripts of switches that are over: Servera saw to their apps
 }
 
 func (it *moveItem) name() string {
@@ -120,7 +121,7 @@ func (m *moveSends) script(token string) string {
 		if sw != nil {
 			var token string
 			token, c.run = newToken("svm_")
-			b.WriteString(strings.Join(append([]string{"switching " + token}, sw.halt...), "\n") + "\n")
+			b.WriteString(strings.Join(slices.Concat(sw.first, []string{"switching " + token}, sw.halt), "\n") + "\n")
 		}
 		for _, it := range c.items {
 			var token string
@@ -172,6 +173,9 @@ func (m *moveSends) receives(env uuid.UUID, cp MigrationCopy) bool {
 func (m *moveSends) drop(project, env uuid.UUID) []*moveItem {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if sw := m.switches[env]; sw != nil && sw.send != nil && sw.send.run != nil {
+		m.past = append(m.past, sw.send.run)
+	}
 	delete(m.switches, env)
 	return m.remove(project, env)
 }
@@ -202,6 +206,14 @@ func (m *moveSends) put(c *moveSend, sw *moveSwitch) (before []*moveItem, ok boo
 	}
 	m.list = append(m.list, c)
 	return before, true
+}
+
+// withdraw takes back a command that nobody was given.
+func (m *moveSends) withdraw(c *moveSend) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c.end()
+	m.list = slices.DeleteFunc(m.list, func(o *moveSend) bool { return o == c })
 }
 
 // loadedBy says whether a server is told to load an upload now.
@@ -237,10 +249,11 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	env := m.env(envID)
 	sw := s.sends.waiting(envID)
-	if sw != nil {
-		in.ServiceIDs = nil // a switch leaves nothing behind
-	}
 	switch {
+	case sw != nil && !s.isInstanceAdmin(r):
+		err = errForbidden // whoever has the command goes on with the switch, which only they may start
+	case sw != nil && len(in.ServiceIDs) > 0:
+		err = validationError{errors.New("a switch copies everything: leave serviceIds out")}
 	case env == nil:
 		err = validationError{errors.New("query parameter environment is required")}
 	case m.Source != sourceDokploy:
@@ -281,25 +294,36 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("nothing here can be copied from Dokploy")})
 		return
 	}
-	if _, err := s.store.UpdateMigration(r.Context(), m.ProjectID, func(m *Migration) error {
+	token, hash := newToken("svm_")
+	c.token = hash
+	// In the list before it is written down: a switch that begins meanwhile either finds it there and ends it,
+	// or is found here.
+	began := conflictError{errors.New("a switch began, goes on already, or has ended")}
+	before, ok := s.sends.put(c, sw)
+	if !ok {
+		s.fail(w, began)
+		return
+	}
+	_, err = s.store.UpdateMigration(r.Context(), m.ProjectID, func(m *Migration) error {
 		if m.FinishedAt != nil {
 			return errMoveFinished(m)
 		}
+		if sw == nil && m.env(envID).switching() {
+			return began
+		}
 		m.env(envID).Command = &MoveCommand{MadeAt: c.made, ExpiresAt: c.expires}
 		return nil
-	}); err != nil {
+	})
+	s.failReceiving(before, "A newer command took its place")
+	if err == nil && c.over.Err() != nil { // ended before it was written down
+		s.forgetCommand(m.ProjectID, envID, &c.made)
+		err = began
+	}
+	if err != nil {
+		s.sends.withdraw(c)
 		s.fail(w, err)
 		return
 	}
-	token, hash := newToken("svm_")
-	c.token = hash
-	before, ok := s.sends.put(c, sw)
-	if !ok { // the switch began, went on or ended since it was looked at
-		s.forgetCommand(m.ProjectID, envID, &c.made)
-		s.fail(w, conflictError{errors.New("a switch began, goes on already, or has ended")})
-		return
-	}
-	s.failReceiving(before, "A newer command took its place")
 	s.startMovedDatabases(r.Context(), c)
 	s.audit(r, &m.ProjectID, "migration.copy", "project", &m.ProjectID, map[string]any{"environment": env.Name, "services": len(c.items)})
 	writeJSON(w, http.StatusCreated, migrationCommand{ExpiresAt: c.expires,
@@ -502,7 +526,7 @@ type moveReport struct {
 func readMoveReport(in io.Reader) (moveReport, error) {
 	rep := moveReport{pieces: -1, counts: map[string]int64{}}
 	raw, err := io.ReadAll(in)
-	for line := range strings.Lines(string(raw)) {
+	for line := range strings.Lines(storable(string(raw))) {
 		f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
 		switch {
 		case len(f) == 2 && f[0] == "failed":
@@ -830,10 +854,11 @@ for t in docker curl dd tar find gzip awk; do
 done
 tar --version | grep GNU >/dev/null || { echo "The copy needs GNU tar." >&2; exit 1; }
 tmp=$(mktemp -d) || exit 1
-bad=0; item=""; switch=""; why=""
+bad=0; item=""; switch=""; why=""; known=""; beat=""
 # What is broken off says so: else its copy stands as running for as long as Servera waits for more.
 leave() {
   trap '' INT TERM HUP
+  [ -z "$beat" ] || kill "$beat" 2>/dev/null
   if [ -n "$item" ]; then
     printf 'failed\tThe command was stopped\n' >"$tmp/report"
     call 3 --data-binary "@$tmp/report" "$url/done"
@@ -841,7 +866,7 @@ leave() {
   # A switch starts the apps again.
   if [ -n "$switch" ]; then
     printf '%s' "$why" >"$tmp/report"; cp "$tmp/switch" "$tmp/auth"
-    call 5 -X DELETE --data-binary "@$tmp/report" "$url/switch"
+    call 5 -X DELETE --data-binary "@$tmp/report" "$url/switch" || [ -z "$known" ] || again
   fi
   rm -rf "$tmp"
 }
@@ -892,7 +917,8 @@ end() { # status
     [ -n "$why" ] || why="It could not be read on the Dokploy server"
     printf 'failed\t%s\n' "$why" >"$tmp/report"
   fi
-  call 8 --data-binary "@$tmp/report" "$url/done" || why=${why:-"Servera did not take the end of it: $(refusal)"}
+  # Without an answer Servera may have all of it and go on: the apps are not started here then.
+  call 8 --data-binary "@$tmp/report" "$url/done" || { [ "$1" != 0 ] || known=""; why=${why:-"Servera did not take the end of it: $(refusal)"}; }
   item=""
   if [ -z "$why" ]; then
     echo "  sent"; grep "^warn$(printf '\t')" "$tmp/report" | cut -f 2- | sed 's/^/  /'
@@ -951,14 +977,43 @@ files() {
     [ "$code" -le 1 ]
   )
 }
-# For a switch: Servera stops the apps before anything is read, and starts them again if this ends early.
+# For a switch: how each app runs is kept before anything stops, for where Servera cannot start it again.
+app() { # name app service
+  local n what=$2${3:+_$3}
+  if [ -n "$3" ] && [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$2")$(docker service ls -q --filter "label=com.docker.stack.namespace=$2" 2>/dev/null)" ]; then
+    echo "$1 is on another server, where it would go on writing. Cancel the switch in Servera, stop $1 on Dokploy, and switch again." >&2; exit 1
+  fi
+  n=$(replicas "$what")
+  [ "$n" = 0 ] || printf 'scale %s=%s\n' "$what" "$n" >>"$tmp/ran"
+  [ -z "$3" ] || docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3" | sed 's/^/start /' >>"$tmp/ran"
+}
+idle() { # name app service: it was stopped on Dokploy, so nothing stops it here
+  [ -z "$(container "$2" "$3")" ] || { echo "$1 runs, though Dokploy had it as stopped. Cancel the switch in Servera, start or stop $1 on Dokploy, and switch again." >&2; exit 1; }
+}
+replicas() { # Swarm service; 0 without one
+  local n
+  n=$(docker service inspect -f '{{with .Spec.Mode.Replicated}}{{.Replicas}}{{end}}' "$1" 2>/dev/null) || n=""
+  echo "${n:-0}"
+}
+again() {
+  [ -s "$tmp/ran" ] || return
+  echo "Servera cannot start the apps again, so they are started here." >&2
+  local how what
+  while read -r how what; do
+    if [ "$how" = scale ]; then docker service scale -d "$what"; else docker start "$what"; fi </dev/null >/dev/null 2>&1
+  done <"$tmp/ran"
+}
+# Servera stops the apps before anything is read, and starts them again if this ends early.
 switching() { # token
   command -v setsid >/dev/null || { echo "This server has no setsid, which the switch needs." >&2; exit 1; }
   printf 'Authorization: Bearer %s\n' "$1" >"$tmp/switch"; cp "$tmp/switch" "$tmp/auth"
   switch=1
+  # While this runs Servera hears from it, also when nothing is sent.
+  (while command sleep 20 && kill -0 $$; do curl -fsS -m 30 -H "@$tmp/switch" "$url/switch"; done) </dev/null >/dev/null 2>&1 &
+  beat=$!; disown "$beat"
   echo "Waiting until the apps have stopped"
   while :; do
-    may; case $? in 0) break ;; 2) over ;; esac
+    may; case $? in 0) known=1; break ;; 1) known=1 ;; *) over ;; esac
     sleep 2
   done
 }
@@ -968,13 +1023,17 @@ may() { # 0 when the apps may be stopped and read, 1 not yet, 2 never
 }
 over() { echo "Nothing more is done here: $(refusal)" >&2; exit 1; }
 halt() { # name app service
-  local c n=0 what=$2${3:+_$3}
+  local c had n=0 what=$2${3:+_$3}
   may || over
   echo "Stopping $1"
-  if docker service inspect "$what" >/dev/null 2>&1; then docker service scale -d "$what=0" >/dev/null 2>"$tmp/said"; fi
+  # One that stopped after the switch had ended is started here: Servera has done so already.
+  had=$(replicas "$what")
+  if [ "$had" != 0 ]; then
+    docker service scale -d "$what=0" >/dev/null 2>"$tmp/said"
+    may || { docker service scale -d "$what=$had" >/dev/null; over; }
+  fi
   if [ -n "$3" ]; then
-    # Dokploy does not start one that is still stopping. So Ctrl-C waits until it stopped (setsid), and one
-    # that stopped after the switch had ended is started here.
+    # Dokploy does not start one that is still stopping. So Ctrl-C waits until it stopped (setsid).
     for c in $(docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3"); do
       setsid docker stop "$c" </dev/null >/dev/null
       may || { docker start "$c" >/dev/null; over; }

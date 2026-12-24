@@ -98,7 +98,10 @@ type Cutover struct {
 	// Stopped are the Railway deployments, or the applications and stacks on Dokploy, that the pause
 	// stopped; Move Back (or a failure) starts them again.
 	Stopped []string `json:"stopped" nullable:"false"`
-	Error   string   `json:"error,omitempty"`
+	// Others were not imported, so nothing stops them.
+	Others    []string `json:"others,omitempty" description:"The apps of the environment on Dokploy that are no part of the move and go on running there."`
+	Cancelled bool     `json:"cancelled,omitempty" description:"It failed because a person cancelled it, and everything was put back."`
+	Error     string   `json:"error,omitempty"`
 }
 
 type CutoverStep struct {
@@ -239,7 +242,8 @@ func (s *Store) UpdateMigration(ctx context.Context, projectID uuid.UUID, fn fun
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE migrations SET doc=$2, finished_at=$3, updated_at=now() WHERE id=$1`, m.ID, doc, m.FinishedAt); err != nil {
+	// What a source or the command there says can hold a zero byte: refused, a step would never end.
+	if _, err := tx.Exec(ctx, `UPDATE migrations SET doc=$2, finished_at=$3, updated_at=now() WHERE id=$1`, m.ID, storableJSON(doc), m.FinishedAt); err != nil {
 		return nil, err
 	}
 	return m, tx.Commit(ctx)

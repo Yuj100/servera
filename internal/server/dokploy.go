@@ -94,6 +94,23 @@ func (c *dokployClient) post(ctx context.Context, procedure string, in any) erro
 	return err
 }
 
+// dokployError is a request that did not succeed; status is 0 where Dokploy did not answer.
+type dokployError struct {
+	error
+	status int
+}
+
+func (e dokployError) Unwrap() error { return e.error }
+
+// refused says whether the key may not do it, and passes whether it may work in a while.
+func (e dokployError) refused() bool {
+	return e.status == http.StatusUnauthorized || e.status == http.StatusForbidden
+}
+
+func (e dokployError) passes() bool {
+	return e.status == 0 || e.status == http.StatusTooManyRequests || e.status >= 500
+}
+
 func (c *dokployClient) call(ctx context.Context, client *http.Client, method, procedure, query string, body []byte) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/"+procedure+query, bytes.NewReader(body))
 	if err != nil {
@@ -110,16 +127,20 @@ func (c *dokployClient) call(ctx context.Context, client *http.Client, method, p
 		if ue := (*url.Error)(nil); errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
+		return nil, dokployError{validationError{fmt.Errorf("Dokploy did not answer: %w", err)}, 0}
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, validationError{errors.New("Dokploy does not accept this API key")}
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		return nil, validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
-	case resp.StatusCode != http.StatusOK:
-		return nil, validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
+	if resp.StatusCode != http.StatusOK {
+		failed := dokployError{status: resp.StatusCode}
+		switch {
+		case failed.refused():
+			failed.error = validationError{errors.New("Dokploy does not accept this API key")}
+		case resp.StatusCode >= 300 && resp.StatusCode < 400:
+			failed.error = validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
+		default:
+			failed.error = validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
+		}
+		return nil, failed
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, dokployAnswer+1))
 	if err != nil {
@@ -162,6 +183,9 @@ type dkRef struct {
 	MariaDBID     string `json:"mariadbId"`
 	MongoID       string `json:"mongoId"`
 	RedisID       string `json:"redisId"`
+	// How an application or a stack is there: "idle" for one that was stopped or never deployed.
+	ApplicationStatus string `json:"applicationStatus"`
+	ComposeStatus     string `json:"composeStatus"`
 }
 
 func (r dkRef) id() string {
@@ -206,6 +230,10 @@ type dkService struct {
 		MountPath string `json:"mountPath"`
 	} `json:"mounts"`
 	Backups []struct{} `json:"backups"`
+
+	// How an application or a stack is there: "idle" for one that was stopped or never deployed.
+	ApplicationStatus string `json:"applicationStatus"`
+	ComposeStatus     string `json:"composeStatus"`
 
 	// An application.
 	SourceType    string     `json:"sourceType"`
@@ -258,6 +286,7 @@ type dkService struct {
 	// A Compose stack.
 	ComposeFile   string `json:"composeFile"`
 	ComposePath   string `json:"composePath"`
+	ComposeType   string `json:"composeType"` // docker-compose, or stack for one of a Swarm
 	CreateEnvFile *bool  `json:"createEnvFile"`
 
 	// A database.

@@ -11,12 +11,21 @@ at Servera yourself ([what is left to do by hand](#after-the-import)).
 ## What you need
 
 - **The address you open Dokploy at**, over HTTPS. Plain `http://` works only for an address on a private
-  network, as the answers carry the project's secrets. If you open Dokploy at `http://<ip>:3000`, give it
-  a domain first.
+  network, as the answers carry the project's secrets. If you open Dokploy at `http://<ip>:3000`,
+  [give it a domain first](#give-dokploy-a-domain-with-https).
 - **An API key**, from your profile in Dokploy. Make one for the move, and delete it there
   after the import: Servera does not keep it ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
 - If your repositories are private: the [GitHub App](github.md) installed on their owner, or your
   [Git server](git-servers.md) connected.
+
+### Give Dokploy a domain with HTTPS
+
+1. At your DNS provider, add an A record for a name such as `dokploy.example.com` that points to the IP address of
+   Dokploy's server. Ports 80 and 443 have to be open there.
+2. In Dokploy, open **Settings → Web Server**.
+3. Under **Server Domain**, enter the name and your email, turn **HTTPS** on, choose **Let's Encrypt** as the
+   certificate provider, and save.
+4. Once Dokploy opens at `https://dokploy.example.com`, enter that in Servera.
 
 ## Steps
 

@@ -125,18 +125,20 @@ function ImportPage({ from }: { from: Source }) {
     )
   }
   if (at === 'project') return <Projects projects={projects!} picked={picked} onPick={setPicked} made={made} onBack={back} onDone={() => ask('review')} />
+  // It is about the address, not the key, and has a way out.
+  const plain = dokploy && list.error && errorMessage(list.error).includes('a domain with HTTPS') ? list.variables.url : undefined
   return (
     <Question title={`Move from ${from.name}`} line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <Form
         className="flex flex-col gap-6"
         onSend={() => list.mutate({ token: login.token.trim(), url: login.url.trim() })}
       >
-        {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} autoFocus={!coarse} />}
+        {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} plain={plain} autoFocus={!coarse} />}
         <TokenField
           {...(dokploy && { label: 'API key', create: '', wants: 'Paste the key' })}
           value={login.token}
           onChange={(token) => change({ token })}
-          error={list.error ? errorMessage(list.error) : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
+          error={list.error && !plain ? errorMessage(list.error) : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
           note={dokploy ? 'From your profile in Dokploy. Used for the import only, and not kept' : 'Kept encrypted, and forgotten when the move is finished'}
           autoFocus={!dokploy && !coarse}
         />

@@ -266,6 +266,10 @@ func TestDokployClient(t *testing.T) {
 			t.Errorf("%q: %v", address, err)
 		}
 	}
+	// The dashboard shows how to give Dokploy a domain where it reads these words.
+	if _, err := newDokployClient("http://203.0.113.7:3000", "k"); err == nil || !strings.Contains(err.Error(), "a domain with HTTPS") {
+		t.Errorf("plain HTTP: %v", err)
+	}
 	// A public name that leads into the private network is refused when it is called.
 	if c, _ := newDokployClient("https://dokploy.example.com", "k"); c.http != dokployGuardedHTTP {
 		t.Error("a public address is not guarded")

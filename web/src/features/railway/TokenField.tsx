@@ -52,7 +52,7 @@ export function TokenField({
 }
 
 /** Where a Dokploy is opened. */
-export function AddressField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export function AddressField({ value, onChange, plain, autoFocus }: { value: string; onChange: (v: string) => void; /** The address that was refused, as it is plain HTTP on the internet. */ plain?: string; autoFocus?: boolean }) {
   const { at, said } = useWants(!value.trim() && 'Enter the address you open Dokploy at')
   return (
     <div {...at} className="flex flex-col gap-2">
@@ -69,13 +69,26 @@ export function AddressField({ value, onChange, autoFocus }: { value: string; on
         placeholder="https://dokploy.example.com"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!said}
-        aria-describedby={said && 'dokploy-address-note'}
+        aria-invalid={!!said || !!plain}
+        aria-describedby={said || plain ? 'dokploy-address-note' : undefined}
       />
       {said && (
         <p id="dokploy-address-note" role="alert" className="text-caption text-danger">
           {said}
         </p>
+      )}
+      {plain && !said && (
+        <div id="dokploy-address-note" role="alert" className="text-caption text-pretty text-fg-muted">
+          <p className="text-danger">The project’s passwords would cross the internet unencrypted. Give Dokploy a domain with HTTPS first:</p>
+          <ol className="mt-2 flex list-decimal flex-col gap-1 pl-4">
+            <li>At your DNS provider, add an A record for a name such as dokploy.example.com that points to {/^[\d.]+$/.test(new URL(plain).hostname) ? new URL(plain).hostname : 'the IP address of its server'}</li>
+            <li>
+              In Dokploy, open <Ext href={new URL('/dashboard/settings/server', plain).href}>Settings → Web Server</Ext>
+            </li>
+            <li>Under Server Domain, enter that name and your email, turn HTTPS on, choose Let’s Encrypt and save</li>
+            <li>Once Dokploy opens at https:// with that name, enter it here</li>
+          </ol>
+        </div>
       )}
     </div>
   )

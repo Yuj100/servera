@@ -59,7 +59,7 @@ func newDokployClient(address, key string) (*dokployClient, error) {
 	}
 	private := model.PrivateGitHost(u.Hostname())
 	if u.Scheme == "http" && !private {
-		return nil, validationError{errors.New("the project's passwords would cross the internet unencrypted: give Dokploy a domain with HTTPS first (plain http:// is only for a private network)")}
+		return nil, validationError{errors.New("the project's passwords would cross the internet unencrypted: give Dokploy a domain with HTTPS first, in its Settings → Web Server → Server Domain, and enter that (plain http:// is only for a private network)")}
 	}
 	c := &dokployClient{base: u.Scheme + "://" + u.Host, key: strings.TrimSpace(key), http: dokployGuardedHTTP}
 	if private {

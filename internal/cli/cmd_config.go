@@ -173,6 +173,50 @@ type iacAction struct {
 	source  bool // and from its source: what it deployed last is not what the file says any more
 }
 
+// iacDeploy is a service that is deployed once the actions are done.
+type iacDeploy struct {
+	service         string
+	created, source bool
+}
+
+// deploysOf is what the actions deploy, each service once and in the plan's order.
+func deploysOf(actions []iacAction) []iacDeploy {
+	var out []iacDeploy
+	for _, a := range actions {
+		if !a.deploy {
+			continue
+		}
+		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.service == a.Service })
+		if i < 0 {
+			i = len(out)
+			out = append(out, iacDeploy{service: a.Service})
+		}
+		out[i].created = out[i].created || a.Kind == "create-service"
+		out[i].source = out[i].source || a.source
+	}
+	return out
+}
+
+// needsSource says whether changed settings ask for another image or another build. A redeploy repeats the
+// source of the deployment before it, so only a deployment from the source brings them. sourceType is what
+// the service is made from with the change.
+func needsSource(changed []string, sourceType any) bool {
+	return slices.ContainsFunc(changed, func(path string) bool {
+		section, key, _ := strings.Cut(path, ".")
+		key, _, _ = strings.Cut(key, ".")
+		switch section {
+		case "source":
+			// Not what says when it deploys by itself.
+			return !slices.Contains([]string{"autoDeploy", "autoUpdate", "waitForCI", "watchPaths"}, key)
+		case "build":
+			// An image and a function are not built; without a source it is what `servera up` sent. Where
+			// it is built makes no other image.
+			return key != "buildServer" && (sourceType == "repo" || sourceType == "" || sourceType == nil)
+		}
+		return false
+	})
+}
+
 func diffKeys(prefix string, a, b any, out *[]string) {
 	am, aok := a.(map[string]any)
 	bm, bok := b.(map[string]any)
@@ -260,7 +304,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 				}
 			}
 			n := name
-			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
+			actions = append(actions, iacAction{Service: name, Kind: "create-service", Detail: detail, deploy: true, source: true, apply: func(ctx context.Context) error {
 				var sv Service
 				if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services", body, &sv); err != nil {
 					return err
@@ -294,10 +338,8 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 				if !exists {
 					detail = "initial settings"
 				}
-				source := slices.ContainsFunc(changed, func(path string) bool {
-					return path == "source.type" || path == "source.request" || strings.HasPrefix(path, "source.request.")
-				})
-				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, source: source, apply: func(ctx context.Context) error {
+				src, _ := merged.(map[string]any)["source"].(map[string]any)
+				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, source: needsSource(changed, src["type"]), apply: func(ctx context.Context) error {
 					_, err := tg.client.changeConfig(ctx, svcID(), tg.envQ(), normalize(patch))
 					return err
 				}})
@@ -545,6 +587,20 @@ func printPlan(actions []iacAction, live *liveEnv, doc iacDoc) {
 	}
 }
 
+// printDeploys says how an apply deploys the services that are there already.
+func printDeploys(actions []iacAction) {
+	for _, d := range deploysOf(actions) {
+		if d.created {
+			continue
+		}
+		how := "redeployed with its current code"
+		if d.source {
+			how = "deployed from its source"
+		}
+		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.service, dim(how))
+	}
+}
+
 func configCmd() *cobra.Command {
 	var t targetFlags
 	var file string
@@ -638,6 +694,7 @@ func configCmd() *cobra.Command {
 		}
 		fmt.Printf("Plan for %s/%s from %s:\n", bold(tg.project.Name), tg.env.Name, file)
 		printPlan(actions, live, doc)
+		printDeploys(actions)
 		return nil
 	}}
 	apply := &cobra.Command{Use: "apply", Short: "Apply servera.json to the environment", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -666,34 +723,33 @@ func configCmd() *cobra.Command {
 		if len(actions) == 0 {
 			return nil
 		}
+		if !noDeploy {
+			printDeploys(actions)
+		}
 		if err := confirm(fmt.Sprintf("Apply %d change(s)?", len(actions)), yes); err != nil {
 			return err
 		}
-		redeploy, fromSource := map[string]bool{}, map[string]bool{}
 		for _, a := range actions {
 			if err := a.apply(ctx); err != nil {
 				return fmt.Errorf("%s %s (%s): %w", a.Kind, a.Service, a.Detail, err)
 			}
 			fmt.Printf("%s %s %s\n", green("✔"), a.Kind, a.Service)
-			if a.deploy && a.Service != "" {
-				redeploy[a.Service] = true
-				fromSource[a.Service] = fromSource[a.Service] || a.source
-			}
 		}
 		if noDeploy {
 			return nil
 		}
-		for name := range redeploy {
+		for _, deploy := range deploysOf(actions) {
+			name := deploy.service
 			ls := live.services[strings.ToLower(name)]
 			st := &target{cfg: tg.cfg, client: tg.client, project: tg.project, env: tg.env, service: &CanvasService{Service: Service{ID: ls.id, Name: ls.name}}}
 			var d *Deployment
-			if !fromSource[name] {
+			if !deploy.source {
 				if d, err = redeployLatest(ctx, st); err != nil {
 					return fmt.Errorf("redeploy %s: %w", name, err)
 				}
 			}
 			if d == nil {
-				// Never deployed, or from another source: deploy from its source, if it has one.
+				// Never deployed, or another image or build: deploy from its source, if it has one.
 				var nd Deployment
 				if err := tg.client.Do(ctx, http.MethodPost, "/services/"+ls.id+"/deployments"+tg.envQ(), nil, &nd); err != nil {
 					var ae *APIError

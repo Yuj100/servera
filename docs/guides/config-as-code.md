@@ -128,7 +128,7 @@ the same rules; its output is in the deployment's logs. The Overview says when i
 servera config pull                      # write the linked environment to servera.json
 servera config pull --with-variables     # include variable values (may contain secrets)
 servera config plan                      # what would change
-servera config apply                     # apply, then redeploy changed services
+servera config apply                     # apply, then deploy changed services
 servera config apply -f servera.staging.json -e staging --no-deploy
 ```
 
@@ -174,10 +174,16 @@ The file looks like this:
   reported as kept.
 - `pull` leaves variable values out unless `--with-variables` is given. Prefer references
   (`${{Service.VAR}}`, `${{shared.VAR}}`) in committed files and keep secrets in Servera.
-- After applying, services whose settings, variables or volumes changed are redeployed with their
-  current code (`--no-deploy` to skip). One whose source became another kind (a repository, an image, a
-  request), or whose request changed, is deployed from that source. A newly created service without a
-  source is left for `servera up`.
+- After applying, changed services are deployed (`--no-deploy` to skip), and the plan says how:
+  - **from its source**, when the change asks for another image or a new build: anything in `source`, such
+    as its image, repository, branch, request or a function's runtime, and `build` for a service that is
+    built. A repository is then built at the newest commit of its branch, and an image is pulled again.
+    What is sent with `servera up` is built again from the last upload;
+  - **with its current code**, after any other change, such as a variable or the number of replicas: the
+    commit, upload or exact image of its last deployment. So are settings that only say when or where Servera
+    builds and updates (`autoDeploy`, `waitForCI`, `watchPaths`, `autoUpdate`, `build.buildServer`).
+
+  A newly created service without a source is left for `servera up`.
 
 ### In CI
 

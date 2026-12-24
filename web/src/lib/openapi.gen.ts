@@ -1048,7 +1048,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is kept, sealed, until the move is finished. */
+        /** @description Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is not kept. */
         post: operations["importDokploy"];
         delete?: never;
         options?: never;

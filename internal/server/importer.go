@@ -1245,6 +1245,8 @@ func (m *Migration) record(plan *ImportPlan, res *ImportResult, uid uuid.UUID) {
 	}
 }
 
+var pgTag = regexp.MustCompile(`(?:^|-)pg(\d+)`)
+
 // importSeries is the offered version of a database template nearest to an image's tag:
 // the newest of the same major (mysql:8 is 8.4, mariadb:10.6 is 10.11), else the oldest offered
 // for an older major and the newest for a newer one or a tag without a version.
@@ -1253,6 +1255,12 @@ func importSeries(t Template, image string) string {
 	image = strings.SplitN(image, "@", 2)[0] // a digest is not the tag
 	if i := strings.LastIndex(image, ":"); i >= 0 && !strings.Contains(image[i:], "/") {
 		tag = image[i+1:]
+	}
+	if t.Key == "postgres" {
+		// An extension's image says its own version first, if any: pgvector:0.8.0-pg17, timescaledb-ha:pg16.
+		if m := pgTag.FindStringSubmatch(tag); m != nil {
+			tag = m[1]
+		}
 	}
 	major := func(v string) int {
 		if i := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {

@@ -155,7 +155,12 @@ func TestDokployPlan(t *testing.T) {
 	if v := all["postgres"].vars; v["POSTGRES_PASSWORD"] != "pg-secret" || v["POSTGRES_USER"] != "shop" || v["POSTGRES_INITDB_ARGS"] != "--locale=en_US.UTF-8 --encoding=UTF8" {
 		t.Errorf("postgres: %v", v)
 	}
+	if d := all["postgres"].Config.Deploy; d.Resources != (model.Resources{CPUs: 0.5, MemoryMB: 1024}) || d.ShmSizeMB != 256 {
+		t.Errorf("postgres may use %+v, %d MB shared", d.Resources, d.ShmSizeMB)
+	}
 	warns("postgres", "Port 5433")
+	warns("web", "schedules stay on Dokploy: nightly-report, clean-up")
+	warns("umami", "schedules stay on Dokploy: vacuum")
 	warns("events", "replica set")
 
 	umami := all["umami"]
@@ -192,7 +197,8 @@ func TestDokployPlan(t *testing.T) {
 	}
 	warns("outside", "not in the repository")
 	notes := strings.Join(plan.Environments[0].Notes, "\n")
-	for _, part := range []string{"edge does not come over", "monitoring does not come over", "NOWHERE has no value"} {
+	for _, part := range []string{"edge does not come over", "monitoring does not come over", "NOWHERE has no value",
+		"stats: its schedule gone does not come over", "did not give the schedules of landing:"} {
 		if !strings.Contains(notes, part) {
 			t.Errorf("the notes do not say %q: %s", part, notes)
 		}
@@ -218,13 +224,14 @@ func TestDokployPlanHidesValues(t *testing.T) {
 		return p.compose(t.Context(), "c", dkService{Name: "stack", AppName: "stack-1", SourceType: "raw", ComposeFile: file,
 			Env: "SECRET=it's-a-secret\nMEMORY=512m\nPORT=8080"}, "production", nil)
 	}
-	const file = `services:
+	const file = `volumes: {files: }
+services:
   app:
     image: nginx
     entrypoint: [run, --password, "${SECRET}"]
     working_dir: /${SECRET}
     ports: ["8080:80"]
-    volumes: ["/srv/${SECRET}:/data", "/srv/plain:/plain"]
+    volumes: ["/srv/${SECRET}:/data", "/srv/plain:/plain", "files:/files/${SECRET}"]
 `
 	for name, file := range map[string]string{"names in place of values": file, "a file that needs its values": file + "    expose: [\"${PORT}\"]\n    mem_limit: ${MEMORY}\n"} {
 		services, notes := stack(file)
@@ -232,6 +239,7 @@ func TestDokployPlanHidesValues(t *testing.T) {
 			t.Fatalf("%s: the service does not get the value: %+v %v", name, services, notes)
 		}
 		plan := &ImportPlan{Environments: []*ImportEnvPlan{{Services: services, Notes: notes}}}
+		plan.writeChecklists()
 		plan.hideValues()
 		out, err := json.Marshal(plan)
 		if err != nil {
@@ -240,7 +248,8 @@ func TestDokployPlanHidesValues(t *testing.T) {
 		if strings.Contains(string(out), "a-secret") {
 			t.Errorf("%s: %s", name, out)
 		}
-		if sp := plan.Environments[0].Services[0]; name == "names in place of values" && (sp.Config.Deploy.StartCommand != "exec run --password ${SECRET}" || !strings.Contains(sp.Warnings[0], "/srv/${SECRET}")) {
+		if sp := plan.Environments[0].Services[0]; name == "names in place of values" && (sp.Config.Deploy.StartCommand != "exec run --password ${SECRET}" || !strings.Contains(sp.Warnings[0], "/srv/${SECRET}") ||
+			!strings.Contains(strings.Join(plan.Environments[0].Checklist, " "), "/files/${SECRET}")) {
 			t.Errorf("shown as %q, %q", sp.Config.Deploy.StartCommand, sp.Warnings)
 		}
 	}
@@ -315,7 +324,7 @@ func TestDokployEnv(t *testing.T) {
 }
 
 // Over the API: only an administrator of the installation may start it; what is made is what the plan
-// says; the key is sealed until the move is finished; copying and switching are refused.
+// says; the key is not kept; copying and switching are refused.
 func TestImportDokploy(t *testing.T) {
 	t.Parallel()
 	address := fakeDokploy(t)
@@ -460,6 +469,53 @@ func TestDokployKeepsLocalPortsPrivate(t *testing.T) {
 		said := strings.Join(sp.Warnings, "\n")
 		if private := sp.Name != "both" && sp.Name != "web"; strings.Contains(said, "stays private here") != private || strings.Contains(said, "local port") || strings.Contains(said, "127.0.0.1") {
 			t.Errorf("%s says %q", sp.Name, sp.Warnings)
+		}
+	}
+}
+
+// A name as long as a slug still gets one of its own in every environment, in a Compose file too.
+func TestDokployLongNames(t *testing.T) {
+	t.Parallel()
+	p := &dkPlanner{s: dokployServer(), slugs: map[string]bool{}}
+	const long = "customer-portal-background-worker-for-invoices-eu-west"
+	seen := map[string]bool{}
+	take := func(name, end string) {
+		t.Helper()
+		slug := model.Slugify(name)
+		if seen[slug] || len(slug) > 48 || !strings.HasSuffix(slug, end) {
+			t.Errorf("%q is %q, want one of its own that ends in %q", name, slug, end)
+		}
+		seen[slug], p.slugs[slug] = true, true
+	}
+	for _, tc := range [][2]string{{"production", ""}, {"staging", "-staging"}, {"staging", "-staging-2"},
+		{"A preview of the new checkout", "-a-preview-of-the-new"}, {"A preview of the new checkout", "-a-preview-of-the-new-2"}} {
+		take(p.name(long, tc[0]), tc[1])
+	}
+	stack := dkService{Name: "stack", SourceType: "raw", ComposeFile: "services: {" + long + ": {image: nginx}}"}
+	for _, end := range []string{"-staging-3", "-staging-4"} {
+		services, notes := p.compose(t.Context(), "c", stack, "staging", nil)
+		if len(services) != 1 {
+			t.Fatalf("%d services: %v", len(services), notes)
+		}
+		take(services[0].Name, end)
+	}
+	if got := p.name("web", "Staging"); got != "web" {
+		t.Errorf("a free name became %q", got)
+	}
+}
+
+// A path starts at the top of the repository, and a folder that starts with a dot keeps it.
+func TestDokployFolders(t *testing.T) {
+	t.Parallel()
+	for from, want := range map[string]string{
+		"": "", ".": "", "/": "", "./": "", "/dist": "dist", "./docker/Dockerfile": "docker/Dockerfile", "apps/web/": "apps/web",
+		".docker/Dockerfile": ".docker/Dockerfile", "/.vitepress/dist": ".vitepress/dist", "../out": "../out",
+	} {
+		file, static := ImportServicePlan{}, ImportServicePlan{}
+		dkService{BuildType: "dockerfile", Dockerfile: from}.build(&file)
+		dkService{BuildType: "static", PublishDir: from}.build(&static)
+		if file.Config.Build.DockerfilePath != want || static.Config.Build.StaticDir != want {
+			t.Errorf("%q: Dockerfile %q, folder %q, want %q", from, file.Config.Build.DockerfilePath, static.Config.Build.StaticDir, want)
 		}
 	}
 }

@@ -73,7 +73,7 @@ var integrationRoutes = []route{
 		Description: "Previews the services and environments to import without their secret values. Dokploy is only read.",
 		Request:     dokployImportRequest{}, Response: ImportPlan{}, Handler: (*Server).importDokployPlan},
 	{Method: http.MethodPost, Path: "/import/dokploy", Access: accessInstanceAdmin, NoAsk: onlyAdds,
-		Description: "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is kept, sealed, until the move is finished.",
+		Description: "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is not kept.",
 		Request:     dokployImportRequest{}, Response: ImportResult{}, Status: http.StatusCreated, Handler: (*Server).importDokploy},
 	{Method: http.MethodPost, Path: "/compose/preview", Access: accessSignedIn, NoAsk: changesNone,
 		Description: "Previews a Compose file supplied as content or an HTTPS URL. Supplying a project requires the project's member role.",

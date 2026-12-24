@@ -2846,7 +2846,7 @@
     },
     "/import/dokploy": {
       "post": {
-        "description": "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is kept, sealed, until the move is finished.",
+        "description": "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is not kept.",
         "operationId": "importDokploy",
         "requestBody": {
           "content": {

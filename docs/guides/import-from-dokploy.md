@@ -71,7 +71,7 @@ which is the better choice when an app must not start on an empty database.
 | Replicas, CPU and memory limits, command | The same |
 
 - **A service exists only in its own environment**, as on Dokploy. When two environments have a service
-  of the same name, the second gets its environment's name: `web-staging`.
+  of the same name, the second gets its environment's name: `web-staging`. A long name is cut to make room for it.
 - **Private names keep working.** Dokploy's apps reach each other by names such as `shop-postgres-a1b2c3`.
   The services here answer to them too, so a `DATABASE_URL` stays as it is.
 - **`${{project.X}}` and `${{environment.X}}` are filled in** with their values. Changing one later means
@@ -90,7 +90,9 @@ which is the better choice when an app must not start on an empty database.
 
 What comes over names each of these on the service it belongs to:
 
-- the data of databases and volumes, backups and schedules
+- the data of databases and volumes, and backups
+- schedules, by name: make their jobs again, as a service with a cron schedule for example. Those that Dokploy
+  runs on a server, not in a service, are not looked at
 - applications from Bitbucket, Azure DevOps, SSH addresses or an uploaded folder: connect a repository after
   the import
 - build stages, and files written in Dokploy

@@ -35,7 +35,7 @@ ADR of its own.
    they are, and a `sourceId` beside them serves both.
 5. **An environment becomes an environment, and a service exists only in its own.** On Dokploy, `web` in
    production and `web` in staging are two services with nothing in common but the name. They stay two
-   here; the second gets its environment's name (`web-staging`).
+   here; the second gets its environment's name (`web-staging`), and a long name is cut to make room for it.
 6. **What becomes what:**
 
    | Dokploy | Servera |
@@ -48,7 +48,7 @@ ADR of its own.
    | domain for a whole host; `*.sslip.io` | a custom domain; a generated one |
    | published TCP port, external port of a database | a TCP proxy, with a public port of Servera's; none where a domain leads to the port, or where a Compose file binds it to a loopback or private address: that one stays private, and the preview says so |
    | volume, bind mount | a volume at the same path, empty |
-   | replicas, CPU and memory limits, command | the same |
+   | replicas, CPU and memory limits, command | the same; a database keeps its limits, not its command |
 
 7. **Private names keep working.** Dokploy's apps find each other by a generated name such as
    `postgres-a1b2c3`. It becomes an alias of the service, so a `DATABASE_URL` stays as it is.
@@ -65,6 +65,9 @@ ADR of its own.
    The preview names variables and never shows a value, on the page or in the API's answer. A value that a
    Compose file puts into a command, a path or an image shows as the variable's name. A generated name that
    cannot be an alias is said too: one that Servera reserves, or one more than the 10 a service can have.
+   Schedules are asked for service by service (`schedule.list`) and named, without their commands. Where Dokploy
+   does not give them, as to a key that may not see them, the preview says whose are missing. Those of
+   Dokploy's servers belong to no project and are not looked at.
 10. **What came over is checked as if typed.** Names, domains, images and settings go through the checks
     of the routes that add them by hand, and Compose files through the Compose import's.
 11. **Until the other parts are in**, a Dokploy move shows the import, the check of the services and

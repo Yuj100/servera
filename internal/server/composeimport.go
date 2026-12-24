@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,18 +127,7 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 			if sl, ok := slugs[name]; ok {
 				return sl
 			}
-			base := model.Slugify(name)
-			if base == "" {
-				base = "service"
-			}
-			sl := base
-			if taken[sl] && in.suffix != "" {
-				base += "-" + in.suffix
-				sl = base
-			}
-			for i := 2; taken[sl]; i++ {
-				sl = fmt.Sprintf("%s-%d", base, i)
-			}
+			sl := model.Slugify(freeName(name, in.suffix, taken))
 			taken[sl], slugs[name] = true, sl
 			return sl
 		},
@@ -189,6 +179,27 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 		}
 	}
 	return &composePreview{Content: content, Plan: *plan, Positions: layeredLayout(nodes, edges)}, nil
+}
+
+// freeName is name, or where its slug is taken, name with suffix (a slug, or "") and then a number. A
+// long name is cut for them: Slugify cuts at the end, where they are, and would give the taken slug again.
+func freeName(name, suffix string, taken map[string]bool) string {
+	const longest, longestSuffix = 48, 20 // of a slug (model.Slugify)
+	if suffix != "" {
+		suffix = "-" + strings.Trim(suffix[:min(len(suffix), longestSuffix)], "-")
+	}
+	free := name
+	for i := 1; taken[model.Slugify(free)]; i++ {
+		end := suffix
+		if i > 1 {
+			end += "-" + strconv.Itoa(i)
+		}
+		if free = name + end; !strings.HasSuffix(model.Slugify(free), end) {
+			base := model.Slugify(name)
+			free = strings.Trim(base[:min(len(base), longest-len(end))], "-") + end
+		}
+	}
+	return free
 }
 
 // readImages asks the registries for what the file leaves to the images: the entrypoint a command

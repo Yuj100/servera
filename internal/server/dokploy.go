@@ -417,6 +417,14 @@ func (p *dkPlanner) environment(ctx context.Context, id string) (*ImportEnvPlan,
 		p.slugs[model.Slugify(sp.Name)] = true
 		ep.Services = append(ep.Services, sp)
 	}
+	var unread []string // whose schedules Dokploy did not give: a key may not be allowed to see them
+	schedules := func(ref, kind, name string, services []ImportServicePlan) {
+		notes, err := p.schedules(ctx, ref, kind, name, services)
+		if err != nil {
+			unread = append(unread, name)
+		}
+		ep.Notes = append(ep.Notes, notes...)
+	}
 	// ponytail: one after the other, side by side if a project ever comes near the 60 seconds
 	for _, kind := range []struct {
 		procedure, id string
@@ -424,7 +432,9 @@ func (p *dkPlanner) environment(ctx context.Context, id string) (*ImportEnvPlan,
 		plan          func(ref string, d dkService)
 	}{
 		{"application.one", "applicationId", e.Applications, func(ref string, d dkService) {
-			add(p.application(ref, d, e.Name, env))
+			services := []ImportServicePlan{p.application(ref, d, e.Name, env)}
+			schedules(ref, "application", d.Name, services)
+			add(services[0])
 		}},
 		{"postgres.one", "postgresId", e.Postgres, func(ref string, d dkService) { add(p.database(ref, "postgres", d, e.Name, env)) }},
 		{"mysql.one", "mysqlId", e.MySQL, func(ref string, d dkService) { add(p.database(ref, "mysql", d, e.Name, env)) }},
@@ -434,6 +444,9 @@ func (p *dkPlanner) environment(ctx context.Context, id string) (*ImportEnvPlan,
 		{"compose.one", "composeId", e.Compose, func(ref string, d dkService) {
 			services, notes := p.compose(ctx, ref, d, e.Name, env)
 			ep.Notes = append(ep.Notes, notes...)
+			if len(services) > 0 {
+				schedules(ref, "compose", d.Name, services)
+			}
 			for _, sp := range services {
 				add(sp)
 			}
@@ -447,6 +460,9 @@ func (p *dkPlanner) environment(ctx context.Context, id string) (*ImportEnvPlan,
 			}
 			kind.plan(ref.id(), d)
 		}
+	}
+	if len(unread) > 0 {
+		ep.Notes = append(ep.Notes, "Dokploy did not give the schedules of "+strings.Join(unread, ", ")+": look there for jobs to make again")
 	}
 	for _, ref := range e.LibSQL {
 		ep.Notes = append(ep.Notes, ref.Name+" does not come over: Servera has no libSQL database")
@@ -477,14 +493,7 @@ func (p *dkPlanner) check(sp *ImportServicePlan) error {
 // name is what a service is called here: its own name, with its environment's where another
 // environment has a service of that name (they are two services on Dokploy).
 func (p *dkPlanner) name(name, env string) string {
-	free := name
-	if p.slugs[model.Slugify(free)] {
-		free = name + "-" + env
-	}
-	for i := 2; p.slugs[model.Slugify(free)]; i++ {
-		free = fmt.Sprintf("%s-%s-%d", name, env, i)
-	}
-	return free
+	return freeName(name, model.Slugify(env), p.slugs)
 }
 
 // begin is what applications and databases share.
@@ -506,6 +515,36 @@ func (p *dkPlanner) begin(id, kind string, d dkService, envName string, env map[
 	return sp
 }
 
+// schedules names the jobs that Dokploy runs in an application or a Compose stack, on the service they
+// run in. They do not come over.
+func (p *dkPlanner) schedules(ctx context.Context, id, kind, name string, services []ImportServicePlan) (notes []string, err error) {
+	var all []struct {
+		Name        string `json:"name"`
+		ServiceName string `json:"serviceName"` // of a stack's
+	}
+	if err := p.c.get(ctx, "schedule.list", url.Values{"id": {id}, "scheduleType": {kind}}, &all); err != nil {
+		return nil, err
+	}
+	jobs := map[string][]string{}
+	for _, job := range all {
+		in := id
+		if kind == "compose" {
+			in += "/" + job.ServiceName
+		}
+		if !slices.ContainsFunc(services, func(sp ImportServicePlan) bool { return sp.SourceID == in }) {
+			notes = append(notes, name+": its schedule "+job.Name+" does not come over")
+			continue
+		}
+		jobs[in] = append(jobs[in], job.Name)
+	}
+	for i := range services {
+		if names := jobs[services[i].SourceID]; len(names) > 0 {
+			services[i].warn("Its schedules stay on Dokploy: " + strings.Join(names, ", "))
+		}
+	}
+	return notes, nil
+}
+
 // alias keeps the name a service had on Dokploy's private network, so that what calls it by that name
 // still reaches it.
 func (sp *ImportServicePlan) alias(appName string) {
@@ -522,6 +561,11 @@ func (sp *ImportServicePlan) alias(appName string) {
 }
 
 func (sp *ImportServicePlan) warn(what string) { sp.Warnings = append(sp.Warnings, what) }
+
+// limits are what a service may use, and the megabytes of its shared memory.
+func (d dkService) limits() (model.Resources, int) {
+	return model.Resources{CPUs: float64(d.CPU) / 1e9, MemoryMB: int(d.Memory) >> 20}, int(d.ShmSize) >> 20
+}
 
 func (p *dkPlanner) database(id, engine string, d dkService, envName string, env map[string]string) ImportServicePlan {
 	sp := p.begin(id, "database", d, envName, env)
@@ -547,7 +591,9 @@ func (p *dkPlanner) database(id, engine string, d dkService, envName string, env
 	}
 	// As the Compose import makes a database of a file's service, with its credentials.
 	tpl, _ := templateByKey(engine)
-	cs := compose.Service{Name: sp.Name, Slug: model.Slugify(sp.Name), Managed: true, Database: engine, Variables: vars}
+	limits, shm := d.limits()
+	cs := compose.Service{Name: sp.Name, Slug: model.Slugify(sp.Name), Managed: true, Database: engine, Variables: vars,
+		CPUs: limits.CPUs, MemoryMB: limits.MemoryMB, ShmSizeMB: shm}
 	if len(tpl.Versions) > 0 {
 		cs.Version = importSeries(tpl, d.Image)
 	}
@@ -599,8 +645,7 @@ func (p *dkPlanner) application(id string, d dkService, envName string, env map[
 	if d.Replicas > 1 {
 		cfg.Deploy.Replicas = int(d.Replicas)
 	}
-	cfg.Deploy.Resources = model.Resources{CPUs: float64(d.CPU) / 1e9, MemoryMB: int(d.Memory) >> 20}
-	cfg.Deploy.ShmSizeMB = int(d.ShmSize) >> 20
+	cfg.Deploy.Resources, cfg.Deploy.ShmSizeMB = d.limits()
 
 	for _, m := range d.Mounts {
 		switch {
@@ -693,11 +738,16 @@ func (d dkService) source(sp *ImportServicePlan) {
 		sp.warn(why + ": connect a repository after the import")
 		return
 	}
-	sp.Config.Source = model.SourceConfig{Type: model.SourceRepo, Repo: repo, Branch: branch, RootDir: strings.Trim(dir, "/"),
+	sp.Config.Source = model.SourceConfig{Type: model.SourceRepo, Repo: repo, Branch: branch, RootDir: inRepository(dir),
 		WatchPaths: d.WatchPaths, AutoDeploy: d.AutoDeploy}
-	if sp.Config.Source.RootDir == "." {
-		sp.Config.Source.RootDir = ""
+}
+
+// inRepository is a path of Dokploy's as it is written here: from the top of the repository, which is "".
+func inRepository(p string) string {
+	if p = strings.Trim(path.Clean(p), "/"); p == "." {
+		return ""
 	}
+	return p
 }
 
 // build says how an application is built.
@@ -706,15 +756,15 @@ func (d dkService) build(sp *ImportServicePlan) {
 	b.Builder = model.BuilderRailpack
 	switch d.BuildType {
 	case "dockerfile":
-		b.Builder, b.DockerfilePath = model.BuilderDockerfile, strings.TrimPrefix(strings.TrimPrefix(d.Dockerfile, "."), "/")
-		if c := strings.Trim(d.DockerContext, "./"); c != "" {
+		b.Builder, b.DockerfilePath = model.BuilderDockerfile, inRepository(d.Dockerfile)
+		if inRepository(d.DockerContext) != "" {
 			sp.warn("Its Dockerfile was built in the folder " + d.DockerContext + ": check the root directory")
 		}
 		if d.DockerStage != "" {
 			sp.warn("Builds the whole Dockerfile, not only the stage " + d.DockerStage)
 		}
 	case "static":
-		b.Builder, b.StaticDir, b.SPAFallback = model.BuilderStatic, strings.Trim(strings.TrimPrefix(d.PublishDir, "."), "/"), d.StaticSPA
+		b.Builder, b.StaticDir, b.SPAFallback = model.BuilderStatic, inRepository(d.PublishDir), d.StaticSPA
 	case "railpack", "":
 	case "nixpacks":
 		sp.warn("Builds with Railpack instead of Nixpacks: check the first build")
@@ -988,13 +1038,15 @@ func (sp ImportServicePlan) hidden() ImportServicePlan {
 	return sp
 }
 
-// hideValues leaves no variable's value in a plan that is about to be answered.
+// hideValues leaves no variable's value in a plan that is about to be answered, nor in its checklists,
+// which name the paths of volumes.
 func (p *ImportPlan) hideValues() {
 	for _, ep := range p.Environments {
 		for i, sp := range ep.Services {
 			ep.Services[i] = sp.hidden()
 		}
 	}
+	p.writeChecklists()
 }
 
 // composeServices is what a planned file's own text says: its services, and what of it stays.

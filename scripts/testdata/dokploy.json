@@ -539,6 +539,9 @@
     "databaseUser": "shop",
     "databasePassword": "pg-secret",
     "dockerImage": "postgres:17",
+    "memoryLimit": "1073741824",
+    "cpuLimit": "500000000",
+    "shmSize": "268435456",
     "env": null,
     "command": null,
     "args": null,
@@ -698,5 +701,53 @@
     "env": "API_HOST=api.example.test\nSENTRY_KEY=made-up-sentry"
   },
   "compose.getConvertedCompose?composeId=compose-git": "null\n",
-  "compose.getConvertedCompose?composeId=compose-shop": "services:\n  admin:\n    build:\n      context: ../admin\n      dockerfile: docker/Dockerfile\n      target: run\n      args:\n        NODE_ENV: production\n        API_URL: https://${API_HOST}\n        SENTRY_KEY: null\n    env_file: .env\n    environment:\n      QUEUE_URL: redis://queue:6379\n    labels:\n      - traefik.docker.network=dokploy-network\n      - traefik.enable=true\n      - traefik.http.routers.shop-tools-u8-9-web.rule=Host(`admin.example.test`)\n    networks:\n      - dokploy-network\n      - default\n  mailer:\n    build: ..\n    volumes:\n      - spool:/spool\n  outside:\n    build: ../../other\n  queue:\n    image: redis:8\nvolumes:\n  spool:\nnetworks:\n  dokploy-network:\n    external: true\n"
+  "compose.getConvertedCompose?composeId=compose-shop": "services:\n  admin:\n    build:\n      context: ../admin\n      dockerfile: docker/Dockerfile\n      target: run\n      args:\n        NODE_ENV: production\n        API_URL: https://${API_HOST}\n        SENTRY_KEY: null\n    env_file: .env\n    environment:\n      QUEUE_URL: redis://queue:6379\n    labels:\n      - traefik.docker.network=dokploy-network\n      - traefik.enable=true\n      - traefik.http.routers.shop-tools-u8-9-web.rule=Host(`admin.example.test`)\n    networks:\n      - dokploy-network\n      - default\n  mailer:\n    build: ..\n    volumes:\n      - spool:/spool\n  outside:\n    build: ../../other\n  queue:\n    image: redis:8\nvolumes:\n  spool:\nnetworks:\n  dokploy-network:\n    external: true\n",
+  "schedule.list?id=app-web&scheduleType=application": [
+    {
+      "scheduleId": "s-nightly-report",
+      "name": "nightly-report",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": null
+    },
+    {
+      "scheduleId": "s-clean-up",
+      "name": "clean-up",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": null
+    }
+  ],
+  "schedule.list?id=app-web-staging&scheduleType=application": [],
+  "schedule.list?id=app-api&scheduleType=application": [],
+  "schedule.list?id=app-docs&scheduleType=application": [],
+  "schedule.list?id=compose-stats&scheduleType=compose": [
+    {
+      "scheduleId": "s-vacuum",
+      "name": "vacuum",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": "umami"
+    },
+    {
+      "scheduleId": "s-gone",
+      "name": "gone",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": "old"
+    }
+  ],
+  "schedule.list?id=compose-shop&scheduleType=compose": []
 }

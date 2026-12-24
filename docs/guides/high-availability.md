@@ -226,6 +226,8 @@ scripts/takeover-test.sh        # automatic takeover on three servers: the stand
 scripts/takeover-real-test.sh   # the same on three real servers in three countries, over the internet
 scripts/takeover-soak-test.sh   # days under load on those servers: random power cuts, cuts and
                                 # restarts, no acknowledged commit lost, one server runs the database
+scripts/takeover-faults-test.sh # on those servers: a frozen server that wakes, a link cut one way, a
+                                # lossy and slow link
 scripts/tla-check.sh            # the TLA+ models of the protocol (docs/formal)
 go test ./internal/takeover/    # the protocol's code in a fault simulation
 ```

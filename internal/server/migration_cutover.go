@@ -262,7 +262,7 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 // Back can still do so.
 func newCutover(plan *CutoverPlan, earlier *Cutover, in cutoverRequest) (*Cutover, error) {
 	co := &Cutover{State: "running", Pause: in.Pause && len(plan.Apps) > 0, StartedAt: time.Now().UTC(), Steps: []CutoverStep{},
-		Domains: []CutoverDomain{}, Stopped: []string{}}
+		Domains: []CutoverDomain{}, Stopped: []string{}, Copied: plan.Copied && len(plan.Databases) > 0}
 	switched := map[uuid.UUID]CutoverDomain{}
 	if earlier != nil && earlier.State == "failed" {
 		co.Stopped = append(co.Stopped, earlier.Stopped...)
@@ -402,10 +402,12 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 
 	// fail puts back what was done and records why it stopped.
 	fail := func(stepID string, err error) {
+		cancelled := errors.Is(err, errMoveCancelled)
+		j.update(func(co *Cutover) { co.Cancelled = cancelled })
 		j.step(stepID, "failed", upperFirst(err.Error())+".")
 		j.endCommand()
 		reverted, ok := j.revert(context.Background())
-		cancelled := ok && errors.Is(err, errMoveCancelled)
+		cancelled = cancelled && ok
 		j.update(func(co *Cutover) {
 			now := time.Now().UTC()
 			co.Cancelled = cancelled

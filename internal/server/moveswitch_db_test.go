@@ -371,6 +371,10 @@ func TestDokploySwitchWithoutWhatWasDeleted(t *testing.T) {
 	if err != nil || !plan.Copied || !slices.Equal(plan.Databases, []string{"It's db", "It's db /data"}) {
 		t.Errorf("%+v %v", plan, err)
 	}
+	f.start(t, `{"token":"key"}`)
+	if co := f.cutover(t, state("running")); !co.Copied {
+		t.Errorf("the switch does not say that all of it was here: %+v", co)
+	}
 }
 
 // Everything is put back as it was: what was stopped there stays so, and each app starts in the way that
@@ -495,7 +499,9 @@ func TestDokploySwitchWaitsForDokploy(t *testing.T) {
 	f.deny, f.code, f.times = "application.start", http.StatusBadGateway, 3
 	f.dmu.Unlock()
 	f.send(token, http.MethodDelete, "/switch", "")
-	f.cutover(t, (*Cutover).puttingBack)
+	if co := f.cutover(t, (*Cutover).puttingBack); co.Cancelled || co.Copied {
+		t.Errorf("nobody cancelled it, or copied before: %+v", co)
+	}
 	if code, body := f.call(http.MethodPost, "/move-back", "{}"); code != http.StatusAccepted {
 		t.Errorf("cancel while it is put back: %d %s", code, body)
 	}
@@ -505,6 +511,28 @@ func TestDokploySwitchWaitsForDokploy(t *testing.T) {
 	if did := f.did(); len(did) != 6 {
 		t.Errorf("Dokploy was told %v", did)
 	}
+
+	// Cancel shows as such while the apps start, and no more once one of them could not.
+	was2 := startAgain
+	f.dmu.Lock()
+	f.asked, f.deny, f.times = nil, "compose.start", 0
+	f.dmu.Unlock()
+	f.start(t, `{"pause":true,"token":"key"}`)
+	f.run(t)
+	startAgain = 2 * time.Second
+	if code, body := f.call(http.MethodPost, "/move-back", "{}"); code != http.StatusAccepted {
+		t.Errorf("cancel: %d %s", code, body)
+	}
+	if co := f.cutover(t, (*Cutover).puttingBack); !co.Cancelled {
+		t.Errorf("a cancelled switch looks like one that failed: %+v", co)
+	}
+	if co := f.cutover(t, state("failed")); co.Cancelled || !strings.HasPrefix(co.Error, "Could not put everything back") {
+		t.Errorf("%+v", co)
+	}
+	startAgain = was2
+	f.dmu.Lock()
+	f.deny = ""
+	f.dmu.Unlock()
 
 	// A script that is gone without a word, and one that takes too long.
 	moveSwitchQuiet = 0

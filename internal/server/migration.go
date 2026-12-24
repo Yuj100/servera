@@ -99,9 +99,11 @@ type Cutover struct {
 	// stopped; Move Back (or a failure) starts them again.
 	Stopped []string `json:"stopped" nullable:"false"`
 	// Others were not imported, so nothing stops them.
-	Others    []string `json:"others,omitempty" description:"The apps of the environment on Dokploy that are no part of the move and go on running there."`
-	Cancelled bool     `json:"cancelled,omitempty" description:"It failed because a person cancelled it, and everything was put back."`
-	Error     string   `json:"error,omitempty"`
+	Others []string `json:"others,omitempty" description:"The apps of the environment on Dokploy that are no part of the move and go on running there."`
+	// Copied tells the dashboard whether copying was a step of its own, done before.
+	Copied    bool   `json:"copied,omitempty" description:"All the data from Dokploy was here before the switch began."`
+	Cancelled bool   `json:"cancelled,omitempty" description:"A person cancelled it. Set while everything is put back, and cleared if not all of it was."`
+	Error     string `json:"error,omitempty"`
 }
 
 type CutoverStep struct {

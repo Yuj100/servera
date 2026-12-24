@@ -5888,8 +5888,10 @@ export interface components {
         };
         CurrentTokenResponse: components["schemas"]["CurrentSessionResponse"] | components["schemas"]["CurrentAPITokenResponse"];
         Cutover: {
-            /** @description It failed because a person cancelled it, and everything was put back. */
+            /** @description A person cancelled it. Set while everything is put back, and cleared if not all of it was. */
             cancelled?: boolean;
+            /** @description All the data from Dokploy was here before the switch began. */
+            copied?: boolean;
             domains: components["schemas"]["CutoverDomain"][];
             error?: string;
             /** Format: date-time */

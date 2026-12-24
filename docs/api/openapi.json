@@ -20369,7 +20369,11 @@
       "Cutover": {
         "properties": {
           "cancelled": {
-            "description": "It failed because a person cancelled it, and everything was put back.",
+            "description": "A person cancelled it. Set while everything is put back, and cleared if not all of it was.",
+            "type": "boolean"
+          },
+          "copied": {
+            "description": "All the data from Dokploy was here before the switch began.",
             "type": "boolean"
           },
           "domains": {

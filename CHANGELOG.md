@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- An installation built from source that moved to a published version could make no new databases or
+  functions: it went on looking for their images on its own servers. They come from the registry now, the
+  edge too, and going back to the version before brings the old settings back.
+- When an update brings a new edge, its image is there before the old one stops. Up to now public requests
+  were refused for as long as it was fetched.
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

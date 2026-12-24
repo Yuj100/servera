@@ -161,7 +161,11 @@ every server, the control plane's first, by running the installer again on each 
 the same `--ref` (an additional server with its `--join` and `--node-token`). Give a full commit hash rather
 than a branch: a branch that moves while the servers build gives them different versions. Until a server is rebuilt, new
 databases cannot be placed on it: it does not have the new version's PostgreSQL images, and
-Servera's own images are never pulled from a public registry.
+images that carry a local name (`servera/…`) are never pulled from a public registry.
+
+To leave the source behind, upgrade to a published version as any other installation does. New databases
+and functions, and the edge, then come from the registry too. Up to v0.1.0-rc.52 they did not, and a new
+database said that its image is not on this server: the next upgrade puts that right.
 
 ## A service with one of Servera's names
 

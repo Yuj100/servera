@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.52 (2026-12-24)
+
 ### Security
 
 Update soon if people of several workspaces share your installation, or if they sign in through an

@@ -7570,10 +7570,13 @@ export interface components {
         NodeContents: {
             building: components["schemas"]["NodeBuild"][];
             buildsFor: string[];
+            /** @description Every running container that belongs to no service of a project: what others has, Servera's own, and what somebody else started. Missing while the server's agent does not say (an older one never does): others is then all that is known. */
+            containers?: components["schemas"]["NodeContainer"][];
             deleted: string[];
             disk?: components["schemas"]["NodeDisk"];
             emptying?: components["schemas"]["NodeEmptying"];
             onlyBackups: number;
+            /** @description The builds and jobs Servera runs on the server that belong to no known service. They are in containers too. */
             others: components["schemas"]["NodeContainer"][];
             reported: boolean;
             services: components["schemas"]["NodeService"][];

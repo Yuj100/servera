@@ -10,7 +10,8 @@ const volume = (id: string, serviceName: string, used: number, over: Partial<Nod
   ({ id, name: id, mountPath: `/${id}`, usedBytes: used * MB, serviceId: serviceName || null, serviceName, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', ...over }) as NodeVolume
 const contents: NodeContents = {
   services: [service('small', 10, 80), service('large', 300, 1, { environmentName: 'staging' })],
-  others: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB, diskBytes: 0 }],
+  others: [],
+  containers: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB, diskBytes: 0 }],
   building: [],
   buildsFor: [],
   volumes: [volume('one', 'large', 20), volume('two', 'large', 100), volume('left', '', 5)],
@@ -32,8 +33,8 @@ it('puts what takes the most of the measure first, and at the end what runs in n
     ['large', '0.01 vCPU'],
     ['Outside containers', '0.19 vCPU'],
   ])
-  // An older agent does not say what else runs: the rest is no longer only the system.
-  expect(takers(node, { ...contents, others: [] }, 'memory').map((t) => t.name)).toEqual(['large', 'small'])
+  // An older agent tells only of builds and jobs: the rest is no longer only the system.
+  expect(takers(node, { ...contents, others: contents.containers!, containers: undefined }, 'memory').map((t) => t.name)).toEqual(['large', 'build', 'small'])
 })
 
 it('names an environment only where it is not production', () => {
@@ -69,7 +70,7 @@ it('knows whose a volume is while its service does not run there', () => {
 })
 
 it('says how a service is only when it is not simply online', () => {
-  const said = (over: Partial<NodeService>) => takers(node, { ...contents, others: [], services: [service('a', 1, 1, over)] }, 'memory')[0].trouble?.text
+  const said = (over: Partial<NodeService>) => takers(node, { ...contents, containers: [], services: [service('a', 1, 1, over)] }, 'memory')[0].trouble?.text
   expect(said({})).toBeUndefined()
   expect(said({ state: 'failed', restarts: 3 })).toBe('Down, restarted 3 times')
   expect(said({ containers: 3, healthy: 3 })).toBe('3 containers')

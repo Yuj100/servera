@@ -35,6 +35,9 @@ function wellness(s: NodeService): Taker['trouble'] {
   return s.containers > 1 ? { text: pluralize(s.containers, 'container'), tone: 'neutral' } : undefined
 }
 
+/** What runs beside the services; an older agent tells only of builds and jobs. */
+const containers = (c: NodeContents) => c.containers ?? c.others
+
 /** What takes a server's memory or CPU, the largest first, and at the end what runs in no container. */
 function services(n: ClusterNode, c: NodeContents, measure: 'cpu' | 'memory'): Taker[] {
   const amount = (x: { cpuPercent: number; memoryBytes: number }) => (measure === 'cpu' ? x.cpuPercent / 100 : x.memoryBytes)
@@ -50,12 +53,12 @@ function services(n: ClusterNode, c: NodeContents, measure: 'cpu' | 'memory'): T
     to: { to: '/projects/$projectId', params: { projectId: s.projectId }, search: { env: s.environmentId, service: s.serviceId } },
   }))
   if (!n.online) return list.sort((a, b) => a.name.localeCompare(b.name))
-  for (const o of c.others) list.push({ key: o.name, other: 'container', name: o.name, amount: amount(o), figure: figure(amount(o)) })
+  for (const o of containers(c)) list.push({ key: o.name, other: 'container', name: o.name, amount: amount(o), figure: figure(amount(o)) })
   list.sort(largest)
   const cap = n.capacity
   const used = measure === 'memory' ? cap?.memoryUsed : cap?.cpuPercent != null && cap.cpus ? (cap.cpuPercent / 100) * cap.cpus : undefined
   // Without the containers that are no service (an older agent) the rest would be theirs.
-  if (used != null && c.others.length > 0) {
+  if (used != null && c.containers) {
     const rest = Math.max(0, used - sum(list))
     list.push({ key: 'rest', other: 'rest', name: 'Outside containers', amount: rest, figure: figure(rest) })
   }
@@ -91,7 +94,7 @@ function volumes(n: ClusterNode, c: NodeContents): Taker[] {
       service: s,
       to: { to: '/projects/$projectId', params: { projectId: s.projectId }, search: { env: s.environmentId, service: s.serviceId } },
     })
-  for (const o of c.others) wrote(o.name, o.name, o.diskBytes, { other: 'container', of: 'outside volumes' })
+  for (const o of containers(c)) wrote(o.name, o.name, o.diskBytes, { other: 'container', of: 'outside volumes' })
   const kept = (key: string, name: string, amount: number) => amount > 0 && list.push({ key, other: 'kept', name, amount, figure: bytes(amount) })
   if (c.disk) {
     kept('images', 'Images', c.disk.images)

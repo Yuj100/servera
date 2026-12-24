@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -40,6 +41,27 @@ func TestGroupWorkloads(t *testing.T) {
 	}
 	if len(others) != 1 || others[0].Name != "servera-build-x" || others[0].DiskBytes != 5 {
 		t.Errorf("others = %+v, want the container of no known service", others)
+	}
+}
+
+// The apps people have call all of "others" builds and jobs: the rest has a field of its own, and none
+// from an agent that does not say.
+func TestOtherContainers(t *testing.T) {
+	job := NodeContainer{Name: "servera-build-x", State: protocol.StateHealthy, MemoryBytes: 900}
+	others := []NodeContainer{job}
+	if got := otherContainers(others, protocol.NodeStatus{}); got != nil {
+		t.Errorf("an older agent: %+v, want nil", got)
+	}
+	got := otherContainers(others, protocol.NodeStatus{
+		Others: []protocol.OtherContainer{{Name: "servera-db", State: "running", CPUPercent: 2, MemoryBytes: 300}},
+		Disk:   &protocol.DiskUse{Containers: map[string]int64{"servera-db": 5}},
+	})
+	want := []NodeContainer{job, {Name: "servera-db", State: "running", CPUPercent: 2, MemoryBytes: 300, DiskBytes: 5}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if len(others) != 1 {
+		t.Errorf("others = %+v, want only the job", others)
 	}
 }
 

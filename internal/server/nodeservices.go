@@ -103,8 +103,10 @@ type NodeBuild struct {
 // NodeContents is what GET /nodes/{nodeID}/services returns.
 type NodeContents struct {
 	Services []NodeService   `json:"services" nullable:"false"`
-	Others   []NodeContainer `json:"others" nullable:"false"`
+	Others   []NodeContainer `json:"others" nullable:"false" description:"The builds and jobs Servera runs on the server that belong to no known service. They are in containers too."`
 	Volumes  []NodeVolume    `json:"volumes" nullable:"false"`
+	// Containers is nil until the agent has measured them, and from an agent that does not.
+	Containers []NodeContainer `json:"containers,omitempty" description:"Every running container that belongs to no service of a project: what others has, Servera's own, and what somebody else started. Missing while the server's agent does not say (an older one never does): others is then all that is known."`
 	// Disk is missing until the server has measured it, and from an agent that does not.
 	Disk *NodeDisk `json:"disk,omitempty"`
 	// Building is what a build server builds now, the oldest first; BuildsFor names the services that are set
@@ -151,7 +153,7 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 		if err != nil {
 			return out, err
 		}
-		out.Services, out.Others = services, others
+		out.Services, out.Others, out.Containers = services, others, otherContainers(others, st)
 		if d := st.Disk; d != nil {
 			out.Disk = &NodeDisk{Images: d.Images, BuildCache: d.BuildCache, System: d.System, OtherVolumes: d.OtherVolumes}
 		}
@@ -246,10 +248,25 @@ func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, st protocol.N
 		wrote = st.Disk.Containers
 	}
 	services, others := groupWorkloads(ws, deps, wrote)
-	for _, o := range st.Others {
-		others = append(others, NodeContainer{Name: o.Name, State: o.State, CPUPercent: o.CPUPercent, MemoryBytes: o.MemoryBytes, DiskBytes: wrote[o.Name]})
-	}
 	return services, others, nil
+}
+
+// otherContainers adds what the agent says of the containers that are no workload to those of no known
+// service. NodeContents.Others stays without them: the apps people have call all of that "Builds and
+// jobs". Nil where the agent does not say.
+func otherContainers(others []NodeContainer, st protocol.NodeStatus) []NodeContainer {
+	if len(st.Others) == 0 {
+		return nil
+	}
+	var wrote map[string]int64
+	if st.Disk != nil {
+		wrote = st.Disk.Containers
+	}
+	out := slices.Clone(others)
+	for _, o := range st.Others {
+		out = append(out, NodeContainer{Name: o.Name, State: o.State, CPUPercent: o.CPUPercent, MemoryBytes: o.MemoryBytes, DiskBytes: wrote[o.Name]})
+	}
+	return out
 }
 
 // endedDeployments are those of the given that have ended: replaced, moved, stopped or failed.

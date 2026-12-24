@@ -26123,6 +26123,13 @@
             },
             "type": "array"
           },
+          "containers": {
+            "description": "Every running container that belongs to no service of a project: what others has, Servera's own, and what somebody else started. Missing while the server's agent does not say (an older one never does): others is then all that is known.",
+            "items": {
+              "$ref": "#/components/schemas/NodeContainer"
+            },
+            "type": "array"
+          },
           "deleted": {
             "items": {
               "type": "string"
@@ -26139,6 +26146,7 @@
             "type": "integer"
           },
           "others": {
+            "description": "The builds and jobs Servera runs on the server that belong to no known service. They are in containers too.",
             "items": {
               "$ref": "#/components/schemas/NodeContainer"
             },

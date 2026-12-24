@@ -89,7 +89,7 @@ func TestMongoImageCheck(t *testing.T) {
 		{"two at once", "mongo:9.0@sha256:new", "9.0.9", "7.0.50", "7.0", "Upgrade to 8.0 first", true, 0, nil},
 		{"a backup that fails", "mongo:9.0@sha256:new", "9.0.9", "8.0.40", "8.0", "the disk is full", true, 1, func() { backupFails = true }},
 		{"a database that does not answer", "mongo:9.0@sha256:new", "9.0.9", "8.0.40", "8.0", "", true, 1, func() { silent = true }},
-		{"an agent that cannot look", "mongo:9.0@sha256:new", "9.0.9", "8.0.40", "8.0", "", false, 0, func() { oldAgent = true }},
+		{"an agent that cannot look", "mongo:9.0@sha256:new", "9.0.9", "8.0.40", "8.0", "", false, 1, func() { oldAgent = true }},
 	} {
 		mu.Lock()
 		image, runs, fcv, probes, backups = c.image, c.runs, c.fcv, 0, 0

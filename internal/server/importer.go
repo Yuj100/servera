@@ -1220,7 +1220,10 @@ func importSeries(t Template, image string) string {
 		tag = image[i+1:]
 	}
 	major := func(v string) int {
-		n, err := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+		if i := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+			v = v[:i] // 7 of 7-jammy
+		}
+		n, err := strconv.Atoi(v)
 		if err != nil {
 			return -1
 		}

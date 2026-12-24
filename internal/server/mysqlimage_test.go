@@ -75,6 +75,7 @@ func TestImportSeries(t *testing.T) {
 		{rd, "redis:8.2", "8.2"}, {rd, "redis:8.12.1-alpine", "8.12"}, {rd, "redis:8", "8.12"}, {rd, "redis:7.2", "8.2"},
 		{rd, "redis", "8.2"},
 		{mo, "mongo:8", "8.3"}, {mo, "mongo:8.0.12", "8.0"}, {mo, "mongo:7", "7.0"}, {mo, "mongo:8.2", "8.3"}, {mo, "mongo:4.4", "7.0"}, {mo, "mongo", "9.0"},
+		{mo, "mongo:7-jammy", "7.0"}, {mo, "mongo:8-noble", "8.3"}, {mo, "mongo:latest", "9.0"}, {my, "mysql:8-debian", "8.4"},
 	} {
 		if got := importSeries(c.t, c.image); got != c.want {
 			t.Errorf("%s: %s, want %s", c.image, got, c.want)

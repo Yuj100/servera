@@ -120,7 +120,7 @@ func (d *deployer) checkMongoImage(ctx context.Context, dep *Deployment, sv Serv
 	if err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestMongoProbe, protocol.MongoProbeRequest{Image: dep.Image}, nil, &probe); err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
 			d.logf(dep.ID, "build", "warning: %v; update the server to have images checked before they replace a database", errProbeUnsupported)
-			return nil
+			return d.backUpUnchecked(ctx, dep)
 		}
 		return fmt.Errorf("check the image: %w", err)
 	}

@@ -34,6 +34,8 @@ How to write an entry:
   first start it was in the arguments of the command that sets it, where other processes in the
   container could read it, as was Matomo's database password. Nothing to do for services you have.
   Navidrome's admin can have a name or password with quotes in it now.
+- **An empty project asks for its name.** A dialog has one filled in: press Enter to take it, or type
+  your own. ([guide](docs/guides/new-project.md))
 
 ### Fixed
 

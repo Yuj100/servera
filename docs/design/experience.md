@@ -203,7 +203,8 @@ Git Repository · Folder · Your AI Agent · Database · Template · Container I
 
 A folder dropped anywhere on the window does what the field would: a dialog says what it becomes, and has
 a field for each value that only a person knows. Each choice asks only for what it
-cannot work out, creates the thing, deploys it, and opens it on its deployment. The first screen of
+cannot work out (an empty project for its name, with one filled in), creates
+the thing, deploys it, and opens it on its deployment. The first screen of
 a new installation is this page.
 
 ### The map

@@ -37,7 +37,8 @@ function world(more: Partial<World> = {}): World {
     copied: false,
     method: 'GET',
     setMethod: vi.fn(),
-    create: { bucket: nothing, empty: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
+    create: { bucket: nothing, emptyService: vi.fn(), emptyProject: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
+    nameProject: vi.fn(),
     go: vi.fn(),
     pick: vi.fn(),
     begin: vi.fn(),
@@ -69,6 +70,14 @@ describe('what is typed', () => {
     expect(rows(startView('', world()))).toHaveLength(12)
     expect(rows(startView('', world())).at(-1)).toBe('Empty Project')
     expect(rows(startView('', world({ home: false }))).at(-1)).toBe('Empty Service')
+  })
+  it('asks for the name of an empty project, and not for that of an empty service', () => {
+    const [home, inside] = [world(), world({ home: false })]
+    press(startView('', home), 'Empty Project')
+    expect(home.nameProject).toHaveBeenCalled()
+    press(startView('', inside), 'Empty Service')
+    expect(inside.create.emptyService).toHaveBeenCalled()
+    expect(inside.nameProject).not.toHaveBeenCalled()
   })
   it('says so when a link leads to nothing that can be added', () => {
     expect(startView('https://example.com', world())).toMatchObject({ items: [], note: { text: expect.stringMatching(/^This is not a link/) as string } })

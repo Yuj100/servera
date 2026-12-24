@@ -39,6 +39,7 @@ export function useWorld({
   settle,
   still,
   chooseFile,
+  nameProject,
   done,
 }: {
   step: Step
@@ -52,6 +53,7 @@ export function useWorld({
   /** Takes note of what is asked, and tells later whether the person still waits for it. */
   still: () => () => boolean
   chooseFile: () => void
+  nameProject: () => void
   done?: () => void
 }): World {
   const qc = useQueryClient()
@@ -159,6 +161,7 @@ export function useWorld({
     setMethod,
 
     create,
+    nameProject,
     go,
     pick,
     peek: (repo) => void qc.prefetchQuery(tree(repo)),

@@ -32,7 +32,7 @@ function choiceItem(key: Choice, w: World): Item {
     bucket: w.create.bucket,
     compose: () => w.go({ at: 'compose' }),
     railway: w.railway,
-    empty: w.create.empty,
+    empty: w.home ? w.nameProject : w.create.emptyService,
     prompt: () => w.go({ at: 'prompt' }),
   }
   return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), hint: key === 'prompt' ? 'Claude Code, Cursor, Codex…' : undefined, act: start[key] }

@@ -127,6 +127,7 @@ record supersedes an earlier one.
 | [0119](0119-a-login-that-can-only-read.md) | A login that can only read | Accepted |
 | [0120](0120-build-servers.md) | Build servers | Accepted |
 | [0121](0121-moving-from-dokploy.md) | Moving from Dokploy: a reader of its own, one importer | Proposed |
+| [0124](0124-a-project-saved-as-a-template.md) | A project saved as a template | Accepted |
 
 ## Template
 

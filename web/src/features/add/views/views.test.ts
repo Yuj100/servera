@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ComposePlan, ComposePreview, FunctionRuntime, GitHubRepo, GitHubStatus, Stack, Template } from '@/lib/types'
 import type { Step, View } from '../steps'
 import type { World } from '../world'
-import { databaseView, imageView, templateView } from './catalogue'
+import { databaseView, imageView, templateView, YOURS } from './catalogue'
 import { commandView, cronView, languageView, promptView, starterView, urlView, whenView } from './code'
 import { composeView } from './compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './git'
@@ -37,6 +37,7 @@ function world(more: Partial<World> = {}): World {
     copied: false,
     method: 'GET',
     setMethod: vi.fn(),
+    template: nothing,
     create: { bucket: nothing, emptyService: vi.fn(), emptyProject: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
     nameProject: vi.fn(),
     go: vi.fn(),
@@ -225,6 +226,12 @@ describe('databases, templates and images', () => {
   it('has templates under their categories until one is looked for', () => {
     expect(templateView('', world()).items.map((i) => i.heading)).toEqual(['Publishing', 'Productivity'])
     expect(templateView('blog', world()).items).toMatchObject([{ name: 'WordPress', heading: undefined }])
+  })
+  it('has the workspace’s own templates first, and finds them', () => {
+    const own = { key: 'id', name: 'Shop', category: YOURS, description: 'api, worker', icon: '', saved: { description: '' } } as unknown as Stack
+    const w = world({ all: { ...catalogue, templates: [...catalogue.templates, own] } })
+    expect(templateView('', w).items[0]).toMatchObject({ name: 'Shop', heading: YOURS, about: 'api, worker' })
+    expect(rows(templateView('shop', w))[0]).toBe('Shop')
   })
   it('says why there is nothing', () => {
     expect(databaseView('oracle', world())).toMatchObject({ items: [], note: { text: 'Nothing here is called “oracle”' } })

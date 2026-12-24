@@ -20497,6 +20497,13 @@
           "environment": {
             "type": "string"
           },
+          "global": {
+            "description": "The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "hasToken": {
             "type": "boolean"
           },
@@ -25670,6 +25677,10 @@
               "redis"
             ],
             "type": "string"
+          },
+          "global": {
+            "description": "It ran on every server of Dokploy's Swarm when it was imported.",
+            "type": "boolean"
           },
           "kind": {
             "enum": [

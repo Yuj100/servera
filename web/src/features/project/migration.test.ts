@@ -336,6 +336,12 @@ describe('the plan of a switch', () => {
     expect(switchSteps(plan({ domains: [domain('c', 'manual')] }), true, 1000)[0].note).toBe('Down until you have changed the records below')
   })
 
+  it('names what Dokploy cannot stop, but only where the apps are paused', () => {
+    const p = plan({ source: 'dokploy', apps: ['web', 'agent'], global: ['agent'] })
+    expect(switchSteps(p, true, 1000)[1].note).toBe('agent ran in the Swarm mode Global, which Dokploy cannot stop. Set it to Replicated there first')
+    expect(switchSteps(p, false, 1000)[1].note).toBe('No downtime, but what is written there meanwhile is left behind')
+  })
+
   it('pauses at first only where that saves data and nobody has to act meanwhile', () => {
     expect(pausesAtFirst(plan())).toBe(true)
     expect(pausesAtFirst(plan({ databases: [] }))).toBe(false)

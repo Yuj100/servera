@@ -69,6 +69,7 @@ type moveItem struct {
 	send  *moveSend
 	ms    MigrationService
 	path  string // where the volume is mounted; empty for a database
+	until loadsUntil
 	token []byte
 
 	mu     sync.Mutex
@@ -80,6 +81,46 @@ type moveItem struct {
 	// How it went: err is there to read once it is in place, or cannot be.
 	finished atomic.Bool
 	err      error
+}
+
+// loadsUntil is a database here with the first version of a source whose data it cannot load; empty where any
+// will do, or nobody knows.
+type loadsUntil struct{ product, here, from string }
+
+// loadsUntilOf goes by the image that a database runs. Dumps of an older or the same version always load, and
+// most of a newer one do: only those are named that a dump of a newer version cannot get past.
+func loadsUntilOf(template, image string) loadsUntil {
+	here := compose.ImageVersion(image)
+	major, minor, exact := strings.Cut(here, ".")
+	switch {
+	case here == "":
+	case template == "redis" && !strings.Contains(image, "valkey"):
+		// It reads no file of a newer format, which any series may bring. Valkey is told to read those too.
+		if exact {
+			return loadsUntil{"Redis", here, major + "." + strconv.Itoa(mustAtoi(minor)+1)}
+		}
+		return loadsUntil{"Redis", here, strconv.Itoa(mustAtoi(major) + 1)}
+	case template == "postgres" && versionBefore(here, "17"):
+		return loadsUntil{"PostgreSQL", here, "17"} // whose dumps set transaction_timeout, unknown before
+	case template == "mysql" && versionBefore(here, "8"):
+		return loadsUntil{"MySQL", here, "8"} // whose default collation is unknown before
+	case template == "mariadb" && exact && versionBefore(here, "10.10"):
+		return loadsUntil{"MariaDB", here, "11.6"} // the same, with the collation of 10.10
+	}
+	return loadsUntil{}
+}
+
+// loadsUntil looks up what a database runs here, or will once it is deployed.
+func (s *Server) loadsUntil(ctx context.Context, service, env uuid.UUID) (loadsUntil, error) {
+	sv, err := s.store.GetService(ctx, service)
+	if err != nil {
+		return loadsUntil{}, err
+	}
+	if dep, err := s.store.ActiveDeployment(ctx, service, env); err == nil {
+		return loadsUntilOf(sv.Template, dep.Image), nil
+	}
+	inst, err := s.store.GetInstance(ctx, service, env)
+	return loadsUntilOf(sv.Template, inst.Config.Source.Image), err
 }
 
 type moveSends struct {
@@ -121,7 +162,14 @@ func (m *moveSends) script(token string) string {
 		if sw != nil {
 			var token string
 			token, c.run = newToken("svm_")
-			b.WriteString(strings.Join(slices.Concat(sw.first, []string{"switching " + token + " /run/servera-switch-" + c.env.String()}, sw.halt), "\n") + "\n")
+			first := slices.Clone(sw.first)
+			for _, it := range c.items {
+				if it.until.from != "" {
+					app, service, _ := strings.Cut(it.ms.Container, "/")
+					first = append(first, compose.ShellJoin([]string{"fits", it.name(), app, service, it.until.product, it.until.here, it.until.from}))
+				}
+			}
+			b.WriteString(strings.Join(slices.Concat(first, []string{"switching " + token + " /run/servera-switch-" + c.env.String()}, sw.halt), "\n") + "\n")
 		}
 		for i, it := range c.items {
 			if i == len(c.items)-1 {
@@ -133,6 +181,8 @@ func (m *moveSends) script(token string) string {
 			line := []string{"database", token, it.name(), app, service, it.ms.Engine}
 			if it.path != "" {
 				line[0], line[5] = "volume", it.path
+			} else if it.until.from != "" {
+				line = append(line, it.until.product, it.until.here, it.until.from)
 			}
 			b.WriteString(compose.ShellJoin(line) + "\n")
 		}
@@ -289,6 +339,12 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 		}) {
 			s.fail(w, conflictError{errors.New("the data of " + it.ms.Name + " is being put in place: wait until that is done")})
 			return
+		}
+		if it.path == "" {
+			if it.until, err = s.loadsUntil(r.Context(), it.ms.ServiceID, envID); err != nil {
+				s.fail(w, err)
+				return
+			}
 		}
 		it.send = c
 		c.items = append(c.items, it)
@@ -976,9 +1032,32 @@ container() { # app, service of a Compose file, more for docker ps
     docker ps -q "$@" --filter "label=com.docker.swarm.service.name=$app"
   fi | awk 'NR == 1'
 }
-database() { # token name app service engine
+# What an older version in Servera cannot load is known before anything stops or is sent. An answer that says no
+# version is no reason to stop.
+newer() { # app, service, what it is, the first version that is too new: which it is, if it is
+  local c v=""
+  c=$(container "$1" "$2"); [ -n "$c" ] || return 1
+  case "$3" in
+    PostgreSQL) v=$(docker exec "$c" postgres --version </dev/null) ;;
+    Redis) v=$(docker exec "$c" redis-server --version </dev/null | grep '^Redis ') ;;
+    MySQL) v=$(docker exec "$c" mysqld --version </dev/null | grep -v MariaDB) ;;
+    MariaDB) v=$(docker exec "$c" sh -c 'mariadbd --version || mysqld --version' </dev/null | grep MariaDB) ;;
+  esac 2>/dev/null
+  v=$(printf '%s\n' "$v" | grep -oE '[0-9]+(\.[0-9]+)*' | head -n 1)
+  awk -v is="$v" -v from="$4" 'BEGIN { split(is, a, "."); split(from, b, "."); exit !(a[1] + 0 > b[1] + 0 || a[1] + 0 == b[1] + 0 && a[2] + 0 >= b[2] + 0) }' || return 1
+  echo "$v"
+}
+fits() { # name app service, and what database has: what it is, its version in Servera, the first that is too new
+  local v
+  v=$(newer "$2" "$3" "$4" "$6") || return 0
+  echo "$1 is $4 $v here and $5 in Servera, which cannot read its data. Cancel the switch in Servera, give $1 a newer version there, and switch again." >&2; exit 1
+}
+database() { # token name app service engine, and for one that cannot load every version what fits has
   begin "$1" "$2"
-  local c shell="shell_$5" dump="dump_$5"
+  local c v shell="shell_$5" dump="dump_$5"
+  if [ -n "${6:-}" ] && v=$(newer "$3" "$4" "$6" "$8"); then
+    echo "It is $6 $v on Dokploy and $7 in Servera, which cannot read its data. Give it a newer version in Servera, and copy again" >"$tmp/said"; end 1; return
+  fi
   c=$(container "$3" "$4")
   if [ -z "$c" ]; then echo "It does not run on this server" >"$tmp/said"; end 1; return; fi
   apart dump "$c" "${!shell}" "${!dump}"
@@ -1021,6 +1100,7 @@ files() {
 # For a switch: how each app runs is kept before anything stops, for where Servera cannot start it again.
 app() { # name app service
   local n what=$2${3:+_$3}
+  replicated "$1" "$what"
   if [ -n "$3" ] && [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$2")$(docker service ls -q --filter "label=com.docker.stack.namespace=$2" 2>/dev/null)" ]; then
     echo "$1 is on another server, where it would go on writing. Cancel the switch in Servera, stop $1 on Dokploy, and switch again." >&2; exit 1
   fi
@@ -1029,7 +1109,11 @@ app() { # name app service
   [ -z "$3" ] || docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3" | sed 's/^/start /' >>"$tmp/ran"
 }
 idle() { # name app service: it was stopped on Dokploy, so nothing stops it here
+  replicated "$1" "$2${3:+_$3}"
   [ -z "$(container "$2" "$3")" ] || { echo "$1 runs, though Dokploy had it as stopped. Cancel the switch in Servera, start or stop $1 on Dokploy, and switch again." >&2; exit 1; }
+}
+replicated() { # name, Swarm service: one on every server has no number of them that could be 0
+  [ "$(docker service inspect -f '{{if .Spec.Mode.Global}}global{{end}}' "$2" 2>/dev/null)" != global ] || { echo "$1 runs in the Swarm mode Global, which cannot be stopped. Cancel the switch in Servera, set $1 to Replicated on Dokploy and deploy it there, and switch again." >&2; exit 1; }
 }
 replicas() { # Swarm service; 0 without one
   local n

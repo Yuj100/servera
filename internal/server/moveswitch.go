@@ -348,6 +348,9 @@ func (c *dokployClient) running(ctx context.Context, env *MigrationEnv, stopped 
 			}
 			return nil, unread(ms.Name, err)
 		}
+		if sv.global { // also one that shows as stopped there: it may run all the same
+			return nil, validationError{fmt.Errorf("%s has the Swarm mode Global, which Dokploy cannot stop: it would say so and leave it running. Set it to Replicated there and deploy it, or switch without pausing the apps", ms.Name)}
+		}
 		as := app
 		if sv.ComposeType == "stack" {
 			as = strings.Replace(app, "compose:", "stack:", 1)

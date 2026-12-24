@@ -504,13 +504,15 @@ func TestMoveScriptUndoesALateStop(t *testing.T) {
 // What would go on writing where nobody stops it keeps the command from beginning.
 func TestMoveScriptLooksFirst(t *testing.T) {
 	t.Parallel()
-	const tools = "docker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; return 0; }\n"
+	const tools = "docker() { [ \"$1\" = ps ] && [ \"$2\" = \"$SHOWS\" ] && echo c1; [ \"$1 $2 $SHOWS\" != 'service inspect global' ] || echo global; return 0; }\n"
 	for name, tc := range map[string]struct{ shows, line, says string }{
 		"a stack elsewhere":     {"", "app worker shop-stack worker", "worker is on another server"},
 		"a stack here":          {"-aq", "app worker shop-stack worker", ""},
 		"an application":        {"", "app web shop-web ''", ""},
 		"a stopped one runs":    {"-q", "idle old shop-old ''", "old runs, though"},
 		"a stopped one is down": {"-aq", "idle old shop-old ''", ""},
+		"on every server":       {"global", "app web shop-web ''", "web runs in the Swarm mode Global"},
+		"the same, as stopped":  {"global", "idle old shop-old ''", "old runs in the Swarm mode Global"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -552,5 +554,76 @@ func TestMoveScriptIsHeard(t *testing.T) {
 	time.Sleep(time.Second)
 	if now := asked(); now != was {
 		t.Errorf("it is heard after its end: %d, then %d", was, now)
+	}
+}
+
+// A database that is newer than the one in Servera is found before a switch stops anything, and costs a plain copy
+// no more than itself. The versions are as the images print them.
+func TestMoveScriptKnowsTheVersions(t *testing.T) {
+	t.Parallel()
+	const tools = `docker() {
+  case "$1 $*" in
+    "ps "*) echo c1 ;;
+    "exec "*"$PROGRAM"*) echo "$PRINTS" ;;
+    *) return 1 ;;
+  esac
+}
+`
+	for name, tc := range map[string]struct {
+		program, prints string
+		until           loadsUntil
+		is              string // what is too new, or empty where the data goes in
+	}{
+		"redis":            {"redis-server", "Redis server v=8.12.2 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=1", loadsUntilOf("redis", "redis:8.2-alpine"), "Redis 8.12.2"},
+		"the same redis":   {"redis-server", "Redis server v=8.2.7 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=1", loadsUntilOf("redis", "redis:8.2-alpine"), ""},
+		"an older redis":   {"redis-server", "Redis server v=7.4.2 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=1", loadsUntilOf("redis", "redis:8.2-alpine"), ""},
+		"valkey":           {"redis-server", "Valkey server v=9.0.1 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=1", loadsUntilOf("redis", "redis:8.2-alpine"), ""},
+		"postgres":         {"postgres", "postgres (PostgreSQL) 17.5 (Debian 17.5-1.pgdg120+1)", loadsUntilOf("postgres", "servera-postgres:16-1.2.0"), "PostgreSQL 17.5"},
+		"a beta":           {"postgres", "postgres (PostgreSQL) 19beta1", loadsUntilOf("postgres", "postgres:16"), "PostgreSQL 19"},
+		"the same one":     {"postgres", "postgres (PostgreSQL) 16.11", loadsUntilOf("postgres", "postgres:16"), ""},
+		"mysql":            {"mysqld", "/usr/sbin/mysqld  Ver 8.4.3 for Linux on x86_64 (MySQL Community Server - GPL)", loadsUntilOf("mysql", "mysql:5.7"), "MySQL 8.4.3"},
+		"mariadb":          {"mariadbd", "mariadbd  Ver 11.8.3-MariaDB-ubu2404 for debian-linux-gnu on x86_64 (mariadb.org binary distribution)", loadsUntilOf("mariadb", "mariadb:10.6"), "MariaDB 11.8.3"},
+		"mariadb as mysql": {"mysqld", "mysqld  Ver 10.11.6-MariaDB for debian-linux-gnu", loadsUntilOf("mysql", "mysql:5.7"), ""},
+		"it does not say":  {"redis-server", "sh: redis-server: not found", loadsUntilOf("redis", "redis:8.2"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if tc.until.from == "" {
+				t.Fatal("any version will do")
+			}
+			has := tc.until.product + " " + tc.until.here + " " + tc.until.from
+			m := newMoveTaker(t)
+			m.ends = 1
+			run := func(lines string) (string, error) {
+				cmd := moveBash(t, m.URL, tools+lines)
+				cmd.Env = append(cmd.Env, "PROGRAM="+tc.program, "PRINTS="+tc.prints)
+				out, err := cmd.CombinedOutput()
+				return string(out), err
+			}
+			out, err := run("fits cache shop-cache '' " + has + "\nswitching svm_s\nfinish\n")
+			if (err == nil) != (tc.is == "") || (m.asked > 0) != (tc.is == "") || tc.is != "" && !strings.Contains(out, "cache is "+tc.is+" here and "+tc.until.here+" in Servera") {
+				t.Errorf("a switch: %v, asked %d times: %s", err, m.asked, out)
+			}
+			out, _ = run("dump() { printf 'a dump' | send; }\nshell_x=sh\ndump_x=x\ndatabase svm_a cache shop-cache '' x " + has + "\nbegin svm_b files\nprintf more | send\nend $?\n")
+			all := m.all()
+			if strings.Contains(all, "/data/0 Bearer svm_a") != (tc.is == "") || tc.is != "" && !strings.Contains(all, "/done Bearer svm_a failed\tIt is "+tc.is+" on Dokploy and "+tc.until.here+" in Servera") || !strings.Contains(all, "/done Bearer svm_b") {
+				t.Errorf("a copy: %s\n%s", all, out)
+			}
+		})
+	}
+}
+
+// What no version of a source gets past is no reason to refuse.
+func TestLoadsUntil(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ template, image, from string }{
+		{"redis", "redis:8.2-alpine", "8.3"}, {"redis", "redis:8.12-alpine@sha256:abc", "8.13"}, {"redis", "redis:8", "9"}, {"redis", "redis", ""}, {"redis", "valkey/valkey-bundle:9-alpine", ""},
+		{"valkey", "valkey/valkey-bundle:8-alpine", ""}, {"postgres", "ghcr.io/servera-build/servera-postgres:16-1.2.0", "17"}, {"postgres", "postgres:17", ""},
+		{"postgres", "acme/postgres:9f3c2a1", ""}, {"mysql", "mysql:8.4", ""}, {"mysql", "mysql:5.7", "8"}, {"mariadb", "mariadb:10.11", ""}, {"mariadb", "mariadb:10.6", "11.6"},
+		{"mariadb", "mariadb:10", ""}, {"mongo", "mongo:7.0", ""},
+	} {
+		if got := loadsUntilOf(tc.template, tc.image).from; got != tc.from {
+			t.Errorf("%s: %q, want %q", tc.image, got, tc.from)
+		}
 	}
 }

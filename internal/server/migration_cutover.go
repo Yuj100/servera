@@ -35,6 +35,8 @@ type CutoverPlan struct {
 	Domains   []CutoverPlanDomain `json:"domains" nullable:"false"`
 	// Copied: each of Databases came from Dokploy before, so the last copy can be left out.
 	Copied bool `json:"copied"`
+	// Global are the apps that had the Swarm mode Global when they were imported.
+	Global []string `json:"global,omitempty" description:"The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there."`
 	// Blocker says why it cannot start (already switched, a copy running).
 	Blocker string `json:"blocker,omitempty"`
 }
@@ -63,6 +65,9 @@ func (s *Server) cutoverPlan(ctx context.Context, m *Migration, env *MigrationEn
 		names[ms.ServiceID] = ms.Name
 		if ms.Kind == "app" {
 			p.Apps = append(p.Apps, ms.Name)
+		}
+		if ms.Global {
+			p.Global = append(p.Global, ms.Name)
 		}
 		if ms.Engine != "" && m.Source != sourceDokploy {
 			p.Databases = append(p.Databases, ms.Name)

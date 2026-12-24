@@ -81,7 +81,7 @@ func TestImportSeries(t *testing.T) {
 		{mo, "mongo:7-jammy", "7.0"}, {mo, "mongo:8-noble", "8.3"}, {mo, "mongo:latest", "9.0"}, {my, "mysql:8-debian", "8.4"},
 		{pg, "postgres:17-alpine", "17"}, {pg, "postgis/postgis:16-3.4", "16"}, {pg, "pgvector/pgvector:pg16", "16"},
 		{pg, "pgvector/pgvector:0.8.0-pg17", "17"}, {pg, "timescale/timescaledb:2.17.2-pg17", "17"}, {pg, "timescale/timescaledb-ha:pg16", "16"},
-		{pg, "timescale/timescaledb-ha:pg17.2-ts2.17", "17"}, {pg, "timescale/timescaledb:2.17.2", "18"}, {pg, "postgres:12", "16"}, {pg, "postgres:alpine", "18"},
+		{pg, "timescale/timescaledb-ha:pg17.2-ts2.17", "17"}, {pg, "timescale/timescaledb:2.17.2", "18"}, {pg, "postgres:12", "16"}, {pg, "postgres:alpine", "18"}, {pg, "postgres:17rc1", "17"}, {pg, "acme/postgres:16f3c2a", "18"},
 	} {
 		if got := compose.Series(c.image, c.t.Versions); got != c.want {
 			t.Errorf("%s: %s, want %s", c.image, got, c.want)

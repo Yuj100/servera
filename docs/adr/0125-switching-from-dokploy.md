@@ -22,6 +22,9 @@ there. Its key is not kept.
 3. **Nothing stops before the command runs.** The switch waits for it, up to an hour. Once its script runs as
    root and has the tools it needs, it asks whether it may read. Servera then stops the apps, and only then says
    yes. A command nobody runs, or whose `sudo` still asks for a password, costs no downtime.
+   What cannot work is refused while the site is up: a database that is too new for the one here
+   ([ADR 0123](0123-copying-data-from-dokploy.md)), an app on another server, and an app with the Swarm mode
+   Global, of which Dokploy says that it stopped and leaves it running.
 4. **Applications are stopped through Dokploy's API** (`application.stop`), so that Dokploy shows them as
    stopped. The script sees to it that they did, and gives up after two minutes. What was already stopped there is
    neither stopped nor started, and the script refuses if it runs all the same.

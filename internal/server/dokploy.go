@@ -332,7 +332,8 @@ type dkService struct {
 	ExternalPort dkNumber `json:"externalPort"`
 	ReplicaSets  bool     `json:"replicaSets"`
 
-	swarm bool // one of its Swarm settings is set
+	swarm  bool // one of its Swarm settings is set
+	global bool // it runs on every server of the Swarm
 }
 
 func (d *dkService) UnmarshalJSON(b []byte) error {
@@ -349,6 +350,8 @@ func (d *dkService) UnmarshalJSON(b []byte) error {
 			d.swarm = true
 		}
 	}
+	var mode struct{ Global *struct{} }
+	d.global = json.Unmarshal(all["modeSwarm"], &mode) == nil && mode.Global != nil
 	return nil
 }
 
@@ -595,6 +598,7 @@ func (p *dkPlanner) begin(id, kind string, d dkService, envName string, env map[
 	if d.swarm {
 		sp.warn("Its Swarm settings stay on Dokploy")
 	}
+	sp.global = d.global
 	for _, m := range d.Mounts {
 		if m.Type == "file" {
 			sp.warn("The file " + m.MountPath + " was written in Dokploy: add it to the repository or the image")

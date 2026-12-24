@@ -650,7 +650,8 @@ var databaseImages = map[string]string{
 }
 
 var (
-	leadingVersion = regexp.MustCompile(`^v?(\d+)(?:\.(\d+))?`)
+	// Not the digits that a commit or an ID begins with.
+	leadingVersion = regexp.MustCompile(`^v?(\d+)(?:\.(\d+))?(?:[.\-+_]|beta|rc|$)`)
 	pgTag          = regexp.MustCompile(`(?:^|-)pg(\d+)`)
 )
 

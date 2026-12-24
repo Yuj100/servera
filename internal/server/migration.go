@@ -72,6 +72,7 @@ type MigrationService struct {
 	// calls what it runs: an app's name on Dokploy, with /service for one of a Compose file.
 	Volumes   []string `json:"volumes,omitempty"`
 	Container string   `json:"container,omitempty"`
+	Global    bool     `json:"global,omitempty" description:"It ran on every server of Dokploy's Swarm when it was imported."`
 }
 
 // MigrationCopy is the latest copy of a database's data or a volume's files, with what it verified.

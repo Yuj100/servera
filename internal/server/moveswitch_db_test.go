@@ -834,6 +834,35 @@ func TestCutoverEndIsKept(t *testing.T) {
 	}
 }
 
+// Dokploy says of an app on every server that it stopped, and leaves it running.
+func TestDokploySwitchOfAGlobalApp(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	if _, err := f.store.UpdateMigration(t.Context(), f.project.ID, func(m *Migration) error {
+		for i := range m.Environments[0].Services {
+			m.Environments[0].Services[i].Global = m.Environments[0].Services[i].SourceID == "app-1"
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := f.call(http.MethodGet, "/cutover", ""); code != http.StatusOK || !strings.Contains(body, `"global":["web"]`) {
+		t.Errorf("the plan: %d %s", code, body)
+	}
+	for _, status := range []string{"done", "idle"} {
+		f.there["app-1"] = `{"applicationStatus":"` + status + `","modeSwarm":{"Global":{}}}`
+		if code, body := f.call(http.MethodPost, "/cutover", `{"pause":true,"token":"key"}`); code != http.StatusUnprocessableEntity || !strings.Contains(body, "web has the Swarm mode Global") {
+			t.Errorf("%s: %d %s", status, code, body)
+		}
+	}
+	if co := f.now(t).Cutover; co != nil || len(f.did()) > 0 {
+		t.Errorf("%+v, Dokploy was told %v", co, f.did())
+	}
+	// It was changed there since.
+	f.there["app-1"] = `{"applicationStatus":"done","modeSwarm":{"Replicated":{"Replicas":1}}}`
+	f.start(t, `{"pause":true,"token":"key"}`)
+}
+
 // A key may see the project and only some of its apps, which is no wrong key. It is found before anything moves.
 func TestDokploySwitchKeyForSomeApps(t *testing.T) {
 	t.Parallel()
@@ -848,6 +877,22 @@ func TestDokploySwitchKeyForSomeApps(t *testing.T) {
 	}
 	if co := f.now(t).Cutover; co.State != "switched" || len(f.did()) > 0 {
 		t.Errorf("%+v, Dokploy was told %v", co, f.did())
+	}
+}
+
+// The script refuses a source that the database here cannot load, before it asks whether it may read.
+func TestDokploySwitchKnowsTheVersions(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t)
+	f.exec(t, `UPDATE deployments SET image='postgres:16-alpine' WHERE service_id=$1`, f.service.ID)
+	const has = "PostgreSQL 16 17\n"
+	if _, script := f.send(f.command(t), http.MethodGet, "/script", ""); !strings.Contains(script, " 'It'\\''s db' shop-db-a1b2c3 '' postgres "+has) || strings.Contains(script, "\nfits ") {
+		t.Errorf("a copy:\n%s", script[len(script)-600:])
+	}
+	f.start(t, `{"pause":true,"token":"key"}`)
+	_, script := f.script(t, f.command(t))
+	if at := strings.Index(script, "\nfits 'It'\\''s db' shop-db-a1b2c3 '' "+has); at < 0 || at > strings.Index(script, "\nswitching ") {
+		t.Errorf("a switch:\n%s", script[len(script)-900:])
 	}
 }
 

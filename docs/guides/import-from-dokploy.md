@@ -69,6 +69,11 @@ The site is down from step 2 until its domain points here: as long as the copy t
 Turn **Pause the apps on Dokploy** off to go without downtime; what is written there meanwhile is then left behind.
 It starts off when a domain has to be changed by hand, as the site would be down until you did.
 
+- **What cannot work is refused before anything stops**, by the dialog or by the command:
+  - *A database that is newer than the one here.* Press **Cancel**, give it a newer version here
+    ([PostgreSQL](databases.md#rebuilds-another-image-major-or-sorting), [Redis](databases.md#redis-valkey-or-redis-itself), [MySQL and MariaDB](databases.md#mysql-and-mariadb-versions)), and switch again.
+  - *An app with the Swarm mode Global*, which Dokploy cannot stop. Set it to Replicated there and deploy it, or
+    switch without pausing the apps.
 - **If anything fails**, or you press **Cancel** or stop the command, DNS is put back and the apps start again on
   Dokploy, with as many replicas as they had. If Servera cannot start them, as with a key that may not deploy or a
   Dokploy that does not answer, or if it went away itself, the command starts them. Dokploy may show such an app
@@ -117,6 +122,8 @@ it.
 
 These need your eye:
 
+- **Versions**: a database cannot come into one that is too old for it, such as Redis 8.12 into 8.2 or PostgreSQL 17
+  into 16. Only that one fails then; give it a newer version here and press **Try Again…**.
 - **PostgreSQL**: the database that the service is set up with comes over, with its roles. Others on the same
   server are named in the log.
 - **MySQL, MariaDB, MongoDB**: all databases come over, with their accounts, passwords and rights. The

@@ -5922,6 +5922,8 @@ export interface components {
             databases: string[];
             domains: components["schemas"]["CutoverPlanDomain"][];
             environment: string;
+            /** @description The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there. */
+            global?: string[];
             hasToken: boolean;
             /** @enum {string} */
             source: "railway" | "dokploy";
@@ -7420,6 +7422,8 @@ export interface components {
             container?: string;
             /** @enum {string} */
             engine?: "postgres" | "mysql" | "mongo" | "redis";
+            /** @description It ran on every server of Dokploy's Swarm when it was imported. */
+            global?: boolean;
             /** @enum {string} */
             kind: "app" | "database";
             name: string;

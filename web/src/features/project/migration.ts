@@ -278,10 +278,14 @@ export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number 
     // As long as the copy takes, and a minute for the records and their certificates.
     const minutes = (data ? (copyTook ?? MINUTE) : 0) + (byServera.length > 0 ? MINUTE : 0)
     const down = byHand.length > 0 ? 'Down until you have changed the records below' : unknown ? 'Down for as long as the copy takes' : `Down for ${about(minutes)}`
+    const global = plan.global ?? []
     const note = pause
-      ? byHand.length > 0 || !data
-        ? down
-        : `${down}, so that nothing written there is lost`
+      ? global.length > 0
+        ? // It may be changed by now, which only the server can see.
+          `${names(global)} ran in the Swarm mode Global, which ${from} cannot stop. Set ${global.length > 1 ? 'them' : 'it'} to Replicated there first`
+        : byHand.length > 0 || !data
+          ? down
+          : `${down}, so that nothing written there is lost`
       : data
         ? 'No downtime, but what is written there meanwhile is left behind'
         : 'No downtime'

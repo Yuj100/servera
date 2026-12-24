@@ -20,8 +20,9 @@ How to write an entry:
 - **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
   command for its server. It stops the apps there and sends the databases and the files of the volumes here
   over HTTPS; Servera then points the domains here, and **Move Back…** undoes it. If it fails, the apps start
-  again there as they were, by the command itself where Servera cannot reach Dokploy. What you did not import
-  is named, as it goes on running there ([guide](docs/guides/import-from-dokploy.md#switch)).
+  again there as they were, by the command itself where Servera cannot reach Dokploy. A database that is too new
+  for the one here is refused before anything stops. What you did not import is named, as it goes on running
+  there ([guide](docs/guides/import-from-dokploy.md#switch)).
 - **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
   SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
   providers you choose. It asks for a generated password from the first minute.

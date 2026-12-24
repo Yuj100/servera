@@ -257,6 +257,7 @@ type ImportServicePlan struct {
 	shown *ImportServicePlan
 	// container is what the source calls what it runs, where its data is copied from there (MigrationService).
 	container string
+	global    bool // it runs on every server there
 }
 
 type railwayProject struct {
@@ -1242,7 +1243,7 @@ func (m *Migration) record(plan *ImportPlan, res *ImportResult, uid uuid.UUID) {
 			if !ok {
 				continue
 			}
-			ms := MigrationService{SourceID: sp.SourceID, RailwayID: sp.RailwayID, ServiceID: sv.ID, Name: sv.Name, Kind: sp.Kind}
+			ms := MigrationService{SourceID: sp.SourceID, RailwayID: sp.RailwayID, ServiceID: sv.ID, Name: sv.Name, Kind: sp.Kind, Global: sp.global}
 			if sp.DataCopy {
 				ms.Engine = engineOf(sp.Template)
 			}

@@ -20,6 +20,7 @@ export const CHOICES = [
 
 /** Moving from Dokploy calls an address somebody typed: only the installation's administrator does. */
 export const mayChoose = (key: Choice, admin: boolean) => admin || key !== 'dokploy'
+export const ADMIN_ONLY = 'Only an administrator of this Servera can move a project from Dokploy'
 
 export type Choice = (typeof CHOICES)[number]['key']
 

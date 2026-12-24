@@ -86,6 +86,16 @@ describe('what is typed', () => {
     expect(startView('https://example.com', world())).toMatchObject({ items: [], note: { text: expect.stringMatching(/^This is not a link/) as string } })
     expect(startView('https://github.com/acme/shop', world()).note).toBeUndefined()
   })
+  it('says who may move from Dokploy to whoever may not', () => {
+    const member = world({ admin: false })
+    for (const typed of ['dokploy', 'move from dokploy']) {
+      expect(startView(typed, member)).toMatchObject({ items: [], note: { text: expect.stringMatching(/^Only an administrator/) as string } })
+      expect(rows(startView(typed, world()))[0]).toBe('Move from Dokploy')
+      expect(startView(typed, world()).note).toBeUndefined()
+    }
+    expect(rows(startView('migrate', member))).toContain('Move from Railway')
+    expect(startView('migrate', member).note).toBeUndefined()
+  })
   it('waits for the repositories only when they could answer it better', () => {
     const w = world({ repos: { pending: true }, all: { ...catalogue, repos: [] } })
     expect(startView('shop', w)).toMatchObject({ waiting: true, items: [] })

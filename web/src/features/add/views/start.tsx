@@ -2,7 +2,7 @@ import { Bot, Check } from 'lucide-react'
 import { LanguageMark } from '@/components/LanguageMark'
 import { repoLabel, repoProvider } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
-import { CHOICES, choiceName, mayChoose, type Choice } from '../choices'
+import { ADMIN_ONLY, CHOICES, choiceName, mayChoose, type Choice } from '../choices'
 import { find, inShort, isCertain, versionOf, type Found } from '../find'
 import { ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
 import { readSchedule, type Schedule } from '../schedule'
@@ -17,7 +17,10 @@ export function startView(text: string, w: World): View {
   if (/^\s*https?:\/\/\S*\s*$/i.test(text) && !understand(text).length) return { ask, items: [], note: { text: 'This is not a link to a repository, an image or a Compose file' } }
   const found = w.ready ? find(text, w.all, w.home) : []
   if (!w.ready || (w.repos.pending && w.patient && !isCertain(text, found[0]))) return { ask, items: [], waiting: true }
-  return { ask, items: found.slice(0, 30).flatMap((f) => foundItems(f, text, w)) }
+  const items = found.slice(0, 30).flatMap((f) => foundItems(f, text, w))
+  // An image or a prompt in its place would be no answer to what was asked for.
+  const refused = items.length === 0 && found.some((f) => f.is === 'choice' && !mayChoose(f.choice, w.admin))
+  return { ask, items, note: refused ? { text: ADMIN_ONLY } : undefined }
 }
 
 function choiceItem(key: Choice, w: World): Item {

@@ -211,6 +211,27 @@ func TestScanSQLMeta(t *testing.T) {
 	}
 }
 
+// Where a statement ends is where PostgreSQL ends it.
+func TestScanSQLTokens(t *testing.T) {
+	for sql, want := range map[string]int{
+		"select 1 as a$$ ; select 2 as b$$":        2, // a dollar inside a name
+		"select $a$ ; $a$, $$ ; $$":                1,
+		"select $$a$$$$ ; $$":                      1,
+		"select $é$ ' $é$ ; select ';'":            2,
+		"select 1 -- one\r; select 2":              2,
+		"select 1 -- one ; \n; select 2":           2,
+		`select e'\' ; ' ; select 'e\' ; select 3`: 3,
+		`select "a;b", U&"\0061;", 'it''s;'`:       1,
+	} {
+		if got, _, open := scanSQL(sql); len(got) != want || open >= 0 {
+			t.Errorf("%q: %q, open %d", sql, got, open)
+		}
+	}
+	if got := strings.Join(pgWords(`Select E'x' "A b", $$t$$ -- c`+"\n+ é1"), " "); got != `select "a b" , + é1` {
+		t.Error(got)
+	}
+}
+
 func TestReadOnlyRefused(t *testing.T) {
 	for sql, want := range map[string]string{
 		"select 1":                             "",
@@ -227,6 +248,10 @@ func TestReadOnlyRefused(t *testing.T) {
 		"(select 1) union (select 2)": "",
 		"explain analyze select 1":    "",
 		"show search_path; table t":   "",
+		"select/**/1":                 "",
+		"explain (analyze, format json) update t set a = 1":     "EXPLAIN UPDATE",
+		"explain verbose delete from t":                         "EXPLAIN DELETE",
+		"explain with x as (select 1) select * from \"update\"": "",
 	} {
 		if got := readOnlyRefused(splitSQL(sql)); got != want {
 			t.Errorf("%q: %q, want %q", sql, got, want)

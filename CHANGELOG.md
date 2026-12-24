@@ -15,6 +15,39 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+Update soon if people you do not fully trust are members of a project with a database. Reported by
+REPORTER. Thank you!
+
+- **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
+  without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its
+  own, `servera_reader`, which has the right to read data and statistics and no other. The database
+  itself holds it to that, whatever the query says. Servera makes the login with the first query, in
+  the databases you have too. Redis and Valkey run only the commands they mark as reading, and a few
+  that only tell something. Some queries therefore need Allow Writes now: your own functions, triggers
+  and events in MySQL and MariaDB, large objects in PostgreSQL, `EXPLAIN` of a statement that writes,
+  and `PUBLISH` in Redis. In PostgreSQL, constraints, triggers and grants are read from `pg_catalog`
+  instead of `information_schema`; a query that asks there is told where to look
+  ([guide](docs/guides/databases.md)).
+
+### Fixed
+
+- **A cron job's deployment says that it is live.** Its "Deployed" notification and webhook never came, and
+  the commit on GitHub, GitLab or Gitea stood at "Building".
+- **Which URL? takes web addresses only.** `ftp://…` was read as `https://ftp://…`. Headers pasted with the
+  line ends of Windows are coloured like any others.
+- **A PostgreSQL import brings the source's roles whatever its superuser is called.** From PostgreSQL 16
+  on, one role being a member of another stopped the import when the two databases' users had different
+  names.
+
+### Upgrade notes
+
+- Nothing to do. You will see a user `servera_reader` in your databases; if you remove it, the next
+  read-only query makes it again.
+
+## v0.1.0-rc.49 (2026-12-24)
+
 ### Added
 
 - **Cron jobs that call a URL.** + → Cron Job takes a URL: say when, and Servera sends the request,

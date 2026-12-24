@@ -1,6 +1,6 @@
 # Servera templates
 
-86 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+91 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
 dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
 
 - [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
@@ -12,11 +12,14 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Audiobookshelf](https://servera.build/templates/audiobookshelf/) (`audiobookshelf`, Media): A server for audiobooks and podcasts, with apps that keep your progress in sync.
 - [Baserow](https://servera.build/templates/baserow/) (`baserow`, Productivity): A no-code database and Airtable alternative, with an app builder and automations, on Postgres and Redis.
 - [BookStack](https://servera.build/templates/bookstack/) (`bookstack`, Content): Documentation organized as shelves, books and pages, on MariaDB.
+- [Cap](https://servera.build/templates/cap/) (`cap`, Security): A privacy-friendly CAPTCHA for your sites that checks visitors with a proof of work instead of pictures, with a dashboard for site keys, traffic and rules.
 - [changedetection.io](https://servera.build/templates/changedetection/) (`changedetection`, Monitoring): Watch web pages for changes and get notified by email, ntfy or a webhook, with a headless browser for pages that need JavaScript.
 - [Chatwoot](https://servera.build/templates/chatwoot/) (`chatwoot`, Communication): A shared inbox for website live chat, email and social messages, with a help center, on Postgres with pgvector and Redis; needs about 2 GB of memory, and files live in a bucket on the control plane's disk.
+- [code-server](https://servera.build/templates/code-server/) (`code-server`, Developer tools): VS Code in the browser, with a terminal and a home folder that stays, to write and run code from any machine.
 - [Crawl4AI](https://servera.build/templates/crawl4ai/) (`crawl4ai`, AI): A crawler that turns web pages into clean, LLM-ready Markdown and structured data, over an HTTP API and MCP.
 - [Dify](https://servera.build/templates/dify/) (`dify`, AI): Build LLM apps, agents, workflows and RAG pipelines on the models you choose, on Postgres with pgvector; files live in a bucket on the control plane's disk.
 - [Directus](https://servera.build/templates/directus/) (`directus`, Content): A headless CMS and data studio over Postgres, with a REST and GraphQL API.
+- [Docling Serve](https://servera.build/templates/docling-serve/) (`docling-serve`, AI): An API that turns PDF, Office and HTML files into Markdown or JSON for LLMs; pairs with Dify, Langflow and n8n over the private network. Needs about 3 GB of memory.
 - [Docmost](https://servera.build/templates/docmost/) (`docmost`, Productivity): Collaborative wiki and documentation, with spaces, pages and permissions, on Postgres and Redis.
 - [DocuSeal](https://servera.build/templates/docuseal/) (`docuseal`, Productivity): Create, fill and sign documents online, with a PDF form builder, signing links by email and an API, on Postgres.
 - [Excalidraw](https://servera.build/templates/excalidraw/) (`excalidraw`, Productivity): Virtual whiteboard for hand-drawn-like diagrams; drawings stay in your browser and live collaboration uses Excalidraw's room server.
@@ -33,6 +36,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Hasura](https://servera.build/templates/hasura/) (`hasura`, Developer tools): Instant GraphQL and REST APIs over your Postgres database, with fine-grained permissions, event triggers and a web console.
 - [Healthchecks](https://servera.build/templates/healthchecks/) (`healthchecks`, Monitoring): Cron job and background task monitoring that alerts you when a ping is late, on Postgres.
 - [HedgeDoc](https://servera.build/templates/hedgedoc/) (`hedgedoc`, Productivity): Collaborative Markdown notes, edited together in real time, on Postgres.
+- [Huginn](https://servera.build/templates/huginn/) (`huginn`, Automation): Agents that watch websites, feeds and APIs and act on what they find, like an IFTTT of your own, on Postgres.
 - [Immich](https://servera.build/templates/immich/) (`immich`, Media): Photo and video library with backup from your phone, albums, sharing, faces, places and smart search, on Postgres with pgvector and Redis; needs about 6 GB of memory.
 - [Infisical](https://servera.build/templates/infisical/) (`infisical`, Security): Secrets management for teams and their apps, with environments, versioning, rotation and machine identities, on Postgres and Redis.
 - [IT-Tools](https://servera.build/templates/it-tools/) (`it-tools`, Developer tools): Encoders, converters, generators and other tools for developers; they run in your browser, and nothing you type leaves it.
@@ -69,6 +73,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Paperless-ngx](https://servera.build/templates/paperless-ngx/) (`paperless-ngx`, Productivity): Scan, OCR, tag and search your paper documents, on Postgres and Redis.
 - [Penpot](https://servera.build/templates/penpot/) (`penpot`, Design): Open-source design and prototyping for teams, a Figma alternative, on Postgres and Valkey; needs about 3-4 GB of memory (a JVM backend and a Chromium exporter), and files live in a bucket on the control plane's disk.
 - [Phoenix](https://servera.build/templates/phoenix/) (`phoenix`, AI): Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.
+- [PhotoPrism](https://servera.build/templates/photoprism/) (`photoprism`, Media): A photo library with search, faces and places for the photos you upload from the browser or over WebDAV, on MariaDB; needs about 3 GB of memory.
 - [Plane](https://servera.build/templates/plane/) (`plane`, Productivity): Project management for teams, with work items, cycles, modules, pages and views, on Postgres, Redis and RabbitMQ; files live in a bucket on the control plane's disk.
 - [Planka](https://servera.build/templates/planka/) (`planka`, Productivity): Kanban boards for projects and teams, with real-time updates, attachments and notifications, on Postgres.
 - [Pocket ID](https://servera.build/templates/pocket-id/) (`pocket-id`, Security): Lightweight, passkey-only OpenID Connect provider for single sign-on, on Postgres.

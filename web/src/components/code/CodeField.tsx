@@ -19,13 +19,13 @@ export const CodeArea = forwardRef<HTMLTextAreaElement, Area & { /** The box: it
   const around = useRef<HTMLDivElement>(null)
   useFollowsEnd(around, value)
   const text = cn(
-    'font-mono leading-5! pointer-coarse:text-subtitle!',
+    'text-left font-mono leading-5! pointer-coarse:text-subtitle!',
     line ? 'whitespace-pre' : 'wrap-anywhere whitespace-pre-wrap',
     className,
   )
   return (
-    <div ref={around} className={cn(line ? '[scrollbar-width:none] overflow-x-auto overflow-y-hidden' : 'overflow-y-auto', 'overscroll-contain', box)}>
-      <div className={cn('relative min-h-full', line && 'w-max min-w-full')}>
+    <div ref={around} className={cn(line ? '[scrollbar-width:none] overflow-x-auto overflow-y-hidden' : 'overflow-y-auto', 'flex flex-col overscroll-contain', box)}>
+      <div className={cn('relative shrink-0 grow', line && 'w-max min-w-full')}>
         <div aria-hidden className={cn(text, 'text-fg')}>
           {value ? <Code lang={lang}>{value}</Code> : <span className="invisible font-sans">{placeholder}</span>}
           {'\u200b'}
@@ -41,9 +41,16 @@ export const CodeArea = forwardRef<HTMLTextAreaElement, Area & { /** The box: it
           value={value}
           placeholder={placeholder}
           onChange={(e) => {
-            // What is pasted into one line stays one.
+            // What is dropped into one line stays one.
             if (line && e.target.value.includes('\n')) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ')
             onChange?.(e)
+          }}
+          onPaste={(e) => {
+            // As typed text, which keeps the caret and undo.
+            const pasted = line ? e.clipboardData.getData('text/plain') : ''
+            if (!pasted.includes('\n')) return
+            e.preventDefault()
+            document.execCommand('insertText', false, pasted.trim().replace(/\s*\n\s*/g, ' '))
           }}
           {...rest}
           className={cn(text, 'absolute inset-0 block size-full resize-none overflow-hidden bg-transparent text-transparent caret-fg outline-none placeholder:font-sans placeholder:text-fg-subtle focus-visible:outline-none')}

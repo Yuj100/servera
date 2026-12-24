@@ -223,6 +223,7 @@ type Server struct {
 	restores restores
 	// "serviceID/envID" → time.Time: since when a Postgres' WAL archive is whole, where a part is missing
 	wholeSince sync.Map
+	readers    readerLogins // the logins of read-only queries (dbx_reader.go)
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }

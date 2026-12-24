@@ -111,7 +111,7 @@ const stringWith = (text: string): Token[] => filled(text).map((t) => (t.kind ? 
 const json = by(/("(?:[^"\\\n]|\\.)*"(?=\s*:))|("(?:[^"\\\n]|\\.)*"?)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b|([{}[\],:])/g, ['key', 'string', 'number', 'literal', 'punct'])
 
 const mongo = by(
-  /((?:"[^"\n]*"|'[^'\n]*'|(?<![\w$.])[\w$.]+)(?=\s*:))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|(?<=[:,[(]\s*)\/(?:[^/\\\n]|\\.)+\/\w*)|(-?\b\d+(?:\.\d+)?\b)|\b(true|false|null|undefined|[A-Z]\w*(?=\())|([{}[\](),:])/g,
+  /((?:"[^"\n]*"|'[^'\n]*'|(?<![\w$.])[\w$.]+)(?=\s*:))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|\/(?<=[:,[(]\s*\/)(?:[^/\\\n]|\\.)+\/\w*)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null|undefined|[A-Z]\w*(?=\())|([{}[\](),:])/g,
   ['key', 'string', 'number', 'literal', 'punct'],
 )
 
@@ -171,7 +171,7 @@ function value(text: string): Token[] {
 /** The lines of a .env file; a value in quotes may go on over several. */
 function env(text: string): Token[] {
   const out: Token[] = []
-  const line = /(^[^\S\n]*#.*$)|(^[^\S\n]*)(export[^\S\n]+)?([^\s=#:]+)([^\S\n]*(?:=|:(?=\s))[^\S\n]*)("(?:[^"\\]|\\[^])*"|'[^']*'|`[^`]*`|(?:(?![^\S\n]#).)*)/gm
+  const line = /(^[ \t]*#.*$)|(^[ \t]*)(export[^\S\n]+)?([^\s=#:]+)([^\S\n]*(?:=|:(?=\s))(?:[^\S\n]*(?!#|[^\S\n]))?)("(?:[^"\\]|\\[^])*"|'[^']*'|`[^`]*`|(?:(?![^\S\n]#).)*)/gm
   let last = 0
   for (const m of text.matchAll(line)) {
     if (m.index > last) out.push(...rest(text.slice(last, m.index)))
@@ -195,13 +195,18 @@ const rest = by(/([^\S\n]#.*)/g, ['comment'])
 
 // ---- a shell command -------------------------------------------------------------------------------
 
-const word = /(\s+)|(#.*)|('[^']*'?|"(?:[^"\\]|\\[^])*"?)|(\|\||&&|[|;&<>()]+)|(\$\{[^}]*\}?|\$\w+|\$\([^)]*\)?)|((?:[^\s'"|;&<>()$\\]|\\[^]|\$(?![\w{(]))+)/g
+/** Options that take the next word, of what stands before a command. */
+const TAKES: Record<string, RegExp> = { sudo: /^-[ughpCDRT]$/, env: /^-[uC]$/, exec: /^-a$/, time: /^-[fo]$/ }
+// A line that goes on with a \ is only space.
+const word = /((?:\s|\\\r?\n)+)|(#.*)|('[^']*'?|"(?:[^"\\]|\\[^])*"?)|(\|\||&&|[|;&<>()]+)|(\$\{[^}]*\}?|\$\w+|\$\([^)]*\)?)|((?:[^\s'"|;&<>()$\\]|\\[^]|\$(?![\w{(]))+)/g
 
 function shell(text: string): Token[] {
   const out: Token[] = []
   // Where a command begins: at the start, after an operator or a line's end, and after what stands before one.
   let begins = true
   let apart = true
+  let led = '' // sudo and the like, while the command after it has not come
+  let taken = false // the next word belongs to an option of that
   let last = 0
   for (const m of text.matchAll(word)) {
     if (m.index > last) out.push({ text: text.slice(last, m.index) })
@@ -209,34 +214,47 @@ function shell(text: string): Token[] {
     const [whole, space, note, quoted, operator, variable] = m
     if (space !== undefined) {
       out.push({ text: whole })
-      if (whole.includes('\n') && !/\\$/.test(text.slice(0, m.index))) begins = true
+      if (whole.replace(/\\\r?\n/g, '').includes('\n')) {
+        begins = true
+        led = ''
+        taken = false
+      }
       apart = true
       continue
     }
+    const free = apart && begins && !taken
+    let next: boolean = apart && taken // the command comes after it
+    if (apart) taken = false
     if (note !== undefined && apart) out.push({ text: whole, kind: 'comment' })
     else if (quoted !== undefined) out.push(...(whole.startsWith('"') ? stringWith(whole) : [{ text: whole, kind: 'string' as const }]))
     else if (operator !== undefined) {
       out.push({ text: whole, kind: 'punct' })
-      begins = !/[<>]$/.test(whole)
+      begins = !/[<>]&?$/.test(whole)
+      led = ''
+      taken = false
       apart = true
       continue
     } else if (variable !== undefined) out.push({ text: whole, kind: 'variable' })
-    else if (apart && begins && /^\w+=/.test(whole)) {
+    else if (free && /^\w+=/.test(whole)) {
       const at = whole.indexOf('=')
       out.push({ text: whole.slice(0, at), kind: 'literal' }, { text: '=', kind: 'punct' }, ...value(whole.slice(at + 1)))
       apart = false
       continue // the command comes after it
-    } else if (apart && begins) {
+    } else if (free && !whole.startsWith('-')) {
       out.push({ text: whole, kind: 'key' })
       begins = /^(?:sudo|exec|env|export|time|nohup|then|do|else|if|while)$/.test(whole)
+      led = begins ? whole : ''
       apart = false
       continue
     } else if (apart && /^--?[A-Za-z]/.test(whole)) {
       const at = whole.indexOf('=')
       out.push({ text: at < 0 ? whole : whole.slice(0, at), kind: 'literal' })
       if (at >= 0) out.push({ text: '=', kind: 'punct' }, ...value(whole.slice(at + 1)))
+      if (free && led) next = true
+      taken = next && !!TAKES[led]?.test(whole)
     } else out.push(...(apart ? value(whole) : [{ text: whole }]))
-    begins = false
+    // A word that goes on, as in a"b", changes nothing about what comes.
+    if (apart) begins = next
     apart = false
   }
   return [...out, { text: text.slice(last) }]
@@ -245,7 +263,7 @@ function shell(text: string): Token[] {
 // ---- the others ------------------------------------------------------------------------------------
 
 const header = (line: string): Token[] => {
-  const m = /^(\s*[^\s:]+)(\s*:)(.*)$/.exec(line)
+  const m = /^(\s*[^\s:]+)(\s*:)([^]*)$/.exec(line)
   return m ? [{ text: m[1], kind: 'key' }, { text: m[2], kind: 'punct' }, ...value(m[3])] : [{ text: line }]
 }
 const headers = eachLine(header)
@@ -253,11 +271,11 @@ const headerList = (text: string) =>
   text.split(/(?<=, )(?=[\w-]+: )/).flatMap((one): Token[] => (one.endsWith(', ') ? [...header(one.slice(0, -2)), { text: ', ', kind: 'punct' }] : header(one)))
 
 const sql = by(
-  /(--.*|\/\*[^]*?(?:\*\/|$))|('(?:[^']|'')*'?|"[^"]*"?|`[^`]*`?)|\b(\d+(?:\.\d+)?)\b|\b(true|false|null)\b|\b(select|from|where|and|or|not|in|is|as|on|join|left|right|inner|outer|full|cross|lateral|group|order|by|having|limit|offset|union|all|distinct|insert|into|values|update|set|delete|create|alter|drop|table|index|view|if|exists|primary|foreign|key|references|unique|default|returning|with|recursive|case|when|then|else|end|like|ilike|between|asc|desc|begin|commit|rollback|explain|analyze|vacuum|using|over|partition|for|do|nothing|conflict|show|grant|revoke|to|cascade|constraint|add|column|truncate|copy|interval)\b|([(),;=<>*+/%|]+)/gi,
+  /(--.*|\/\*[^]*?(?:\*\/|$))|('(?:[^']|'')*'?|"[^"]*"?|`[^`]*`?)|\b(\d+(?:\.\d+)?)\b|\b(true|false|null)\b|\b(select|from|where|and|or|not|in|is|as|on|join|left|right|inner|outer|full|cross|lateral|group|order|by|having|limit|offset|union|all|distinct|insert|into|values|update|set|delete|create|alter|drop|table|index|view|if|exists|primary|foreign|key|references|unique|default|returning|with|recursive|case|when|then|else|end|like|ilike|between|asc|desc|begin|commit|rollback|explain|analyze|vacuum|using|over|partition|for|do|nothing|conflict|show|grant|revoke|to|cascade|constraint|add|column|truncate|copy|interval)\b|((?:[(),;=<>*+%|!]|-(?!-)|\/(?!\*))+)/gi,
   ['comment', 'string', 'number', 'literal', 'key', 'punct'],
 )
 
-const xml = by(/(<!--[^]*?(?:-->|$))|(<[?!][^>]*>?)|(<\/?[\w:.-]+|\/?>)|((?<![\w:.-])[\w:.-]+(?==["']))|("[^"<>]*"|'[^'<>]*')/g, ['comment', 'comment', 'key', 'literal', 'string'])
+const xml = by(/(<!--[^]*?(?:-->|$))|(<[?!][^>]*>?)|(<\/?[\w:.-]+|\/?>)|((?<![\w:.-])[\w:.-]+(?==["']))|((?<==)(?:"[^"<>]*"|'[^'<>]*'))/g, ['comment', 'comment', 'key', 'literal', 'string'])
 
 const inline = by(/(`[^`]+`)|(https?:\/\/[^\s`)]+)/g, ['string', 'number'])
 const markdown = eachLine((line) => {
@@ -272,11 +290,26 @@ const output = (text: string): Token[] => (looksXML(text) ? xml(text) : eachLine
 
 // ---- YAML ------------------------------------------------------------------------------------------
 
-const yamlKey = /^((?:"[^"]*"|'[^']*'|[^\s#'"\-[\]{},][^:#]*?|-(?=\S)[^:#]*?))(\s*)(:)(?=\s|$)/
-const yamlValue = by(
-  /(\s#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?)|(\$\{[^}]*\}?)|([&*][\w.-]+|<<)|(?:^|(?<=[\s,[{]))(-?\d+(?:\.\d+)?(?=[\s,\]}]|$))|(?:^|(?<=[\s,[{]))(true|false|null|yes|no|on|off|~)(?=[\s,\]}]|$)|([[\]{},])/gi,
+const yamlKey = /^((?:"[^"]*"|'[^']*'|[^\s#'"\-[\]{},](?:[^:#]*[^\s:#])?|-(?=\S)(?:[^:#]*[^\s:#])?))(\s*)(:)(?=\s|$)/
+/** A value in quotes, or a list or map on one line: quotes, & and * mean something where one begins. */
+const yamlFlow = by(
+  /(\s#[^\n]*$)|(?:^|(?<=[\s,[{:]))("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?)|(\$\{[^}]*\}?)|(?:^|(?<=[\s,[{:]))([&*][\w.-]+)|(?:^|(?<=[\s,[{]))(-?\d+(?:\.\d+)?(?=[\s,\]}]|$))|(?:^|(?<=[\s,[{]))(true|false|null|yes|no|on|off|~)(?=[\s,\]}]|$)|([[\]{},])/gi,
   ['comment', stringWith, 'variable', 'literal', 'number', 'literal', 'punct'],
 )
+
+/** What stands after a key or a dash. Without quotes it is one value up to a comment, whatever is in it. */
+function yamlValue(text: string): Token[] {
+  // An &anchor, an *alias or a !tag before it.
+  const name = /^(?:\s*(?:[&*][^\s,[\]{}]+|!\S*)(?=\s|$))+/.exec(text)?.[0] ?? ''
+  text = text.slice(name.length)
+  const led: Token[] = [{ text: name, kind: 'literal' }]
+  if (/^\s*["'[{]/.test(text)) return [...led, ...yamlFlow(text)]
+  const note = text.search(/\s#/)
+  const plain = note < 0 ? text : text.slice(0, note)
+  const one = plain.trim()
+  const kind = /^-?\d+(?:\.\d+)?$/.test(one) ? 'number' : /^(?:true|false|null|yes|no|on|off|~)$/i.test(one) ? 'literal' : undefined
+  return [...led, ...(kind ? [{ text: plain, kind } as Token] : filled(plain)), { text: note < 0 ? '' : text.slice(note), kind: 'comment' }]
+}
 
 const yaml = eachLine((line) => {
   const indent = /^\s*/.exec(line)![0]

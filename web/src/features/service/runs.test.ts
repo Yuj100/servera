@@ -31,6 +31,7 @@ test('why one failed: its own words first', () => {
 
 test('what it printed', () => {
   expect(printed('…\nfour\nfive')).toEqual({ text: 'four\nfive', cut: true })
+  expect(printed('…end of it\n\nHTTP 200 in 0.1 s')).toEqual({ text: '…end of it\n\nHTTP 200 in 0.1 s', cut: true })
   expect(printed('one\ntwo')).toEqual({ text: 'one\ntwo', cut: false })
 })
 

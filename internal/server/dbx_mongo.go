@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/servera-build/servera/internal/catalog"
+	"github.com/servera-build/servera/internal/dbengine"
 )
 
 // MongoDB for the database browser (ADR 0026): every request is a mongosh script run in the
@@ -18,7 +19,11 @@ import (
 
 // mongoCmd runs mongosh as the container's root user on a database (SERVERA_DB) with a script
 // (SERVERA_CODE), both from the environment, so nothing is quoted for a shell.
-var mongoCmd = []string{"sh", "-c", `exec mongosh "mongodb://127.0.0.1:27017/$SERVERA_DB?authSource=admin" -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --quiet --norc --json=relaxed --eval "$SERVERA_CODE"`}
+var mongoCmd = mongoCmdAs("$MONGO_INITDB_ROOT_USERNAME", "$MONGO_INITDB_ROOT_PASSWORD")
+
+func mongoCmdAs(user, password string) []string {
+	return []string{"sh", "-c", `exec mongosh "mongodb://127.0.0.1:27017/$SERVERA_DB?authSource=admin" -u "` + user + `" -p "` + password + `" --quiet --norc --json=relaxed --eval "$SERVERA_CODE"`}
+}
 
 // mongoDBName is what MongoDB allows in a database name.
 var mongoDBName = regexp.MustCompile(`^[^/\\. "$*<>:|?]{1,63}$`)
@@ -40,7 +45,11 @@ func (s *Server) mongoRun(ctx context.Context, t *dbTarget, database, code strin
 	if !mongoDBName.MatchString(database) {
 		return false, validationError{fmt.Errorf("%q is not a database name", database)}
 	}
-	res, err := s.dbExec(ctx, t, mongoCmd, map[string]string{"SERVERA_DB": database, "SERVERA_CODE": code}, "", timeout+15*time.Second)
+	cmd, env := mongoCmd, map[string]string{"SERVERA_DB": database, "SERVERA_CODE": code}
+	if t.reader != "" {
+		cmd, env["SERVERA_READER"] = mongoCmdAs(dbengine.Reader, "$SERVERA_READER"), t.reader
+	}
+	res, err := s.dbExec(ctx, t, cmd, env, "", timeout+15*time.Second)
 	if err != nil {
 		return false, err
 	}
@@ -92,16 +101,16 @@ func splitCollection(v string) (string, string, error) {
 	return database, name, nil
 }
 
-// mongoWrites names a mongosh call that changes data or the server, for read-only requests. It
-// guards against mistakes, like Postgres's read-only transactions; it is not a boundary against
-// someone who may open a shell in the container (ADR 0026).
+// mongoWrites names a mongosh call that changes data or the server, so that a read-only request is
+// told so in plain words. What holds it to reading is the login it runs as (asReader).
 var mongoWrites = regexp.MustCompile(`(?i)\b(insert(One|Many)?|update(One|Many)?|replaceOne|delete(One|Many)?|remove|bulkWrite|findOneAnd\w+|findAndModify|drop\w*|create\w*|rename\w*|runCommand|adminCommand|eval|killOp|shutdownServer|fsync\w*|compact|reIndex|setProfilingLevel|grantRolesToUser|revokeRolesFromUser|load)\s*\(|\$(out|merge)\b`)
 
-func mongoReadOnlyRefused(code string) string {
+// mongoReadOnly is the query to run for a read-only request, or what in it is refused.
+func mongoReadOnly(code string) (query, refused string) {
 	if m := mongoWrites.FindString(stripJSStrings(code)); m != "" {
-		return strings.TrimRight(strings.TrimSpace(m), "( ")
+		return "", strings.TrimRight(strings.TrimSpace(m), "( ")
 	}
-	return mongoNotAQuery(code)
+	return mongoOnlyQuery(code)
 }
 
 // The words a read-only mongosh request may use: mongosh runs JavaScript with Node's require, in
@@ -126,12 +135,22 @@ func wordSet(s string) map[string]bool {
 	return m
 }
 
-// mongoNotAQuery names what in code is not part of a read-only query, or is "" for a query.
-func mongoNotAQuery(code string) string {
+// mongoOnlyQuery is the code of a read-only query, or names what in it is not part of one. mongosh
+// runs in the database's container, whoever it signs in as, so it has to read the code as it was read
+// here: comments come back as spaces (where one ends is JavaScript's own matter), and a string or a
+// regular expression that does not end is no query.
+func mongoOnlyQuery(code string) (query, refused string) {
 	if mongoShow.MatchString(code) {
-		return ""
+		return code, ""
 	}
 	b := []byte(code)
+	blank := func(from, to int) {
+		for i := from; i < to; i++ {
+			if b[i] != '\n' { // the lines keep their numbers, for what mongosh says of them
+				b[i] = ' '
+			}
+		}
+	}
 	prev := byte(0) // the last significant character
 	prevWord := ""  // the word before it, when prev ends a word
 	beforeDot := "" // the word before the last '.'
@@ -149,28 +168,46 @@ func mongoNotAQuery(code string) string {
 				}
 				j++
 			}
+			if j >= len(b) {
+				return "", string(c)
+			}
+			if w := code[i+1 : j]; prev != ':' && (w == "$out" || w == "$merge") { // after a colon it is a value
+				return "", w
+			}
 			i, prev, prevWord = j+1, '"', ""
 			continue
 		case c == '/' && i+1 < len(b) && b[i+1] == '/':
-			for i < len(b) && b[i] != '\n' {
-				i++
+			end := i
+			for end < len(b) && b[end] != '\n' {
+				end++
 			}
+			blank(i, end)
+			i = end
 			continue
 		case c == '/' && i+1 < len(b) && b[i+1] == '*':
 			end := strings.Index(code[i+2:], "*/")
 			if end < 0 {
-				return "/*"
+				return "", "/*"
 			}
+			blank(i, i+end+4)
 			i += end + 4
 			continue
 		case c == '/' && (prev == 0 || strings.IndexByte(":,([{;", prev) >= 0):
-			// A regular expression: its letters are not words.
-			j := i + 1
-			for j < len(b) && b[j] != '/' && b[j] != '\n' {
-				if b[j] == '\\' {
+			// A regular expression: its letters are not words. In brackets, a slash does not end it.
+			j, brackets := i+1, false
+			for j < len(b) && b[j] != '\n' && (b[j] != '/' || brackets) {
+				switch b[j] {
+				case '\\':
 					j++
+				case '[':
+					brackets = true
+				case ']':
+					brackets = false
 				}
 				j++
+			}
+			if j >= len(b) || b[j] == '\n' {
+				return "", "/"
 			}
 			for j++; j < len(b) && b[j] >= 'a' && b[j] <= 'z'; j++ {
 			}
@@ -196,14 +233,14 @@ func mongoNotAQuery(code string) string {
 			case prev == '.' && beforeDot == "db":
 				// a collection, or one of db's methods
 				if next == '(' && !mongoDBMethods[w] {
-					return w
+					return "", w
 				}
 			case prev == '.':
 				if !mongoReadMethods[w] {
-					return w
+					return "", w
 				}
 			case !mongoValues[w]:
-				return w
+				return "", w
 			}
 			i, prev, prevWord = j, 'a', w
 			continue
@@ -216,21 +253,21 @@ func mongoNotAQuery(code string) string {
 		case c == '.':
 			beforeDot = prevWord
 			if prev == 0 || strings.IndexByte("a)]\"", prev) < 0 {
-				return "."
+				return "", "."
 			}
 		case c == '[':
 			// An index after a value reaches any property: constructor, and from it Function.
 			if prev == 'a' || prev == ')' || prev == ']' || prev == '"' {
-				return "["
+				return "", "["
 			}
 		case strings.IndexByte("{}](),:;-+", c) >= 0:
 		default:
-			return string(c)
+			return "", string(c)
 		}
 		prev, prevWord = c, ""
 		i++
 	}
-	return ""
+	return string(b), ""
 }
 
 // stripJSStrings blanks string literals, so a word inside a value does not look like a call.
@@ -324,10 +361,12 @@ type mongoQuery struct {
 const mongoDocTooLarge = 256 << 10
 
 func (s *Server) mongoDocuments(ctx context.Context, t *dbTarget, q mongoQuery) (*MongoPage, error) {
-	for _, src := range []string{q.Filter, q.Sort} {
-		if kw := mongoReadOnlyRefused(src); kw != "" {
-			return nil, validationError{fmt.Errorf("%s cannot run in a filter", kw)}
+	for _, src := range []*string{&q.Filter, &q.Sort} {
+		query, refused := mongoReadOnly(*src)
+		if refused != "" {
+			return nil, validationError{fmt.Errorf("%s cannot run in a filter", refused)}
 		}
+		*src = query
 	}
 	if strings.TrimSpace(q.Filter) == "" {
 		q.Filter = "{}"
@@ -354,7 +393,10 @@ try { total = Number(c.countDocuments(filter, { maxTimeMS: 3000 })); exact = tru
 }
 ({ documents, total, exact })`, jsLit(q.Collection), q.Filter, q.Sort, q.Skip, q.Limit, mongoDocTooLarge)
 	page := &MongoPage{}
-	if _, err := s.mongoRun(ctx, t, q.Database, code, 25*time.Second, page); err != nil {
+	if err := s.asReader(ctx, t, func(t *dbTarget) error {
+		_, err := s.mongoRun(ctx, t, q.Database, code, 25*time.Second, page)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	if page.Documents == nil {
@@ -440,9 +482,11 @@ func (s *Server) mongoQuery(ctx context.Context, t *dbTarget, database, code str
 		return nil, validationError{errors.New("there is nothing to run")}
 	}
 	if !write {
-		if kw := mongoReadOnlyRefused(code); kw != "" {
-			return nil, validationError{fmt.Errorf("%s changes data or the server: turn on Allow Writes to run it", kw)}
+		query, refused := mongoReadOnly(code)
+		if refused != "" {
+			return nil, validationError{fmt.Errorf("%s changes data or the server: turn on Allow Writes to run it", refused)}
 		}
+		code = query
 	}
 	if database == "" {
 		database = "test"
@@ -457,8 +501,16 @@ if (__r && typeof __r.hasNext === "function") {
 }
 ` + mongoExact + `({ result: __r === undefined ? null : __exact(__r), more: __more })`
 	out := &MongoResult{}
-	if _, err := s.mongoRun(ctx, t, database, wrapped, 30*time.Second, out); err != nil {
-		return nil, err
+	run := func(t *dbTarget) error {
+		_, err := s.mongoRun(ctx, t, database, wrapped, 30*time.Second, out)
+		return err
+	}
+	if write {
+		if err := run(t); err != nil {
+			return nil, err
+		}
+	} else if err := s.asReader(ctx, t, run); err != nil {
+		return nil, readerRefused(err)
 	}
 	return out, nil
 }

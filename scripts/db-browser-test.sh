@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The database browser (ADR 0026) end to end against the local dev stack, on a fresh Postgres,
 # Valkey, MySQL, MariaDB and MongoDB:
+#   Read-only queries run as a login that can only read (ADR 0119), made again when it is gone.
 #   Postgres: a write is refused while read-only and runs with writes allowed; tables, a filtered
 #   and sorted page with NULL told apart from ''; staged changes applied in one transaction, and a
 #   batch with a stale row or value refused whole; health findings; extensions installed and removed.
@@ -71,6 +72,16 @@ insert into customers (name, email, plan) select 'Customer ' || g, case when g %
 ok "writes run once allowed"
 expect "the last statement's result" "$(api POST "$PGB/query?$E" "$(q 'select 1; select count(*) as n, $$a;b$$ as s from customers')" | json '(d["columns"], d["rows"])')" "(['n', 's'], [['40', 'a;b']])"
 
+refused() { expect "$1 needs Allow Writes" "$(status POST "$2/query?$E" "$3")" "422"; grep -q "turn on Allow Writes" "$WORK/body" || fail "message: $(cat "$WORK/body")"; }
+expect "it runs as a login of its own" "$(api POST "$PGB/query?$E" "$(q 'select current_user')" | json 'd["rows"][0][0]')" "servera_reader"
+refused "a function that reads a file" "$PGB" "$(q "select pg_read_file('PG_VERSION')")"
+refused "a function that changes the server" "$PGB" "$(q 'select pg_reload_conf()')"
+expect "the catalogue and statistics are read" "$(api POST "$PGB/query?$E" "$(q 'select count(*) > 0 from pg_stat_activity join pg_settings on true join information_schema.tables on true')" | json 'd["rows"][0][0]')" "t"
+refused "a list that only an owner sees whole" "$PGB" "$(q 'select * from information_schema.table_constraints')"
+refused "the plan of a statement that writes" "$PGB" "$(q 'explain delete from customers')"
+api POST "$PGB/query?$E" "$(q 'drop owned by servera_reader; drop role servera_reader' w)" >/dev/null
+expect "the login is made again when it is gone" "$(api POST "$PGB/query?$E" "$(q 'select count(*) from customers')" | json 'd["rows"][0][0]')" "40"
+
 step "Postgres: browse"
 expect "the table is listed" "$(api GET "$PGB/tables?$E" | json '[(t["schema"], t["name"], t["hasPk"]) for t in d]')" "[('public', 'customers', True)]"
 FILTER=$(python3 -c "import json,urllib.parse; print(urllib.parse.quote(json.dumps([{'c':'plan','op':'eq','v':'pro'}])))")
@@ -110,6 +121,8 @@ api POST "$RDB/key?$E" "{\"op\":\"delete\",\"key\":\"$(hex user:1)\"}" >/dev/nul
 expect "a deleted key is gone" "$(status GET "$RDB/key?$E&key=$(hex user:1)")" "404"
 expect "a read command runs" "$(api POST "$RDB/query?$E" "$(q 'HGET session:9 ip')" | json 'd["reply"]')" "10.0.0.1"
 expect "a writing command is refused while read-only" "$(status POST "$RDB/query?$E" "$(q 'FLUSHALL')")" "422"
+refused "a command that is not marked as reading" "$RDB" "$(q 'PUBLISH news x')"
+expect "one that only tells something runs" "$(api POST "$RDB/query?$E" "$(q 'PING')" | json 'd["reply"]')" "PONG"
 expect "health reads INFO" "$(api GET "$RDB/health?$E" | json '("memory" in d["info"], type(d["findings"]).__name__)')" "(True, 'list')"
 
 for svc in $MY $MA; do
@@ -124,6 +137,13 @@ create table notes (body text)" w)" >/dev/null
   ok "writes run once allowed"
   expect "rows changed are counted" "$(api POST "$B/query?$E" "$(q "update customers set plan = 'pro' where id = 4" w)" | json 'd["status"]')" "1 row affected"
   expect "the last statement's result" "$(api POST "$B/query?$E" "$(q "select 1; select count(*) as n, 'a;b' as s from customers")" | json '(d["columns"], d["rows"])')" "(['n', 's'], [['4', 'a;b']])"
+
+  expect "it runs as a login of its own" "$(api POST "$B/query?$E" "$(q "select substring_index(current_user(), '@', 1)")" | json 'd["rows"][0][0]')" "servera_reader"
+  refused "writing a file" "$B" "$(q "select * from customers into outfile '/tmp/customers'")"
+  refused "reading a file" "$B" "$(q "select load_file('/etc/hostname')")"
+  expect "the catalogue and the server's state are read" "$(api POST "$B/query?$E" "$(q 'show full processlist')" | json 'len(d["rows"]) > 0')" "True"
+  api POST "$B/query?$E" "$(q "drop user 'servera_reader'@'127.0.0.1', 'servera_reader'@'localhost'" w)" >/dev/null
+  expect "the login is made again when it is gone" "$(api POST "$B/query?$E" "$(q 'select count(*) from customers')" | json 'd["rows"][0][0]')" "4"
 
   step "$name: browse"
   expect "tables, with their keys" "$(api GET "$B/tables?$E" | json '[(t["schema"], t["name"], t["hasPk"]) for t in d]')" "[('app', 'customers', True), ('app', 'notes', False)]"
@@ -156,6 +176,9 @@ api POST "$MOB/query?$E" "$(mq 'db.orders.insertMany([{ n: 1, status: "paid", to
 api POST "$MOB/query?$E" "$(mq 'db.users.insertOne({ name: "Ada" })' w app)" >/dev/null
 ok "writes run once allowed"
 expect "a cursor is read" "$(api POST "$MOB/query?$E" "$(mq 'db.orders.find({}, { _id: 0, n: 1 }).sort({ n: -1 })')" | json '(d["result"], d["more"])')" "([{'n': 3}, {'n': 2}, {'n': 1}], False)"
+refused "a stage that writes" "$MOB" "$(mq 'db.orders.aggregate([{ "$out": "copy" }])')"
+api POST "$MOB/query?$E" "$(mq 'db.getSiblingDB("admin").dropUser("servera_reader")' w)" >/dev/null
+expect "the login is made again when it is gone" "$(api POST "$MOB/query?$E" "$(mq 'db.orders.countDocuments()')" | json 'd["result"]')" "3"
 expect "an expression that is not one says so" "$(status POST "$MOB/query?$E" "$(mq 'db.orders.find(')")" "422"
 
 step "MongoDB: browse and edit"

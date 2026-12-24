@@ -142,7 +142,7 @@ func (r *Runtime) shipBinlog(ctx context.Context, backupDir string, req protocol
 	return bf, nil
 }
 
-// searchBinlogs reads the copied files for when tables went (ADR 0125). The database is not asked.
+// searchBinlogs reads the copied files for when tables went (ADR 0126). The database is not asked.
 func searchBinlogs(ctx context.Context, backupDir string, req protocol.BinlogSearchRequest) (*protocol.BinlogSearchResult, error) {
 	tables := make([]binlog.Table, len(req.Tables))
 	for i, t := range req.Tables {

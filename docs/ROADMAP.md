@@ -268,7 +268,7 @@ in `servera-build/ios`.
 - ✅ Tables that SQL dropped or emptied are noticed, open again in a copy from right before, and go back
   into the live database, for Postgres ([ADR 0107](adr/0107-undo-for-dropped-tables.md),
   `scripts/undo-tables-test.sh`) and MySQL and MariaDB
-  ([ADR 0125](adr/0125-undo-for-lost-tables-on-mysql.md), `TestUndoOnMySQL`), [guide](guides/lost-tables.md);
+  ([ADR 0126](adr/0126-undo-for-lost-tables-on-mysql.md), `TestUndoOnMySQL`), [guide](guides/lost-tables.md);
   ○ with its buttons in the apps, beyond the row in the list
 - ✅ Ask first: what would lose data or open it to strangers waits for a person's yes when an agent or a
   script asks for it ([ADR 0108](adr/0108-ask-first.md), [guide](guides/ask-first.md),

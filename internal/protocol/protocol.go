@@ -1666,14 +1666,14 @@ type BinlogReplayRequest struct {
 	Files     []BinlogRef    `json:"files"`    // from the dump's file on, in order
 	StartPos  int64          `json:"startPos"` // in the first file
 	Target    int64          `json:"target"`   // Unix seconds
-	// StopFile and StopPos are where to stop exactly, when that is known (ADR 0125): the last file and
+	// StopFile and StopPos are where to stop exactly, when that is known (ADR 0126): the last file and
 	// the start of the first transaction that is not replayed. An agent that does not know them stops at
 	// Target, which is before.
 	StopFile string `json:"stopFile,omitempty"`
 	StopPos  int64  `json:"stopPos,omitempty"`
 }
 
-// BinlogSearchRequest asks the copied binary log when tables went (ADR 0125).
+// BinlogSearchRequest asks the copied binary log when tables went (ADR 0126).
 type BinlogSearchRequest struct {
 	Files    []BinlogRef   `json:"files"`    // in order
 	StartPos int64         `json:"startPos"` // in the first file

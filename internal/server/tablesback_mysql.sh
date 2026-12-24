@@ -1,4 +1,4 @@
-# Copies lost tables from the copy into the live MySQL or MariaDB database (ADR 0125). Runs once, in a
+# Copies lost tables from the copy into the live MySQL or MariaDB database (ADR 0126). Runs once, in a
 # container of the database's own image beside both. The tables are made and counted in a schema of their
 # own, $SIDE, and take their place with one RENAME. Longer values come packed (gzip, base64) and in
 # pieces: NAME_0, …

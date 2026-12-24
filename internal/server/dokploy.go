@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -71,40 +72,63 @@ func newDokployClient(address, key string) (*dokployClient, error) {
 // get reads one procedure of the API. An error says how Dokploy answered, never what: the answer can
 // hold secrets, and with an address someone typed it can be anything.
 func (c *dokployClient) get(ctx context.Context, procedure string, query url.Values, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/"+procedure+"?"+query.Encode(), nil)
+	raw, err := c.call(ctx, c.http, http.MethodGet, procedure, "?"+query.Encode(), nil)
 	if err != nil {
 		return err
-	}
-	req.Header.Set("X-Api-Key", c.key)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "servera-importer")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		if ue := (*url.Error)(nil); errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return validationError{errors.New("Dokploy does not accept this API key")}
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		return validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
-	case resp.StatusCode != http.StatusOK:
-		return validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, dokployAnswer+1))
-	if err != nil {
-		return validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
-	}
-	if len(raw) > dokployAnswer {
-		return validationError{fmt.Errorf("Dokploy's answer to %s is larger than %d MiB", procedure, dokployAnswer>>20)}
 	}
 	if hasZeroByte(raw) || json.Unmarshal(raw, into) != nil {
 		return validationError{errors.New("this address does not answer like Dokploy's API")}
 	}
 	return nil
+}
+
+// post has Dokploy do something. It waits longer than a read: Dokploy answers once Docker has done it.
+func (c *dokployClient) post(ctx context.Context, procedure string, in any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	patient := *c.http
+	patient.Timeout = 3 * time.Minute
+	_, err = c.call(ctx, &patient, http.MethodPost, procedure, "", body)
+	return err
+}
+
+func (c *dokployClient) call(ctx context.Context, client *http.Client, method, procedure, query string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/"+procedure+query, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Api-Key", c.key)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "servera-importer")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, validationError{errors.New("Dokploy does not accept this API key")}
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		return nil, validationError{errors.New("Dokploy's address leads to another one: enter the one your browser ends up at")}
+	case resp.StatusCode != http.StatusOK:
+		return nil, validationError{fmt.Errorf("Dokploy answered %s with %d %s", procedure, resp.StatusCode, http.StatusText(resp.StatusCode))}
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, dokployAnswer+1))
+	if err != nil {
+		return nil, validationError{fmt.Errorf("Dokploy did not answer: %w", err)}
+	}
+	if len(raw) > dokployAnswer {
+		return nil, validationError{fmt.Errorf("Dokploy's answer to %s is larger than %d MiB", procedure, dokployAnswer>>20)}
+	}
+	return raw, nil
 }
 
 // ---- its shapes (only what is read) ----------------------------------------------------------

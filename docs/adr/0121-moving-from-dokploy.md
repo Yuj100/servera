@@ -70,8 +70,8 @@ ADR of its own.
    Dokploy's servers belong to no project and are not looked at.
 10. **What came over is checked as if typed.** Names, domains, images and settings go through the checks
     of the routes that add them by hand, and Compose files through the Compose import's.
-11. **Until the other parts are in**, a Dokploy move shows the import, the check of the services and
-    Finish. Copying and switching refuse it. Each of them gets an ADR of its own.
+11. **Copying the data and the switch** have ADRs of their own: [0123](0123-copying-data-from-dokploy.md)
+    and [0125](0125-switching-from-dokploy.md).
 
 ## Alternatives considered
 

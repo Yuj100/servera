@@ -175,7 +175,7 @@ function ImportPage({ from }: { from: Source }) {
       >
         {dokploy && <AddressField value={login.url} onChange={(url) => change({ url })} plain={plain} error={plain ? undefined : ofAddress} autoFocus={!coarse} />}
         <TokenField
-          {...(dokploy && { label: 'API key', create: '', wants: 'Paste the key' })}
+          {...from.field}
           value={login.token}
           onChange={(token) => change({ token })}
           error={failure && !ofAddress ? failure : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}

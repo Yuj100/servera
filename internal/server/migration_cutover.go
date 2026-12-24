@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,11 +25,14 @@ var certificateWait = 10 * time.Minute
 // CutoverPlan is what a cutover would do, for the confirmation.
 type CutoverPlan struct {
 	Environment string `json:"environment"`
-	// HasToken: the Railway token is kept; without it the request must carry one.
+	Source      string `json:"source" enum:"railway,dokploy"`
+	// HasToken: the Railway token is kept; without it the request must carry one, as always for Dokploy.
 	HasToken  bool                `json:"hasToken"`
-	Apps      []string            `json:"apps" nullable:"false"`      // Railway apps the pause stops
-	Databases []string            `json:"databases" nullable:"false"` // copied once more
+	Apps      []string            `json:"apps" nullable:"false"`      // the apps the pause stops
+	Databases []string            `json:"databases" nullable:"false"` // copied once more; from Dokploy, volumes too
 	Domains   []CutoverPlanDomain `json:"domains" nullable:"false"`
+	// Copied: each of Databases was copied before, so the last copy can be left out.
+	Copied bool `json:"copied"`
 	// Blocker says why it cannot start (already switched, a copy running).
 	Blocker string `json:"blocker,omitempty"`
 }
@@ -51,18 +55,21 @@ type CutoverPlanDomain struct {
 }
 
 func (s *Server) cutoverPlan(ctx context.Context, m *Migration, env *MigrationEnv) (*CutoverPlan, error) {
-	p := &CutoverPlan{Environment: env.Name, HasToken: m.HasToken, Apps: []string{}, Databases: []string{}, Domains: []CutoverPlanDomain{}}
+	p := &CutoverPlan{Environment: env.Name, Source: m.Source, HasToken: m.HasToken, Copied: env.allCopied(m.Source), Apps: []string{}, Databases: []string{}, Domains: []CutoverPlanDomain{}}
 	names := map[uuid.UUID]string{}
 	for _, ms := range env.Services {
 		names[ms.ServiceID] = ms.Name
 		if ms.Kind == "app" {
 			p.Apps = append(p.Apps, ms.Name)
 		}
-		if ms.Engine != "" {
-			p.Databases = append(p.Databases, ms.Name)
-		}
+	}
+	for _, c := range env.copied(m.Source) {
+		p.Databases = append(p.Databases, strings.TrimSpace(names[c.ServiceID]+" "+c.Path))
 	}
 	switch {
+	// One from before the data could be copied (ADR 0123): nothing says what it left there.
+	case m.Source == sourceDokploy && slices.ContainsFunc(env.Services, func(ms MigrationService) bool { return ms.Container == "" }):
+		p.Blocker = "This project was imported by an earlier version of Servera, which does not know where its data is on Dokploy. Import it again to switch."
 	case env.switching() && env.Cutover.State == "switched":
 		p.Blocker = "This environment already moved. Move Back first to switch again."
 	case env.switching():
@@ -127,7 +134,10 @@ type cutoverRequest struct {
 	// Hashes are the Cloudflare plans the person reviewed, by domain ID: the cutover refuses if the
 	// records changed since.
 	Hashes map[string]string `json:"hashes,omitempty"`
-	// Token is the Railway token, when the move no longer keeps one.
+	// SkipCopy leaves the last copy out; only what was copied before can be left out.
+	SkipCopy bool `json:"skipCopy,omitempty"`
+	// Token is the Railway token, when the move no longer keeps one, or the API key of Dokploy, which is
+	// used for this switch and not kept.
 	Token string `json:"token,omitempty"`
 }
 
@@ -147,13 +157,31 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 	if plan.Blocker != "" {
 		return nil, conflictError{errors.New(plan.Blocker)}
 	}
+	if in.SkipCopy && !plan.Copied {
+		return nil, validationError{errors.New("not all of the data is here yet: switch with a copy")}
+	}
+	copies := len(plan.Databases) > 0 && !in.SkipCopy
 	token := in.Token
 	if token == "" {
 		if token, err = s.store.MigrationToken(ctx, m); err != nil {
 			return nil, err
 		}
 	}
-	if token == "" && (in.Pause || len(plan.Databases) > 0) {
+	if m.Source == sourceDokploy {
+		// Known before anybody runs the command: a wrong key would stop the switch halfway.
+		if in.Pause && len(plan.Apps) > 0 || env.Cutover != nil && len(env.Cutover.Stopped) > 0 {
+			d, err := newDokployClient(m.SourceURL, token)
+			if token == "" {
+				err = errDokployKey
+			}
+			if err == nil {
+				err = d.checkKey(ctx, m.SourceProjectID)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	} else if token == "" && (in.Pause || copies) {
 		return nil, validationError{errors.New("the Railway token is needed to pause the apps and copy the data: paste it again")}
 	}
 	co, err := newCutover(plan, env.Cutover, in)
@@ -170,6 +198,13 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 	})
 	if err != nil {
 		return nil, err
+	}
+	if s.sends.drop(envID); hasStep(co, "command") {
+		var halt []string
+		if co.Pause {
+			halt = haltLines(env)
+		}
+		s.sends.begin(envID, halt)
 	}
 	go s.runCutover(uid, m, envID, token)
 	return m, nil
@@ -211,10 +246,14 @@ func newCutover(plan *CutoverPlan, earlier *Cutover, in cutoverRequest) (*Cutove
 	step := func(id, title string) {
 		co.Steps = append(co.Steps, CutoverStep{ID: id, Title: title, State: "pending"})
 	}
-	if co.Pause {
-		step("pause", "Pause the apps on Railway")
+	copies := len(plan.Databases) > 0 && !in.SkipCopy
+	if copies && plan.Source == sourceDokploy {
+		step("command", "Run the command on Dokploy’s server")
 	}
-	if len(plan.Databases) > 0 {
+	if co.Pause {
+		step("pause", "Pause the apps on "+sourceNames[plan.Source])
+	}
+	if copies {
 		step("copy", "Copy the data a last time")
 	}
 	if cloudflare {
@@ -234,6 +273,32 @@ type cutoverJob struct {
 	envID     uuid.UUID
 	uid       uuid.UUID
 	c         *railwayClient
+	// d and from are set for a move from Dokploy, d only with its key.
+	d    *dokployClient
+	from string
+}
+
+var errDokployKey = validationError{errors.New("the API key of Dokploy is needed to stop and start its apps: paste it")}
+
+func (s *Server) newCutoverJob(uid uuid.UUID, m *Migration, envID uuid.UUID, token string) *cutoverJob {
+	j := &cutoverJob{s: s, projectID: m.ProjectID, envID: envID, uid: uid, from: sourceNames[m.Source]}
+	if m.Source != sourceDokploy {
+		j.c = newRailwayClient(token)
+	} else if token != "" {
+		j.d, _ = newDokployClient(m.SourceURL, token) // an address that was refused leaves it out, and start says so
+	}
+	return j
+}
+
+// start runs again what the pause stopped.
+func (j *cutoverJob) start(ctx context.Context, id string) error {
+	if j.c != nil {
+		return j.c.redeploy(ctx, id)
+	}
+	if j.d == nil {
+		return errDokployKey
+	}
+	return j.d.run(ctx, id, "start")
 }
 
 func (j *cutoverJob) update(fn func(co *Cutover)) {
@@ -281,7 +346,7 @@ func (j *cutoverJob) current() (*Migration, *MigrationEnv, error) {
 func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
 	defer cancel()
-	j := &cutoverJob{s: s, projectID: m.ProjectID, envID: envID, uid: uid, c: newRailwayClient(token)}
+	j := s.newCutoverJob(uid, m, envID, token)
 	env := *m.env(envID)
 	co := env.Cutover
 	j.audit("migration.cutover.start", map[string]any{"environment": env.Name, "pause": co.Pause})
@@ -289,6 +354,7 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 	// fail puts back what was done and records why it stopped.
 	fail := func(stepID string, err error) {
 		j.step(stepID, "failed", upperFirst(err.Error())+".")
+		s.sends.drop(envID) // its command sends nothing more
 		reverted, _ := j.revert(ctx)
 		j.update(func(co *Cutover) {
 			now := time.Now().UTC()
@@ -303,22 +369,42 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 		j.audit("migration.cutover.fail", map[string]any{"environment": env.Name, "error": err.Error()})
 	}
 
+	if hasStep(co, "command") {
+		j.step("command", "running", "")
+		if err := j.awaitCommand(ctx); err != nil {
+			fail("command", err)
+			return
+		}
+		j.step("command", "done", "")
+	}
+
 	if co.Pause {
 		j.step("pause", "running", "")
-		n, err := j.pause(ctx, env)
+		pause := j.pause
+		if j.c == nil {
+			pause = func(ctx context.Context, env MigrationEnv) (int, error) {
+				return j.pauseDokploy(ctx, env, hasStep(co, "command"))
+			}
+		}
+		n, err := pause(ctx, env)
 		if err != nil {
 			fail("pause", err)
 			return
 		}
-		j.step("pause", "done", fmt.Sprintf("Stopped %s on Railway.", plural(n, "app")))
+		j.step("pause", "done", fmt.Sprintf("Stopped %s on %s.", plural(n, "app"), j.from))
 	}
 
 	if hasStep(co, "copy") {
 		j.step("copy", "running", "")
-		if err := j.copyAll(ctx, env); err != nil {
+		copyAll := func() error { return j.copyAll(ctx, env) }
+		if j.c == nil {
+			copyAll = func() error { return j.awaitCopies(ctx) }
+		}
+		if err := copyAll(); err != nil {
 			fail("copy", err)
 			return
 		}
+		s.sends.drop(envID)
 		j.step("copy", "done", "")
 	}
 
@@ -527,7 +613,7 @@ func (j *cutoverJob) proxyDomain(ctx context.Context, id uuid.UUID) error {
 	return j.s.setDomainProxy(ctx, &x, true)
 }
 
-// revert puts DNS back for the switched domains and starts the stopped Railway apps again. It
+// revert puts DNS back for the switched domains and starts the stopped apps again. It
 // says, in a sentence, how things are left, and whether everything was put back.
 func (j *cutoverJob) revert(ctx context.Context) (string, bool) {
 	ctx = context.WithoutCancel(ctx)
@@ -562,8 +648,12 @@ func (j *cutoverJob) revert(ctx context.Context) (string, bool) {
 		})
 	}
 	for _, id := range e.Cutover.Stopped {
-		if err := j.c.redeploy(ctx, id); err != nil {
-			problems = append(problems, "Railway deployment "+id+": "+err.Error())
+		if err := j.start(ctx, id); err != nil {
+			what := "Railway deployment " + id
+			if j.c == nil {
+				what = "Dokploy " + strings.Replace(id, ":", " ", 1)
+			}
+			problems = append(problems, what+": "+err.Error())
 			continue
 		}
 		j.update(func(co *Cutover) {
@@ -571,10 +661,10 @@ func (j *cutoverJob) revert(ctx context.Context) (string, bool) {
 		})
 	}
 	if len(problems) > 0 {
-		return "Could not put everything back (" + strings.Join(problems, "; ") + "): check DNS and the apps on Railway.", false
+		return "Could not put everything back (" + strings.Join(problems, "; ") + "): check DNS and the apps on " + j.from + ".", false
 	}
 	if len(e.Cutover.Stopped) > 0 || hasSwitched(e.Cutover) {
-		return "Everything was put back: DNS and the apps on Railway are as they were.", true
+		return "Everything was put back: DNS and the apps on " + j.from + " are as they were.", true
 	}
 	return "Nothing was switched.", true
 }
@@ -598,7 +688,7 @@ func removeString(list []string, v string) []string {
 	return out
 }
 
-// startMoveBack reverses a cutover: DNS as it was, the Railway apps running again. What was
+// startMoveBack reverses a cutover: DNS as it was, the apps running again where they were. What was
 // written on Servera since stays here.
 func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration, envID uuid.UUID, token string) (*Migration, error) {
 	env := m.env(envID)
@@ -606,6 +696,9 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 		return nil, ErrNotFound
 	}
 	co := env.Cutover
+	if co != nil && co.State == "running" && s.sends.end(envID, errMoveCancelled) {
+		return m, nil // the switch puts back what it did, and says so
+	}
 	if co == nil || co.State == "running" || co.State == "moving-back" || (!hasSwitched(co) && len(co.Stopped) == 0) {
 		return nil, conflictError{errors.New("there is nothing to move back")}
 	}
@@ -615,7 +708,19 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 			return nil, err
 		}
 		if token == "" {
+			if m.Source == sourceDokploy {
+				return nil, errDokployKey
+			}
 			return nil, validationError{errors.New("the Railway token is needed to start the apps on Railway again: paste it again")}
+		}
+	}
+	if m.Source == sourceDokploy && len(co.Stopped) > 0 {
+		d, err := newDokployClient(m.SourceURL, token)
+		if err == nil {
+			err = d.checkKey(ctx, m.SourceProjectID)
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
 	m, err := s.store.UpdateMigration(ctx, m.ProjectID, func(m *Migration) error {
@@ -626,7 +731,7 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 			co.Steps = append(co.Steps, CutoverStep{ID: "revert", Title: "Point the domains back", State: "running"})
 		}
 		if len(co.Stopped) > 0 {
-			co.Steps = append(co.Steps, CutoverStep{ID: "resume", Title: "Start the apps on Railway again", State: "running"})
+			co.Steps = append(co.Steps, CutoverStep{ID: "resume", Title: "Start the apps on " + sourceNames[m.Source] + " again", State: "running"})
 		}
 		return nil
 	})
@@ -636,7 +741,7 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		j := &cutoverJob{s: s, projectID: m.ProjectID, envID: envID, uid: uid, c: newRailwayClient(token)}
+		j := s.newCutoverJob(uid, m, envID, token)
 		problems, ok := j.revert(ctx)
 		failed := !ok
 		j.update(func(co *Cutover) {
@@ -680,7 +785,7 @@ func (s *Server) recoverMigrations(ctx context.Context) {
 				}
 				if co := e.Cutover; co != nil && (co.State == "running" || co.State == "moving-back") {
 					co.State, co.FinishedAt = "failed", &now
-					co.Error = "Interrupted by a restart of Servera. Check the domains; Move Back puts DNS and the Railway apps back."
+					co.Error = "Interrupted by a restart of Servera. Check the domains; Move Back puts DNS and the apps back."
 					for k := range co.Steps {
 						if co.Steps[k].State == "running" || co.Steps[k].State == "pending" {
 							co.Steps[k].State = "skipped"

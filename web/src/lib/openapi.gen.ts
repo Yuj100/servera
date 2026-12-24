@@ -2127,7 +2127,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The project's move from Railway; null for a project that was not imported from there. */
+        /** @description The project's move from Railway or Dokploy; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -2181,7 +2181,7 @@ export interface paths {
         /** @description Also requires an instance admin. */
         get: operations["getCutoverPlan"];
         put?: never;
-        /** @description Also requires an instance admin. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
+        /** @description Also requires an instance admin. A switch from Dokploy that copies waits for the command of …/migration/command, and stops nothing before it runs. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
         post: operations["postCutover"];
         delete?: never;
         options?: never;
@@ -2214,7 +2214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Also requires an instance admin. */
+        /** @description Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies. */
         post: operations["postMoveBack"];
         delete?: never;
         options?: never;
@@ -5844,10 +5844,13 @@ export interface components {
         CutoverPlan: {
             apps: string[];
             blocker?: string;
+            copied: boolean;
             databases: string[];
             domains: components["schemas"]["CutoverPlanDomain"][];
             environment: string;
             hasToken: boolean;
+            /** @enum {string} */
+            source: "railway" | "dokploy";
         };
         CutoverPlanDomain: {
             /** Format: uuid */
@@ -5869,6 +5872,7 @@ export interface components {
                 [key: string]: string;
             };
             pause?: boolean;
+            skipCopy?: boolean;
             token?: string;
         };
         CutoverStep: {

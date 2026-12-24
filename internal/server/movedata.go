@@ -71,12 +71,17 @@ type moveItem struct {
 	size   int64
 	ended  bool
 	quiet  *time.Timer
+	// How it went, once it is in place or cannot be.
+	finished bool
+	err      error
 }
 
 type moveSends struct {
 	mu    sync.Mutex
 	list  []*moveSend
 	files map[string]uuid.UUID // an upload that a server is told to load, and which one
+	// The switches that a command copies for, by environment (ADR 0125).
+	switches map[uuid.UUID]*moveSwitch
 }
 
 func (it *moveItem) name() string {
@@ -98,6 +103,9 @@ func (m *moveSends) item(token string) *moveItem {
 	for _, c := range m.list {
 		for _, it := range c.items {
 			if isToken(token, it.token) && time.Now().Before(c.expires.Add(24*time.Hour)) {
+				if sw := m.switches[c.env]; sw != nil && sw.send == c {
+					sw.seen = time.Now()
+				}
 				return it
 			}
 		}
@@ -137,11 +145,17 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	env := m.env(envID)
+	sw := s.sends.waiting(envID)
+	if sw != nil {
+		in.ServiceIDs = nil // a switch leaves nothing behind
+	}
 	switch {
 	case env == nil:
 		err = validationError{errors.New("query parameter environment is required")}
 	case m.Source != sourceDokploy:
 		err = conflictError{errors.New("Railway's databases are copied without a command")}
+	case env.switching() && sw == nil:
+		err = conflictError{errors.New("traffic moves or has moved here: copying from Dokploy again would overwrite what was written on Servera since")}
 	case s.private():
 		err = conflictError{errors.New(errPrivate("Dokploy's server can send its data here"))}
 	}
@@ -151,7 +165,12 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	c := &moveSend{project: m.ProjectID, env: envID, envName: env.Name, expires: time.Now().Add(moveCommandTTL)}
 	var script strings.Builder
-	script.WriteString(moveScript(s.requestURL(r)+"/api/move", m.SourceProjectName+" / "+env.Name))
+	token, hash := newToken("svm_")
+	c.token = hash
+	script.WriteString(moveScript(s.requestURL(r)+"/api/move", m.SourceProjectName+" / "+env.Name, sw != nil && len(sw.halt) > 0))
+	if sw != nil {
+		script.WriteString(strings.Join(append([]string{"switching " + token}, sw.halt...), "\n") + "\n")
+	}
 	add := func(ms MigrationService, at string) {
 		token, hash := newToken("svm_")
 		it := &moveItem{send: c, ms: ms, path: at, token: hash}
@@ -184,9 +203,16 @@ func (s *Server) postMigrationCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	script.WriteString("finish\n")
 	c.script = script.String()
-	token, hash := newToken("svm_")
-	c.token = hash
 	s.sends.mu.Lock()
+	// It may have ended, or its command have run, since it was looked at.
+	if sw != nil && (s.sends.switches[envID] != sw || sw.ran || sw.ended != nil) {
+		s.sends.mu.Unlock()
+		s.fail(w, conflictError{errors.New("the switch goes on already, or ended")})
+		return
+	}
+	if sw != nil {
+		sw.send = c
+	}
 	s.sends.list = slices.DeleteFunc(s.sends.list, func(o *moveSend) bool {
 		return o.project == c.project && o.env == c.env || time.Now().After(o.expires.Add(48*time.Hour))
 	})
@@ -230,6 +256,9 @@ func (s *Server) sendMoveScript(w http.ResponseWriter, r *http.Request) {
 	for _, c := range s.sends.list {
 		if isToken(token, c.token) && time.Now().Before(c.expires) {
 			script, c.script = c.script, ""
+			if sw := s.sends.switches[c.env]; script != "" && sw != nil && sw.send == c {
+				sw.ran, sw.seen = true, time.Now()
+			}
 		}
 	}
 	s.sends.mu.Unlock()
@@ -410,6 +439,11 @@ func (it *moveItem) fail(s *Server, why string) {
 }
 
 func (s *Server) finishMoveItem(it *moveItem, counts []protocol.ImportCount, err error) {
+	defer func() {
+		it.mu.Lock()
+		it.finished, it.err = true, err
+		it.mu.Unlock()
+	}()
 	if err != nil {
 		s.log.Warn("move: copy failed", "service", it.ms.Name, "err", err)
 		if sv, gerr := s.store.GetService(context.Background(), it.ms.ServiceID); gerr == nil {
@@ -583,14 +617,18 @@ func fileSum(name string) (string, error) {
 }
 
 // moveScript is the first part of what the command runs: the functions that the lines after it call.
-func moveScript(url, what string) string {
+func moveScript(url, what string, stops bool) string {
+	does := "It only reads here: nothing is stopped or changed."
+	if stops {
+		does = "It stops the project's apps here for that, and keeps their databases running."
+	}
 	var b bytes.Buffer
 	b.WriteString("#!/usr/bin/env bash\n# Sends the data of " + strings.Map(func(r rune) rune {
 		if r < ' ' {
 			return ' '
 		}
 		return r
-	}, what) + " to Servera. It only reads here: nothing is stopped or changed.\n")
+	}, what) + " to Servera. " + does + "\n")
 	b.WriteString("url=" + compose.ShellJoin([]string{url}) + "\npiece=" + strconv.Itoa(movePiece>>20) + "\n") // in MiB
 	for _, engine := range []string{dbengine.Postgres, dbengine.MySQL, dbengine.Mongo, dbengine.Redis} {
 		shell, script, _ := dbengine.Dump(engine)
@@ -689,7 +727,40 @@ files() {
     [ "$code" -le 1 ]
   )
 }
+# For a switch: Servera stops the apps before anything is read, and starts them again if this ends early.
+switching() { # token
+  printf 'Authorization: Bearer %s\n' "$1" >"$tmp/switch"; why=""; halted=""
+  trap '[ -n "$halted" ] || curl -sS -o /dev/null --max-time 30 --retry 5 --retry-connrefused -X DELETE -H "@$tmp/switch" --data-binary "$why" "$url/switch"; rm -rf "$tmp"' EXIT
+  trap 'exit 1' INT TERM HUP
+  echo "Waiting until the apps have stopped"
+  while :; do
+    case "$(may)" in 204) break ;; 410) over ;; esac
+    sleep 2
+  done
+}
+may() { curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-connrefused -H "@$tmp/switch" "$url/switch" 2>/dev/null; }
+over() { echo "The switch ended in Servera. Nothing more is done here." >&2; exit 1; }
+halt() { # name app service
+  local c n=0 what=$2${3:+_$3}
+  [ "$(may)" = 204 ] || over
+  echo "Stopping $1"
+  if docker service inspect "$what" >/dev/null 2>&1; then docker service scale -d "$what=0" >/dev/null 2>"$tmp/said"; fi
+  if [ -n "$3" ]; then
+    # Dokploy does not start one that is still stopping. So Ctrl-C waits until it stopped (setsid), and one
+    # that stopped after the switch had ended is started here.
+    for c in $(docker ps -q --filter "label=com.docker.compose.project=$2" --filter "label=com.docker.compose.service=$3"); do
+      setsid docker stop "$c" </dev/null >/dev/null
+      [ "$(may)" = 204 ] || { docker start "$c" >/dev/null; over; }
+    done
+  fi
+  while [ -n "$(container "$2" "$3")" ]; do
+    n=$((n + 1))
+    if [ "$n" -gt 60 ]; then why="$1 does not stop on Dokploy's server"; echo "$why" >&2; exit 1; fi
+    sleep 2
+  done
+}
 finish() {
+  halted=1
   if [ "$bad" = 0 ]; then
     echo "All of it was sent. Servera puts it in place now: follow it there, on the map of the project."
   else

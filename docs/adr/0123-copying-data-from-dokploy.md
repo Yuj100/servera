@@ -14,7 +14,8 @@ by redeploying the database with that port on every interface of its server, and
 
 1. **A person runs one command on Dokploy's server.** The move's panel makes it. It fetches a script from
    Servera and runs it as root, which reads each database and each volume of the environment and sends it
-   here over HTTPS. No port is opened, and nothing there is stopped, paused or changed.
+   here over HTTPS. No port is opened, and nothing there is stopped, paused or changed; only the
+   command of a switch stops the apps ([ADR 0125](0125-switching-from-dokploy.md)).
 2. **What a token can do.** The command's fetches the script, once and within the hour; a newer command
    ends it. The script holds a token for each database and each volume, which takes in that one, once, for a
    day. None of them reads anything. They are kept as hashes, in memory: a restart of Servera

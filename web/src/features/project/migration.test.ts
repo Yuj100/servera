@@ -121,7 +121,9 @@ describe('the steps of a move', () => {
     expect(read(data)?.now.id).toBe('data')
     expect(read([...data, copy('web', 'failed', { path: '/uploads' })])?.tone).toBe('danger')
     const all = read([...data, copy('web', 'done', { path: '/uploads' })])
-    expect(all?.steps.map((s) => s.id)).toEqual(['import', 'data', 'services', 'finish'])
+    expect(all?.steps.map((s) => s.id)).toEqual(['import', 'data', 'services', 'switch', 'finish'])
+    // The switch brings the data itself: copying first is no step of its own.
+    expect(read([])?.steps.map((s) => s.id)).toEqual(['import', 'services', 'switch', 'finish'])
     expect(all?.steps[1].result).toEqual({ text: 'orders differs', tone: 'warning', detail: ['orders: 5 on Dokploy, 3 here'] })
   })
 
@@ -153,8 +155,16 @@ describe('the steps of a move', () => {
 describe('the plan of a switch', () => {
   const domain = (hostname: string, mode: 'cloudflare' | 'manual' | 'here', proxy = false) =>
     ({ domainId: hostname, hostname, service: 'web', state: 'elsewhere', mode, proxy, ...(mode === 'cloudflare' && { plan: { hash: `#${hostname}`, done: false, zone: 'example.test', changes: [] } }) }) as CutoverPlan['domains'][number]
-  const plan = (o: Partial<CutoverPlan> = {}): CutoverPlan => ({ environment: 'production', hasToken: true, apps: ['web'], databases: ['db'], domains: [domain('a', 'cloudflare')], ...o })
+  const plan = (o: Partial<CutoverPlan> = {}): CutoverPlan => ({ environment: 'production', source: 'railway', hasToken: true, copied: false, apps: ['web'], databases: ['db'], domains: [domain('a', 'cloudflare')], ...o })
   const steps = (p: CutoverPlan, pause = true, took?: number) => switchSteps(p, pause, took).map((s) => [s.id, s.note ?? s.domains?.map((d) => d.hostname).join()])
+
+  it('from Dokploy needs one command, or none once the data is here', () => {
+    const p = plan({ source: 'dokploy', databases: ['db', 'web /data'] })
+    expect(switchSteps(p, true, 1000).map((s) => s.title)).toEqual(['Run one command on Dokploy’s server', 'Pause the apps on Dokploy', 'Copy the data', 'Point the domains here', 'Wait for the certificates'])
+    const without = switchSteps({ ...p, copied: true }, true, 1000, false)
+    expect(without.map((s) => s.id)).toEqual(['pause', 'copy', 'dns', 'certificate'])
+    expect(without[1].note).toBe('What was written on Dokploy since the last copy stays there')
+  })
 
   it('lists what happens, in order, each domain once', () => {
     expect(steps(plan({ domains: [domain('a', 'cloudflare', true), domain('b', 'cloudflare'), domain('c', 'manual'), domain('d', 'here')] }), false)).toEqual([

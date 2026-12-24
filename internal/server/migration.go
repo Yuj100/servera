@@ -78,7 +78,7 @@ type MigrationCopy struct {
 	Counts     []protocol.ImportCount `json:"counts"`
 }
 
-// Cutover is the switch of one environment: pause the Railway apps, copy the data a last time,
+// Cutover is the switch of one environment: pause the apps it comes from, copy the data a last time,
 // point the domains here. Move Back reverses it.
 type Cutover struct {
 	State      string          `json:"state" enum:"running,switched,failed,moving-back,moved-back"`
@@ -87,13 +87,14 @@ type Cutover struct {
 	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
 	Steps      []CutoverStep   `json:"steps" nullable:"false"`
 	Domains    []CutoverDomain `json:"domains" nullable:"false"`
-	// Stopped are the Railway deployments the pause stopped; Move Back (or a failure) redeploys them.
+	// Stopped are the Railway deployments, or the applications and stacks on Dokploy, that the pause
+	// stopped; Move Back (or a failure) starts them again.
 	Stopped []string `json:"stopped" nullable:"false"`
 	Error   string   `json:"error,omitempty"`
 }
 
 type CutoverStep struct {
-	ID     string `json:"id"` // pause | copy | dns | certificate | proxy | revert | resume
+	ID     string `json:"id"` // command | pause | copy | dns | certificate | proxy | revert | resume
 	Title  string `json:"title"`
 	State  string `json:"state" enum:"pending,running,done,failed,skipped"`
 	Detail string `json:"detail,omitempty"`

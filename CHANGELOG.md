@@ -17,14 +17,18 @@ How to write an entry:
 
 ### Added
 
-- **Copy the data over from Dokploy.** A project moved from Dokploy has a **Copy the data** step on its map. It
-  makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
-  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted
-  ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+- **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
+  command for its server. It stops the apps there and sends the databases and the files of the volumes here
+  over HTTPS; Servera then points the domains here, and **Move Back…** undoes it
+  ([guide](docs/guides/import-from-dokploy.md#switch)).
+- **Copy the data over from Dokploy before that.** **⋯ → Copy the Data First…** makes a command that only
+  copies, to try the project here. Nothing is stopped there, what is here is backed up first, and both sides
+  are counted ([guide](docs/guides/import-from-dokploy.md#copy-the-data-first)).
 
 ### Upgrade notes
 
-- A project you moved from Dokploy with v0.1.0-rc.51 has no **Copy the data** step: import it again to get one.
+- A project you moved from Dokploy with v0.1.0-rc.51 can neither copy its data nor switch: import
+  it again for that, or point its domains here yourself.
 - A server takes the data in only once its agent runs this version too.
 
 ## v0.1.0-rc.51 (2026-12-24)

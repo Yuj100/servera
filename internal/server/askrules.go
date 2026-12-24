@@ -460,7 +460,7 @@ func askCutover(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.copiesAgain(r, m, envID, nil, "move %s from Railway to Servera")
+	return s.copiesAgain(r, m, envID, nil, "move %s from "+sourceNames[m.Source]+" to Servera")
 }
 
 // copiesAgain asks before a move copies its databases once more, over what was written

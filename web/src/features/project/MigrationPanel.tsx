@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftRight, ArrowUpRight, Check, ChevronDown, ChevronRight, DatabaseZap, Ellipsis, ExternalLink } from 'lucide-react'
 import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
@@ -9,17 +10,18 @@ import { Ext } from '@/components/ui/Steps'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { SOURCES } from '@/features/railway/sources'
 import { names } from '@/features/railway/whatComes'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { domainHref, domainState } from '@/lib/domainState'
 import { duration, relativeTime } from '@/lib/format'
 import { useMigration } from '@/lib/queries'
 import type { CanvasService, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
-import { CommandDialog } from './CommandDialog'
+import { CommandDialog, SwitchCommandDialog } from './CommandDialog'
 import { canMoveBack, copies, customDomains, envOf, health, leftByHand, readMove, rememberStepsOpen, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
 import { CopyQuestion, FinishQuestion, MoveBackQuestion } from './MoveQuestions'
 import { SwitchDialog } from './SwitchDialog'
-import { useCopyData, useMoveRights } from './useMove'
+import { useCopyData, useMoveChange, useMoveRights } from './useMove'
 
 interface Props {
   projectId: UUID
@@ -40,7 +42,7 @@ export function MigrationPanel(props: Props) {
   return <Steps key={props.projectId} {...props} m={m} env={env} move={move} />
 }
 
-type Asking = 'switch' | 'copy' | 'back' | 'finish'
+type Asking = 'switch' | 'run' | 'copy' | 'back' | 'finish'
 
 function Steps({ projectId, environment, services, onSelect, m, env, move }: Props & { m: Migration; env: MigrationEnv; move: Moving }) {
   const [open, setOpen] = useState(() => stepsOpen(projectId))
@@ -62,6 +64,12 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
   }
   const question = (what: Asking) => ({ open: asking === what, onOpenChange: (o: boolean) => setAsking(o ? what : undefined) })
   const about = { projectId, m, env, onDone: started }
+  // Each time it is shown a new command takes the place of the last: Servera keeps only their hashes.
+  const command = useMutation({ mutationFn: () => api.migrationCommand(projectId, env.environmentId, {}), meta: { silent: true } })
+  const showCommand = () => {
+    command.mutate()
+    setAsking('run')
+  }
 
   const acting = co?.state === 'running' || co?.state === 'moving-back'
   const switched = steps.some((s) => s.id === 'switch' && s.state === 'done')
@@ -73,12 +81,11 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
     import: null,
     data: <Data projectId={projectId} m={m} env={env} onSelect={onSelect} onAsk={ask('copy')} onStarted={started} />,
     services: <Services env={env} environment={environment} services={services} />,
-    switch: <SwitchStep env={env} environment={environment} services={services} onSwitch={ask('switch')} onBack={ask('back')} />,
+    switch: <SwitchStep env={env} environment={environment} services={services} from={from} projectId={projectId} onSwitch={ask('switch')} onBack={ask('back')} onCommand={showCommand} />,
     finish: (
       <>
         <ProxyOff env={env} environment={environment} services={services} />
         <p>
-          {m.source === 'dokploy' && domains.length > 0 && 'Point the domains here yourself. '}
           Once {m.environments.length > 1 ? 'every environment' : 'everything'} works here, remove <Ext href={there}>{m.sourceProjectName}</Ext> on {from}
           {m.source === 'railway' && ' so that it stops billing'}
         </p>
@@ -108,7 +115,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
     ),
     rights.manages && !acting && !switched && copies(env).length > 0 && now.id !== 'data' && (
       <MenuItem key="copy" icon={<DatabaseZap />} onSelect={ask('copy')}>
-        Copy the Data Again…
+        {copies(env).some((d) => d.state !== 'none') ? 'Copy the Data Again…' : 'Copy the Data First…'}
       </MenuItem>
     ),
     now.id !== 'finish' && (
@@ -189,7 +196,8 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
         </ol>
       </Unfold>
 
-      <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} leads={domains.length > 0} />
+      <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} leads={domains.length > 0} onCommand={showCommand} />
+      <SwitchCommandDialog {...question('run')} command={command} pauses={!!co?.pause} />
       {m.source === 'dokploy' ? <CommandDialog {...question('copy')} projectId={projectId} env={env} /> : <CopyQuestion {...about} {...question('copy')} />}
       <MoveBackQuestion {...about} {...question('back')} />
       <FinishQuestion {...about} {...question('finish')} elsewhere={domains.flatMap((d) => (d.here ? [] : [d.hostname]))} />
@@ -366,18 +374,48 @@ function Services({ env, environment, services }: { env: MigrationEnv; environme
   )
 }
 
-function SwitchStep({ env, environment, services, onSwitch, onBack }: { env: MigrationEnv; environment: Environment; services: CanvasService[]; onSwitch: () => void; onBack: () => void }) {
+interface SwitchStepProps {
+  env: MigrationEnv
+  environment: Environment
+  services: CanvasService[]
+  /** What it moves from. */
+  from: string
+  projectId: UUID
+  onSwitch: () => void
+  onBack: () => void
+  onCommand: () => void
+}
+
+function SwitchStep({ env, environment, services, from, projectId, onSwitch, onBack, onCommand }: SwitchStepProps) {
   const { manages, switches } = useMoveRights()
   const co = env.cutover
   const domains = customDomains(env, services)
+  const cancel = useMoveChange(projectId, () => api.moveBack(projectId, env.environmentId), () => {})
 
   if (co && (co.state === 'running' || co.state === 'moving-back')) {
+    const command = co.steps.some((s) => s.id === 'command')
+    const waits = command && co.steps.some((s) => s.id === 'command' && s.state === 'running')
+    const copying = command && co.steps.some((s) => s.id === 'copy' && s.state !== 'done')
     return (
-      <ul>
-        {co.steps.map((s) => (
-          <Part key={s.id} name={s.title} state={partState[s.state]} tone={partTone(s.state)} note={s.state === 'failed' ? s.detail : undefined} />
-        ))}
-      </ul>
+      <>
+        <ul>
+          {co.steps.map((s) => (
+            <Part key={s.id} name={s.title} state={partState[s.state]} tone={partTone(s.state)} note={s.state === 'failed' ? s.detail : undefined} />
+          ))}
+        </ul>
+        {switches && copying && (
+          <Actions>
+            {waits && (
+              <Button size="sm" variant="primary" onClick={onCommand}>
+                Show the Command…
+              </Button>
+            )}
+            <Button size="sm" loading={cancel.isPending} onClick={() => cancel.mutate(undefined)}>
+              Cancel
+            </Button>
+          </Actions>
+        )}
+      </>
     )
   }
 
@@ -420,8 +458,8 @@ function SwitchStep({ env, environment, services, onSwitch, onBack }: { env: Mig
           : co?.state === 'moved-back' && co.finishedAt
             ? `Moved back ${relativeTime(co.finishedAt)}`
             : domains.length > 0
-              ? 'Visitors still go to Railway'
-              : 'So that nothing written on Railway since is lost'}
+              ? `Visitors still go to ${from}`
+              : `So that nothing written on ${from} since is lost`}
       </p>
       {(switches || (domains.length > 0 && co?.state !== 'failed')) && (
         <Actions>

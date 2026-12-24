@@ -54,13 +54,14 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
   const hosts = (is: (d: NonNullable<typeof co>['domains'][number]) => boolean) => co?.domains.filter(is).map((d) => d.hostname) ?? []
   const domains = hosts((d) => d.switched)
   const byHand = hosts((d) => d.mode === 'manual')
+  const from = SOURCES[m.source].name
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Move Back to Railway?"
+      title={`Move Back to ${from}?`}
       description={[
-        domains.length === 0 ? 'Starts the apps on Railway again.' : `Points ${names(domains)} back to Railway${paused ? ' and starts the apps there again' : ''}.`,
+        domains.length === 0 ? `Starts the apps on ${from} again.` : `Points ${names(domains)} back to ${from}${paused ? ' and starts the apps there again' : ''}.`,
         'What was written here since the switch stays here.',
         byHand.length > 0 && `The ${byHand.length > 1 ? 'records' : 'record'} of ${names(byHand)} ${byHand.length > 1 ? 'are' : 'is'} yours to change back.`,
       ]
@@ -70,7 +71,7 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
       loading={back.isPending}
       onConfirm={() => back.mutate(undefined)}
     >
-      {needsToken && <TokenField value={token} onChange={setToken} note={NOT_KEPT} />}
+      {needsToken && <TokenField {...SOURCES[m.source].field} value={token} onChange={setToken} note={NOT_KEPT} />}
     </ConfirmDialog>
   )
 }

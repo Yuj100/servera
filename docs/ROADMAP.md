@@ -328,7 +328,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
   switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
-- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ○ the switch
+- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ✅ the switch ([ADR 0125](adr/0125-switching-from-dokploy.md))
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.
 

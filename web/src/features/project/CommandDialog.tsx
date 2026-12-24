@@ -1,9 +1,11 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, type UseMutationResult } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { CodeBlock } from '@/components/ui/CopyField'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 import { names } from '@/features/railway/whatComes'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import type { MigrationEnv, UUID } from '@/lib/types'
 import { copies } from './migration'
 
@@ -52,6 +54,32 @@ export function CommandDialog({ open, onOpenChange, projectId, env }: { open: bo
               </Button>
             </>
           )}
+        </DialogFooter>
+      </DialogContent>
+    </DialogRoot>
+  )
+}
+
+/** The command a switch waits for (ADR 0125): it runs it once, and the rest goes by itself. */
+export function SwitchCommandDialog({ open, onOpenChange, command, pauses }: { open: boolean; onOpenChange: (open: boolean) => void; command: UseMutationResult<{ command: string }, Error, void>; pauses: boolean }) {
+  return (
+    <DialogRoot open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        size="lg"
+        title="Run This on Dokploy’s Server"
+        description={`It ${pauses ? 'stops the apps there and ' : ''}sends the data here; the switch then goes on by itself. It works once, within the hour.${pauses ? ' If the switch fails, the apps start again there.' : ''}`}
+      >
+        {command.data ? (
+          <CodeBlock title="Command" code={command.data.command} wrap />
+        ) : command.isError ? (
+          <ErrorState message={errorMessage(command.error)} onRetry={() => command.mutate()} />
+        ) : (
+          <SkeletonRows rows={1} />
+        )}
+        <DialogFooter>
+          <Button variant="primary" onClick={() => onOpenChange(false)}>
+            Done
+          </Button>
         </DialogFooter>
       </DialogContent>
     </DialogRoot>

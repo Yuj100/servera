@@ -5,7 +5,7 @@ import { SOURCES } from '@/features/railway/sources'
 import type { CanvasService, Cutover, CutoverPlan, Migration, MigrationCopy, MigrationEnv } from '@/lib/types'
 
 /*
- * A move from Railway as a person follows it (experience.md, "Moving from Railway"): each step is read
+ * A move from Railway or Dokploy as a person follows it (experience.md, "Moving from Railway"): each step is read
  * from how things are, none is ticked by hand.
  */
 
@@ -115,15 +115,16 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
   const justBack = co?.state === 'moved-back' && !!co.finishedAt && now - Date.parse(co.finishedAt) < MINUTE
 
   const list: Array<Omit<Step, 'state'> & { done: boolean }> = [{ id: 'import', title: 'Import the project', done: true }]
-  if (dbs.length > 0) {
+  // From Dokploy the switch copies too, with the one command it needs anyway: copying first is a choice.
+  const first = source === 'railway' || domains.length === 0 || dbs.some((d) => d.state !== 'none')
+  if (dbs.length > 0 && first) {
     list.push({ id: 'data', title: 'Copy the data', done: past || dbs.every((d) => d.state === 'done'), result: compared(env, source) })
   }
   list.push({ id: 'services', title: 'Check the services', done: past || (well.problems.length === 0 && !well.busy) })
-  // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
-  if (source === 'railway' && (co || domains.length > 0 || dbs.length > 0)) {
+  if (co || domains.length > 0 || (source === 'railway' && dbs.length > 0)) {
     list.push({
       id: 'switch',
-      title: co?.state === 'moving-back' ? 'Move back to Railway' : domains.length > 0 ? 'Switch to Servera' : 'Copy the data a last time',
+      title: co?.state === 'moving-back' ? `Move back to ${SOURCES[source].name}` : domains.length > 0 ? 'Switch to Servera' : 'Copy the data a last time',
       done: switched ? leftByHand(env, services).length === 0 : !past && !justBack && domains.length > 0 && domains.every((d) => d.here),
       result: switched ? { at: co.finishedAt } : undefined,
     })
@@ -147,8 +148,8 @@ const ITEMS = { postgres: ['row', 'table'], mysql: ['row', 'table'], mongo: ['do
 
 /**
  * What counting on both sides found after the last copy. Railway's apps write on meanwhile, so a
- * difference is worth a look only once they were switched: until then it says when the copy was. Nothing
- * switches those on Dokploy, so there it is always told.
+ * difference is worth a look only once they were switched: until then it says when the copy was. Of a copy
+ * from Dokploy, which can be the only one, it is always told.
  */
 function compared(env: MigrationEnv, source: Migration['source']): Step['result'] {
   const from = SOURCES[source].name
@@ -174,7 +175,7 @@ function compared(env: MigrationEnv, source: Migration['source']): Step['result'
 type PlannedDomain = CutoverPlan['domains'][number]
 
 export interface SwitchStep {
-  id: 'pause' | 'copy' | 'dns' | 'certificate' | 'proxy' | 'hand'
+  id: 'command' | 'pause' | 'copy' | 'dns' | 'certificate' | 'proxy' | 'hand'
   title: string
   note?: string
   /** The domains the step changes, each with its records. */
@@ -189,22 +190,25 @@ export function about(ms: number): string {
   return `about ${Math.round(minutes / 60)} hours`
 }
 
-/** How long the databases took last time: they are copied side by side, so as long as the slowest. */
-export function lastCopyTook(env: MigrationEnv | undefined): number | undefined {
+/** How long the databases took last time: side by side, so as long as the slowest; from Dokploy one after the other. */
+export function lastCopyTook(env: MigrationEnv | undefined, source: Migration['source'] = 'railway'): number | undefined {
   const took = (env?.copies ?? []).filter((c) => c.state === 'done' && c.finishedAt).map((c) => Date.parse(c.finishedAt!) - Date.parse(c.startedAt))
-  return took.length > 0 ? Math.max(...took) : undefined
+  if (took.length === 0) return undefined
+  return source === 'dokploy' ? took.reduce((a, b) => a + b) : Math.max(...took)
 }
 
 /** Pausing keeps what is written during the copy; without a copy, or while a person changes records, it only costs. */
 export const pausesAtFirst = (plan: CutoverPlan) => plan.databases.length > 0 && !plan.domains.some((d) => d.mode === 'manual')
 
 /** What a switch does, in order, under the same names as while it runs. */
-export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number | undefined): SwitchStep[] {
+export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number | undefined, copy = true): SwitchStep[] {
+  const from = SOURCES[plan.source].name
   const byServera = plan.domains.filter((d) => d.mode === 'cloudflare')
   const byHand = plan.domains.filter((d) => d.mode === 'manual')
   const proxied = byServera.filter((d) => d.proxy)
-  const data = plan.databases.length > 0
+  const data = plan.databases.length > 0 && copy
   const steps: SwitchStep[] = []
+  if (data && plan.source === 'dokploy') steps.push({ id: 'command', title: 'Run one command on Dokploy’s server', note: 'You get it next. Nothing stops before it runs' })
   if (plan.apps.length > 0) {
     // As long as the copy takes, and a minute for the records and their certificates.
     const minutes = (data ? (copyTook ?? MINUTE) : 0) + (byServera.length > 0 ? MINUTE : 0)
@@ -216,9 +220,10 @@ export function switchSteps(plan: CutoverPlan, pause: boolean, copyTook: number 
       : data
         ? 'No downtime, but what is written there meanwhile is left behind'
         : 'No downtime'
-    steps.push({ id: 'pause', title: 'Pause the apps on Railway', note })
+    steps.push({ id: 'pause', title: `Pause the apps on ${from}`, note })
   }
-  if (data) steps.push({ id: 'copy', title: 'Copy the data a last time', note: `${names(plan.databases, 4)}, with a backup of what is here first` })
+  if (plan.databases.length > 0 && !copy) steps.push({ id: 'copy', title: 'Copy the data again', note: `What was written on ${from} since the last copy stays there` })
+  if (data) steps.push({ id: 'copy', title: plan.copied || plan.source === 'railway' ? 'Copy the data a last time' : 'Copy the data', note: `${names(plan.databases, 4)}, with a backup of what is here first` })
   if (byServera.length > 0) {
     steps.push({ id: 'dns', title: 'Point the domains here', domains: byServera })
     steps.push({ id: 'certificate', title: 'Wait for the certificates' })

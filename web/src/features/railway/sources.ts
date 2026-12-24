@@ -11,6 +11,8 @@ export type Wanted = Pick<ImportRequest, 'environmentIds' | 'withoutServices' | 
 
 export interface Source {
   name: string
+  /** What its key is called where it is asked for. */
+  field?: { label: string; create: string; wants: string }
   path: '/import/railway' | '/import/dokploy'
   projects: (login: Login) => Promise<RailwayProject[]>
   plan: (login: Login, projectId: string) => Promise<ImportPlan>
@@ -28,6 +30,7 @@ export const SOURCES: Record<ImportPlan['source'], Source> = {
   },
   dokploy: {
     name: 'Dokploy',
+    field: { label: 'API key', create: '', wants: 'Paste the key' },
     path: '/import/dokploy',
     projects: ({ url, token }) => api.dokployProjects({ url, key: token }),
     plan: ({ url, token }, projectId) => api.dokployPlan({ url, key: token, projectId }),

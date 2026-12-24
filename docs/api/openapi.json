@@ -6452,7 +6452,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "The project's move from Railway; null for a project that was not imported from there.",
+        "description": "The project's move from Railway or Dokploy; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -6686,7 +6686,7 @@
         "x-servera-access": "admin"
       },
       "post": {
-        "description": "Also requires an instance admin. Include the reviewed hashes for domains whose Cloudflare records will be switched.",
+        "description": "Also requires an instance admin. A switch from Dokploy that copies waits for the command of …/migration/command, and stops nothing before it runs. Include the reviewed hashes for domains whose Cloudflare records will be switched.",
         "operationId": "postCutover",
         "parameters": [
           {
@@ -6804,7 +6804,7 @@
     },
     "/projects/{projectID}/migration/move-back": {
       "post": {
-        "description": "Also requires an instance admin.",
+        "description": "Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies.",
         "operationId": "postMoveBack",
         "parameters": [
           {
@@ -20209,6 +20209,9 @@
           "blocker": {
             "type": "string"
           },
+          "copied": {
+            "type": "boolean"
+          },
           "databases": {
             "items": {
               "type": "string"
@@ -20226,14 +20229,23 @@
           },
           "hasToken": {
             "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "dokploy"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "environment",
+          "source",
           "hasToken",
           "apps",
           "databases",
-          "domains"
+          "domains",
+          "copied"
         ],
         "type": "object"
       },
@@ -20308,6 +20320,9 @@
             "type": "object"
           },
           "pause": {
+            "type": "boolean"
+          },
+          "skipCopy": {
             "type": "boolean"
           },
           "token": {

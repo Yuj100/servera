@@ -1,12 +1,12 @@
 # Move from Dokploy
 
 Servera can recreate a [Dokploy](https://dokploy.com) project from Dokploy's API: its environments,
-applications, databases, Compose files, variables and domains. It **only reads** from Dokploy: your apps
-keep running there, and nothing on it changes. Dokploy's API gives out every secret of the project, so
-only an administrator of the Servera installation can start the move.
+applications, databases, Compose files, variables and domains. The import **only reads** from Dokploy: your apps
+keep running there, and nothing on it changes until you [switch](#switch). Dokploy's API gives out every
+secret of the project, so only an administrator of the Servera installation can start the move.
 
-Databases and volumes start empty here, and one command then [copies their data](#copy-the-data). You point
-the domains at Servera yourself.
+Databases and volumes start empty here. One command, run on Dokploy's server, brings their data and stops the
+apps there, and Servera then points the domains here.
 
 ## What you need
 
@@ -44,18 +44,43 @@ which is the better choice when an app must not start on an empty database.
 
 ### After the import
 
-**Moving from Dokploy**, at the top left of the project's map, shows how far it is until you finish. It does
-not follow the domains, so point those here yourself:
+**Moving from Dokploy**, at the top left of the project's map, shows how far it is until you finish:
 
-1. **Copy the data** of the databases and volumes, [with one command](#copy-the-data).
-2. **Check** each service on its generated address.
-3. **Point the domains here** at your DNS provider ([domains](domains.md)).
-4. **Finish…**, in the panel, once everything works. It takes the steps off the map. Dokploy keeps the
+1. **Check** each service on its generated address.
+2. **[Switch](#switch)**: the data and the domains come over.
+3. **Finish…**, in the panel, once everything works. It takes the steps off the map. Dokploy keeps the
    project until you delete it there.
 
-### Copy the data
+### Switch
 
-**Copy…** in the steps makes a command. Run it on the server that Dokploy runs on, as root or with `sudo`. It
+**Switch…** shows what will happen, with every DNS record it changes, and asks for a key of Dokploy that can
+deploy. Then ([ADR 0125](../adr/0125-switching-from-dokploy.md)):
+
+1. You get **one command**. Run it on the server that Dokploy runs on, as root or with `sudo`, within the
+   hour. Nothing stops before you do.
+2. The apps stop on Dokploy, their databases stay up, and all the data is sent here.
+3. Servera points the domains here. This needs [Cloudflare connected](domains.md) in Settings; for domains
+   elsewhere it shows the records to change yourself.
+4. It waits for the certificates and turns Cloudflare's proxy back on where it was.
+
+The site is down from step 2 until its domain points here: as long as the copy takes, and about a minute.
+Turn **Pause the apps on Dokploy** off to go without downtime; what is written there meanwhile is then left behind.
+It starts off when a domain has to be changed by hand, as the site would be down until you did.
+
+- **If anything fails**, or you press **Cancel** or stop the command, DNS is put back and the apps start again on
+  Dokploy.
+- **Move Back…** does the same later, and asks for the key again. What was written here since stays here.
+- **If all the data is here already**, you can turn the last copy off. There is no command then, and what was
+  written on Dokploy since the last copy stays there.
+- Dokploy starts an application with one replica again. Deploy it there if it had more.
+- Turn off automatic deploys on Dokploy: a push would start the app there again.
+
+A project without a domain of its own has no switch: copy its data instead.
+
+### Copy the data first
+
+The switch copies the data by itself. To try the project here with its data before that, choose **⋯ → Copy the
+Data First…**, which makes a command. Run it on the server that Dokploy runs on, as root or with `sudo`. It
 sends every database and every volume of the environment here over HTTPS
 ([ADR 0123](../adr/0123-copying-data-from-dokploy.md)):
 
@@ -68,8 +93,7 @@ sends every database and every volume of the environment here over HTTPS
 - The panel shows how far it is, and whether both sides hold as many rows. Each service's deploy log has the
   details.
 
-What is written on Dokploy after the copy stays there. For the last copy, stop the apps on Dokploy, choose
-**⋯ → Copy the Data Again…**, and then change the DNS records.
+What is written on Dokploy after the copy stays there, until the switch copies once more.
 
 Dokploy's server needs `curl` and GNU `tar`, and room for 48 MB in `/tmp`. Servera's own server needs room for
 the largest database or volume, compressed; with less than 2 GB free it takes nothing in.
@@ -82,10 +106,11 @@ These need your eye:
   service's own account keeps the password it has here. An account that the version here cannot take over is
   named in the log: one with MySQL's old `mysql_native_password` from 8.4 on, or any but the service's own
   in MongoDB before 5.0.
-- **An app that keeps a database in its volume**, such as SQLite: stop it on Dokploy before you copy, or the
-  file may be half written. A stopped app's volume is copied like any other; a database has to run.
-- **Several servers**: the command finds only what runs on the server it is run on.
-- A project that was imported before Servera had this has no Copy step: import it again.
+- **An app that keeps a database in its volume**, such as SQLite: a switch stops it first. For a copy
+  before that, stop it on Dokploy, or the file may be half written. A stopped app's volume is copied like
+  any other; a database has to run.
+- **Several servers**: the command finds and stops only what runs on the server it is run on.
+- A project that was imported with v0.1.0-rc.51 can neither copy nor switch: import it again.
 
 ## How things are mapped
 
@@ -144,5 +169,8 @@ What comes over names each of these on the service it belongs to:
 - `POST /api/v1/import/dokploy {url, key, projectId, environmentIds?, withoutServices?, withoutDomains?, deploy?, workspaceId?}`
   makes the project. `"deploy": false` only creates it.
 - `GET /api/v1/projects/{id}/migration` and `POST …/migration/finish` are the same as for a
-  [move from Railway](import-from-railway.md). The switch answers 409.
+  [move from Railway](import-from-railway.md).
 - `POST …/migration/command?environment= {serviceIds?}` makes the command that copies the data.
+- `GET|POST …/migration/cutover?environment=` (`{pause, skipCopy?, hashes, token}`, where `token` is the key)
+  shows and starts the switch. It waits until the command of `…/migration/command` has run.
+- `POST …/migration/move-back?environment= {token}` undoes it, or ends one that still waits or copies.

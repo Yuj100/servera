@@ -22,6 +22,8 @@ How to write an entry:
   edge too, and going back to the version before brings the old settings back.
 - When an update brings a new edge, its image is there before the old one stops. Up to now public requests
   were refused for as long as it was fetched.
+- **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
+  local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
 
 ## v0.1.0-rc.52 (2026-12-24)
 

@@ -93,7 +93,7 @@ export function FinishQuestion({ open, onOpenChange, onDone, projectId, m, env, 
       title="Finish the Move?"
       description={[
         elsewhere.length > 0 && `Visitors of ${names(elsewhere)} still go to ${from}.`,
-        `These steps${canMoveBack(env.cutover) ? ' and Move Back' : ''} go away, and Servera forgets the ${m.source === 'railway' ? 'Railway token' : 'Dokploy key'}.`,
+        `These steps${canMoveBack(env.cutover) ? ' and Move Back' : ''} go away${m.source === 'railway' ? ', and Servera forgets the Railway token' : ''}.`,
         `${m.sourceProjectName} stays on ${from} until you remove it.`,
       ]
         .filter(Boolean)

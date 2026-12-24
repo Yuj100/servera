@@ -210,6 +210,45 @@ func TestDokployPlan(t *testing.T) {
 	}
 }
 
+// A variable's value can end up anywhere in a Compose file. The service gets it, and the preview its name.
+func TestDokployPlanHidesValues(t *testing.T) {
+	t.Parallel()
+	p := &dkPlanner{s: dokployServer(), slugs: map[string]bool{}}
+	stack := func(file string) ([]ImportServicePlan, []string) {
+		return p.compose(t.Context(), "c", dkService{Name: "stack", AppName: "stack-1", SourceType: "raw", ComposeFile: file,
+			Env: "SECRET=it's-a-secret\nMEMORY=512m\nPORT=8080"}, "production", nil)
+	}
+	const file = `services:
+  app:
+    image: nginx
+    entrypoint: [run, --password, "${SECRET}"]
+    working_dir: /${SECRET}
+    ports: ["8080:80"]
+    volumes: ["/srv/${SECRET}:/data", "/srv/plain:/plain"]
+`
+	for name, file := range map[string]string{"names in place of values": file, "a file that needs its values": file + "    expose: [\"${PORT}\"]\n    mem_limit: ${MEMORY}\n"} {
+		services, notes := stack(file)
+		if len(services) != 1 || !strings.Contains(services[0].Config.Deploy.StartCommand, "a-secret") {
+			t.Fatalf("%s: the service does not get the value: %+v %v", name, services, notes)
+		}
+		plan := &ImportPlan{Environments: []*ImportEnvPlan{{Services: services, Notes: notes}}}
+		plan.hideValues()
+		out, err := json.Marshal(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), "a-secret") {
+			t.Errorf("%s: %s", name, out)
+		}
+		if sp := plan.Environments[0].Services[0]; name == "names in place of values" && (sp.Config.Deploy.StartCommand != "exec run --password ${SECRET}" || !strings.Contains(sp.Warnings[0], "/srv/${SECRET}")) {
+			t.Errorf("shown as %q, %q", sp.Config.Deploy.StartCommand, sp.Warnings)
+		}
+	}
+	if services, notes := stack("services: {app: {image: nginx, mem_limit: \"${SECRET}\"}}"); len(services) != 0 || strings.Contains(strings.Join(notes, " "), "a-secret") {
+		t.Errorf("a value that does not fit: %v %q", services, notes)
+	}
+}
+
 // The address is typed, and what answers there is not trusted.
 func TestDokployClient(t *testing.T) {
 	t.Parallel()
@@ -371,15 +410,15 @@ func TestImportDokploy(t *testing.T) {
 
 	move := "/projects/" + res.Project.ID.String() + "/migration"
 	var m Migration
-	if code := call(mine, http.MethodGet, move, "", &m); code != http.StatusOK || m.Source != sourceDokploy || m.SourceURL != address || !m.HasToken || m.RailwayProjectID != "" || m.SourceProjectID != "proj-shop" {
+	if code := call(mine, http.MethodGet, move, "", &m); code != http.StatusOK || m.Source != sourceDokploy || m.SourceURL != address || m.HasToken || m.RailwayProjectID != "" || m.SourceProjectID != "proj-shop" {
 		t.Errorf("the move: %d %+v", code, m)
 	}
 	kept, err := store.ProjectMigration(ctx, res.Project.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key, err := store.MigrationToken(ctx, kept); err != nil || key != dokployKey {
-		t.Errorf("the key kept: %q %v", key, err)
+	if key, err := store.MigrationToken(ctx, kept); err != nil || key != "" {
+		t.Errorf("the key was kept: %v", err)
 	}
 	at := "?environment=" + res.Environments[0].ID.String()
 	for _, tc := range [][2]string{{http.MethodPost, "/copy"}, {http.MethodGet, "/cutover"}, {http.MethodPost, "/cutover"}, {http.MethodPost, "/move-back"}} {

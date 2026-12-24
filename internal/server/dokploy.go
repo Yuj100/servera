@@ -408,6 +408,9 @@ func (p *dkPlanner) environment(ctx context.Context, id string) (*ImportEnvPlan,
 	env := dkEnv(e.Env)
 	add := func(sp ImportServicePlan) {
 		if err := p.check(&sp); err != nil {
+			if hidden := sp.hidden(); sp.shown != nil && (p.check(&hidden) == nil || hidden.Config.Validate() == nil) {
+				err = errors.New("one of its variables has a value that its settings do not take")
+			}
 			ep.Notes = append(ep.Notes, fmt.Sprintf("%s does not come over: %v", sp.Name, err))
 			return
 		}
@@ -810,7 +813,7 @@ func (d dkService) composeDir() string {
 }
 
 // composeBuild connects a Compose service that is built to the repository its file is in.
-func (d dkService) composeBuild(sp *ImportServicePlan, b *compose.Build, env map[string]string) {
+func (d dkService) composeBuild(sp *ImportServicePlan, b *compose.Build) {
 	dir := path.Join(d.composeDir(), b.Context)
 	if strings.Contains(b.Context, ":") || strings.HasPrefix(b.Context, "/") || dir == ".." || strings.HasPrefix(dir, "../") {
 		sp.warn("It is built from " + b.Context + ", which is not in the repository of its Compose file: connect a repository after the import")
@@ -837,7 +840,10 @@ func (d dkService) composeBuild(sp *ImportServicePlan, b *compose.Build, env map
 	if b.Target != "" {
 		sp.warn("Builds the whole Dockerfile, not only the stage " + b.Target)
 	}
-	// A build here gets the variables of its service, so its arguments become some of them.
+}
+
+// composeArgs makes variables of a build's arguments, as a build here gets those of its service.
+func (sp *ImportServicePlan) composeArgs(b *compose.Build, env map[string]string) {
 	var differ, left []string
 	for _, key := range slices.Sorted(maps.Keys(b.Args)) {
 		value, ok := env[key]
@@ -889,17 +895,25 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 	for slug := range p.slugs {
 		existing = append(existing, Service{Slug: slug})
 	}
-	pv, err := p.s.planCompose(ctx, composeRequest{Content: file, Values: values, suffix: model.Slugify(envName), containersOnly: true,
-		// Dokploy writes the stack's variables to .env beside its Compose file.
-		dotEnv: (d.CreateEnvFile == nil || *d.CreateEnvFile) && (len(d.Mounts) == 0 || !strings.Contains(strings.TrimPrefix(path.Clean(d.ComposePath), "/"), "/"))}, existing)
+	// The file is planned twice: with the values, and with the variables' names in their place, which is
+	// what the preview may show.
+	in := composeRequest{Content: file, Values: values, suffix: model.Slugify(envName), containersOnly: true}
+	named := in
+	named.Values = nil
+	// Dokploy writes the stack's variables to .env beside its Compose file.
+	if (d.CreateEnvFile == nil || *d.CreateEnvFile) && (len(d.Mounts) == 0 || !strings.Contains(strings.TrimPrefix(path.Clean(d.ComposePath), "/"), "/")) {
+		in.dotEnv, named.dotEnv = values, map[string]string{}
+		for key := range values {
+			named.dotEnv[key] = compose.Placeholder(key)
+		}
+	}
+	pv, err := p.s.planCompose(ctx, in, existing)
+	shown, shownErr := p.s.planCompose(ctx, named, existing)
 	if err != nil {
+		if shownErr == nil || shownErr.Error() != err.Error() {
+			err = errors.New("one of its variables has a value that does not fit its Compose file")
+		}
 		return nil, append(notes, fmt.Sprintf("%s does not come over: %v", d.Name, err))
-	}
-	for _, n := range pv.Plan.Notes {
-		notes = append(notes, d.Name+": "+n)
-	}
-	for _, sk := range pv.Plan.Skipped {
-		notes = append(notes, fmt.Sprintf("%s: %s does not come over: %s", d.Name, sk.Name, sk.Reason))
 	}
 	for _, v := range pv.Plan.Variables {
 		if _, ok := values[v.Name]; !ok && v.Default == "" {
@@ -908,8 +922,86 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 			notes = append(notes, d.Name+": "+v.Name+" has no value")
 		}
 	}
-	var out []ImportServicePlan
-	for _, cs := range pv.Plan.Services {
+	out, said := p.composeServices(id, d, pv.Plan)
+	var outShown []ImportServicePlan
+	var saidShown []string
+	if shownErr == nil {
+		outShown, saidShown = p.composeServices(id, d, shown.Plan)
+	}
+	notes = append(notes, withoutValues(d.Name, said, saidShown)...)
+	for i := range out {
+		sp := &out[i]
+		sp.shown = &ImportServicePlan{}
+		if j := slices.IndexFunc(outShown, func(o ImportServicePlan) bool { return o.SourceID == sp.SourceID }); j >= 0 {
+			sp.shown = &outShown[j]
+		}
+		sp.Warnings = withoutValues(sp.Name, sp.Warnings, sp.shown.Warnings)
+		cs := pv.Plan.Services[slices.IndexFunc(pv.Plan.Services, func(cs compose.Service) bool { return id+"/"+cs.Name == sp.SourceID })]
+		if cs.Build != nil && inRepo {
+			sp.composeArgs(cs.Build, values)
+		}
+		sp.domains(d.domainsOf(cs.Name))
+		for _, port := range cs.Published {
+			p.public(sp, port, port)
+		}
+	}
+	return out, notes
+}
+
+func (d dkService) domainsOf(service string) []dkDomain {
+	return slices.DeleteFunc(slices.Clone(d.Domains), func(dom dkDomain) bool { return dom.ServiceName != service })
+}
+
+// withoutValues are the texts that may be shown: one that is the same when the file is planned with the
+// names of its variables holds no value of theirs, and any other is taken from that plan.
+func withoutValues(name string, texts, shown []string) []string {
+	out := []string{}
+	for i, text := range texts {
+		if !slices.Contains(shown, text) {
+			text = name + ": something that a variable sets in the Compose file does not come over: compare the two"
+			if len(texts) == len(shown) {
+				text = shown[i]
+			}
+		}
+		if !slices.Contains(out, text) {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// hidden is the service as it may be shown: the texts its Compose file gave it, without values.
+func (sp ImportServicePlan) hidden() ImportServicePlan {
+	if sp.shown == nil {
+		return sp
+	}
+	from := sp.shown.Config
+	sp.Config.Source, sp.Config.Build = from.Source, from.Build
+	to := &sp.Config.Deploy
+	to.StartCommand, to.HealthcheckPath, to.User, to.WorkingDir = from.Deploy.StartCommand, from.Deploy.HealthcheckPath, from.Deploy.User, from.Deploy.WorkingDir
+	sp.VolumeMount, sp.MoreVolumes = sp.shown.VolumeMount, sp.shown.MoreVolumes
+	return sp
+}
+
+// hideValues leaves no variable's value in a plan that is about to be answered.
+func (p *ImportPlan) hideValues() {
+	for _, ep := range p.Environments {
+		for i, sp := range ep.Services {
+			ep.Services[i] = sp.hidden()
+		}
+	}
+}
+
+// composeServices is what a planned file's own text says: its services, and what of it stays.
+func (p *dkPlanner) composeServices(id string, d dkService, plan compose.Plan) (out []ImportServicePlan, notes []string) {
+	inRepo := d.SourceType != "raw"
+	for _, n := range plan.Notes {
+		notes = append(notes, d.Name+": "+n)
+	}
+	for _, sk := range plan.Skipped {
+		notes = append(notes, fmt.Sprintf("%s: %s does not come over: %s", d.Name, sk.Name, sk.Reason))
+	}
+	for _, cs := range plan.Services {
 		// Its card says its name in the file, or the one that was free.
 		cs.Title = ""
 		ns, err := p.s.composeService(uuid.Nil, cs)
@@ -926,26 +1018,21 @@ func (p *dkPlanner) compose(ctx context.Context, id string, d dkService, envName
 			tpl, _ := templateByKey(ns.Template)
 			sp.Becomes = strings.TrimSpace(tpl.Name + " " + cs.Version)
 		}
-		domains := slices.DeleteFunc(slices.Clone(d.Domains), func(dom dkDomain) bool { return dom.ServiceName != cs.Name })
 		switch {
 		case cs.Build != nil && inRepo:
-			d.composeBuild(&sp, cs.Build, values)
+			d.composeBuild(&sp, cs.Build)
 		case cs.Build != nil:
 			sp.warn("It is built from a folder on Dokploy's server: connect a repository after the import")
 		}
 		for _, n := range cs.NotCarried {
 			// The build is connected above, and Dokploy itself writes labels for the domains.
-			if inRepo && (cs.Build != nil && strings.HasPrefix(n.What, "build: ") || len(domains) > 0 && n.What == "routing labels") {
+			if inRepo && (cs.Build != nil && strings.HasPrefix(n.What, "build: ") || len(d.domainsOf(cs.Name)) > 0 && n.What == "routing labels") {
 				continue
 			}
 			// A published port gets its TCP proxy below.
 			if !slices.ContainsFunc(cs.Published, func(port int) bool { return n.What == fmt.Sprintf("port %d", port) }) {
 				sp.warn(n.What + ": " + n.Why)
 			}
-		}
-		sp.domains(domains)
-		for _, port := range cs.Published {
-			p.public(&sp, port, port)
 		}
 		out = append(out, sp)
 	}
@@ -1037,6 +1124,7 @@ func (s *Server) importDokployPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan.Domains = s.importDomains(r.Context(), plan)
+	plan.hideValues()
 	writeJSON(w, http.StatusOK, plan)
 }
 
@@ -1052,10 +1140,12 @@ func (s *Server) importDokploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := &Migration{Source: sourceDokploy, SourceURL: c.base, SourceProjectID: in.ProjectID}
-	res, err := s.importPlanned(r, wsID, plan, m, c.key, importOptions{Deploy: in.Deploy})
+	// Nothing uses the key after the import, and it opens all that its owner can reach: it is not kept.
+	res, err := s.importPlanned(r, wsID, plan, m, "", importOptions{Deploy: in.Deploy})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	res.Plan.hideValues()
 	writeJSON(w, http.StatusCreated, res)
 }

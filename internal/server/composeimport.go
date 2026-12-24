@@ -32,11 +32,10 @@ type composeRequest struct {
 	ProjectID *uuid.UUID               `json:"projectId,omitempty" description:"For a preview, the project where the services' names must be available."`
 
 	// suffix is added to a name that is taken, instead of a number; containersOnly makes no bucket of
-	// an S3 server; dotEnv says that the values are also the .env a service's env_file names. All are
-	// for the import from Dokploy.
+	// an S3 server; dotEnv is the .env a service's env_file names. All are for the import from Dokploy.
 	suffix         string
 	containersOnly bool
-	dotEnv         bool
+	dotEnv         map[string]string
 }
 
 type composeChoice struct {
@@ -115,12 +114,8 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 			unmanaged[name] = true
 		}
 	}
-	var dotEnv map[string]string
-	if in.dotEnv {
-		dotEnv = in.Values
-	}
 	plan, err := compose.Parse(ctx, []byte(content), in.Values, compose.Options{
-		DotEnv: dotEnv,
+		DotEnv: in.dotEnv,
 		Offered: func(t string) []string {
 			if tpl, ok := templateByKey(t); ok {
 				return tpl.Versions

@@ -137,7 +137,7 @@ function ImportPage({ from }: { from: Source }) {
           value={login.token}
           onChange={(token) => change({ token })}
           error={list.error ? errorMessage(list.error) : projects?.length === 0 ? (dokploy ? 'This key sees no projects' : 'This token sees no projects: choose their workspace when you create one') : undefined}
-          note={dokploy ? 'From your profile in Dokploy. Kept encrypted, and forgotten when the move is finished' : 'Kept encrypted, and forgotten when the move is finished'}
+          note={dokploy ? 'From your profile in Dokploy. Used for the import only, and not kept' : 'Kept encrypted, and forgotten when the move is finished'}
           autoFocus={!dokploy && !coarse}
         />
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending}>

@@ -277,7 +277,15 @@ func (p *Plan) replace(old, new string) {
 		for j := range sv.Entrypoint {
 			sv.Entrypoint[j] = r(sv.Entrypoint[j])
 		}
+		for j := range sv.Volumes {
+			sv.Volumes[j].Path, sv.Volumes[j].Source = r(sv.Volumes[j].Path), r(sv.Volumes[j].Source)
+		}
+		for j := range sv.NotCarried {
+			sv.NotCarried[j].What, sv.NotCarried[j].Why = r(sv.NotCarried[j].What), r(sv.NotCarried[j].Why)
+		}
+		sv.HealthcheckPath, sv.User, sv.WorkingDir = r(sv.HealthcheckPath), r(sv.User), r(sv.WorkingDir)
 		if sv.Build != nil {
+			sv.Build.Context, sv.Build.Dockerfile, sv.Build.Target = r(sv.Build.Context), r(sv.Build.Dockerfile), r(sv.Build.Target)
 			for _, v := range sv.Build.Args {
 				if v != nil {
 					*v = r(*v)

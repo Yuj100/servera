@@ -13,9 +13,8 @@ at Servera yourself ([what is left to do by hand](#after-the-import)).
 - **The address you open Dokploy at**, over HTTPS. Plain `http://` works only for an address on a private
   network, as the answers carry the project's secrets. If you open Dokploy at `http://<ip>:3000`, give it
   a domain first.
-- **An API key**, from your profile in Dokploy. Make one for the move, and delete it there afterwards.
-  Servera keeps it, encrypted, with the move and drops it when you finish
-  ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
+- **An API key**, from your profile in Dokploy. Make one for the move, and delete it there
+  after the import: Servera does not keep it ([ADR 0121](../adr/0121-moving-from-dokploy.md)).
 - If your repositories are private: the [GitHub App](github.md) installed on their owner, or your
   [Git server](git-servers.md) connected.
 
@@ -41,7 +40,7 @@ which is the better choice when an app must not start on an empty database.
 1. **Copy the data**: load a dump into each database, and copy the files of the volumes by hand.
 2. **Check** each service on its generated address.
 3. **Point the domains here** at your DNS provider ([domains](domains.md)).
-4. **Finish…** once everything works. It drops the key and takes the steps off the map. Dokploy keeps the
+4. **Finish…** once everything works. It takes the steps off the map. Dokploy keeps the
    project until you delete it there.
 
 ## How things are mapped

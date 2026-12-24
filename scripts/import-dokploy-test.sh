@@ -5,7 +5,7 @@
 #   1. a wrong key is refused, and the plan lists both environments, production first
 #   2. the import makes both; a service exists only in its own environment
 #   3. variables hold their values, and what calls a database by its old name reaches it
-#   4. the key is kept until the move is finished
+#   4. the key is not kept
 #
 # Nothing is deployed (the fake repositories do not exist). Usage: scripts/import-dokploy-test.sh
 set -euo pipefail
@@ -75,7 +75,7 @@ expect "the database answers to its old name" "$(api GET "/services/$PG/config?e
 expect "the database keeps its password" "$(var "$PG" "$PROD" POSTGRES_PASSWORD)" "pg-secret"
 
 step "The move"
-expect "the key is kept" "$(api GET "/projects/$P/migration" | json 'd["source"], d["hasToken"]')" "dokploy True"
-expect "finishing drops it" "$(api POST "/projects/$P/migration/finish" | json 'd["hasToken"]')" "False"
+expect "the key is not kept" "$(api GET "/projects/$P/migration" | json 'd["source"], d["hasToken"]')" "dokploy False"
+expect "it can be finished" "$(api POST "/projects/$P/migration/finish" | json 'd["finishedAt"] is not None')" "True"
 
 printf '\n\033[1;32mDokploy import test passed\033[0m\n'

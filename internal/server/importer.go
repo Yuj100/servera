@@ -251,6 +251,9 @@ type ImportServicePlan struct {
 	// oldHosts are the domains the service was given where it comes from (*.up.railway.app): they
 	// disappear with it, so variables that name them are pointed at the Servera domain on import.
 	oldHosts []string
+	// shown is the service as the preview shows it, where a variable's value is part of its settings
+	// (a Compose file's command: --password ${PASSWORD}): with the variable's name in its place.
+	shown *ImportServicePlan
 }
 
 type railwayProject struct {

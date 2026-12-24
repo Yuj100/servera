@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **Messages in the corner close by themselves again.** After a right click on one, or a touch that turned
+  into scrolling, it stayed until it was pressed. The one with **Put Back** stays 10 seconds instead of 20;
+  Recently Deleted has the same way back afterwards.
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security

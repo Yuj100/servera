@@ -77,7 +77,8 @@ up() {
 
   JAR=$(mktemp)
   trap 'rm -f "$JAR"' RETURN
-  curl -sS --fail-with-body -c "$JAR" -H "Content-Type: application/json" -H "Origin: $URL" \
+  # Right after make dev the edge is up before the server answers: 502, which --retry tries again.
+  curl -sS --fail-with-body --retry 10 --retry-delay 2 -c "$JAR" -H "Content-Type: application/json" -H "Origin: $URL" \
     -X POST "$URL/api/v1/auth/login" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
   # Reuse the node's record (its services stay assigned to it) with a fresh token.
   OLD=$(curl -sS -b "$JAR" "$URL/api/v1/nodes" | python3 -c "import sys,json; d=json.load(sys.stdin); print(([n['id'] for n in d if n['name']=='$NODE_NAME'] or [''])[0])")

@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
+  local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
+
 ## v0.1.0-rc.52 (2026-12-24)
 
 ### Security

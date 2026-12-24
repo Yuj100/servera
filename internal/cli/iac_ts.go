@@ -47,10 +47,8 @@ func evalServeraTS(path, environment string) (iacDoc, error) {
 			return api.OnLoadResult{Contents: &sdkSource, Loader: api.LoaderJS}, nil
 		})
 	}}
-	// The entry re-exports the user's default export and the SDK's converter.
-	entry := fmt.Sprintf("import config from %q;\nimport { __toDocument } from \"servera/config\";\nexport const __document = (env) => __toDocument(config, env);\n", abs)
 	res := api.Build(api.BuildOptions{
-		Stdin:       &api.StdinOptions{Contents: entry, ResolveDir: filepath.Dir(abs), Sourcefile: "servera-entry.ts", Loader: api.LoaderTS},
+		Stdin:       &api.StdinOptions{Contents: serveraTSEntry(abs), ResolveDir: filepath.Dir(abs), Sourcefile: "servera-entry.ts", Loader: api.LoaderTS},
 		Bundle:      true,
 		Write:       false,
 		Format:      api.FormatIIFE,
@@ -116,6 +114,13 @@ func evalServeraTS(path, environment string) (iacDoc, error) {
 		doc.Services = map[string]iacService{}
 	}
 	return doc, nil
+}
+
+// serveraTSEntry is the code the bundle starts from, in the directory of the user's file: it re-exports
+// that file's default export and the SDK's converter. The file is named as one beside it, since a whole
+// path on Windows (C:\...) reads as the name of a package.
+func serveraTSEntry(path string) string {
+	return fmt.Sprintf("import config from %q;\nimport { __toDocument } from \"servera/config\";\nexport const __document = (env) => __toDocument(config, env);\n", "./"+filepath.Base(path))
 }
 
 func jsError(path string, err error) error {

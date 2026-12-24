@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 var offered = map[string][]string{
@@ -494,5 +496,79 @@ services:
 	o := service(t, p, "odd")
 	if o.User != "" || o.WorkingDir != "" || o.ShmSizeMB != 2 || len(o.NotCarried) != 2 {
 		t.Errorf("a malformed user and a relative directory are noted; shm_size rounds up: %+v", o)
+	}
+}
+
+// A project that already has a postgres names the file's one postgres-2: only the host follows.
+func TestParseRenamesOnlyTheHost(t *testing.T) {
+	for _, c := range []struct{ service, value, want string }{
+		{"redis", "redis://redis:6379/0", "redis://redis-2:6379/0"},
+		{"redis", "redis://redis", "redis://redis-2"},
+		{"redis", "redis://cache:6379", "redis://cache:6379"},
+		{"postgres", "postgres://postgres:pw@postgres:5432/postgres", "postgres://postgres:pw@postgres-2:5432/postgres"},
+		{"postgres", "postgres://app:postgres@postgres/postgres?sslmode=disable", "postgres://app:postgres@postgres-2/postgres?sslmode=disable"},
+		{"postgres", "jdbc:postgres://postgres:5432/app", "jdbc:postgres://postgres-2:5432/app"},
+		{"mongo", "mongodb://u:pw@mongo:27017,other:27017/mongo", "mongodb://u:pw@mongo-2:27017,other:27017/mongo"},
+		{"mysql", "mysql+pymysql://root:pw@mysql:3306/app", "mysql+pymysql://root:pw@mysql-2:3306/app"},
+		{"postgres", "jdbc:postgresql://postgres:5432/app?user=postgres&password=postgres", "jdbc:postgresql://postgres-2:5432/app?user=postgres&password=postgres"},
+		{"postgres", "postgresql:///app?user=postgres&host=postgres", "postgresql:///app?user=postgres&host=postgres-2"},
+		{"redis", "redis:6379", "redis-2:6379"},
+		{"redis", "redis", "redis-2"},
+		{"mongo", "mongodb://other:27017,mongo:27017/mongo", "mongodb://other:27017,mongo-2:27017/mongo"},
+		{"postgres", "postgres://app:my-postgres-pw@postgres:5432/app", "postgres://app:my-postgres-pw@postgres-2:5432/app"},
+		{"postgres", "postgres://app:x!postgres;y@postgres:5432/app", "postgres://app:x!postgres;y@postgres-2:5432/app"},
+		{"postgres", "postgresql:///postgres?host=postgres", "postgresql:///postgres?host=postgres-2"},
+		{"db", "jdbc:sqlserver://db:1433;user=sa;password=P@ss", "jdbc:sqlserver://db-2:1433;user=sa;password=P@ss"},
+		{"db", "jdbc:sqlserver://db;user=sa;password=P@ss", "jdbc:sqlserver://db-2;user=sa;password=P@ss"},
+		{"api", `{"api":"http://api:8000"}`, `{"api":"http://api-2:8000"}`},
+		{"redis", "redis:6379,password=P@ss,ssl=False", "redis-2:6379,password=P@ss,ssl=False"},
+		{"mysql", "jdbc:mysql:loadbalance://mysql:3306/app", "jdbc:mysql:loadbalance://mysql-2:3306/app"},
+		{"clickhouse", "jdbc:clickhouse:http://clickhouse:8123/db", "jdbc:clickhouse:http://clickhouse-2:8123/db"},
+		{"mysql", "mysql:host=mysql;port=3306;dbname=mysql", "mysql:host=mysql-2;port=3306;dbname=mysql"},
+		{"kafka", "1@kafka:9093,2@other:9093", "1@kafka-2:9093,2@other:9093"},
+		{"kafka", "1@other:9093,2@kafka:9093,3@third:9093", "1@other:9093,2@kafka-2:9093,3@third:9093"},
+		{"api", "api:8000,me@example.com", "api-2:8000,me@example.com"},
+		{"db", "jdbc:sqlserver://db:1433;databaseName=db", "jdbc:sqlserver://db-2:1433;databaseName=db"},
+		{"api", `{"url":"http://api:8000","from":"me@example.com"}`, `{"url":"http://api-2:8000","from":"me@example.com"}`},
+		{"api", "API=http://api:8000\nMAIL=me@example.com", "API=http://api-2:8000\nMAIL=me@example.com"},
+		{"api", "http://other/?q\nAPI=api:8000", "http://other/?q\nAPI=api-2:8000"},
+		{"api", "http://proxy/?target=api:8000", "http://proxy/?target=api-2:8000"},
+		{"api", "web=web:3000;api=api:8000", "web=web:3000;api=api-2:8000"},
+		{"mysql", "mysql:pw@tcp(mysql:3306)/mysql", "mysql:pw@tcp(mysql-2:3306)/mysql"},
+		{"api", "http://api:8000/api", "http://api-2:8000/api"},
+		{"api", "api:8000", "api-2:8000"},
+	} {
+		p, err := Parse(context.Background(), []byte("services:\n  app:\n    image: app\n    environment:\n      SOME_URL: "+
+			strconv.Quote(c.value)+"\n  "+c.service+":\n    image: helper\n"), nil, Options{Slug: func(name string) string { return name + "-2" }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := service(t, p, "app").Variables["SOME_URL"]; got != c.want {
+			t.Errorf("%s: %s, want %s", c.value, got, c.want)
+		}
+	}
+}
+
+// A renamed managed database still gives its password to the URL.
+func TestParseRenamedDatabaseKeepsItsPassword(t *testing.T) {
+	p, err := Parse(context.Background(), []byte("services:\n  app:\n    image: app\n    environment:\n      REDIS_URL: redis://redis:6379\n"+
+		"  redis:\n    image: valkey/valkey:9\n"), nil, Options{Offered: func(t string) []string { return offered[t] }, Slug: func(name string) string { return name + "-2" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := service(t, p, "app").Variables["REDIS_URL"]; got != "redis://default:${{redis-2.REDIS_PASSWORD}}@redis-2:6379" {
+		t.Errorf("the password is missing: %s", got)
+	}
+}
+
+// A long value is read once, not once more for each name in it.
+func TestRenameHostLongValue(t *testing.T) {
+	for _, part := range []string{"db:1 ", "db:", "db,", "?a=db;", "x://db:1,", "db@", "db=db"} {
+		v := "x://?" + strings.Repeat(part, MaxSize/len(part))
+		began := time.Now()
+		renameHost(hostRe("db"), v, "db-2")
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%q repeated took %s", part, took)
+		}
 	}
 }

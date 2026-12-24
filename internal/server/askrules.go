@@ -614,6 +614,21 @@ func askDatabaseQuery(s *Server, r *http.Request) (*question, error) {
 	return s.inside(r.Context(), t.sv, t.env, changeData)
 }
 
+func askDatabaseAction(s *Server, r *http.Request) (*question, error) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		return nil, err
+	}
+	var in dbActionRequest
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if in.Action != "finish-upgrade" {
+		return nil, nil // the others change nothing that is kept
+	}
+	return s.inside(r.Context(), t.sv, t.env, changeData) // the release before cannot open the data any more
+}
+
 func askDatabaseExtension(s *Server, r *http.Request) (*question, error) {
 	t, err := s.dbTarget(r, routeAccess(r))
 	if err != nil {

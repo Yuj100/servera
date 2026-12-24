@@ -708,6 +708,7 @@ const (
 	RequestPGProbe      = "pg_probe"      // read a Postgres image's major and the clusters on a volume (ADR 0027)
 	RequestRedisProbe   = "redis_probe"   // read a Redis/Valkey image and check a volume's data with it (ADR 0027)
 	RequestMySQLProbe   = "mysql_probe"   // read a MySQL/MariaDB image and the server that wrote a volume's data (ADR 0027)
+	RequestMongoProbe   = "mongo_probe"   // read which MongoDB an image runs (ADR 0027)
 	// Automatic takeover (ADR 0033): the control plane's proposer reaches the voters through these.
 	RequestTakeoverVote    = "takeover_vote"    // a takeover.Msg for the agent's acceptor
 	RequestTakeoverLease   = "takeover_lease"   // how long since the voter heard the primary
@@ -1002,6 +1003,16 @@ type MySQLProbeResult struct {
 	// it does not say: MySQL before 8.0.35 kept no history).
 	DataFlavor  string `json:"dataFlavor,omitempty"`
 	DataVersion string `json:"dataVersion,omitempty"`
+}
+
+// MongoProbeRequest asks which MongoDB an image runs. Its data says nothing without a server, so the
+// running database is asked about that.
+type MongoProbeRequest struct {
+	Image string `json:"image"`
+}
+
+type MongoProbeResult struct {
+	Version string `json:"version"` // e.g. 9.0.9
 }
 
 // PGCluster is a data directory found on a volume.

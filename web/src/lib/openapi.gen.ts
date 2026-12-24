@@ -2998,7 +2998,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body. */
+        /** @description Stages a database image change for the next deploy. MySQL, MariaDB and MongoDB require a version in the body. */
         post: operations["dbUpdateImage"];
         delete?: never;
         options?: never;
@@ -5872,7 +5872,7 @@ export interface components {
             name: string;
         };
         DbUpdateImageRequest: {
-            /** @description The target LTS series for MySQL or MariaDB. */
+            /** @description The target series for MySQL, MariaDB or MongoDB, one of the upgrades its version lists. */
             version: string;
         };
         DbUpdateImageResponse: {
@@ -7186,8 +7186,11 @@ export interface components {
             result: unknown;
         };
         MongoVersionInfo: {
+            /** @description The release whose format the data is in (featureCompatibilityVersion): older than the server's until its upgrade is finished. */
+            compatibility: string;
             image: string;
             support?: components["schemas"]["Support"];
+            upgrades: string[];
             version: string;
         };
         Monitor: {
@@ -16287,6 +16290,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbActionResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {

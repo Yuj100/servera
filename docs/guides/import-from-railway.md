@@ -222,7 +222,7 @@ A generated domain outside the main environment gets the environment's name:
 | GitHub source (repo, branch, root directory, watch paths) | repository source, auto-deploy on |
 | Docker image | image source |
 | Function (Bun, its code in the service) | a Bun [function](functions.md) with the same code in `index.ts` |
-| Postgres / Redis / MySQL / MariaDB / Mongo template images | Servera database templates (Servera's PostgreSQL 18, Valkey 9 with its modules, MongoDB 8; MySQL and MariaDB keep their series: `mysql:8` becomes MySQL 8.4, `mysql:9` MySQL 9.7, `mariadb:11` MariaDB 11.8) with the **same user names, passwords and database names**, so connection strings stay valid. A MariaDB stays MariaDB: MySQL cannot open its data. Data is copied for all of them ([MySQL and MariaDB](#mysql-and-mariadb): accounts other than root are listed, not copied) |
+| Postgres / Redis / MySQL / MariaDB / Mongo template images | Servera database templates (Servera's PostgreSQL 18, Valkey 9 with its modules; MySQL, MariaDB and MongoDB keep their series: `mysql:8` becomes MySQL 8.4, `mysql:9` MySQL 9.7, `mariadb:11` MariaDB 11.8, `mongo:7` MongoDB 7.0) with the **same user names, passwords and database names**, so connection strings stay valid. A MariaDB stays MariaDB: MySQL cannot open its data. Data is copied for all of them ([MySQL and MariaDB](#mysql-and-mariadb): accounts other than root are listed, not copied) |
 | Builder `RAILPACK` / `DOCKERFILE` (+ path) / `NIXPACKS` | Railpack / Dockerfile / Railpack (with a warning) |
 | `RAILWAY_DOCKERFILE_PATH` variable | Dockerfile build with that path (Railway uses it whatever the builder setting says) |
 | Build, start and pre-deploy commands | same (multiple pre-deploy commands are joined with `&&`) |

@@ -69,7 +69,7 @@ func TestMapRailwayServiceDatabase(t *testing.T) {
 		"mariadb:11":      {"mariadb", "MariaDB 11.8"},
 		"redis:7":         {"redis", "Redis 8.2"},
 		"valkey/valkey:8": {"valkey", "Redis (Valkey) 9"},
-		"mongo:7":         {"mongo", "MongoDB 8"},
+		"mongo:7":         {"mongo", "MongoDB 7.0"},
 		"nginx:1":         {"", ""},
 	} {
 		var rs rwService

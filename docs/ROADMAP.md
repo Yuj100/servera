@@ -121,7 +121,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ○ A project saved as a template
-- ○ A choice of MongoDB versions
+- ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
+  ([guide](guides/databases.md#mongodb-versions))
 - ○ `servera logs -i`, a full-screen log viewer
 - ○ Certificates shared between servers; network and DNS logs
 

@@ -512,7 +512,7 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 				_, v, _ := strings.Cut(tpl.Image, ":")
 				sp.Becomes = tpl.Name + " " + strings.TrimSuffix(v, "-alpine")
 			}
-			if t == "mysql" || t == "mariadb" {
+			if t == "mysql" || t == "mariadb" || t == "mongo" {
 				// The same series as on Railway: a newer one can drop what apps use (MySQL 9
 				// removed MD5() and SHA1()); upgrading later is one checked step.
 				v := importSeries(tpl, rs.Source.Image)
@@ -1210,7 +1210,7 @@ func newMigration(railwayProjectID string, plan *ImportPlan, res *ImportResult, 
 	return m
 }
 
-// importSeries is the offered version of a MySQL or MariaDB template nearest to an image's tag:
+// importSeries is the offered version of a database template nearest to an image's tag:
 // the newest of the same major (mysql:8 is 8.4, mariadb:10.6 is 10.11), else the oldest offered
 // for an older major and the newest for a newer one or a tag without a version.
 func importSeries(t Template, image string) string {

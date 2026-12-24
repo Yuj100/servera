@@ -61,6 +61,7 @@ func TestImportSeries(t *testing.T) {
 	my, _ := templateByKey("mysql")
 	ma, _ := templateByKey("mariadb")
 	rd, _ := templateByKey("redis")
+	mo, _ := templateByKey("mongo")
 	for _, c := range []struct {
 		t     Template
 		image string
@@ -73,6 +74,7 @@ func TestImportSeries(t *testing.T) {
 		// Railway's redis:8.2 stays 8.2; a newer series is never moved to an older one.
 		{rd, "redis:8.2", "8.2"}, {rd, "redis:8.12.1-alpine", "8.12"}, {rd, "redis:8", "8.12"}, {rd, "redis:7.2", "8.2"},
 		{rd, "redis", "8.2"},
+		{mo, "mongo:8", "8.3"}, {mo, "mongo:8.0.12", "8.0"}, {mo, "mongo:7", "7.0"}, {mo, "mongo:8.2", "8.3"}, {mo, "mongo:4.4", "7.0"}, {mo, "mongo", "9.0"},
 	} {
 		if got := importSeries(c.t, c.image); got != c.want {
 			t.Errorf("%s: %s, want %s", c.image, got, c.want)
@@ -82,7 +84,7 @@ func TestImportSeries(t *testing.T) {
 
 // The defaults in code are the catalog's first offered series (ADR 0029).
 func TestCatalogDefaults(t *testing.T) {
-	for engine, want := range map[string]string{"postgres": pgLatest, "mysql": mysqlLatest, "mariadb": mariadbLatest, "valkey": valkeyLatest, "redis": redisLatest} {
+	for engine, want := range map[string]string{"postgres": pgLatest, "mysql": mysqlLatest, "mariadb": mariadbLatest, "valkey": valkeyLatest, "redis": redisLatest, "mongo": mongoLatest} {
 		if got := catalog.Offered(engine); len(got) == 0 || got[0] != want {
 			t.Errorf("%s: catalog offers %v first, the code's default is %s", engine, got, want)
 		}

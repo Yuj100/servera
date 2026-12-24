@@ -80,5 +80,6 @@ it('says what cannot be deployed without the last build server, and nothing whil
   const lost = (buildsFor: string[], servers = [one, other]) => buildsLost(one, servers, { buildsFor })
   expect(lost(['api'])).toBe('api is built on it. It cannot be deployed until there is another build server.')
   expect(lost(['api', 'web', 'worker', 'site', 'docs'])).toBe('api, web, worker and 2 others are built on it. They cannot be deployed until there is another build server.')
-  expect([lost([]), lost(['api'], [one, { ...other, buildServer: true }]), buildsLost(other, [one, other], { buildsFor: ['api'] }), buildsLost(one, [one], undefined)]).toEqual(['', '', '', ''])
+  expect([lost([]), lost(['api'], [one, { ...other, buildServer: true }]), buildsLost(other, [one, other], { buildsFor: ['api'] })]).toEqual(['', '', ''])
+  expect(buildsLost(one, [one], undefined)).toBe('What is built on it cannot be deployed until there is another build server.')
 })

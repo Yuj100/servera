@@ -59,7 +59,8 @@ export function ServerMenu({
   const navigate = useNavigate()
   const details = useDialog()
   const join = useDialog()
-  const refresh = () => void qc.invalidateQueries({ queryKey: keys.nodes })
+  // For whom it builds comes before the list says that it does. Not waited for: a question closes at once.
+  const refresh = () => void qc.invalidateQueries({ queryKey: keys.nodeContents(n.id) }).then(() => qc.invalidateQueries({ queryKey: keys.nodes }))
   const takes = useMutation({
     mutationFn: (change: { schedulable: boolean } | { buildServer: boolean }) => api.updateNode(n.id, change),
     onSuccess: refresh,
@@ -157,7 +158,7 @@ export function ServerMenu({
       <DetailsDialog node={n} open={details.open} onOpenChange={(o) => !o && details.close()} />
       <MoveDialog key={`move${move.key}`} node={n} servers={servers} contents={contents} open={move.open} close={move.close} />
       <NewJoinCommand key={`join${join.key}`} node={n} open={join.open} close={join.close} />
-      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} builds={lost} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
+      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} builds={contents ? lost : ''} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
     </>
   )
 }

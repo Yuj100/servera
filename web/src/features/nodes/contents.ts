@@ -87,11 +87,13 @@ export function lostWith({ deleted, onlyBackups }: Pick<NodeContents, 'deleted' 
 
 /**
  * What stops deploying when this build server is one no longer, as it is the last: the services that are
- * set to use one.
+ * set to use one, without their names while they are not known.
  */
 export function buildsLost(n: ClusterNode, servers: ClusterNode[], c: Pick<NodeContents, 'buildsFor'> | undefined): string {
-  const names = c?.buildsFor ?? []
-  if (!n.buildServer || !names.length || servers.some((s) => s.buildServer && s.id !== n.id)) return ''
+  if (!n.buildServer || servers.some((s) => s.buildServer && s.id !== n.id)) return ''
+  if (!c) return 'What is built on it cannot be deployed until there is another build server.'
+  const names = c.buildsFor
+  if (!names.length) return ''
   const who = listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} others`] : names)
   return names.length === 1 ? `${who} is built on it. It cannot be deployed until there is another build server.` : `${who} are built on it. They cannot be deployed until there is another build server.`
 }

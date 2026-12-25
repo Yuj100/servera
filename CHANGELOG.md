@@ -40,6 +40,8 @@ How to write an entry:
   apps and behind a proxy such as Cloudflare. Its last backup took longer than they wait for an answer, and
   the deletion ended there. It now goes on by itself.
 - On a phone, the "⋯" of an extension's page is beside its headline instead of alone below it.
+- Moving everything off a server never goes to another one than you chose, when that one goes offline while the
+  question is open.
 
 ### Upgrade notes
 

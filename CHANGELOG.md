@@ -27,7 +27,8 @@ How to write an entry:
   service never started. A start command that you type, or that a file writes as text, runs in a shell as before, and
   so do the services you have ([guide](docs/guides/compose.md#what-becomes-what)).
 - **An empty `entrypoint` beside a `command` in a Compose file** (`entrypoint: []`) takes the image's own away, as in
-  Docker. Before, the `command` still ran through it.
+  Docker. Before, the `command` still ran through it. Without a `command`, the import now says that the image's own
+  still runs.
 
 ### Upgrade notes
 

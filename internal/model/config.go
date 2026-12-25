@@ -295,7 +295,7 @@ type DeployConfig struct {
 	// StartArgs, instead of StartCommand, are a program and its arguments that run without a shell, as
 	// Docker runs a command written as a list: an image need not have one. A start command wins, so
 	// one that is typed later replaces them.
-	StartArgs []string `json:"startArgs,omitempty" description:"A program and its arguments, run without a shell. Used while startCommand is empty."`
+	StartArgs []string `json:"startArgs,omitempty" description:"A program and its arguments, run without a shell. Used while startCommand is empty. ${{NAME}} in one is the service's own variable. Saving settings without it leaves it as it is; an empty list removes it."`
 	// User runs the container as this user instead of the image's own: name or UID, with an
 	// optional :group (ADR 0081).
 	User string `json:"user,omitempty"`

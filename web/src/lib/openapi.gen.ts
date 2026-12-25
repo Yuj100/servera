@@ -6532,7 +6532,7 @@ export interface components {
             restartPolicy?: "always" | "on-failure" | "never" | "";
             scale?: components["schemas"]["ScaleConfig"];
             shmSizeMB?: number;
-            /** @description A program and its arguments, run without a shell. Used while startCommand is empty. */
+            /** @description A program and its arguments, run without a shell. Used while startCommand is empty. ${{NAME}} in one is the service's own variable. Saving settings without it leaves it as it is; an empty list removes it. */
             startArgs?: string[];
             startCommand?: string;
             user?: string;

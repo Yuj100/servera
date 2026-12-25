@@ -100,8 +100,9 @@ a list for an image that has none.
 **What stays behind** is listed on the service: mounted files (put them in the image, or their
 contents in a variable), the server's own directories (`/sys`, `/var/run`), the Docker socket,
 `network_mode`, `privileged`, `cap_add`, devices and GPUs, `secrets` and `configs`, `env_file`,
-`label_file`, `pre_start`, healthcheck commands, routing labels, a database's own `command`, and
-an `x-servera` key this Servera does not know, as in a file written for a newer one (one at the top of
+`label_file`, `pre_start`, healthcheck commands, routing labels, a database's own `command`, an empty
+`entrypoint` with no `command` beside it (the image's own still runs: write the command too), and an
+`x-servera` key this Servera does not know, as in a file written for a newer one (one at the top of
 the file is listed below the file). An import is the one file you give: no other file is opened. A
 service that `extends` one of another file, itself or through another service here, keeps what this
 file says of it; one that has its image only there cannot be imported until you put that service into

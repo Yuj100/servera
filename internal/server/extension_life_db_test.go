@@ -962,6 +962,20 @@ func TestAnExtensionsToken(t *testing.T) {
 	if n := f.count(t, `deployment_logs WHERE line LIKE '%srvx_%'`); n != 0 {
 		t.Error("it is in a log")
 	}
+
+	// Its command may name what it is given (ADR 0132).
+	f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy,startArgs}', '["/clock", "${{SERVERA_EXTENSION_URL}}", "${{SERVERA_EXTENSION_TOKEN}}"]') WHERE service_id=$1`, *e.ServiceID)
+	if err := f.s.deployExtension(ctx, *e.ServiceID, *e.EnvironmentID, "redeploy", nil); err != nil {
+		t.Fatal(err)
+	}
+	dep := deploy()
+	env, err := f.store.DeploymentEnv(ctx, dep.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args, err := dep.startArgs(env); err != nil || dep.Status == StatusFailed || len(args) != 3 || args[1] != extensionURL || !strings.HasPrefix(args[2], "srvx_") {
+		t.Errorf("%s %q starts with %d arguments, %v", dep.Status, dep.StatusDetail, len(args), err)
+	}
 }
 
 // Nobody is a member of an extension's project, so what is wrong with its app is told to administrators:

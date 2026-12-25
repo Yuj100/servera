@@ -464,7 +464,8 @@ func planService(name string, s types.ServiceConfig, left []Note, listed bool, o
 		sv.ShmSizeMB = min(int((s.ShmSize+(1<<20)-1)>>20), 16384) // whole megabytes, rounded up
 	}
 	sv.Entrypoint, sv.Command = s.Entrypoint, s.Command
-	switch emptied := s.Entrypoint != nil && strings.Join(s.Entrypoint, "") == ""; {
+	emptied := s.Entrypoint != nil && strings.Join(s.Entrypoint, "") == ""
+	switch {
 	case len(s.Entrypoint) > 0 && !emptied:
 		sv.Start(append(append([]string{}, s.Entrypoint...), s.Command...))
 	case len(s.Command) > 0 && emptied:
@@ -525,6 +526,10 @@ func planService(name string, s types.ServiceConfig, left []Note, listed bool, o
 		sv.Public = "" // a published database port is a convenience for a laptop; offered, not opened
 	}
 	if !sv.Managed {
+		if emptied && len(s.Command) == 0 {
+			// Docker runs the image's CMD alone then, which only the image knows.
+			note("an empty entrypoint", "without a command beside it, the image's own entrypoint still runs; write the command too, and it runs alone")
+		}
 		for _, p := range sv.Local {
 			note(LocalPort(p), "only its own server or private network reached it: it stays private, and a domain or a TCP proxy opens it")
 		}
@@ -654,6 +659,9 @@ func ShellJoin(args []string) string {
 
 // ShellCommand is the start command that runs args in a shell, in its place.
 func ShellCommand(args []string) string { return "exec " + ShellJoin(args) }
+
+// Listed says whether the file writes what the service runs as a list, or not at all: no shell runs it then.
+func (sv Service) Listed() bool { return sv.listed }
 
 // Start sets what the service runs: args as they are when the file writes them as a list, and else in a
 // shell, as Servera has always run them.

@@ -844,15 +844,21 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		}
 		go d.srv.keepSpareImage(dep)
 	}
-	if _, err := dep.startArgs(env); err != nil {
-		d.fail(dep, err)
-		return
-	}
 	if own != nil {
 		if err := d.srv.store.introduceExtension(ctx, own.ID, dep.ID, env); err != nil {
 			d.fail(dep, err)
 			return
 		}
+	}
+	// Its arguments may name what an extension was just given.
+	_, wrong := dep.startArgs(env)
+	if wrong != nil {
+		d.keepStartVariables(ctx, dep, env)
+		_, wrong = dep.startArgs(env)
+	}
+	if wrong != nil {
+		d.fail(dep, wrong)
+		return
 	}
 	if err := d.srv.store.SetDeploymentEnv(ctx, dep.ID, env); err != nil {
 		d.fail(dep, err)

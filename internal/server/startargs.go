@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"strconv"
@@ -46,6 +47,40 @@ func (d Deployment) startArgs(env map[string]string) (filled []string, wrong err
 		filled = append(filled, text)
 	}
 	return filled, wrong
+}
+
+// keepStartVariables adds to env the variables that the arguments of dep name and that were removed since the
+// deployment it repeats, with the values they had there. Only for what Servera deploys itself to keep a service
+// running: nobody asked for a change then, and failing would leave the service down.
+func (d *deployer) keepStartVariables(ctx context.Context, dep Deployment, env map[string]string) {
+	var prev Deployment
+	var err error
+	switch dep.Trigger {
+	case "restore":
+		prev, err = d.srv.store.RestorableDeployment(ctx, dep)
+	case "recover":
+		prev, err = d.srv.store.ActiveDeployment(ctx, dep.ServiceID, dep.EnvironmentID)
+	default:
+		return
+	}
+	var had map[string]string
+	if err == nil {
+		had, err = d.srv.store.DeploymentEnv(ctx, prev.ID)
+	}
+	if err != nil {
+		d.logf(dep.ID, "deploy", "warning: could not read the variables of the deployment that this one repeats: %v", err)
+		return
+	}
+	for _, a := range dep.Config.Deploy.Args() {
+		for _, m := range refRe.FindAllStringSubmatch(a, -1) {
+			v, ok := had[m[2]]
+			if _, has := env[m[2]]; has || !ok || m[1] != "" || m[2] == "PORT" { // the port is known without a variable
+				continue
+			}
+			env[m[2]] = v
+			d.logf(dep.ID, "deploy", "The start command uses %s, which was removed since: it keeps the value it had", m[2])
+		}
+	}
 }
 
 // startText is a service's start command as text, also where it is a list.

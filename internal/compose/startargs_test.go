@@ -50,3 +50,26 @@ services:
 		}
 	}
 }
+
+// Docker runs the image's CMD alone where a file empties the entrypoint and writes no command. Servera does not
+// know that one, so it says that the entrypoint still runs.
+func TestAnEmptyEntrypointAloneIsNoted(t *testing.T) {
+	p, err := Parse(t.Context(), []byte(`
+services:
+  list: {image: a, entrypoint: []}
+  text: {image: a, entrypoint: ""}
+  both: {image: a, entrypoint: [], command: [serve]}
+  none: {image: a}
+  "null": {image: a, entrypoint: null}
+  db: {image: "postgres:17", entrypoint: []}
+`), nil, Options{Offered: func(t string) []string { return offered[t] }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int{"list": 1, "text": 1, "both": 0, "none": 0, "null": 0, "db": 0} {
+		sv := service(t, p, name)
+		if len(sv.NotCarried) != want || want > 0 && (sv.NotCarried[0].What != "an empty entrypoint" || sv.StartCommand != "") {
+			t.Errorf("%s: %q, notes %v", name, sv.StartCommand, sv.NotCarried)
+		}
+	}
+}

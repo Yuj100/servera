@@ -26,7 +26,10 @@ shell, as many small and distroless images do not, ran with `docker compose up` 
    ([ADR 0118](0118-cron-jobs-that-send-a-request.md)). There is no shell to read `$NAME`. Servera fills it in when
    the container is made, so the settings never hold the value. A name that the service does not have fails the
    deployment and is in its message, as an empty argument would start the app in a way nobody meant. A reference to
-   another service is refused as well: a variable of this service can hold it.
+   another service is refused as well: a variable of this service can hold it. Where Servera itself repeats a
+   deployment to keep a service running, after a failed one or a lost server, a variable that was removed since keeps
+   the value it had in the deployment that is repeated: nobody asked for a change, and failing would leave the service
+   down.
 5. **It is one setting to a person.** The settings show the list on one line, quoted as a shell needs it, and a line
    that is edited there is a start command. The review of changes, Discard and the sync of environments treat both as
    `deploy.startCommand`, because each takes the other's place.

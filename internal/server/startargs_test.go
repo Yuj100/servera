@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/compose"
+	"github.com/servera-build/servera/internal/extfile"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -96,6 +97,32 @@ func TestComposeListBecomesStartArgs(t *testing.T) {
 		if cs.Name == "b" && (d.StartCommand != "exec /app two words" || d.StartArgs != nil) {
 			t.Errorf("text: %q %q", d.StartCommand, d.StartArgs)
 		}
+	}
+}
+
+// An update that starts another program with the same words says so: whether the image's own entrypoint runs
+// them, and whether a shell does, is in no line of the page.
+func TestAnUpdateThatStartsOtherwiseIsSeen(t *testing.T) {
+	file := func(command string) *extfile.File {
+		t.Helper()
+		f, err := extfile.Parse(t.Context(), []byte(strings.Replace(clockFile, "    environment:\n", command+"    environment:\n", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	const list = "    command: [serve]\n"
+	for other, same := range map[string]bool{list: true, list + "    entrypoint: []\n": false, "    entrypoint: [serve]\n": false, "    command: serve\n": false} {
+		a, b := file(list), file(other)
+		if ownCommand(a) != ownCommand(b) {
+			t.Fatalf("%q is shown: %q", other, ownCommand(b))
+		}
+		if sameUnseen(a, b) != same || sameUnseen(b, a) != same {
+			t.Errorf("%q: the same %v, want %v", other, !same, same)
+		}
+	}
+	if !sameUnseen(file(""), file(list)) {
+		t.Error("a command that has its line is said twice")
 	}
 }
 

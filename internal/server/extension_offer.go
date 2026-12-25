@@ -470,7 +470,8 @@ func whereTheyDiffer(a, b string) (string, string) {
 }
 
 // sameUnseen says whether two versions of a file are the same in what compareOffer has no line for: which
-// variable takes which setting and how that is read, limits and how it stops.
+// variable takes which setting and how that is read, limits, how it stops, and of its command whether the image's
+// own entrypoint runs it and whether a shell does.
 func sameUnseen(a, b *extfile.File) bool {
 	unseen := func(f, other *extfile.File) []any {
 		takes, settings := map[string]string{}, []extfile.Setting{}
@@ -486,7 +487,8 @@ func sameUnseen(a, b *extfile.File) bool {
 			}
 		}
 		sv := f.Service
-		return []any{f.About, takes, settings, sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
+		ownEntrypoint := sv.NeedsEntrypoint || sv.StartCommand == ""
+		return []any{f.About, takes, settings, ownEntrypoint, sv.Listed(), sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
 	}
 	return reflect.DeepEqual(unseen(a, b), unseen(b, a))
 }

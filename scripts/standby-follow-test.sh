@@ -57,6 +57,9 @@ q() { # service sql → the first value
   api POST "/services/$1/database/query?environment=$ENV" "$(python3 -c 'import json,sys; print(json.dumps({"query": sys.argv[1]}))' "$2")" |
     json 'list(d["rows"][0].values())[0] if isinstance(d["rows"][0], dict) else d["rows"][0][0]'
 }
+libraries() { # service → what it loads at start, as the owner: the one who only reads may not see it
+  api POST "/services/$1/database/query?environment=$ENV" '{"query":"show shared_preload_libraries","write":true}' | json 'd["rows"][0][0]'
+}
 qw() { # service sql (write)
   api POST "/services/$1/database/query?environment=$ENV" "$(python3 -c 'import json,sys; print(json.dumps({"query": sys.argv[1], "write": True}))' "$2")" >/dev/null
 }
@@ -243,10 +246,10 @@ api POST "/services/$PG/database/extensions?environment=$ENV" '{"name":"pg_cron"
 D=$(deploy "$PG")
 wait_dep "$D"
 grep -q "moves to this extensions first\|moves to this start command first" <<<"$(logs "$D")" || fail "the standby did not move first: $(logs "$D" | grep -i standby)"
-grep -q pg_cron <<<"$(q "$SB" "show shared_preload_libraries")" || fail "the standby loads $(q "$SB" "show shared_preload_libraries")"
+grep -q pg_cron <<<"$(libraries "$SB")" || fail "the standby loads $(libraries "$SB")"
 wait_streaming
 wait_follows
-ok "the standby loads $(q "$SB" "show shared_preload_libraries")"
+ok "the standby loads $(libraries "$SB")"
 
 step "6. The standby's server offline during a deployment: it follows once back"
 docker pause servera-node2 >/dev/null

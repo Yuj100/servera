@@ -31,6 +31,8 @@ expect() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
 contains() { case "$2" in *"$3"*) ok "$1" ;; *) fail "$1: '$2' does not say '$3'" ;; esac; }
 q() { python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1], 'write': sys.argv[2] == 'w'}))" "$1" "${2:-r}"; }
 sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2")" | json 'd["rows"][0][0]'; }
+# As the database's owner: the one who only reads may not see which libraries it loads.
+owner_sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)" | json 'd["rows"][0][0]'; }
 write() { local c; c=$(code POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)"); [ "$c" = 200 ] || fail "$2: $(cat "$WORK/body")"; }
 node() { api GET "/projects/$P/canvas?environment=$ENV" | json "[s for s in d['services'] if s['service']['id']=='$1'][0]$2"; }
 version() { api GET "/services/$1/database/version?environment=$ENV" | json "$2"; }
@@ -143,7 +145,7 @@ step "Citus deployed on the same major keeps its own start library"
 set_image "$PG17" "$CITUS"
 contains "the deployment goes live" "$(deploy "$PG17")" "active|"
 wait_active "$PG17"
-expect "the image's own library loads first" "$(sql "$PG17" "show shared_preload_libraries")" "citus,pg_stat_statements"
+expect "the image's own library loads first" "$(owner_sql "$PG17" "show shared_preload_libraries")" "citus,pg_stat_statements"
 write "$PG17" "create extension citus"
 contains "so the extension works" "$(sql "$PG17" "select citus_version()")" "Citus"
 expect "on the same data" "$(sql "$PG17" "select count(*) from events")" "900"

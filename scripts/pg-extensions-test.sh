@@ -28,7 +28,7 @@ json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 expect() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
 q() { python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1], 'write': sys.argv[2] == 'w'}))" "$1" "${2:-r}"; }
 sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2")" | json 'd["rows"][0][0]'; }
-# As the database's owner: the one who only reads may not see its files or password hashes.
+# As the database's owner: the one who only reads may not see its files, libraries or password hashes.
 owner_sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)" | json 'd["rows"][0][0]'; }
 node() { api GET "/projects/$P/canvas?environment=$ENV" | json "[s for s in d['services'] if s['service']['id']=='$1'][0]$2"; }
 wait_active() { # service id, deployment to wait past (optional)
@@ -61,7 +61,7 @@ wait_active "$PG16"
 expect "18 runs Servera's image" "$(node "$PG" '["config"]["source"]["image"]')" "servera/postgres:18-dev"
 expect "and PostgreSQL 18" "$(sql "$PG" "select current_setting('server_version_num')::int / 10000")" "18"
 expect "with the builtin C.UTF-8 collation" "$(sql "$PG" "select datlocprovider::text || ':' || datlocale from pg_database where datname = current_database()")" "b:C.UTF-8"
-expect "pg_stat_statements loads from the start" "$(sql "$PG" "select current_setting('shared_preload_libraries')")" "pg_stat_statements"
+expect "pg_stat_statements loads from the start" "$(owner_sql "$PG" "select current_setting('shared_preload_libraries')")" "pg_stat_statements"
 expect "16 runs PostgreSQL 16" "$(sql "$PG16" "select current_setting('server_version_num')::int / 10000")" "16"
 expect "in its own data directory" "$(owner_sql "$PG16" "select current_setting('data_directory')")" "/var/lib/postgresql/16/docker"
 
@@ -80,9 +80,9 @@ OLD=$(node "$PG" '["deployment"]["id"]')
 api POST "/services/$PG/deployments?environment=$ENV" >/dev/null
 wait_active "$PG" "$OLD"
 for _ in $(seq 1 30); do [ "$(sql "$PG" "select count(*) from pg_extension where extname = 'pg_cron'")" = 1 ] && break; sleep 2; done
-expect "after the deploy its library is loaded" "$(sql "$PG" "select current_setting('shared_preload_libraries')")" "pg_stat_statements,pg_cron"
+expect "after the deploy its library is loaded" "$(owner_sql "$PG" "select current_setting('shared_preload_libraries')")" "pg_stat_statements,pg_cron"
 expect "and Servera created it" "$(sql "$PG" "select count(*) from pg_extension where extname = 'pg_cron'")" "1"
-expect "for the service's database" "$(sql "$PG" "select current_setting('cron.database_name') = current_database()")" "t"
+expect "for the service's database" "$(owner_sql "$PG" "select current_setting('cron.database_name') = current_database()")" "t"
 expect "nothing is left to deploy" "$(node "$PG" '["settingsChanged"]')" "False"
 
 step "Removing"

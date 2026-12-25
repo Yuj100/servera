@@ -75,7 +75,13 @@ declare module "servera/config" {
   }
 
   interface DeployOptions {
+    /** Runs in a shell of the image, /bin/sh. */
     startCommand?: string;
+    /**
+     * Instead of startCommand: a program and its arguments, run without a shell, as Docker runs a
+     * command written as a list. ${{NAME}} in one is this service's variable; $NAME stays as it is.
+     */
+    startArgs?: string[];
     /** Run as this user instead of the image's own: a name or UID, with an optional :group. */
     user?: string;
     /** Start in this absolute directory instead of the image's own. */

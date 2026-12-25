@@ -681,7 +681,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			DeploymentID: dep.ID.String(), ArchiveID: dep.Source.Upload, ArchiveSHA256: dep.Source.UploadSHA256,
 			// A workspace uploaded whole builds its app from the app's directory (ADR 0083).
 			RootDir: cfg.Source.RootDir, Builder: cfg.Build.Builder, DockerfilePath: cfg.Build.DockerfilePath,
-			BuildCommand: cfg.Build.BuildCommand, StartCommand: cfg.Deploy.StartCommand, Env: env, Image: image,
+			BuildCommand: cfg.Build.BuildCommand, StartCommand: startText(cfg.Deploy), Env: env, Image: image,
 			StaticDir: cfg.Build.StaticDir, SPAFallback: cfg.Build.SPAFallback,
 			CacheID: dep.ServiceID.String(),
 		}
@@ -714,7 +714,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		req := protocol.BuildRequest{
 			DeploymentID: dep.ID.String(), RepoURL: repoURL, Branch: cfg.Source.Branch, Commit: dep.Source.Commit,
 			RootDir: cfg.Source.RootDir, Builder: cfg.Build.Builder, DockerfilePath: cfg.Build.DockerfilePath,
-			BuildCommand: cfg.Build.BuildCommand, StartCommand: cfg.Deploy.StartCommand, Env: env, Image: image,
+			BuildCommand: cfg.Build.BuildCommand, StartCommand: startText(cfg.Deploy), Env: env, Image: image,
 			StaticDir: cfg.Build.StaticDir, SPAFallback: cfg.Build.SPAFallback,
 			GitToken: cred.token, GitUser: cred.user,
 			CacheID: dep.ServiceID.String(),
@@ -843,6 +843,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			d.logf(dep.ID, "build", "warning: could not record where the image is: %v", err)
 		}
 		go d.srv.keepSpareImage(dep)
+	}
+	if _, err := dep.startArgs(env); err != nil {
+		d.fail(dep, err)
+		return
 	}
 	if own != nil {
 		if err := d.srv.store.introduceExtension(ctx, own.ID, dep.ID, env); err != nil {
@@ -1643,6 +1647,8 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	if cfg.Deploy.StartCommand != "" {
 		cmd = []string{cfg.Deploy.StartCommand}
 	}
+	args, _ := dep.startArgs(env) // checked when it was deployed
+	cmd, args = argsFor(cmd, args, s.hub.hasFeature(*dep.NodeID, protocol.FeatureStartArgs))
 	var answer *answerLog // nil: the log has all that the run prints
 	if dep.sendsRequest() {
 		answer = &answerLog{left: cronOutputMax}
@@ -1663,7 +1669,7 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	var res protocol.ExecResult
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 	req := protocol.ExecRequest{
-		Name: s.oneOffName("srv-cron-", *dep.NodeID, dep), SkipIfRunning: true, Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: cmd, Mounts: mounts,
+		Name: s.oneOffName("srv-cron-", *dep.NodeID, dep), SkipIfRunning: true, Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: cmd, Args: args, Mounts: mounts,
 		Env: env, Network: networkName(dep.EnvironmentID), Subnet: s.envSubnet(ctx, *dep.NodeID, dep.EnvironmentID), Timeout: 24 * 3600, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 		User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 	}

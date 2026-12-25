@@ -235,7 +235,7 @@ services:
 `
 	for name, file := range map[string]string{"names in place of values": file, "a file that needs its values": file + "    expose: [\"${PORT}\"]\n    mem_limit: ${MEMORY}\n"} {
 		services, notes := stack(file)
-		if len(services) != 1 || !strings.Contains(services[0].Config.Deploy.StartCommand, "a-secret") {
+		if len(services) != 1 || !slices.Contains(services[0].Config.Deploy.StartArgs, "it's-a-secret") {
 			t.Fatalf("%s: the service does not get the value: %+v %v", name, services, notes)
 		}
 		plan := &ImportPlan{Environments: []*ImportEnvPlan{{Services: services, Notes: notes}}}
@@ -248,9 +248,9 @@ services:
 		if strings.Contains(string(out), "a-secret") {
 			t.Errorf("%s: %s", name, out)
 		}
-		if sp := plan.Environments[0].Services[0]; name == "names in place of values" && (sp.Config.Deploy.StartCommand != "exec run --password ${SECRET}" || !strings.Contains(sp.Warnings[0], "/srv/${SECRET}") ||
+		if sp := plan.Environments[0].Services[0]; name == "names in place of values" && (!slices.Equal(sp.Config.Deploy.StartArgs, []string{"run", "--password", "${SECRET}"}) || !strings.Contains(sp.Warnings[0], "/srv/${SECRET}") ||
 			!strings.Contains(strings.Join(plan.Environments[0].Checklist, " "), "/files/${SECRET}")) {
-			t.Errorf("shown as %q, %q", sp.Config.Deploy.StartCommand, sp.Warnings)
+			t.Errorf("shown as %q, %q", sp.Config.Deploy.StartArgs, sp.Warnings)
 		}
 	}
 	if services, notes := stack("services: {app: {image: nginx, mem_limit: \"${SECRET}\"}}"); len(services) != 0 || strings.Contains(strings.Join(notes, " "), "a-secret") {

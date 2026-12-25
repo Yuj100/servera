@@ -165,8 +165,10 @@ type extensionVersion struct {
 	Compose       string   `json:"compose"`
 	Image         string   `json:"image"`
 	Consent       string   `json:"consent"`
-	// StartCommand is the file's command with the image's entrypoint before it.
-	StartCommand string `json:"startCommand,omitempty"`
+	// StartCommand is the file's command with the image's entrypoint before it, and StartArgs the same where the
+	// file writes it as a list (ADR 0132).
+	StartCommand string   `json:"startCommand,omitempty"`
+	StartArgs    []string `json:"startArgs,omitempty"`
 }
 
 // offerExtension reads a file from its address and looks up its image. now is the extension that would be
@@ -232,7 +234,7 @@ func readOffer(ctx context.Context, content string) (*extensionOffer, error) {
 		return nil, validationError{err}
 	}
 	v := extensionVersion{Name: f.Name, About: f.About, Version: f.Version, Contract: f.Contract, Level: f.Level, Permissions: f.Permissions,
-		Links: f.Links, VariableNames: f.Variables, Compose: content, Image: f.Service.Image, StartCommand: f.Service.StartCommand}
+		Links: f.Links, VariableNames: f.Variables, Compose: content, Image: f.Service.Image, StartCommand: f.Service.StartCommand, StartArgs: f.Service.StartArgs}
 	if f.Public > 0 {
 		v.PublicPort = &f.Public
 	}
@@ -275,7 +277,9 @@ func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 		return validationError{fmt.Errorf("the image %s is for no server of Servera's: it needs Linux on amd64 or arm64", named)}
 	}
 	if o.file.Service.NeedsEntrypoint {
-		o.version.StartCommand = "exec " + compose.ShellJoin(append(slices.Clone(cfg.Entrypoint), o.file.Service.Command...))
+		sv := o.file.Service
+		sv.Start(append(slices.Clone(cfg.Entrypoint), sv.Command...))
+		o.version.StartCommand, o.version.StartArgs = sv.StartCommand, sv.StartArgs
 		if len(o.version.StartCommand) > maxExtensionCommand {
 			return validationError{fmt.Errorf("the image %s starts with a command of more than %d letters", named, maxExtensionCommand)}
 		}

@@ -127,7 +127,7 @@ func adaptToBuckets(plan *Plan, opts Options) {
 		s3.NotCarried = slices.DeleteFunc(s3.NotCarried, func(n Note) bool { return n.Why != notKnown })
 		s3.Managed, s3.Public, s3.Port, s3.Published = true, "", 0, nil
 		s3.Variables, s3.Volumes, s3.HealthcheckPath = map[string]string{}, nil, ""
-		s3.Entrypoint, s3.Command, s3.StartCommand, s3.NeedsEntrypoint = nil, nil, "", false
+		s3.Entrypoint, s3.Command, s3.StartCommand, s3.StartArgs, s3.NeedsEntrypoint = nil, nil, "", nil, false
 		for _, j := range users {
 			useBucket(&plan.Services[j], s3, name, user, password)
 		}

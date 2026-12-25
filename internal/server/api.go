@@ -1608,6 +1608,12 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// An app that does not know the arguments does not send them: that does not remove them, an empty
+	// list does. A start command takes their place for good.
+	if cfg.Deploy.StartArgs == nil {
+		cfg.Deploy.StartArgs = cur.Config.Deploy.StartArgs
+	}
+	cfg.Deploy.StartArgs = cfg.Deploy.Args()
 	// An app from before the check of new versions does not send its switch (ADR 0105): that does not
 	// turn it on again.
 	if cfg.Deploy.PageCheck == nil && !cur.Config.Deploy.ChecksPages() {

@@ -18,6 +18,7 @@ describe('settings in words', () => {
     expect(settingValue('deploy.pageCheck', false)).toBe('off')
     expect(settingValue('source.watchPaths', ['api/**', 'lib/**'])).toBe('api/**, lib/**')
     expect(settingValue('source.watchPaths', [])).toBeNull()
+    expect(settingValue('deploy.startCommand', ['/app', 'two words'])).toBe("/app 'two words'")
   })
 
   it('says choices and sizes as the settings do', () => {

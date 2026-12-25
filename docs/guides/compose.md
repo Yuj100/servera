@@ -57,7 +57,7 @@ reaches.
 | `expose`, or the image's own exposed port | the service's port; without `ports` it is reached inside the project only |
 | named and anonymous `volumes` | volumes at the same paths |
 | a bind-mounted directory | a volume at the same path, starting empty |
-| `command`, `entrypoint` | the start command (`command` runs with the image's own entrypoint, read from its registry) |
+| `command`, `entrypoint` | the start command (`command` runs with the image's own entrypoint, read from its registry, unless `entrypoint: []` takes that away); written as lists, they run without a shell, see below |
 | a `healthcheck` that calls `http://localhost…/path` | the health check path |
 | `deploy.replicas`, `deploy.resources.limits`, `cpus`, `mem_limit` | replicas, CPU and memory limits |
 | `restart`, `stop_grace_period` | restart policy, drain time |
@@ -82,6 +82,20 @@ so `db:5432` still resolves. Where Servera has to choose another name (`my_app` 
 is taken in the project and becomes `db-2`), the other services' variables are changed to it. A
 password another service copied becomes a reference to the database's own variable
 (`${{db.POSTGRES_PASSWORD}}`), so changing it later changes it everywhere.
+
+**A command written as a list**, such as `command: ["--port", "8080"]`, runs as Docker runs it: without a
+shell, so the image need not have one ([ADR 0132](../adr/0132-a-command-written-as-a-list.md)). Where
+`command` or `entrypoint` is text, the service gets a start command, which runs in the image's `/bin/sh`: write
+a list for an image that has none.
+
+- **There is no `$PORT` in a list,** nor any other variable of the container: only a shell reads those.
+  Write `$${{PORT}}`, and Servera puts the service's own variable there when it deploys. A name the service
+  does not have fails the deployment, which says which one it is; `SERVERA_PUBLIC_DOMAIN` is there once the
+  service has a domain. For another service's value, give this one a variable that refers to it, and write
+  that name.
+- **To have a shell all the same,** start it in the list: `["sh", "-c", "exec app --port $$PORT"]`.
+- **Settings → Running** shows the list on one line. Once you change that line, it is a start command like
+  any other and runs in a shell.
 
 **What stays behind** is listed on the service: mounted files (put them in the image, or their
 contents in a variable), the server's own directories (`/sys`, `/var/run`), the Docker socket,

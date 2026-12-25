@@ -5901,6 +5901,7 @@ export interface components {
             settings?: string[];
             shmSizeMB?: number;
             slug: string;
+            startArgs?: string[];
             startCommand?: string;
             title?: string;
             user?: string;
@@ -6531,6 +6532,8 @@ export interface components {
             restartPolicy?: "always" | "on-failure" | "never" | "";
             scale?: components["schemas"]["ScaleConfig"];
             shmSizeMB?: number;
+            /** @description A program and its arguments, run without a shell. Used while startCommand is empty. */
+            startArgs?: string[];
             startCommand?: string;
             user?: string;
             workingDir?: string;
@@ -9974,7 +9977,7 @@ export interface components {
             by?: string;
             /** @description Its value in the running deployment; null when it was not set. */
             from: unknown;
-            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. */
+            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. deploy.startCommand stands for deploy.startArgs too: its value is a list where those run. */
             path: string;
             /** @description Its saved value; null when it is no longer set. */
             to: unknown;

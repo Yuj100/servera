@@ -579,7 +579,7 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 		t.Fatal("a refused update changed something")
 	}
 	f.do(t, http.MethodPost, path+"/update", map[string]any{"consent": p.Consent, "settings": map[string]string{"CITY": "Izmir"}}, http.StatusOK, &e)
-	mount, image := "", ""
+	mount, image, runs := "", "", []string{}
 	look := func() {
 		t.Helper()
 		f.one(t, &mount, `SELECT mount_path FROM volumes WHERE service_id=$1 AND deleted_at IS NULL`, *e.ServiceID)
@@ -587,9 +587,12 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		image = inst.Config.Source.Image
+		image, runs = inst.Config.Source.Image, inst.Config.Deploy.StartArgs
 	}
 	look()
+	if !slices.Equal(runs, []string{"/clock", "run"}) {
+		t.Errorf("its command runs as %q", runs)
+	}
 	if e.Version != "2.0.0" || !e.CanGoBack || len(e.Permissions) != 3 || e.PublicURL != "" || e.Update != nil || mount != "/var/clock" || !strings.HasSuffix(image, digestOf("b")) {
 		t.Errorf("updated to %+v, %s at %s", e, image, mount)
 	}
@@ -626,7 +629,7 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, city := env["CITY"]; e.Version != "1.0.0" || e.CanGoBack || len(e.Permissions) != 2 || e.PublicURL == "" || mount != "/data" || !strings.HasSuffix(image, digestOf("a")) ||
+	if _, city := env["CITY"]; e.Version != "1.0.0" || e.CanGoBack || len(e.Permissions) != 2 || runs != nil || e.PublicURL == "" || mount != "/data" || !strings.HasSuffix(image, digestOf("a")) ||
 		env["CLOCK_TOKEN"] != "hush-hush" || env["ZONE"] != "UTC" || city {
 		t.Errorf("back at %+v, %s at %s with %v", e, image, mount, env)
 	}

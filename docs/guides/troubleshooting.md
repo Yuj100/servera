@@ -93,7 +93,12 @@ rest is in the log.
   server that goes to the background does. Start the server itself, in the foreground. A task that is
   meant to end is a [cron job](cron-jobs.md).
 - **This image has no shell, so it cannot run a start command**, or a pre-deploy command: both run with
-  `/bin/sh`. Leave that command empty, or use a variant of the image that has a shell.
+  `/bin/sh`. Leave that command empty, or use a variant of the image that has a shell. To give the image's
+  program arguments without one, write them as a list: `command` in a
+  [Compose file](compose.md#what-becomes-what), or `startArgs` in
+  [`servera.ts`](config-as-code.md#a-command-without-a-shell). If it is a list already, its server runs an
+  older version of Servera, which still gives lists to a shell: **Update Servers** under Settings → Updates,
+  then deploy again.
 - **The pre-deploy command failed**: the app was not started at all. Its output is under **Pre-Deploy** in
   the log.
 

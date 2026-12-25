@@ -13,6 +13,26 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Added
+
+- **Arguments for an image without a shell:** `startArgs` in `servera.ts`, `servera.json` and the API is a program and
+  its arguments, which run as they are ([guide](docs/guides/config-as-code.md#a-command-without-a-shell)).
+
+### Fixed
+
+- **A Compose file's command on an image without a shell.** Written as a list (`command: ["--port", "8080"]`), it
+  runs as Docker runs it, without one, and so does the command of a `docker run` line that you paste. Before, such a
+  service never started. A start command that you type, or that a file writes as text, runs in a shell as before, and
+  so do the services you have ([guide](docs/guides/compose.md#what-becomes-what)).
+- **An empty `entrypoint` beside a `command` in a Compose file** (`entrypoint: []`) takes the image's own away, as in
+  Docker. Before, the `command` still ran through it.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## v0.1.0-rc.55 (2026-12-25)
 
 ### Security

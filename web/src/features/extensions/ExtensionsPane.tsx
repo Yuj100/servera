@@ -11,6 +11,7 @@ import { Field, Input } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { useDialog } from '@/lib/dialog'
+import type { Extension } from '@/lib/extensions'
 import { keys, useExtensions } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { useFailure } from '@/lib/useFailure'
@@ -20,6 +21,9 @@ import { toneOf } from './view/screen'
 import { pageLink } from './view/ways'
 
 const FIRST = 12
+
+/** How it is, in a word. That it runs is what the green dot says too, so an update takes that place. */
+const wordOf = (x: Extension) => [(x.tone !== 'success' || !x.update) && x.label, x.update && 'Update'].filter(Boolean).join(' · ')
 
 /** Settings → Extensions (ADR 0129): what is installed, what Servera has reviewed, and the way to any other. */
 export function ExtensionsPane() {
@@ -36,7 +40,9 @@ export function ExtensionsPane() {
   if (!ready) return <SkeletonRows rows={lastTime} />
   const installed = [...q.data].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
   const shown = all ? installed : installed.slice(0, FIRST)
-  const offered = (catalog.data ?? []).filter((c) => !c.installed)
+  // A name is taken once: one that is here in development, or from elsewhere, keeps the reviewed one out.
+  const here = new Set(installed.map((x) => x.name.toLowerCase()))
+  const offered = (catalog.data ?? []).filter((c) => !c.installed && !here.has(c.name.toLowerCase()))
   return (
     <>
       <Groups>
@@ -47,7 +53,7 @@ export function ExtensionsPane() {
                 key={x.id}
                 lead={<Dot tone={toneOf(x.tone)} className={x.busy ? 'animate-pulse-dot' : undefined} />}
                 title={x.name}
-                value={x.label}
+                value={wordOf(x)}
                 to={pageLink(x.id, 'home')}
               />
             ))}

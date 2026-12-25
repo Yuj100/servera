@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUp as UpdateIcon, Ellipsis, History, ScrollText, Settings2, Trash2, Undo2 } from 'lucide-react'
+import { Ellipsis, History, ScrollText, Settings2, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { extensionPageRoute, extensionRoute } from '@/app/router'
@@ -157,7 +157,12 @@ function Everything({ extension: x }: { extension: Extension }) {
   const service = (tab: string) => x.projectId && x.serviceId && projectAddress(x.projectId, { env: x.environmentId ?? undefined, service: x.serviceId, tab })
   const [logs, deployments] = [service('logs'), service('deployments')]
   return (
-    <>
+    <div className="flex items-center gap-1">
+      {x.update && (
+        <Button size="sm" onClick={() => update.show()}>
+          Update…
+        </Button>
+      )}
       <MenuRoot>
         <MenuTrigger asChild>
           <IconButton label={`More for ${x.name}`} tooltip={false}>
@@ -183,12 +188,7 @@ function Everything({ extension: x }: { extension: Extension }) {
               Open Its Address
             </MenuLink>
           )}
-          {(x.update || x.canGoBack) && <MenuSeparator />}
-          {x.update && (
-            <MenuItem icon={<UpdateIcon />} onSelect={update.show}>
-              Update…
-            </MenuItem>
-          )}
+          {x.canGoBack && <MenuSeparator />}
           {x.canGoBack && (
             <MenuItem icon={<Undo2 />} onSelect={back.show}>
               Go Back…
@@ -203,7 +203,7 @@ function Everything({ extension: x }: { extension: Extension }) {
       <UpdateDialog key={`update-${update.key}`} extension={x} open={update.open} onClose={update.close} />
       <GoBackDialog extension={x} open={back.open} onClose={back.close} />
       <RemoveDialog extension={x} open={remove.open} onClose={remove.close} />
-    </>
+    </div>
   )
 }
 

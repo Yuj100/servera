@@ -1,6 +1,6 @@
 # 0134. Limits per workspace
 
-- **Status:** Proposed
+- **Status:** Accepted; not built yet, after 1.0
 - **Date:** 2026-12-25
 - **Related:** [0041 Pull request previews](0041-pull-request-previews.md), [0042 Workspaces](0042-workspaces.md),
   [0056 Change sets](0056-change-sets.md), [0067 Functions](0067-functions.md),
@@ -32,6 +32,8 @@ harm: containers share a kernel, and nothing here changes that.
      command is. It is therefore no change that waits for a deploy, and nothing that runs is restarted or cut down
      when a limit is set.
    - A deployment from before the limit keeps running without one and counts as the default.
+   - When the default is changed later, a deployment keeps the one it was made with and counts as that. The next one
+     takes the new default.
    - The service's settings show the default as its limit, with where it comes from. A member can write another one,
      larger or smaller, and that one counts.
    - A default below what a service uses would have it killed for memory at its next deploy, long after the limit was
@@ -39,8 +41,9 @@ harm: containers share a kernel, and nothing here changes that.
 4. **A deployment is asked one question: does the workspace fit with it?** It goes ahead when the total fits the
    limit, or when it asks for no more, of either, than what the service has now. The second half is for a limit set
    below what is given out: a fix, a redeploy and a rollback to a deployment of the same size still go through. A
-   rollback to a larger one is refused like any other, before it puts the old settings back. A restart is no
-   deployment and is never asked.
+   rollback to a larger one is refused like any other, before it puts the old settings back. A restart of what
+   runs is no deployment and is never asked. Starting a service that was stopped is asked like a deployment: it did not
+   count while it was stopped, and others may have its room by now.
 5. **A service counts once while two of its deployments run side by side.** It counts as the larger of the two until
    the change-over ends. The larger, and not the new one: if the new one is smaller and fails, the old one goes on,
    and its room must not have been given away.

@@ -1,6 +1,6 @@
 # 0135. Replicas that follow the CPU
 
-- **Status:** Proposed
+- **Status:** Accepted; not built yet, after 1.0
 - **Date:** 2026-12-25
 - **Related:** [0031 Surviving the loss of a node](0031-surviving-a-node-loss.md),
   [0060 Overlap and draining](0060-overlap-and-draining.md), [0067 Functions](0067-functions.md),
@@ -51,7 +51,8 @@ Four things in the code today stand in the way:
    set it back by accident, because there is nothing to set back.
 8. **A new deployment starts with as many as run at that moment,** within its own fewest and most. It reads the number
    when its containers are about to start, not when it is queued, since a build can take longer than a rush. This
-   holds for a push, a rollback, a move and a recovery alike.
+   holds for a push, a rollback, a move and a recovery alike. When more run than a new most allows, it starts with that
+   most, and when fewer run than a new fewest, with that fewest.
 9. **What a person sees in Scale:** Replicas shows "2 to 6, 4 now". Under it stands the last change with its reason,
    "3 to 4 at 14:05: CPU at 86% of the limit for 2 minutes", or why there is none: at the most, no server has room, or
    still measuring. The API has the same as an `autoscaling` object on the deployment, and Activity lists each change.
@@ -90,8 +91,9 @@ Four things in the code today stand in the way:
 16. **One that does not become healthy** within the health check's time is taken away, and nothing is added for 10
     minutes. The deployment stays live and is not marked as crashed for it, as it would be today when that replica is
     the only one on its server. Scale says what happened and leads to its log.
-17. **Going:** the replica added last goes first, in the way a previous deployment goes: out of the routing on every
-    server, the overlap, then SIGTERM and the draining time.
+17. **Going:** one goes from the server that runs the most of them, and the one added last among those, so that the
+    replicas stay spread as ADR 0031 has them. It goes in the way a previous deployment goes: out of the routing on
+    every server, the overlap, then SIGTERM and the draining time.
 18. **Full servers:** a replica is added only on a server that has as many CPUs as its limit, since Docker starts none
     there otherwise, where its memory fits, by its limit or by what the largest of the others uses, and where the CPU
     it is expected to use leaves the server below 90%. Where a workspace has limits

@@ -46,7 +46,7 @@ func sameArch(a, b Node) bool {
 func (s *Server) probeImage(ctx context.Context, sv Service, node Node, ref string) error {
 	ref = model.NamedImage(ref)
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, sv.ID), ref)
-	copies, err := s.imageCopies(ctx, sv.ID, nil, ref)
+	copies, err := s.imageCopies(ctx, sv.ID, askedBy(ctx), ref)
 	if err != nil {
 		return err
 	}

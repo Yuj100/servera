@@ -94,6 +94,14 @@ func principal(ctx context.Context) *Principal {
 	return p
 }
 
+// askedBy is whose request it is, or nil for what Servera does by itself.
+func askedBy(ctx context.Context) *uuid.UUID {
+	if p := principal(ctx); p != nil {
+		return &p.UserID
+	}
+	return nil
+}
+
 // authenticate resolves a session cookie or a bearer API token.
 func (s *Server) authenticate(r *http.Request) (*Principal, error) {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {

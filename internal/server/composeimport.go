@@ -521,7 +521,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 			if cs.Build != nil {
 				continue // no source yet: it is deployed once its repository is connected
 			}
-			if _, err := s.enqueueDeployment(ctx, sv.ID, e.ID, "create", nil); err != nil {
+			if _, err := s.enqueueDeployment(ctx, sv.ID, e.ID, "create", askedBy(ctx)); err != nil {
 				s.log.Warn("compose import: initial deploy", "service", sv.Name, "err", err)
 			}
 		}

@@ -164,3 +164,24 @@ func workspaceOf(t *testing.T, f *keptFixture) uuid.UUID {
 	t.Helper()
 	return f.s.workspaceOfService(t.Context(), f.service.ID)
 }
+
+// A service's first deployment is its creator's: an administrator's runs an image that only the server
+// has, also beside other workspaces.
+func TestFirstDeploymentIsTheCreators(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	f.s.registry = newRegistryClient(&http.Client{Transport: noNetwork{}})
+	for _, c := range []struct{ name, path, body string }{
+		{"made", "/services", `{"name":"made","source":{"type":"image","image":"tools/only-here:1"},"deploy":true}`},
+		{"composed", "/compose", `{"content":"services:\n  composed:\n    image: tools/only-here:1\n"}`},
+	} {
+		if res := f.ask(t, http.MethodPost, "/projects/"+f.project.ID.String()+c.path, c.body); res.Code != http.StatusCreated && res.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, res.Code, res.Body)
+		}
+		var by *uuid.UUID
+		f.one(t, &by, `SELECT d.triggered_by FROM deployments d JOIN services s ON s.id=d.service_id WHERE s.name=$1 AND d.trigger='create'`, c.name)
+		if by == nil || *by != f.owner.ID {
+			t.Errorf("%s: asked for by %v, want the owner", c.name, by)
+		}
+	}
+}

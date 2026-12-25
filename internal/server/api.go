@@ -960,7 +960,7 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 	if svcs, err := s.store.ListServices(r.Context(), p.ID); err == nil {
 		for _, sv := range svcs {
 			if sv.Kind == "bucket" {
-				if _, err := s.enqueueDeployment(r.Context(), sv.ID, env.ID, "create", nil); err != nil {
+				if _, err := s.enqueueDeployment(r.Context(), sv.ID, env.ID, "create", askedBy(r.Context())); err != nil {
 					s.log.Warn("bucket for new environment", "err", err)
 				}
 			}
@@ -1376,7 +1376,7 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 	if in.Deploy || ns.Template != "" {
 		envs, _ := s.store.ListEnvironments(r.Context(), p.ID)
 		for _, e := range envs {
-			if _, err := s.enqueueDeployment(r.Context(), sv.ID, e.ID, "create", nil); err != nil {
+			if _, err := s.enqueueDeployment(r.Context(), sv.ID, e.ID, "create", askedBy(r.Context())); err != nil {
 				s.log.Warn("initial deploy", "err", err)
 			}
 		}

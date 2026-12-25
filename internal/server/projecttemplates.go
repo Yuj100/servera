@@ -864,7 +864,7 @@ func (s *Server) createFromTemplate(ctx context.Context, p Project, t ProjectTem
 			continue // it was uploaded: it runs once its files are uploaded here
 		}
 		for _, e := range envs {
-			_, err := s.enqueueDeployment(ctx, sv.ID, e.ID, "create", nil)
+			_, err := s.enqueueDeployment(ctx, sv.ID, e.ID, "create", askedBy(ctx))
 			warn("initial deploy", sv, err)
 		}
 	}

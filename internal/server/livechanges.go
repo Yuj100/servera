@@ -70,6 +70,7 @@ func (s *Server) publishChange(ctx context.Context, projectID, ws *uuid.UUID, ki
 		c.workspace = &p.WorkspaceID
 	}
 	s.live.publish(c)
+	s.extensionsFollow(ctx, c)
 }
 
 // streamChanges is GET /api/v1/changes: the changes the signed-in person may see, as they happen.
@@ -97,7 +98,14 @@ func (s *Server) streamChanges(w http.ResponseWriter, r *http.Request) {
 		at time.Time
 	}
 	member := map[uuid.UUID]seen{}
+	var admin seen
 	visible := func(c liveChange) bool {
+		if c.Kind == "extension" { // the administrators', who are told which (ADR 0129)
+			if time.Since(admin.at) > 15*time.Second {
+				admin = seen{ok: s.isInstanceAdmin(r), at: time.Now()}
+			}
+			return admin.ok
+		}
 		if c.workspace == nil {
 			return true // installation-wide: settings and nodes, sent without ids
 		}
@@ -125,7 +133,7 @@ func (s *Server) streamChanges(w http.ResponseWriter, r *http.Request) {
 			if !visible(c) {
 				continue
 			}
-			if c.workspace == nil {
+			if c.workspace == nil && c.Kind != "extension" {
 				c.Project, c.Target = nil, nil
 			}
 			raw, _ := json.Marshal(c)

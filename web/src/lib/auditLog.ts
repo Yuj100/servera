@@ -193,6 +193,9 @@ const SAYS: Record<string, Says> = {
   'token.revoke': 'revoked {token}',
   'token.update': (d) => (d.asks ? 'made {token} ask first' : 'let {token} go ahead without asking'),
 
+  'extension.development': 'connected the extension {t} in development',
+  'extension.press': (d) => `pressed ${text(d.button)}${text(d.row) ? ` on ${text(d.row)}` : ''} in {t}`,
+
   'approval.ask': (d) => `asked to ${text(d.what)}`,
   'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,
   'approval.refuse': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}`,
@@ -385,5 +388,5 @@ export const AUDIT_KINDS: AuditKind[] = [
   { id: 'signins', label: 'Sign-ins and accounts', actions: ['auth', 'user', 'device', 'scim', 'setup'], installation: true },
   { id: 'tokens', label: 'Agents and tokens', actions: ['token', 'approval'] },
   { id: 'servers', label: 'Servers', actions: ['node'], installation: true },
-  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry'] },
+  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry', 'extension'] },
 ]

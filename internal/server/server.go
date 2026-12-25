@@ -137,8 +137,9 @@ type Server struct {
 	log            *slog.Logger
 	store          *Store
 	hub            *Hub
-	live           liveFeed // changes the dashboard follows (livechanges.go)
-	telling        sync.Map // people whose phones are being told of a question (approvals.go)
+	live           liveFeed     // changes the dashboard follows (livechanges.go)
+	extensions     extensionHub // what waits for the extensions (extension_hub.go)
+	telling        sync.Map     // people whose phones are being told of a question (approvals.go)
 	logFeed        logFeed
 	logNotify      logNotifier   // optional override (e.g. Postgres LISTEN/NOTIFY); defaults to &s.logFeed
 	logFallback    time.Duration // optional fallback interval for runtimeLogs; defaults to runtimeLogFallbackInterval
@@ -329,6 +330,10 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.store.InterruptBackups(ctx); err != nil {
 		s.log.Warn("close interrupted backups", "err", err)
 	}
+	// What was pressed in an extension before is not handed out: its answers were in memory.
+	if err := s.store.startPresses(ctx); err != nil {
+		s.log.Warn("withdraw what was pressed in extensions", "err", err)
+	}
 	go s.finishRestores(ctx)
 	s.recoverMomentRestores(ctx)
 	go s.deployer.run(ctx)
@@ -469,6 +474,17 @@ func (l *limiter) full(key string) bool {
 		}
 	}
 	return n >= l.max
+}
+
+// wait is how long until key may be used again.
+func (l *limiter) wait(key string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	hits := l.hits[key]
+	if len(hits) < l.max {
+		return 0
+	}
+	return time.Until(hits[len(hits)-l.max].Add(l.window))
 }
 
 // allow counts a hit for key and reports whether it is within the budget.

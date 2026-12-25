@@ -31,6 +31,8 @@ json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 expect() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
 q() { python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1], 'write': sys.argv[2] == 'w'}))" "$1" "${2:-r}"; }
 sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2")" | json 'd["rows"][0][0]'; }
+# As the database's owner: the one who only reads may not see its files or password hashes.
+owner_sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)" | json 'd["rows"][0][0]'; }
 write() { local c; c=$(code POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)"); [ "$c" = 200 ] || fail "$2: $(cat "$WORK/body")"; }
 node() { api GET "/projects/$P/canvas?environment=$ENV" | json "[s for s in d['services'] if s['service']['id']=='$1'][0]$2"; }
 wait_active() { # and accepting queries
@@ -116,11 +118,11 @@ expect "a second rebuild is refused while one runs" "$(code POST "/services/$PG/
 wait_rebuild "$PG" switched
 expect "it runs Servera's image" "$(version "$PG" 'd["image"]')" "servera/postgres:18-dev"
 expect "at the same address (clients that cache it keep working)" "$(addr "$PG")" "$ADDR"
-expect "in a new directory" "$(sql "$PG" "select current_setting('data_directory') like '/var/lib/postgresql/18/rebuild-%'")" "t"
+expect "in a new directory" "$(owner_sql "$PG" "select current_setting('data_directory') like '/var/lib/postgresql/18/rebuild-%'")" "t"
 expect "with the builtin C.UTF-8 collation" "$(sql "$PG" "select datlocprovider::text || ':' || datlocale from pg_database where datname = current_database()")" "b:C.UTF-8"
 expect "every table was counted on both sides" "$(version "$PG" '(d["rebuild"]["doc"]["tables"], d["rebuild"]["doc"]["rows"])')" "(3, 1805)"
 expect "the second database came with it, owned by its role" "$(sql "$PG" "select pg_get_userbyid(datdba) from pg_database where datname = 'analytics'")" "app_user"
-expect "the role keeps its password" "$(sql "$PG" "select rolcanlogin and rolpassword like 'SCRAM-SHA-256%' from pg_authid where rolname = 'app_user'")" "t"
+expect "the role keeps its password" "$(owner_sql "$PG" "select rolcanlogin and rolpassword like 'SCRAM-SHA-256%' from pg_authid where rolname = 'app_user'")" "t"
 expect "and its grant" "$(sql "$PG" "select has_table_privilege('app_user', 'public.items', 'select')")" "t"
 expect "the extensions are there" "$(sql "$PG" "select string_agg(extname, ',' order by extname) from pg_extension where extname in ('hstore', 'pg_trgm')")" "hstore,pg_trgm"
 expect "the database setting too" "$(sql "$PG" "select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase where d.datname = 'app'")" "work_mem=8MB"
@@ -140,13 +142,13 @@ step "Roll Back"
 api POST "/services/$PG/database/rebuild/rollback?environment=$ENV" >/dev/null
 wait_rebuild "$PG" rolled-back
 expect "it runs the previous image again" "$(version "$PG" 'd["image"]')" "postgres:18-alpine"
-expect "on its own data" "$(sql "$PG" "select current_setting('data_directory')")" "/var/lib/postgresql/data"
+expect "on its own data" "$(owner_sql "$PG" "select current_setting('data_directory')")" "/var/lib/postgresql/data"
 expect "still at the same address" "$(addr "$PG")" "$ADDR"
 expect "without what was written after the switch" "$(sql "$PG" "select count(*) from items")" "1500"
 write "$PG" "insert into items (name) values ('after roll back')"
 expect "and writable again" "$(sql "$PG" "select count(*) from items")" "1501"
-expect "the rebuilt directory is gone" "$(sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql/18') d where d like 'rebuild-%'")" "0"
-expect "the WAL archive is back in place" "$(sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d like 'wal-archive-%'")" "0"
+expect "the rebuilt directory is gone" "$(owner_sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql/18') d where d like 'rebuild-%'")" "0"
+expect "the WAL archive is back in place" "$(owner_sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d like 'wal-archive-%'")" "0"
 
 step "Rebuilt again, and finished"
 api POST "/services/$PG/database/rebuild?environment=$ENV" '{"version":"18"}' >/dev/null
@@ -161,13 +163,13 @@ sleep 2; TARGET=$(date -u +%Y-%m-%dT%H:%M:%SZ); sleep 2
 write "$PG" "insert into items (name) values ('pitr-B')"
 write "$PG" "select pg_switch_wal()"
 sleep 3
-NEW=$(api POST "/services/$PG/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
+NEW=$(api POST "/services/$PG/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
 wait_active "$NEW"
 expect "point-in-time recovery works on the rebuilt cluster (its own base backup and WAL)" "$(sql "$NEW" "select string_agg(name, ',' order by name) from items where name like 'pitr-%'")" "pitr-A"
 api POST "/services/$PG/database/rebuild/finish?environment=$ENV" >/dev/null
 expect "it is finished" "$(version "$PG" 'd["rebuild"]["status"]')" "finished"
-expect "the previous directory is removed" "$(sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d = 'data'")" "0"
-expect "and its WAL archive" "$(sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d like 'wal-archive-%'")" "0"
+expect "the previous directory is removed" "$(owner_sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d = 'data'")" "0"
+expect "and its WAL archive" "$(owner_sql "$PG" "select count(*) from pg_ls_dir('/var/lib/postgresql') d where d like 'wal-archive-%'")" "0"
 expect "nothing more to rebuild" "$(code POST "/services/$PG/database/rebuild?environment=$ENV" '{"version":"18"}')" "422"
 
 step "PostgreSQL 16 upgraded to 18"
@@ -178,9 +180,9 @@ expect "it runs 16, and offers the newer majors only" "$(version "$PG16" '(d["ma
 api POST "/services/$PG16/database/rebuild?environment=$ENV" '{"version":"18"}' >/dev/null
 wait_rebuild "$PG16" switched
 expect "it runs 18" "$(sql "$PG16" "select current_setting('server_version_num')::int / 10000")" "18"
-expect "in a directory of 18" "$(sql "$PG16" "select current_setting('data_directory') like '/var/lib/postgresql/18/rebuild-%'")" "t"
+expect "in a directory of 18" "$(owner_sql "$PG16" "select current_setting('data_directory') like '/var/lib/postgresql/18/rebuild-%'")" "t"
 expect "with its vectors" "$(sql "$PG16" "select count(*) || ':' || (select embedding::text from docs where id = 7) from docs")" "250:[7,1,2]"
 api POST "/services/$PG16/database/rebuild/finish?environment=$ENV" >/dev/null
-expect "and 16's directory is gone" "$(sql "$PG16" "select count(*) from pg_ls_dir('/var/lib/postgresql/16') d")" "0"
+expect "and 16's directory is gone" "$(owner_sql "$PG16" "select count(*) from pg_ls_dir('/var/lib/postgresql/16') d")" "0"
 
 printf '\n\033[1;32mPostgreSQL rebuild test passed.\033[0m\n'

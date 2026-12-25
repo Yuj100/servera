@@ -146,10 +146,15 @@ func webhookCmd() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return printJSON(d)
+			if err := printJSON(d); err != nil {
+				return err
+			}
 		}
 		if d.Error != "" {
 			return errors.New("delivery failed: " + d.Error)
+		}
+		if asJSON {
+			return nil
 		}
 		fmt.Printf("Delivered (HTTP %d, %d ms)\n", d.StatusCode, d.DurationMS)
 		return nil

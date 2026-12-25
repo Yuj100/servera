@@ -510,7 +510,7 @@ type observabilityHTTPLogsRequest struct {
 	observabilityScopeParams
 	Status string `query:"status" json:"-" description:"A status code or filter like 404, 5xx, >=400, <500, or 500..599."`
 	Since  string `query:"since" json:"-" description:"An RFC 3339 timestamp or a duration ago, like 30m."`
-	Limit  int    `query:"limit" json:"-" minimum:"1" maximum:"1000" default:"200" description:"A limit outside 1-1000 gives the default."`
+	Limit  int    `query:"limit" json:"-" minimum:"1" maximum:"1000" default:"200" description:"More than 1000 gives 1000, and 0 or less the default."`
 }
 
 type observabilityHTTPLogsResponse struct {
@@ -531,9 +531,7 @@ func (s *Server) observabilityHTTPLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 1000 {
-		limit = 200
-	}
+	limit = listLimit(limit, 200, 1000)
 	smin, smax, err := parseStatusFilter(r.URL.Query().Get("status"))
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())

@@ -78,7 +78,7 @@ last_shipped() { docker exec servera-db psql -U servera -d servera -Atc "select 
 standby_archive() { dexec local exec "$(ctr "$SB" local)" sh -c 'ls /var/lib/postgresql/wal-archive' | sed 's#\.gz$##' | grep -E '^[0-9A-F]{24}$' || true; }
 restore() { # target-time → the restored service's marks
   local r rows
-  r=$(api POST "/services/$PG/pitr?environment=$ENV" "{\"targetTime\":\"$1\"}" | json 'd["id"]')
+  r=$(api POST "/services/$PG/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$1\"}" | json 'd["id"]')
   wait_active "$r" >/dev/null
   for _ in $(seq 1 30); do q "$r" "select 1" >/dev/null 2>&1 && break; sleep 1; done
   rows=$(q "$r" "select coalesce(string_agg(name, ',' order by name), '') from marks")

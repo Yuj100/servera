@@ -89,7 +89,11 @@ func TestLogHistogramStandsOnRoundTimes(t *testing.T) {
 	if finer := histogram("120"); finer.Step != "30s" || len(finer.Buckets) != 119 {
 		t.Errorf("got %d steps of %s, want 119 of 30s", len(finer.Buckets), finer.Step)
 	}
-	if odd := histogram("100000"); odd.Step != "1m0s" {
-		t.Errorf("got steps of %s for too many, want the usual 1m0s", odd.Step)
+	// More than the most gives the most, 240; fewer than the least gives the usual.
+	if most := histogram("100000"); most.Step != "15s" {
+		t.Errorf("got steps of %s for too many, want 15s", most.Step)
+	}
+	if few := histogram("5"); few.Step != "1m0s" {
+		t.Errorf("got steps of %s for too few, want the usual 1m0s", few.Step)
 	}
 }

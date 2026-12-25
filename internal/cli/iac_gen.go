@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -117,11 +118,38 @@ func (c *tsCtx) literal(v any, indent string) string {
 	}
 }
 
+// sourceKeys are the settings of a source that belong to its type; servera.ts tells the type by them. What a
+// source of another type left behind is not written.
+var sourceKeys = map[any][]string{
+	"repo":  {"repo", "branch", "rootDir", "watchPaths", "autoDeploy", "waitForCI"},
+	"image": {"image", "autoUpdate"},
+	"http":  {"request"},
+}
+
+// notInTS is what a service is when servera.ts has no way to say it. Written as service(), it would be read
+// as an app.
+func notInTS(s iacService) string {
+	src, _ := s.Config["source"].(map[string]any)
+	switch {
+	case src["type"] == "code":
+		return "a function"
+	case s.Template == "bucket":
+		return "a bucket"
+	}
+	return ""
+}
+
 func generateServeraTS(doc iacDoc) string {
 	names := make([]string, 0, len(doc.Services))
-	for n := range doc.Services {
+	var left []string
+	for n, s := range doc.Services {
+		if is := notInTS(s); is != "" {
+			left = append(left, fmt.Sprintf("  // %q: %s, not described in servera.ts yet; apply keeps it as it is.\n", n, is))
+			continue
+		}
 		names = append(names, n)
 	}
+	sort.Strings(left)
 	sort.Slice(names, func(i, j int) bool {
 		ti, tj := doc.Services[names[i]].Template != "", doc.Services[names[j]].Template != ""
 		if ti != tj {
@@ -143,26 +171,11 @@ func generateServeraTS(doc iacDoc) string {
 			opts[k] = v
 		}
 		if src, ok := opts["source"].(map[string]any); ok {
-			// Only what belongs to its type: servera.ts tells the type by these.
-			switch src["type"] {
-			case "http":
-				src = map[string]any{"request": src["request"]}
-				opts["source"] = src
-			case "image":
-				delete(src, "repo")
-				delete(src, "request")
-			case "repo":
-				delete(src, "image")
-				delete(src, "request")
-			}
-			delete(src, "type")
+			own := sourceKeys[src["type"]]
 			for k, v := range src {
-				if v == "" || v == nil {
+				if v == "" || v == nil || !slices.Contains(own, k) {
 					delete(src, k)
 				}
-			}
-			if src["autoDeploy"] == true {
-				delete(src, "autoDeploy") // the default
 			}
 			if src["repo"] == nil && src["image"] == nil && src["request"] == nil {
 				delete(opts, "source") // no configured source (e.g. deployed with servera up)
@@ -264,6 +277,7 @@ func generateServeraTS(doc iacDoc) string {
 	fmt.Fprintf(&out, "import { %s } from \"servera/config\";\n\n", strings.Join(importList, ", "))
 	fmt.Fprintf(&out, "export default defineConfig(({ environment }) => {\n")
 	out.WriteString(body.String())
+	out.WriteString(strings.Join(left, ""))
 	fmt.Fprintf(&out, "\n  return {\n    project: %q,\n%s    services: [%s],\n  };\n});\n", doc.Project, sharedVars, strings.Join(ids, ", "))
 	return out.String()
 }

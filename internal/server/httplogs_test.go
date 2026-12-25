@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -60,5 +61,18 @@ func TestMergeHTTPMetrics(t *testing.T) {
 	}
 	if pts[5].Requests != 20 || pts[9].Requests != 20 || pts[0].Requests != 0 {
 		t.Fatalf("points = %+v", pts)
+	}
+}
+
+// More than a list can give is its most, not its usual number.
+func TestListLimit(t *testing.T) {
+	for _, c := range []struct {
+		asked string
+		want  int
+	}{{"", 30}, {"ten", 30}, {"0", 30}, {"-5", 30}, {"1", 1}, {"100", 100}, {"101", 100}, {"99999999999999999999", 100}} {
+		asked, _ := strconv.Atoi(c.asked)
+		if got := listLimit(asked, 30, 100); got != c.want {
+			t.Errorf("limit=%s gives %d, want %d", c.asked, got, c.want)
+		}
 	}
 }

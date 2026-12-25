@@ -83,6 +83,7 @@ func evalServeraTS(path, environment string) (iacDoc, error) {
 		}
 		return nil
 	})
+	_ = host.Set("unknownKey", unknownKey)
 	_ = vm.Set("__servera", host)
 	console := vm.NewObject()
 	logFn := func(call goja.FunctionCall) goja.Value {

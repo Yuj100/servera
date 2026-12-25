@@ -351,10 +351,19 @@ describe('a Compose file', () => {
       const { data } = plan(false)
       return world({ compose: { pending: false, data: { ...data, plan: { ...data.plan, services: [{ name: 'web', notCarried: [{ what, why }] }] } } as unknown as ComposePreview } })
     }
-    for (const what of ['build: .', 'image acme/web', 'env_file', 'extends: common.yml', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
+    for (const what of ['build: .', 'image acme/web', 'env_file', 'extends: common.yml', 'privileged', 'network_mode: host', 'file ./nginx.conf', 'x-servera.protected']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./conf', 'a host’s directories are not given to services; /etc/app gets a volume instead')))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./data', 'a host’s directories are not given to services; /data gets a volume instead')))).toEqual(['Import 1 Service', 'Look It Over First…'])
     for (const what of ['container_name', 'label_file', 'healthcheck', 'routing labels', 'network_mode: bridge', 'PGDATA']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
+  })
+  it('is looked over first when something is said about the file as a whole, but its networks', () => {
+    const saying = (...notes: string[]) => {
+      const { data } = plan(false)
+      return world({ compose: { pending: false, data: { ...data, plan: { ...data.plan, notes } } } })
+    }
+    const networks = 'Networks: every service joins the project’s one private network.'
+    expect(rows(composeView(text, saying(networks)))).toEqual(['Import 2 Services', 'Look It Over First…'])
+    expect(rows(composeView(text, saying(networks, 'x-servera.extension: this file is an extension’s. Install it under Extensions.')))).toEqual(['Import 2 Services…'])
   })
   it('is made of a docker run command, wherever an image is asked for', () => {
     const command = 'docker run -d -p 80:80 -e KEY nginx:1.27'

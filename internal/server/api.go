@@ -156,6 +156,14 @@ func hasZeroByte(raw []byte) bool {
 
 func chiParam(r *http.Request, name string) string { return chi.URLParam(r, name) }
 
+// listLimit is how many a list gives: its usual number when none was asked for, and never more than most.
+func listLimit(asked, usual, most int) int {
+	if asked <= 0 {
+		return usual
+	}
+	return min(asked, most)
+}
+
 func uuidParam(r *http.Request, name string) (uuid.UUID, error) {
 	id, err := uuid.Parse(chi.URLParam(r, name))
 	if err != nil {
@@ -2012,7 +2020,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 
 type listDeploymentsRequest struct {
 	serviceEnvParams
-	Limit  int        `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"A limit outside 1-100 gives the default."`
+	Limit  int        `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"More than 100 gives 100, and 0 or less the default."`
 	Before *uuid.UUID `query:"before" json:"-" description:"Only deployments older than this one, for the next page."`
 }
 
@@ -2023,9 +2031,7 @@ func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 100 {
-		limit = 30
-	}
+	limit = listLimit(limit, 30, 100)
 	var before *uuid.UUID
 	if q := r.URL.Query().Get("before"); q != "" {
 		id, err := uuid.Parse(q)
@@ -2544,7 +2550,7 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 
 type restoreParams struct {
 	BackupID uuid.UUID `path:"backupID" json:"-"`
-	Wait     *bool     `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the restore goes."`
+	Wait     bool      `query:"wait" json:"-" description:"Set to true to be answered when it has ended, which can take hours."`
 }
 
 type restoreStarted struct {
@@ -2553,10 +2559,10 @@ type restoreStarted struct {
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-// startsRestore answers a restore that is not waited for (wait=false) once it is certain that it runs.
-// A restore can take hours, and a proxy in between gives up on a request long before.
+// startsRestore answers a restore once it is certain that it runs, unless wait=true asks for its end:
+// a restore can take hours, and a proxy in between gives up on a request long before.
 func (s *Server) startsRestore(w http.ResponseWriter, r *http.Request, serviceID, envID uuid.UUID, kind string, to *time.Time, do func(context.Context) error) bool {
-	if r.URL.Query().Get("wait") != "false" {
+	if r.URL.Query().Get("wait") == "true" {
 		return false
 	}
 	finish, err := s.restores.begin(serviceID, envID, &RestoreState{Kind: kind, To: to})
@@ -2594,7 +2600,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 
 type importDataRequest struct {
 	serviceEnvParams
-	Wait      *bool  `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the import goes and what it copied."`
+	Wait      bool   `query:"wait" json:"-" description:"Set to true to be answered when it has ended, which can take hours."`
 	SourceURL string `json:"sourceUrl" description:"Connection URL of the database to copy."`
 }
 

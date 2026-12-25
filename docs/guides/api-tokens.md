@@ -35,6 +35,9 @@ Servera. You can download it without signing in. It covers every HTTP route unde
 sign-in to the installation's settings. The change stream, the two live log streams and the terminal
 WebSocket are outside the document.
 
+Clients have to accept fields and values they do not know: both are added in any release. What does not
+change is in [What stays the same](what-stays-the-same.md).
+
 Each operation's `x-servera-access` gives the minimum project or workspace role, or one of
 `public`, `signed-in` and `instance-admin`. `x-servera-asks` marks those that may wait for a person's yes
 ([Ask first](ask-first.md)). Check the description for additional requirements, such
@@ -110,3 +113,10 @@ a client tells apart by more than the status, and it does not change; branch on 
 | `needs_approval` | 409 | A person has to allow it first. `approval` says what is asked: `{"id", "what", "facts", "expiresAt", "url"}`. Nothing was done; the same call passes once after the yes. |
 | `approval_refused` | 403 | A person refused it a moment ago. |
 | `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |
+| `confirm_identity` | 403 | A paired app has to confirm its account first. An API token never gets this one. |
+| `passkey_removed` | 401, 422 | The passkey that was used is no longer on the account: 401 at sign-in, 422 when it was to confirm a step. |
+| `row_changed` | 409 | A row in the data browser is not what it was when it was read. Nothing was written. |
+| `missing` | 422 | A plan needs values that were not given. `missing` names them. |
+| `changed` | 409 | An extension's page or update is not the one that was shown. |
+
+New codes can come; treat one you do not know by its status.

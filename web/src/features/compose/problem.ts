@@ -33,7 +33,7 @@ export function readProblem(message: string, content: string): Problem {
   return { line: file.spot(msg).line, text: sentence(msg.replace(/^((construct errors|validating compose\.yaml|line \d+): )+/, '').replace(/: invalid compose project$/, '')) }
 }
 
-/** What of a sound file does not come along: services of a profile, and what it includes. */
+/** What of a sound file does not come along: services of a profile, what it includes, and what only another Servera knows. */
 export function leftOut(content: string, plan: ComposePlan): Problem[] {
   const file = new Lines(content)
   const names = (plan.skipped ?? []).map((s) => s.name)
@@ -45,6 +45,10 @@ export function leftOut(content: string, plan: ComposePlan): Problem[] {
   }
   const include = file.find((l) => /^include:/.test(l))
   if (include) out.push({ line: include, text: 'The files this one includes are not imported.' })
+  for (const note of plan.notes ?? []) {
+    const key = /^(x-servera\.[^:]+): /.exec(note)?.[1]
+    if (key) out.push({ line: file.lineOf(key), text: note })
+  }
   return out
 }
 

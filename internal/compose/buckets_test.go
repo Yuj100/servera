@@ -91,6 +91,19 @@ func TestAnS3ServerBecomesABucket(t *testing.T) {
 	}
 }
 
+// Nothing of the container is missed on a bucket, but what only a newer Servera knows is said there too.
+func TestABucketKeepsWhatServeraDoesNotKnow(t *testing.T) {
+	file := strings.Replace(withMinIO, "    volumes: [minio:/data]\n", "    volumes: [minio:/data]\n    privileged: true\n    x-servera: {name: Files, protected: true}\n", 1)
+	plan, err := Parse(context.Background(), []byte(file), map[string]string{"MINIO_PASSWORD": "s3cret-password"}, bucketOpts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	minio := find(plan, "minio")
+	if want := (Note{What: "x-servera.protected", Why: notKnown}); !minio.Managed || len(minio.NotCarried) != 1 || minio.NotCarried[0] != want {
+		t.Errorf("minio: %v, %+v", minio.Managed, minio.NotCarried)
+	}
+}
+
 func TestDefaultMinIOCredentials(t *testing.T) {
 	file := `
 services:

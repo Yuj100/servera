@@ -93,7 +93,7 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ✅ Good first issues open for newcomers: twelve templates, and six guides (a Next.js, a Python and
   a Laravel deploy, moving from Heroku, off-site backup destinations, troubleshooting a deploy)
 - ✅ Extensions, as a beta ([guide](guides/extensions.md), [ADR 0129](adr/0129-extensions.md)): apps that add to Servera through the API with only the permissions a person agreed
-  to ([#253](https://github.com/servera-build/servera/issues/253)); their API stays outside the promise below
+  to ([#253](https://github.com/servera-build/servera/issues/253)); their API (`/api/ext/v1`) stays outside the promise below
   until more than one extension has used it
 - ✅ GitHub Discussions for questions ([Discussions](https://github.com/servera-build/servera/discussions))
 - ✅ A regular release cadence: a release candidate every week until 1.0, then a minor release
@@ -103,8 +103,10 @@ An external security review was on this list until 2026-12-25. People from outsi
 reported what they found, and those findings are fixed; a paid review stays welcome, and 1.0 does not wait for one.
 What it waits for instead: a week on one release candidate, with fixes only and no serious finding.
 
-From 1.0 on, the API (`/api/v1`), the CLI's commands and flags, `servera.ts` and the template format
-change only in ways that keep working, and anything to remove is deprecated for a release first.
+From 1.0 on, the API (`/api/v1`), the CLI's commands and flags, `servera.json` and `servera.ts`, and `x-servera`
+in Compose files change only in ways that keep working, and anything to remove is deprecated for a release
+first. [What stays the same](guides/what-stays-the-same.md) says it in full
+([ADR 0131](adr/0131-what-stays-the-same.md)).
 
 ## Also open
 

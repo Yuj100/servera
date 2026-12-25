@@ -355,9 +355,7 @@ func (s *Server) pgRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	if err != nil {
 		return nil, err
 	}
-	if q.Limit <= 0 || q.Limit > 200 {
-		q.Limit = 50
-	}
+	q.Limit = listLimit(q.Limit, 50, 200)
 	count := ""
 	if !q.NoCount {
 		count = fmt.Sprintf(`\pset tuples_only on

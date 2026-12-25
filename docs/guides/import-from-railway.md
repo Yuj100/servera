@@ -156,6 +156,12 @@ POST /api/v1/services/{id}/import-data?environment={env}
 {"sourceUrl": "postgresql://postgres:…@…proxy.rlwy.net:12345/railway"}
 ```
 
+The API answers `202` as soon as the import has begun. `restore` in
+`GET /api/v1/services/{id}/recovery?environment={env}` says how it goes: it has ended when `finishedAt` is
+there, with what it copied in `imported` or what went wrong in `error`. When `restore` is no longer there,
+Servera restarted before the end: import again. With `wait=true` the request is held until the end
+instead, which a proxy in between may not allow for a large database.
+
 On Railway, the URL is the database's public URL variable, which needs the TCP proxy enabled:
 `DATABASE_PUBLIC_URL` for Postgres, `MYSQL_PUBLIC_URL` for MySQL, `MONGO_PUBLIC_URL` for MongoDB and
 `REDIS_PUBLIC_URL` for Redis.

@@ -17,7 +17,7 @@ type dbRowsRequest struct {
 	serviceEnvParams
 	Table   string `query:"table" required:"true" json:"-" description:"Table as schema.name."`
 	Offset  int    `query:"offset" json:"-"`
-	Limit   int    `query:"limit" json:"-"`
+	Limit   int    `query:"limit" json:"-" minimum:"1" maximum:"200" default:"50" description:"More than 200 gives 200, and 0 or less the default."`
 	Sort    string `query:"sort" json:"-" description:"Column to sort by."`
 	Desc    bool   `query:"desc" json:"-"`
 	Full    bool   `query:"full" json:"-" description:"Return full cell values."`
@@ -75,7 +75,7 @@ type dbKeysRequest struct {
 	serviceEnvParams
 	Pattern string `query:"pattern" json:"-"`
 	Cursor  string `query:"cursor" json:"-"`
-	Limit   int    `query:"limit" json:"-"`
+	Limit   int    `query:"limit" json:"-" minimum:"1" maximum:"500" default:"100" description:"More than 500 gives 500, and 0 or less the default."`
 }
 
 type dbKeyRequest struct {
@@ -109,7 +109,7 @@ type dbDocumentsRequest struct {
 	Filter string `query:"filter" json:"-" description:"MongoDB filter expression."`
 	Sort   string `query:"sort" json:"-" description:"MongoDB sort expression."`
 	Skip   int    `query:"skip" json:"-"`
-	Limit  int    `query:"limit" json:"-"`
+	Limit  int    `query:"limit" json:"-" minimum:"1" maximum:"200" default:"20" description:"More than 200 gives 200, and 0 or less the default."`
 }
 
 type dbDocumentRequest struct {

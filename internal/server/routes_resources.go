@@ -46,9 +46,9 @@ var resourceRoutes = []route{
 		Request: tcpProxyParams{}, Status: http.StatusNoContent, Handler: (*Server).deleteTCPProxy},
 
 	{Method: http.MethodPost, Path: "/backups/{backupID}/restore", Access: accessAdmin, Ask: askRestore,
-		Description: "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes.",
-		Request:     restoreParams{}, Status: http.StatusNoContent,
-		AlternateStatus: http.StatusAccepted, AlternateResponse: restoreStarted{}, Handler: (*Server).restore},
+		Description: "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. Answered at once, and restore in the service's recovery says how it goes. With wait=true, waits for the end.",
+		Request:     restoreParams{}, Response: restoreStarted{}, Status: http.StatusAccepted,
+		AlternateStatus: http.StatusNoContent, Handler: (*Server).restore},
 	{Method: http.MethodGet, Path: "/backups/{backupID}/download", Access: accessAdmin,
 		Description: "The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range.",
 		Request:     backupParams{}, ResponseContentType: "application/octet-stream", Handler: (*Server).downloadBackup},

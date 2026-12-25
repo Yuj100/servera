@@ -123,6 +123,17 @@ func TestDeploymentChanges(t *testing.T) {
 	if len(older) != 1 || older[0].ID != first.ID || said(older[0]) != "first" {
 		t.Errorf("the second page has %d deployments, want the first one alone", len(older))
 	}
+	// More than a page can hold gives the most it can, not the usual thirty.
+	if _, err := store.db.Exec(ctx, `INSERT INTO deployments (id, service_id, environment_id, status, trigger, config, created_at)
+		SELECT gen_random_uuid(), $1, $2, 'removed', 'manual', '{}', now() - interval '1 day' FROM generate_series(1, 100)`, sv.ID, env.ID); err != nil {
+		t.Fatal(err)
+	}
+	for ask, want := range map[string]int{"": 30, "&limit=100": 100, "&limit=200": 100} {
+		var many []Deployment
+		if get(list+ask, &many); len(many) != want {
+			t.Errorf("%q gives %d deployments, want %d", ask, len(many), want)
+		}
+	}
 	var one deploymentDetail
 	get("/deployments/"+failed.ID.String(), &one)
 	if got := said(one.Deployment); got != "networking.port=9999 " {

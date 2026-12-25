@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -81,7 +82,9 @@ func (c *Client) sign(ctx context.Context, h http.Header) {
 	if c.Token != "" {
 		h.Set("Authorization", "Bearer "+c.Token)
 	}
-	h.Set("User-Agent", "servera-cli")
+	// With its version, so that a server can tell an old CLI from a current one. Each keeps what it says
+	// for as long as it is installed.
+	h.Set("User-Agent", "servera-cli/"+Version+" ("+runtime.GOOS+"/"+runtime.GOARCH+")")
 	if a := agentName(ctx); a != "" {
 		h.Set(agentHeader, a)
 	}

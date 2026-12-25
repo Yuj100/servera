@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // Private registries (ADR 0050). A workspace keeps credentials for the registries its images come
@@ -236,6 +237,42 @@ func (s *Server) pullAuthFor(ctx context.Context, workspaceID uuid.UUID, ref str
 		return c.dockerAuth(), c
 	}
 	return "", nil
+}
+
+// imageCopies is which copies of ref a server already has a service may run without the registry handing
+// the image over (ADR 0050): every server keeps the images of all workspaces side by side. Nil, any,
+// while there is one workspace, and for what an administrator of the installation deploys: the servers,
+// and what was built or loaded on them, are theirs.
+func (s *Server) imageCopies(ctx context.Context, serviceID uuid.UUID, by *uuid.UUID, ref string) (*protocol.ImageCopies, error) {
+	ws := s.workspaceOfService(ctx, serviceID)
+	var others bool
+	if err := s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id <> $1 AND NOT system)`, ws).Scan(&others); err != nil || !others {
+		return nil, err
+	}
+	if by != nil {
+		if admin, err := s.store.IsAdmin(ctx, *by); err != nil && !errors.Is(err, ErrNotFound) || admin {
+			return nil, err
+		}
+	}
+	all, err := s.store.AllRegistryCredentials(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c := &protocol.ImageCopies{Unasked: true}
+	for id, creds := range all {
+		if id != ws && credentialFor(creds, ref) != nil {
+			c.Unasked = false
+		}
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT split_part(d.image, '@', 2) FROM deployments d
+		JOIN services sv ON sv.id=d.service_id JOIN projects p ON p.id=sv.project_id
+		WHERE p.workspace_id=$1 AND starts_with(d.image, $2) AND strpos(d.image, '@') > 0
+		GROUP BY 1 ORDER BY max(d.created_at) DESC LIMIT 1000`, ws, imageRepo(ref))
+	if err != nil {
+		return nil, err
+	}
+	c.Known, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	return c, err
 }
 
 // ---- checking a set before it is saved -----------------------------------------------------------------

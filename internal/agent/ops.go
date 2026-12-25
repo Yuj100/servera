@@ -997,14 +997,16 @@ func (r *Runtime) InspectImage(ctx context.Context, req protocol.InspectImageReq
 	}
 	ref, auth := model.NamedImage(req.Image), req.PullAuth
 	had := r.hasImage(ctx, ref)
-	if req.Pull && !strings.Contains(ref, "@") && !localOnly(ref) {
-		// The newest image the tag names, even if the node has an older one (ADR 0029).
+	newest := req.Pull && !strings.Contains(ref, "@")
+	if !localOnly(ref) && (newest || had && !r.mayUseCopy(ctx, ref, req.Copies)) {
+		// The newest image the tag names, even if the node has an older one (ADR 0029); or whether the
+		// registry gives this workspace an image that another one brought here.
 		logf("system", "Pulling "+ref)
 		err := r.pullImage(ctx, ref, auth, func(msg string) { logf("system", msg) })
 		if err != nil {
 			// An image that is in no registry (built here, or loaded from an offline bundle) runs
 			// as the node has it.
-			if _, ierr := r.docker.ImageInspect(ctx, ref); ierr != nil || ctx.Err() != nil {
+			if !r.hasImage(ctx, ref) || ctx.Err() != nil || !r.mayUseCopy(ctx, ref, req.Copies) && !(req.Copies.Unasked && notAsked(err)) {
 				return nil, pullError(ref, auth != "", err)
 			}
 			logf("system", fmt.Sprintf("Could not pull %s (%v); using the image this server has", ref, err))

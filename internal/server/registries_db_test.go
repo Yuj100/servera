@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // The registries a workspace keeps: admins add and change them, members only see them, and the
@@ -91,4 +94,73 @@ func TestRegistryCredentialsRoutes(t *testing.T) {
 	if code, body := call(ownerToken, http.MethodGet, "/registries", nil); code != http.StatusOK || !strings.Contains(body, `"registries":[]`) {
 		t.Fatalf("after delete: %d %s", code, body)
 	}
+}
+
+// What a workspace may run of the images on a server: anything while it is alone or for who administers
+// the servers, else what the registry gives it or it ran before.
+func TestImageCopies(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	const image = "ghcr.io/acme/api:1"
+	digest := "sha256:" + strings.Repeat("a", 64)
+	f.exec(t, `UPDATE deployments SET image=$2 WHERE id=$1`, f.deployment.ID, "ghcr.io/acme/api:0.9@"+digest)
+	ask := func(service uuid.UUID, by *uuid.UUID, ref string) *protocol.ImageCopies {
+		t.Helper()
+		c, err := f.s.imageCopies(ctx, service, by, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := ask(f.service.ID, nil, image); c != nil {
+		t.Fatalf("alone: %+v", c)
+	}
+
+	invite, err := f.store.CreateInvite(ctx, workspaceOf(t, f), "member@example.com", "member", f.owner.ID, hashToken("member@example.com"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := f.store.CreateInvitedUser(ctx, invite, "member", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.store.CreateWorkspace(ctx, member.ID, "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, _, err := f.store.CreateProject(ctx, other.ID, "theirs", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := f.store.CreateService(ctx, NewService{ProjectID: project.ID, Name: "web", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ask(theirs.ID, &f.owner.ID, image); c != nil {
+		t.Errorf("an administrator: %+v", c)
+	}
+	if c := ask(f.service.ID, nil, image); c == nil || !slices.Equal(c.Known, []string{digest}) || !c.Unasked {
+		t.Errorf("who ran it: %+v", c)
+	}
+	if c := ask(f.service.ID, nil, "ghcr.io/acme/web:1"); c == nil || len(c.Known) != 0 {
+		t.Errorf("another repository: %+v", c)
+	}
+	if c := ask(theirs.ID, &member.ID, image); c == nil || len(c.Known) != 0 || !c.Unasked {
+		t.Errorf("who did not: %+v", c)
+	}
+	if _, err := f.store.SaveRegistryCredential(ctx, RegistryCredential{workspaceID: workspaceOf(t, f), Registry: "ghcr.io/acme", Username: "bot", secret: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := ask(theirs.ID, &member.ID, image); c == nil || c.Unasked {
+		t.Errorf("a registry another workspace signs in to: %+v", c)
+	}
+	if c := ask(theirs.ID, &member.ID, "nginx:1"); c == nil || !c.Unasked {
+		t.Errorf("a registry nobody signs in to: %+v", c)
+	}
+}
+
+func workspaceOf(t *testing.T, f *keptFixture) uuid.UUID {
+	t.Helper()
+	return f.s.workspaceOfService(t.Context(), f.service.ID)
 }

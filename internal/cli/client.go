@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -81,18 +82,70 @@ func LoadConfig() (*Config, error) {
 	return c, nil
 }
 
-// Save writes the config with owner-only permissions (it holds the API token).
+// Save writes the config with owner-only permissions (it holds the API token). Keys in the file that
+// this version does not know stay: a newer CLI on the same machine may have written them.
 func (c *Config) Save() error {
 	p := configPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	raw, _ := json.MarshalIndent(Config{signIn: c.saved, Links: c.Links}, "", "  ")
+	var file map[string]json.RawMessage
+	var before struct {
+		Links map[string]json.RawMessage `json:"links"`
+	}
+	raw, err := os.ReadFile(p)
+	if err == nil {
+		if err = json.Unmarshal(raw, &file); err == nil {
+			err = json.Unmarshal(raw, &before)
+		}
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", p, err)
+	}
+	if file, err = writeOver(file, Config{signIn: c.saved}); err != nil {
+		return err
+	}
+	if len(c.Links) > 0 {
+		links := map[string]map[string]json.RawMessage{}
+		for dir, l := range c.Links {
+			var was Link
+			var link map[string]json.RawMessage
+			// What a link to another project said is not true of this one.
+			if json.Unmarshal(before.Links[dir], &was) == nil && was.ProjectID == l.ProjectID {
+				_ = json.Unmarshal(before.Links[dir], &link)
+			}
+			if links[dir], err = writeOver(link, l); err != nil {
+				return err
+			}
+		}
+		if file["links"], err = json.Marshal(links); err != nil {
+			return err
+		}
+	}
+	if raw, err = json.MarshalIndent(file, "", "  "); err != nil {
+		return err
+	}
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, p)
+}
+
+// writeOver puts what v says into a JSON object. Every key that v has no field for stays as it was.
+func writeOver(object map[string]json.RawMessage, v any) (map[string]json.RawMessage, error) {
+	for _, f := range reflect.VisibleFields(reflect.TypeOf(v)) {
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" {
+			// In any case, as it is read.
+			maps.DeleteFunc(object, func(key string, _ json.RawMessage) bool { return strings.EqualFold(key, name) })
+		}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	err = json.Unmarshal(raw, &object) // adds to what is there
+	return object, err
 }
 
 // LinkFor returns the link of dir or its nearest linked parent.

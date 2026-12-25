@@ -491,7 +491,7 @@ func deploymentCmd() *cobra.Command {
 	}}
 	addTargetFlags(list, &t, true)
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	list.Flags().IntVar(&limit, "limit", 20, "Number of deployments")
+	list.Flags().IntVar(&limit, "limit", 20, "Number of deployments, at most 100")
 	up := upCmd()
 	up.Aliases = []string{"deploy"}
 	c.AddCommand(list, up, redeployCmd())
@@ -843,22 +843,25 @@ func domainCmd() *cobra.Command {
 			}
 			r := setUpDomainDNS(cmd.Context(), tg.client, id, replace)
 			if asJSON {
-				return printJSON(r)
+				if err := printJSON(r); err != nil {
+					return err
+				}
+			} else {
+				for _, ch := range r.Changes {
+					if ch.Action == "keep" {
+						continue
+					}
+					line := "  " + ch.Action
+					if ch.Before != nil {
+						line += " " + ch.Before.Type + " " + ch.Before.Content
+					}
+					if ch.After != nil {
+						line += " → " + ch.After.Type + " " + ch.After.Content
+					}
+					fmt.Println(dim(line))
+				}
+				fmt.Println(r.Detail)
 			}
-			for _, ch := range r.Changes {
-				if ch.Action == "keep" {
-					continue
-				}
-				line := "  " + ch.Action
-				if ch.Before != nil {
-					line += " " + ch.Before.Type + " " + ch.Before.Content
-				}
-				if ch.After != nil {
-					line += " → " + ch.After.Type + " " + ch.After.Content
-				}
-				fmt.Println(dim(line))
-			}
-			fmt.Println(r.Detail)
 			if r.Status == "manual" || r.Status == "needs-confirmation" {
 				return &exitError{code: 1}
 			}

@@ -60,17 +60,17 @@ for engine in "${ENGINES[@]}"; do
   expect "the source has moved on" "$(sql "$DB" "select group_concat(id order by id) from t" | json 'd["rows"][0][0]')" "1,3"
 
   step "$engine: restore to $TARGET"
-  NEW=$(api POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}")
+  NEW=$(api POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}")
   NID=$(echo "$NEW" | json 'd["id"]')
   expect "a new database holds what was committed by then" "$(sql "$NID" "select group_concat(concat(id, ':', v) order by id) from t" | json 'd["rows"][0][0]')" "1:changed,2:after the backup"
   expect "the source is unchanged" "$(sql "$DB" "select group_concat(id order by id) from t" | json 'd["rows"][0][0]')" "1,3"
   BEFORE=$(python3 -c "import datetime,sys; import re; t=datetime.datetime.fromisoformat(re.sub(r'\\.\\d+', '', sys.argv[1]).replace('Z','+00:00')); print((t-datetime.timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M:%SZ'))" "$BACKUP_AT")
-  expect "a time before the first backup is refused" "$(status POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$BEFORE\"}")" "422"
+  expect "a time before the first backup is refused" "$(status POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$BEFORE\"}")" "422"
 
   # MySQL only: a MariaDB database runs within seconds, often before the test can delete it.
   if [ "$engine" = mysql ]; then
     step "$engine: deleting the new database while it is restored ends the restore"
-    status POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" >"$WORK/pitr-code" &
+    status POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" >"$WORK/pitr-code" &
     PITR=$!
     RESTORING=""
     for _ in $(seq 1 120); do

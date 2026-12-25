@@ -170,7 +170,7 @@ TARGET=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 sleep 2
 qw "$PG" "insert into marks values ('B')"
 qw "$PG" "select pg_switch_wal()"
-R=$(api POST "/services/$PG/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
+R=$(api POST "/services/$PG/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
 wait_active "$R" >/dev/null
 for _ in $(seq 1 30); do q "$R" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 ROWS=$(q "$R" "select string_agg(name, ',' order by name) from marks")

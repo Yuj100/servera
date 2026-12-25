@@ -241,6 +241,18 @@ running database first, then:
 The original database keeps running and is never changed. A time before the oldest backup, or past
 the copied log when the original is not running, is refused with the window that is available.
 
+## Restoring over the API
+
+`POST /backups/{backupID}/restore` puts a backup back in place, and `POST /services/{serviceID}/pitr` with a
+`targetTime` makes a new database as this one was then. Both answer `202` as soon as the restore has begun,
+not when the data is there: it can take hours, and a proxy in between gives up on a request long before.
+`restore` in `GET /services/{serviceID}/recovery?environment=…` says how it goes. It has ended when
+`finishedAt` is there: with `error` it failed, and without it `serviceId` is the new database of a restore
+to a moment. When `restore` is no longer there, Servera restarted before the end: restore it again. With
+`wait=true` the request is held until the end instead.
+
+A moment that the database cannot go back to is refused at once with `422` and the reason.
+
 ## The apps that use a restored database
 
 The apps go on using the original. Look at the restored data first: copy the rows you need back, or have
@@ -273,6 +285,9 @@ Restores…** behind ⋯ lists what each found and runs one now, as do `servera 
 leads the page in red and is sent to the project's webhooks as `backup.drill_failed`
 ([alerts](alerts.md)). One that was broken off, because a server went away or Servera restarted, tested
 nothing: it is not listed, and a scheduled one is tried again within the hour.
+
+`servera backup drill` ends with exit code 1 when the backup does not restore, with `--json` too, so a
+job of your own can tell you.
 
 A test needs disk space for one restored copy while it runs, and fails when there is too little. It is
 limited to 2 GB of memory, and two run at a time per installation. Base backups (for point-in-time

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Servera API",
-    "description": "The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access.",
+    "description": "The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access. New fields and new values can appear in any release: a client must accept those it does not know. docs/guides/api-tokens.md says what stays stable.",
     "version": "v1"
   },
   "servers": [
@@ -1021,19 +1021,16 @@
     },
     "/backups/{backupID}/restore": {
       "post": {
-        "description": "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes.",
+        "description": "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. Answered at once, and restore in the service's recovery says how it goes. With wait=true, waits for the end.",
         "operationId": "restore",
         "parameters": [
           {
             "name": "wait",
             "in": "query",
-            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "description": "Set to true to be answered when it has ended, which can take hours.",
             "schema": {
-              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
-              "type": [
-                "null",
-                "boolean"
-              ]
+              "description": "Set to true to be answered when it has ended, which can take hours.",
+              "type": "boolean"
             }
           },
           {
@@ -6845,10 +6842,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-1000 gives the default.",
+            "description": "More than 1000 gives 1000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-1000 gives the default.",
+              "description": "More than 1000 gives 1000, and 0 or less the default.",
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
@@ -7010,10 +7007,10 @@
           {
             "name": "steps",
             "in": "query",
-            "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+            "description": "About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240.",
             "schema": {
               "default": 60,
-              "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+              "description": "About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240.",
               "maximum": 240,
               "minimum": 10,
               "type": "integer"
@@ -7071,10 +7068,10 @@
           {
             "name": "n",
             "in": "query",
-            "description": "Lines to return on either side of the selected line. A value outside 1-200 gives the default.",
+            "description": "Lines to return on either side of the selected line. A value above 200 gives 200.",
             "schema": {
               "default": 50,
-              "description": "Lines to return on either side of the selected line. A value outside 1-200 gives the default.",
+              "description": "Lines to return on either side of the selected line. A value above 200 gives 200.",
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
@@ -7811,10 +7808,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-1000 gives the default.",
+            "description": "More than 1000 gives 1000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-1000 gives the default.",
+              "description": "More than 1000 gives 1000, and 0 or less the default.",
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
@@ -10864,7 +10861,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 200 gives 200, and 0 or less the default.",
             "schema": {
+              "default": 20,
+              "description": "More than 200 gives 200, and 0 or less the default.",
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -11291,7 +11293,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 500 gives 500, and 0 or less the default.",
             "schema": {
+              "default": 100,
+              "description": "More than 500 gives 500, and 0 or less the default.",
+              "maximum": 500,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -11711,7 +11718,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 200 gives 200, and 0 or less the default.",
             "schema": {
+              "default": 50,
+              "description": "More than 200 gives 200, and 0 or less the default.",
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -12037,10 +12049,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-100 gives the default.",
+            "description": "More than 100 gives 100, and 0 or less the default.",
             "schema": {
               "default": 30,
-              "description": "A limit outside 1-100 gives the default.",
+              "description": "More than 100 gives 100, and 0 or less the default.",
               "maximum": 100,
               "minimum": 1,
               "type": "integer"
@@ -12349,10 +12361,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-5000 gives the default.",
+            "description": "More than 5000 gives 5000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-5000 gives the default.",
+              "description": "More than 5000 gives 5000, and 0 or less the default.",
               "maximum": 5000,
               "minimum": 1,
               "type": "integer"
@@ -12562,7 +12574,7 @@
     },
     "/services/{serviceID}/import-data": {
       "post": {
-        "description": "Replaces the database with a copy from a connection URL after taking a safety backup. With wait=false it is answered at once, and restore in the service's recovery says how it goes and what it copied.",
+        "description": "Replaces the database with a copy from a connection URL after taking a safety backup. Answered at once, and restore in the service's recovery says how it goes and what it copied. With wait=true, waits for the end.",
         "operationId": "importData",
         "parameters": [
           {
@@ -12577,13 +12589,10 @@
           {
             "name": "wait",
             "in": "query",
-            "description": "Set to false to be answered at once: the service's recovery says how the import goes and what it copied.",
+            "description": "Set to true to be answered when it has ended, which can take hours.",
             "schema": {
-              "description": "Set to false to be answered at once: the service's recovery says how the import goes and what it copied.",
-              "type": [
-                "null",
-                "boolean"
-              ]
+              "description": "Set to true to be answered when it has ended, which can take hours.",
+              "type": "boolean"
             }
           },
           {
@@ -12937,7 +12946,7 @@
     },
     "/services/{serviceID}/pitr": {
       "post": {
-        "description": "Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made.",
+        "description": "Restores a database into a new service at the requested time. Answered at once, and restore in the service's recovery says how it goes, why it failed, and which service it made. With wait=true, waits for that service.",
         "operationId": "pitr",
         "parameters": [
           {
@@ -12952,13 +12961,10 @@
           {
             "name": "wait",
             "in": "query",
-            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "description": "Set to true to be answered when it has ended, which can take hours.",
             "schema": {
-              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
-              "type": [
-                "null",
-                "boolean"
-              ]
+              "description": "Set to true to be answered when it has ended, which can take hours.",
+              "type": "boolean"
             }
           },
           {

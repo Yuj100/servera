@@ -46,11 +46,15 @@ func sameArch(a, b Node) bool {
 func (s *Server) probeImage(ctx context.Context, sv Service, node Node, ref string) error {
 	ref = model.NamedImage(ref)
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, sv.ID), ref)
+	copies, err := s.imageCopies(ctx, sv.ID, nil, ref)
+	if err != nil {
+		return err
+	}
 	pctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	var res protocol.InspectImageResult
 	if err := s.hub.RequestOK(pctx, node.ID, protocol.RequestInspectImage,
-		protocol.InspectImageRequest{Image: ref, ServiceID: sv.ID.String(), Pull: !strings.Contains(ref, "@"), PullAuth: auth}, nil, &res); err != nil {
+		protocol.InspectImageRequest{Image: ref, ServiceID: sv.ID.String(), Pull: !strings.Contains(ref, "@"), PullAuth: auth, Copies: copies}, nil, &res); err != nil {
 		return err
 	}
 	// Agents before v0.1.0-rc.33 do not check the processor themselves.

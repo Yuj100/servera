@@ -1,0 +1,6 @@
+compose: compose-newer (Image)
+
+app Admin: Image, example/admin:1 in .
+  port: 80
+note: admin does without x-servera.protected: this Servera does not know it; a newer one may.
+note: x-servera.region: this Servera does not know it; a newer one may.

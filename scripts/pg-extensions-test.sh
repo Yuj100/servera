@@ -26,8 +26,10 @@ step() { printf '\n\033[1;36m▸ %s\033[0m\n' "$*"; }
 api() { curl -sS --fail-with-body -b "$JAR" -c "$JAR" -X "$1" "$URL/api/v1$2" -H "Content-Type: application/json" -H "Origin: $URL" ${3:+-d "$3"}; }
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 expect() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
-q() { python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1], 'write': False}))" "$1"; }
+q() { python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1], 'write': sys.argv[2] == 'w'}))" "$1" "${2:-r}"; }
 sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2")" | json 'd["rows"][0][0]'; }
+# As the database's owner: the one who only reads may not see its files or password hashes.
+owner_sql() { api POST "/services/$1/database/query?environment=$ENV" "$(q "$2" w)" | json 'd["rows"][0][0]'; }
 node() { api GET "/projects/$P/canvas?environment=$ENV" | json "[s for s in d['services'] if s['service']['id']=='$1'][0]$2"; }
 wait_active() { # service id, deployment to wait past (optional)
   for _ in $(seq 1 120); do
@@ -61,7 +63,7 @@ expect "and PostgreSQL 18" "$(sql "$PG" "select current_setting('server_version_
 expect "with the builtin C.UTF-8 collation" "$(sql "$PG" "select datlocprovider::text || ':' || datlocale from pg_database where datname = current_database()")" "b:C.UTF-8"
 expect "pg_stat_statements loads from the start" "$(sql "$PG" "select current_setting('shared_preload_libraries')")" "pg_stat_statements"
 expect "16 runs PostgreSQL 16" "$(sql "$PG16" "select current_setting('server_version_num')::int / 10000")" "16"
-expect "in its own data directory" "$(sql "$PG16" "select current_setting('data_directory')")" "/var/lib/postgresql/16/docker"
+expect "in its own data directory" "$(owner_sql "$PG16" "select current_setting('data_directory')")" "/var/lib/postgresql/16/docker"
 
 step "An extension that needs nothing at start"
 grep -q False <<<"$(api POST "/services/$PG/database/extensions?environment=$ENV" '{"name":"vector","install":true}' | json 'd["pendingDeploy"]')" && ok "vector is created at once" || fail "vector waited"

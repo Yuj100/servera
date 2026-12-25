@@ -156,7 +156,8 @@ func (s *Server) runNeeds(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case c := <-changes:
-			if c.Kind == "needs" {
+			// A page of an extension may change every second, which would put this off without end.
+			if c.Kind == "needs" || c.Kind == "extension" && c.Action == extensionPageChanged {
 				continue
 			}
 			if c.Project != nil {

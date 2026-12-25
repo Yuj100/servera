@@ -240,6 +240,7 @@ func (s *Server) routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
 	r.Use(s.movedHost)
+	r.Use(refuseExtensions)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.db.Ping(r.Context()); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -289,6 +290,7 @@ func (s *Server) routes() http.Handler {
 		_, _ = w.Write(cliInstaller(s.cfg.Version, base))
 	})
 
+	r.Mount(extensionDoor, s.extensionRouter(false))
 	r.Route("/api/v1", func(r chi.Router) {
 		authenticated := r.With(s.requireAuth)
 		s.mountDeclared(r.With(compressed), authenticated.With(compressed))

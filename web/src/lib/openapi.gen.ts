@@ -769,6 +769,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listExtensions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/development": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Gives an extension that runs on somebody's computer an address and a token for 30 days. A development installation of the same name is replaced; 409 when an installed one has it. Requires a dashboard session or a paired app's token. */
+        post: operations["developExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExtension"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A page as the extension last sent it, ready to be drawn. The extension is not asked. With an ETag: 304 when it is the page the caller has. */
+        get: operations["getExtensionPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/presses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Presses a button of a page. The same key is the same press, and is answered with it. 409 with the code changed when the button is no longer what the person saw: read the page again. 422 with fields when an answer does not fit. Requires a dashboard session or a paired app's token. */
+        post: operations["pressExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/presses/{pressID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description With wait, answers when the press has ended, or after that many seconds. */
+        get: operations["getExtensionPress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/functions/runtimes": {
         parameters: {
             query?: never;
@@ -6282,6 +6382,20 @@ export interface components {
         };
         /** @enum {string} */
         DeploymentStatus: "waiting" | "moving" | "queued" | "building" | "deploying" | "active" | "failed" | "crashed" | "removed" | "cancelled" | "skipped";
+        DevelopExtensionRequest: {
+            /** @description Its Compose file. */
+            compose: string;
+            projects?: string[];
+        };
+        DevelopExtensionResponse: {
+            /** Format: date-time */
+            expiresAt: string;
+            extension: components["schemas"]["Extension"];
+            /** @description Its SERVERA_EXTENSION_TOKEN, shown only here. */
+            token: string;
+            /** @description Its SERVERA_EXTENSION_URL. */
+            url: string;
+        };
         Device: {
             /** Format: date-time */
             createdAt: string;
@@ -6585,6 +6699,207 @@ export interface components {
             /** @enum {string} */
             severity: "critical" | "warning" | "info";
             type: string;
+        };
+        Extension: {
+            about: string;
+            /** @description False when it was not heard from for two minutes: its pages are still shown, its buttons are off. */
+            answers: boolean;
+            /** @description Its dot moves. */
+            busy: boolean;
+            canGoBack: boolean;
+            /** @description It runs on somebody's computer. */
+            development: boolean;
+            /** Format: uuid */
+            environmentId: null | string;
+            /**
+             * Format: date-time
+             * @description Its last sign of life.
+             */
+            heardAt: null | string;
+            /** Format: uuid */
+            id: string;
+            /** @description How it is, ready to be shown. */
+            label: string;
+            /** @description What Remove Anyway would leave behind. */
+            left?: string[];
+            name: string;
+            permissions: components["schemas"]["ExtensionGrant"][];
+            /** Format: uuid */
+            projectId: null | string;
+            /** @description Those its permissions hold for. */
+            projects: components["schemas"]["ExtensionProject"][];
+            publicUrl: string;
+            /** Format: uuid */
+            serviceId: null | string;
+            settings: components["schemas"]["ExtensionSetting"][];
+            /** @description The address of its Compose file. */
+            source: string;
+            standing: components["schemas"]["ExtensionStanding"];
+            /** @enum {string} */
+            state: "installed" | "leaving";
+            /** @enum {string} */
+            tone: "success" | "warning" | "danger" | "neutral";
+            update?: components["schemas"]["ExtensionUpdate"];
+            version: string;
+        };
+        ExtensionGrant: {
+            note: string;
+            permission: string;
+            title: string;
+        };
+        ExtensionPage: {
+            blocks: components["schemas"]["ExtensionPageBlock"][];
+            /** @description The one main button. */
+            main?: components["schemas"]["ExtensionPageButton"];
+            /** @description Everything else, behind a menu; what destroys comes last. */
+            menu?: components["schemas"]["ExtensionPageButton"][];
+            page: string;
+            /** @description A quieter button beside it, when there is only one other thing to do. */
+            second?: components["schemas"]["ExtensionPageButton"];
+            state?: components["schemas"]["ExtensionPageState"];
+            /** @description The extension's name on its first page. */
+            title: string;
+            /** @description The page that Back leads to. Empty on the first page. */
+            under?: string;
+        };
+        ExtensionPageBlock: {
+            /** @description The last row of the block: it adds one. */
+            add?: components["schemas"]["ExtensionPageButton"];
+            /** @description Said when there are no rows. */
+            empty?: string;
+            /** Format: date-time */
+            from?: string;
+            id: string;
+            items?: components["schemas"]["ExtensionPageFigure"][];
+            /** @description rows, figures, chart or log. An app draws a kind it does not know as nothing; it is never sent one above the level it asked for. */
+            kind: string;
+            lines?: string[];
+            rows?: components["schemas"]["ExtensionPageRow"][];
+            series?: components["schemas"]["ExtensionPageSeries"][];
+            /** @description Seconds between two values. */
+            step?: number;
+            title?: string;
+            /** @enum {string} */
+            unit?: "count" | "bytes" | "percent" | "seconds" | "";
+        };
+        ExtensionPageButton: {
+            action: string;
+            block?: string;
+            /** @description Asked before it is done. */
+            confirm?: string;
+            danger?: boolean;
+            fields?: components["schemas"]["ExtensionPageField"][];
+            /** @description With … when a dialog opens first. */
+            label: string;
+            row?: string;
+            /** @description Stands for what this button says and asks. A press is refused when it is no longer that. */
+            seen: string;
+            /** @description The button of its dialog. */
+            submit?: string;
+        };
+        ExtensionPageField: {
+            id: string;
+            kind: string;
+            label: string;
+            least?: number;
+            max?: number;
+            most?: number;
+            options?: components["schemas"]["ExtensionPageOption"][];
+            required?: boolean;
+            value?: unknown;
+        };
+        ExtensionPageFigure: {
+            label: string;
+            value: components["schemas"]["ExtensionPageValue"];
+        };
+        ExtensionPageOption: {
+            label: string;
+            value: string;
+        };
+        ExtensionPagePlace: {
+            /** Format: uuid */
+            deploymentId?: string;
+            /** Format: uuid */
+            environmentId?: string;
+            page?: string;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: uuid */
+            serviceId?: string;
+            /** @description Outside Servera: opened in the browser, and marked as such. */
+            url?: string;
+        };
+        ExtensionPageRow: {
+            id: string;
+            menu?: components["schemas"]["ExtensionPageButton"][];
+            note?: string;
+            /** @description Where the whole row leads. */
+            open?: components["schemas"]["ExtensionPagePlace"];
+            /** @description Its own button, at its end. */
+            press?: components["schemas"]["ExtensionPageButton"];
+            state?: components["schemas"]["ExtensionPageState"];
+            title: string;
+            value?: components["schemas"]["ExtensionPageValue"];
+        };
+        ExtensionPageSeries: {
+            name: string;
+            values: (null | number)[] | null;
+        };
+        ExtensionPageState: {
+            /** @description Its dot moves. */
+            busy: boolean;
+            note?: string;
+            text?: string;
+            /** @enum {string} */
+            tone: "success" | "warning" | "danger" | "neutral";
+        };
+        ExtensionPageValue: {
+            /**
+             * Format: date-time
+             * @description A moment: said as how long ago it was. text is then for programs.
+             */
+            at?: string;
+            text: string;
+        };
+        ExtensionPress: {
+            /** @description What is wrong, by field. */
+            fields?: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** @description The page to open now. */
+            open?: string;
+            /** @description Words for the person. */
+            say?: string;
+            /**
+             * @description not-taken: nobody took it, and nothing was done. unknown: it was taken, and nothing was heard since.
+             * @enum {string}
+             */
+            state: "waiting" | "taken" | "done" | "failed" | "not-taken" | "unknown";
+        };
+        ExtensionProject: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ExtensionSetting: {
+            label: string;
+            name: string;
+            required: boolean;
+            secret: boolean;
+            set: boolean;
+            /** @description Never that of a secret. */
+            value?: string;
+        };
+        ExtensionStanding: {
+            /** @description The host and path of its file. Empty in development. */
+            from: string;
+            /** @description Servera read exactly this version. */
+            reviewed: boolean;
+        };
+        ExtensionUpdate: {
+            version: string;
         };
         File: {
             content: string;
@@ -8271,6 +8586,20 @@ export interface components {
         PoolingConfig: {
             enabled: boolean;
             poolSize?: number;
+        };
+        PressExtensionRequest: {
+            action: string;
+            block?: string;
+            /** @description The answers of its dialog, by field. */
+            input?: {
+                [key: string]: unknown;
+            };
+            /** @description Made by the caller for each press. */
+            key: string;
+            page: string;
+            row?: string;
+            /** @description As the button has it. */
+            seen: string;
         };
         Preview: {
             approvedBy?: string;
@@ -11567,6 +11896,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Domain"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listExtensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    developExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevelopExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopExtensionResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtensionPage: {
+        parameters: {
+            query?: {
+                /** @description The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones. */
+                level?: number;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPage"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pressExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PressExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPress"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtensionPress: {
+        parameters: {
+            query?: {
+                /** @description Seconds, at most 30. */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+                pressID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPress"];
                 };
             };
             default: {

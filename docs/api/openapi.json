@@ -2034,6 +2034,282 @@
         "x-servera-access": "admin"
       }
     },
+    "/extensions": {
+      "get": {
+        "description": "",
+        "operationId": "listExtensions",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Extension"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/development": {
+      "post": {
+        "description": "Gives an extension that runs on somebody's computer an address and a token for 30 days. A development installation of the same name is replaced; 409 when an installed one has it. Requires a dashboard session or a paired app's token.",
+        "operationId": "developExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevelopExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevelopExtensionResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}": {
+      "get": {
+        "description": "",
+        "operationId": "getExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/pages/{page}": {
+      "get": {
+        "description": "A page as the extension last sent it, ready to be drawn. The extension is not asked. With an ETag: 304 when it is the page the caller has.",
+        "operationId": "getExtensionPage",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "description": "The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones.",
+            "schema": {
+              "description": "The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones.",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPage"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/presses": {
+      "post": {
+        "description": "Presses a button of a page. The same key is the same press, and is answered with it. 409 with the code changed when the button is no longer what the person saw: read the page again. 422 with fields when an answer does not fit. Requires a dashboard session or a paired app's token.",
+        "operationId": "pressExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PressExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPress"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/presses/{pressID}": {
+      "get": {
+        "description": "With wait, answers when the press has ended, or after that many seconds.",
+        "operationId": "getExtensionPress",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds, at most 30.",
+            "schema": {
+              "description": "Seconds, at most 30.",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pressID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPress"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/functions/runtimes": {
       "get": {
         "description": "The runtimes a function can run on, with each one's starter files.",
@@ -21693,6 +21969,51 @@
         ],
         "type": "string"
       },
+      "DevelopExtensionRequest": {
+        "properties": {
+          "compose": {
+            "description": "Its Compose file.",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "compose"
+        ],
+        "type": "object"
+      },
+      "DevelopExtensionResponse": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "extension": {
+            "$ref": "#/components/schemas/Extension"
+          },
+          "token": {
+            "description": "Its SERVERA_EXTENSION_TOKEN, shown only here.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its SERVERA_EXTENSION_URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "extension",
+          "url",
+          "token",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "Device": {
         "properties": {
           "createdAt": {
@@ -22791,6 +23112,644 @@
           "label",
           "severity",
           "description"
+        ],
+        "type": "object"
+      },
+      "Extension": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "answers": {
+            "description": "False when it was not heard from for two minutes: its pages are still shown, its buttons are off.",
+            "type": "boolean"
+          },
+          "busy": {
+            "description": "Its dot moves.",
+            "type": "boolean"
+          },
+          "canGoBack": {
+            "type": "boolean"
+          },
+          "development": {
+            "description": "It runs on somebody's computer.",
+            "type": "boolean"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heardAt": {
+            "description": "Its last sign of life.",
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "description": "How it is, ready to be shown.",
+            "type": "string"
+          },
+          "left": {
+            "description": "What Remove Anyway would leave behind.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionGrant"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projects": {
+            "description": "Those its permissions hold for.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionProject"
+            },
+            "type": "array"
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionSetting"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "The address of its Compose file.",
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ExtensionStanding"
+          },
+          "state": {
+            "enum": [
+              "installed",
+              "leaving"
+            ],
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "success",
+              "warning",
+              "danger",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/ExtensionUpdate"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "about",
+          "version",
+          "standing",
+          "state",
+          "tone",
+          "busy",
+          "label",
+          "heardAt",
+          "answers",
+          "permissions",
+          "projects",
+          "settings",
+          "source",
+          "publicUrl",
+          "development",
+          "projectId",
+          "environmentId",
+          "serviceId",
+          "canGoBack"
+        ],
+        "type": "object"
+      },
+      "ExtensionGrant": {
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission",
+          "title",
+          "note"
+        ],
+        "type": "object"
+      },
+      "ExtensionPage": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageBlock"
+            },
+            "type": "array"
+          },
+          "main": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "The one main button."
+          },
+          "menu": {
+            "description": "Everything else, behind a menu; what destroys comes last.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageButton"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "string"
+          },
+          "second": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "A quieter button beside it, when there is only one other thing to do."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExtensionPageState"
+          },
+          "title": {
+            "description": "The extension's name on its first page.",
+            "type": "string"
+          },
+          "under": {
+            "description": "The page that Back leads to. Empty on the first page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "title",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageBlock": {
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "The last row of the block: it adds one."
+          },
+          "empty": {
+            "description": "Said when there are no rows.",
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageFigure"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "rows, figures, chart or log. An app draws a kind it does not know as nothing; it is never sent one above the level it asked for.",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageRow"
+            },
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageSeries"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "Seconds between two values.",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "count",
+              "bytes",
+              "percent",
+              "seconds",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageButton": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "block": {
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Asked before it is done.",
+            "type": "string"
+          },
+          "danger": {
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageField"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "With … when a dialog opens first.",
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "Stands for what this button says and asks. A press is refused when it is no longer that.",
+            "type": "string"
+          },
+          "submit": {
+            "description": "The button of its dialog.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "seen"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageField": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "least": {
+            "type": "number"
+          },
+          "max": {
+            "type": "integer"
+          },
+          "most": {
+            "type": "number"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageOption"
+            },
+            "type": "array"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "value": {}
+        },
+        "required": [
+          "id",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageFigure": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ExtensionPageValue"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageOption": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ExtensionPagePlace": {
+        "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "url": {
+            "description": "Outside Servera: opened in the browser, and marked as such.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ExtensionPageRow": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "menu": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageButton"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "open": {
+            "$ref": "#/components/schemas/ExtensionPagePlace",
+            "description": "Where the whole row leads."
+          },
+          "press": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "Its own button, at its end."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExtensionPageState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ExtensionPageValue"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageSeries": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageState": {
+        "properties": {
+          "busy": {
+            "description": "Its dot moves.",
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "success",
+              "warning",
+              "danger",
+              "neutral"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "busy"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageValue": {
+        "properties": {
+          "at": {
+            "description": "A moment: said as how long ago it was. text is then for programs.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "ExtensionPress": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What is wrong, by field.",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "open": {
+            "description": "The page to open now.",
+            "type": "string"
+          },
+          "say": {
+            "description": "Words for the person.",
+            "type": "string"
+          },
+          "state": {
+            "description": "not-taken: nobody took it, and nothing was done. unknown: it was taken, and nothing was heard since.",
+            "enum": [
+              "waiting",
+              "taken",
+              "done",
+              "failed",
+              "not-taken",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ExtensionProject": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ExtensionSetting": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "value": {
+            "description": "Never that of a secret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "secret",
+          "required",
+          "set"
+        ],
+        "type": "object"
+      },
+      "ExtensionStanding": {
+        "properties": {
+          "from": {
+            "description": "The host and path of its file. Empty in development.",
+            "type": "string"
+          },
+          "reviewed": {
+            "description": "Servera read exactly this version.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reviewed",
+          "from"
+        ],
+        "type": "object"
+      },
+      "ExtensionUpdate": {
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
         ],
         "type": "object"
       },
@@ -28481,6 +29440,42 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "PressExtensionRequest": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "block": {
+            "type": "string"
+          },
+          "input": {
+            "additionalProperties": {},
+            "description": "The answers of its dialog, by field.",
+            "type": "object"
+          },
+          "key": {
+            "description": "Made by the caller for each press.",
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "As the button has it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "page",
+          "action",
+          "seen"
         ],
         "type": "object"
       },

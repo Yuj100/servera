@@ -13,7 +13,7 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
-## Unreleased
+## v0.1.0-rc.55 (2026-12-25)
 
 ### Security
 
@@ -26,7 +26,7 @@ How to write an entry:
 - **Lost tables on MySQL and MariaDB.** When tables disappear from a MySQL or MariaDB database, or are emptied,
   Servera now notices within about two minutes, as it does for Postgres. **Open Them Again** makes a copy from
   right before, and **Bring Them Back…** copies them into the live database. It works by itself where
-  point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
+  point-in-time recovery is on, in the dashboard, the iPhone and Mac apps, with `servera db` and for agents.
   [Guide](docs/guides/lost-tables.md). Thanks to @omersrnone.
 - **What stays the same from 1.0 on:** a page says what you can build on (the API, webhooks, the CLI and your
   configuration files), what may be added at any time, and what is not promised

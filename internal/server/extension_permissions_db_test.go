@@ -184,7 +184,8 @@ func (f *permFixture) line(service, env, dep uuid.UUID, at time.Time, text strin
 
 // write runs the one writer there is until the test ends.
 func (f *permFixture) write(t *testing.T) func(lines ...protocol.ShippedLog) {
-	f.s.logQueue, f.s.logFlush = make(chan []protocol.ShippedLog, 100), 5*time.Millisecond
+	// As long as a server's: a busy store drops what the queue has no room for.
+	f.s.logQueue, f.s.logFlush = make(chan []protocol.ShippedLog, 1000), 5*time.Millisecond
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); f.s.runLogWriter(ctx) }()

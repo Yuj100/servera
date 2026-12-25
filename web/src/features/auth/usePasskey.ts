@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api, isApiError } from '@/lib/api'
+import { challengeFrom } from '@/lib/challenge'
 import { answerOf, forgetPasskey, isCancelled, passkeysWorkHere, requestOptions, suggestsPasskeys } from '@/lib/passkeys'
 import { passkeyTrouble } from './words'
 
-/** The server takes an answer for five minutes. A challenge this old is changed for a new one, so whoever starts to answer has three. */
-const FRESH = 2 * 60_000
 /** So long after the last key or press nobody is choosing among the suggestions, or giving a finger to one. */
 const ALONE = 60_000
 /** What comes back sooner was no person: suggesting anew would go round and round. */
@@ -22,7 +21,7 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
   const [trouble, setTrouble] = useState<string>()
   /** Counted up to suggest anew. */
   const [round, setRound] = useState(0)
-  const waiting = useRef<{ options: Record<string, unknown>; at: number }>(undefined)
+  const [waiting] = useState(() => challengeFrom(challenge))
   const asking = useRef<AbortController>(undefined)
   /** When somebody last touched the page. */
   const touched = useRef(0)
@@ -32,15 +31,14 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
     asking.current?.abort()
     const mine = new AbortController()
     asking.current = mine
-    if (!waiting.current || Date.now() - waiting.current.at > FRESH) waiting.current = { at: Date.now(), options: (await challenge()).publicKey as Record<string, unknown> }
+    const options = await waiting.get()
     if (mine.signal.aborted) return undefined
-    const credential = await navigator.credentials.get({ publicKey: requestOptions(waiting.current.options), signal: mine.signal, ...(suggest && { mediation: 'conditional' as const }) })
+    const credential = await navigator.credentials.get({ publicKey: requestOptions(options), signal: mine.signal, ...(suggest && { mediation: 'conditional' as const }) })
     return mine.signal.aborted ? undefined : ((credential as PublicKeyCredential | null) ?? undefined)
   }
 
   const signIn = async (credential: PublicKeyCredential, again = true) => {
-    // It works once, whatever comes of it.
-    waiting.current = undefined
+    waiting.spent()
     setTrouble(undefined)
     setBusy(true)
     try {
@@ -81,8 +79,7 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
     if (!works || busy) return
     const touch = () => void (touched.current = Date.now())
     const renew = () => {
-      const now = Date.now()
-      if (document.visibilityState === 'visible' && waiting.current && now - waiting.current.at > FRESH && now - touched.current > ALONE) setRound((r) => r + 1)
+      if (document.visibilityState === 'visible' && waiting.old() && Date.now() - touched.current > ALONE) setRound((r) => r + 1)
     }
     const timer = setInterval(renew, 30_000)
     document.addEventListener('visibilitychange', renew)
@@ -94,7 +91,7 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
       document.removeEventListener('pointerdown', touch, true)
       document.removeEventListener('keydown', touch, true)
     }
-  }, [works, busy])
+  }, [works, busy, waiting])
 
   const press = async () => {
     if (busy) return

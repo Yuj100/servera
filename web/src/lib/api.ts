@@ -10,6 +10,7 @@ import {
   type ExtensionView,
   type PressOrder,
 } from './extensions'
+import type { noIdentity, Proof } from './identity'
 import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
@@ -272,11 +273,15 @@ export const api = {
   // Passkeys (ADR 0111): signing in with one, and the account's own.
   passkeyOptions: () => request<Schemas['PasskeyOptions']>('POST', '/auth/passkey/options'),
   passkeyLogin: (input: Schemas['PasskeyLoginRequest']) => request<User>('POST', '/auth/passkey/login', { body: input }),
+  // Confirming with one (ADR 0130): a step of the dashboard, and a paired app on its page.
+  passkeyConfirmOptions: () => request<Schemas['PasskeyOptions']>('POST', '/me/passkey/options'),
+  confirmPageOptions: (input: Schemas['ConfirmPageRequest']) => request<Schemas['ConfirmPageOptions']>('POST', '/auth/confirm/options', { body: input }),
+  confirmPage: (input: Schemas['ConfirmPageAnswer']) => request<Schemas['ConfirmPageResponse']>('POST', '/auth/confirm', { body: input }),
   passkeys: () => request<AccountPasskeys>('GET', '/account/passkeys'),
-  passkeyAddOptions: (input: Schemas['PasskeyConfirm']) => request<Schemas['PasskeyOptions']>('POST', '/account/passkeys/options', { body: input }),
+  passkeyAddOptions: (input: Schemas['AddPasskeyOptionsRequest']) => request<Schemas['PasskeyOptions']>('POST', '/account/passkeys/options', { body: input }),
   addPasskey: (input: Schemas['AddPasskeyRequest']) => request<Passkey>('POST', '/account/passkeys', { body: input }),
   renamePasskey: (id: UUID, name: string) => request<Passkey>('PATCH', `/account/passkeys/${id}`, { body: { name } satisfies Schemas['RenamePasskeyRequest'] }),
-  removePasskey: (id: UUID, input: Schemas['RemovePasskeyRequest']) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
+  removePasskey: (id: UUID, input: Proof) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
   accountSecurity: () => request<AccountSecurity>('GET', '/me/security'),
   /** Another address to sign in with: at once, or once the code mailed to it is confirmed. */
   changeEmail: (input: Schemas['ChangeEmailRequest']) => request<Schemas['ChangeEmailResponse']>('POST', '/me/email', { body: input }),
@@ -288,8 +293,8 @@ export const api = {
       body: { code } satisfies Schemas['TwoStepCodeRequest'],
     }),
   updateMe: (input: Schemas['UpdateMeRequest']) => request<User>('PATCH', '/me', { body: input }),
-  twoStepDisable: (input: Schemas['DisableTwoStepRequest']) => request<void>('POST', '/me/two-step/disable', { body: input }),
-  twoStepRecoveryCodes: (input: Schemas['NewRecoveryCodesRequest']) =>
+  twoStepDisable: (input: typeof noIdentity) => request<void>('POST', '/me/two-step/disable', { body: input satisfies Schemas['DisableTwoStepRequest'] }),
+  twoStepRecoveryCodes: (input: Proof) =>
     request<Schemas['RecoveryCodesResponse']>('POST', '/me/two-step/recovery-codes', { body: input }),
   /** Signs out one session, or every other one ("others"). */
   endSession: (id: string) => request<void>('DELETE', `/me/sessions/${id}`),
@@ -300,7 +305,7 @@ export const api = {
   // Sign-in through an identity provider (ADR 0065).
   signInOptions: () => request<Schemas['SignInOptions']>('GET', '/auth/providers'),
   administrators: () => request<Schemas['AdministratorsResponse']>('GET', '/settings/administrators'),
-  addAdministrator: (userId: UUID, input: Schemas['AddAdministratorRequest']) => request<void>('PUT', `/settings/administrators/${userId}`, { body: input }),
+  addAdministrator: (userId: UUID, input: Proof) => request<void>('PUT', `/settings/administrators/${userId}`, { body: input }),
   removeAdministrator: (userId: UUID) => request<void>('DELETE', `/settings/administrators/${userId}`),
   signInSettings: () => request<Schemas['SignInSettings']>('GET', '/settings/sign-in'),
   putSignInPolicy: (providersOnly: boolean) =>
@@ -346,8 +351,8 @@ export const api = {
   /** The server Servera itself runs on, and its last move. */
   home: () => request<HomeInfo>('GET', '/system/home'),
   checkHome: (nodeId: UUID) => request<Schemas['HomeCheck']>('POST', '/system/home/check', { body: { nodeId } }),
-  moveHome: (nodeId: UUID, password: string, code: string) =>
-    request<HomeMove>('POST', '/system/home/move', { body: { nodeId, password, code } satisfies Schemas['StartHomeMoveRequest'] }),
+  moveHome: (nodeId: UUID, proof: Proof) =>
+    request<HomeMove>('POST', '/system/home/move', { body: { nodeId, ...proof } satisfies Schemas['StartHomeMoveRequest'] }),
   cancelHomeMove: () => request<void>('POST', '/system/home/move/cancel'),
   deleteHomeCopy: (id: UUID) => request<void>('DELETE', `/nodes/${id}/home-copy`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
@@ -603,12 +608,13 @@ export const api = {
   checkVersion: () => request<VersionInfo>('POST', '/system/version/check'),
   dismissUpdateNotice: (body: Schemas['DismissUpdateRequest']) => request<VersionInfo>('POST', '/system/version/notice', { body }),
   upgradeInfo: () => request<UpgradeInfo>('GET', '/system/upgrade'),
-  startUpgrade: (version: string, password: string, code: string) =>
-    request<void>('POST', '/system/upgrade', { body: { version, password, code } satisfies Schemas['StartUpgradeRequest'] }),
-  upgradeNodes: (password: string, code: string) =>
-    request<void>('POST', '/system/upgrade/nodes', { body: { password, code } satisfies Schemas['StartNodeUpgradesRequest'] }),
-  setAutoUpgrade: (window?: UpdateWindow, password?: string, code?: string) =>
-    request<void>('PUT', '/system/upgrade/auto', { body: { window, password, code } satisfies Schemas['AutoUpgradeRequest'] }),
+  startUpgrade: (version: string, proof: Proof) =>
+    request<void>('POST', '/system/upgrade', { body: { version, ...proof } satisfies Schemas['StartUpgradeRequest'] }),
+  upgradeNodes: (proof: Proof) =>
+    request<void>('POST', '/system/upgrade/nodes', { body: proof satisfies Schemas['StartNodeUpgradesRequest'] }),
+  /** Without a window it is turned off, which nothing has to confirm. */
+  setAutoUpgrade: (window?: UpdateWindow, proof?: Proof) =>
+    request<void>('PUT', '/system/upgrade/auto', { body: { window, ...proof } satisfies Schemas['AutoUpgradeRequest'] }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
     request<StandbyStatus>('POST', `/services/${id}/standby`, {
@@ -637,14 +643,14 @@ export const api = {
     request<DomainsState>('POST', '/settings/domains/move', { body: { panel, base } satisfies Schemas['DomainPairRequest'] }),
   cancelDomainMove: () => request<void>('DELETE', '/settings/domains/move'),
   checkDomainMove: () => request<DomainsState>('POST', '/settings/domains/move/check'),
-  commitDomainMove: (password: string, code: string, signInReady: boolean) =>
+  commitDomainMove: (proof: Proof, signInReady: boolean) =>
     request<DomainsState>('POST', '/settings/domains/move/commit', {
-      body: { password, code, signInReady } satisfies Schemas['CommitDomainsRequest'],
+      body: { ...proof, signInReady } satisfies Schemas['CommitDomainsRequest'],
     }),
-  moveDomainsBack: (password: string, code: string, to: string) =>
-    request<DomainsState>('POST', '/settings/domains/move-back', { body: { password, code, to } satisfies Schemas['DomainsBackRequest'] }),
-  retireDomains: (password: string, code: string, name: string) =>
-    request<DomainsState>('POST', '/settings/domains/retire', { body: { password, code, name } satisfies Schemas['RetireRequest'] }),
+  moveDomainsBack: (proof: Proof, to: string) =>
+    request<DomainsState>('POST', '/settings/domains/move-back', { body: { ...proof, to } satisfies Schemas['DomainsBackRequest'] }),
+  retireDomains: (proof: Proof, name: string) =>
+    request<DomainsState>('POST', '/settings/domains/retire', { body: { ...proof, name } satisfies Schemas['RetireRequest'] }),
   saveCloudflare: (token: string) =>
     request<CloudflareStatus>('PUT', '/settings/cloudflare', { body: { token } satisfies Schemas['CloudflareSettings'] }),
   disconnectCloudflare: () => request<void>('DELETE', '/settings/cloudflare'),

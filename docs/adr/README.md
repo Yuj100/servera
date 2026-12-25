@@ -133,6 +133,7 @@ record supersedes an earlier one.
 | [0127](0127-a-private-address-for-buckets.md) | A private address for buckets | Accepted |
 | [0128](0128-administrators-of-the-installation.md) | Administrators of the installation | Accepted |
 | [0129](0129-extensions.md) | Extensions: apps with few rights, and screens that Servera draws | Accepted |
+| [0130](0130-a-passkey-confirms-risky-steps.md) | A passkey confirms risky steps | Accepted |
 
 ## Template
 

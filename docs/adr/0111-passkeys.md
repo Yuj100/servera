@@ -4,6 +4,7 @@
 - **Date:** 2026-12-22
 - **Refines:** [0034 Two-step sign-in, passwords, sessions and recovery](0034-account-security.md),
   [0095 Moving the installation's domains](0095-moving-the-installations-domains.md)
+- **Refined by:** [0130 A passkey confirms risky steps](0130-a-passkey-confirms-risky-steps.md)
 
 ## Context
 
@@ -63,11 +64,12 @@ Both are still true, and both can be lived with as long as a passkey is never th
    sign-in is refused, the Activity Log says so, and the passkey stays until its owner removes it.
    The new count is written only where it is higher, so two answers at once cannot both pass.
 10. **Adding and removing ask for the password** (and a code), with the check that turning two-step
-    sign-in off uses. Adding needs a dashboard session, since only a browser can. Removing works in
-    a paired app too. An API token can do neither. Changing the password, or turning on two-step
-    sign-in, leaves the passkeys: they are the person's own in most cases, and the password dialog
-    says that they keep working. Adding, renaming and removing are in the Activity Log with the
-    passkey's id, so a passkey can be followed through its names.
+    sign-in off uses. (Removing also takes a passkey since [ADR
+    0130](0130-a-passkey-confirms-risky-steps.md).) Adding needs a dashboard session, since only a
+    browser can. Removing works in a paired app too. An API token can do neither. Changing the
+    password, or turning on two-step sign-in, leaves the passkeys: they are the person's own in most
+    cases, and the password dialog says that they keep working. Adding, renaming and removing are in
+    the Activity Log with the passkey's id, so a passkey can be followed through its names.
 11. **Removing a passkey signs out the browsers it signed in** (`sessions.passkey_id`), except the one
     that removes it: a passkey is removed because a device is gone.
 12. **Recovery on the server removes every passkey of the account**, in `reset-password` and in
@@ -97,7 +99,8 @@ them. The page uses the browser's own API and no library.
 - **Showing the button only where a passkey exists.** On an installation with one account that would
   tell a stranger that it has one.
 - **A passkey in place of the password to confirm risky changes.** Later, if people ask: it is a second
-  mechanism, and a passkey that may add another passkey is hard to take back.
+  mechanism, and a passkey that may add another passkey is hard to take back. They asked:
+  [ADR 0130](0130-a-passkey-confirms-risky-steps.md) takes it for all but three steps, adding a passkey among them.
 
 ## Consequences
 

@@ -193,8 +193,8 @@ Servera runs on one of your servers: the dashboard, its database and the buckets
 move to any other server that has joined and has a public address, and back again. Design: [ADR
 0115](../adr/0115-moving-the-home.md).
 
-On the page of the server it should go to: **⋯ → Move Servera Here…**. It asks for your password,
-and says first what is in the way, if anything is: an update that is running, a server that is
+On the page of the server it should go to: **⋯ → Move Servera Here…**. It asks for your password
+or a passkey, and says first what is in the way, if anything is: an update that is running, a server that is
 offline, on another version or in need of an update, or less than 1 GB of memory. Too little room on
 the disk ends the move before anything has changed. If the provider of the new server has a firewall,
 let in TCP 80 and 443 there before you point names at it; only an installation that had no address

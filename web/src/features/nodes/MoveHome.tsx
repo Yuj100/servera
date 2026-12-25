@@ -9,10 +9,10 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { useDialog } from '@/lib/dialog'
-import { noIdentity } from '@/lib/identity'
 import { keys, meQuery } from '@/lib/queries'
 import type { ClusterNode, HomeInfo, NodeNames } from '@/lib/types'
-import { Identity } from '../settings/Identity'
+import { Confirm, OtherWay } from '../settings/Confirm'
+import { useConfirmed } from '../settings/useConfirmed'
 import { Step } from '../settings/updates/Steps'
 import { useHome, useNodeNames } from './useHome'
 import { addressNote, cancellable, failedLately, kinds, moveSteps, moving, opensTo } from './home'
@@ -20,11 +20,9 @@ import { addressNote, cancellable, failedLately, kinds, moveSteps, moving, opens
 /** Asks whether Servera moves to this server, or says what keeps it from that. */
 export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; open: boolean; close: () => void }) {
   const qc = useQueryClient()
-  const [id, setId] = useState(noIdentity)
   const check = useQuery({ queryKey: keys.homeCheck(n.id), queryFn: () => api.checkHome(n.id), enabled: open, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false })
-  const move = useMutation({
-    mutationFn: () => api.moveHome(n.id, id.password, id.code),
-    meta: { silent: true }, // shown in the dialog
+  const move = useConfirmed({
+    run: (proof) => api.moveHome(n.id, proof),
     onSuccess: async () => {
       await qc.refetchQueries({ queryKey: keys.home, exact: true })
       close()
@@ -74,15 +72,15 @@ export function MoveHomeDialog({ node: n, open, close }: { node: ClusterNode; op
       description={`The dashboard, accounts, secrets and buckets go there, and are away for a moment. Your apps keep running where they are.${c.waitsFor.length ? ` It starts now and waits for ${c.waitsFor.join(', ')}.` : ''}`}
       confirmLabel="Move"
       loading={move.isPending}
-      onConfirm={() => move.mutate()}
+      onConfirm={() => move.go()}
+      under={<OtherWay of={move.confirm} />}
     >
       {opens && (
         <p className="text-body leading-relaxed text-fg-muted">
           Your apps and the dashboard then open to everyone at <span className="font-medium text-fg">{opens}</span>. The dashboard asks for a sign-in.
         </p>
       )}
-      <Identity value={id} onChange={setId} />
-      {move.error && <ErrorState message={errorMessage(move.error)} />}
+      <Confirm of={move.confirm} />
     </ConfirmDialog>
   )
 }

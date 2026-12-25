@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Form } from '@/components/ui/Form'
-import { FormError } from '@/components/ui/FormError'
 import { MenuItem } from '@/components/ui/Menu'
 import { OptionList } from '@/components/ui/PickList'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -16,12 +15,12 @@ import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
-import { noIdentity } from '@/lib/identity'
 import { administratorsQuery, keys, meQuery } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { InstallationPerson } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
-import { Identity } from './Identity'
+import { Confirm, OtherWay } from './Confirm'
+import { useConfirmed } from './useConfirmed'
 import { MenuFacts } from './MenuFacts'
 import { Whole } from './Whole'
 
@@ -133,21 +132,18 @@ export function AdministratorsSection() {
 function AddForm({ people, onDone }: { people: InstallationPerson[]; onDone: () => void }) {
   const qc = useQueryClient()
   const [who, setWho] = useState(people.length === 1 ? people[0].userId : undefined)
-  const [id, setId] = useState(noIdentity)
-  const add = useMutation({
-    mutationFn: async (userId: string) => {
-      await api.addAdministrator(userId, id)
+  const add = useConfirmed({
+    run: async (proof, userId: string) => {
+      await api.addAdministrator(userId, proof)
       await qc.invalidateQueries({ queryKey: keys.administrators })
     },
-    meta: { silent: true }, // shown in the form
     onSuccess: onDone,
   })
   return (
-    <Form className="flex flex-col gap-5" onSend={() => who && add.mutate(who)}>
+    <Form className="flex flex-col gap-5" onSend={() => who && add.go(who)}>
       <OptionList label="Person" value={who} onChange={setWho} options={people.map((p) => ({ value: p.userId, title: p.name || p.email, kind: p.name && p.email }))} />
-      <Identity value={id} onChange={setId} />
-      <FormError error={add.error} />
-      <DialogFooter>
+      <Confirm of={add.confirm} />
+      <DialogFooter under={<OtherWay of={add.confirm} />}>
         <DialogCancel onClick={onDone} />
         <Button type="submit" variant="primary" disabled={!who} loading={add.isPending}>
           Add

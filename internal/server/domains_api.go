@@ -87,21 +87,14 @@ type domainCheckResponse struct {
 	CertificateWarning bool `json:"certificateWarning"`
 }
 
-type confirmedRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty"`
-}
-
 type domainsBackRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty"`
+	identityProof
 	// To is the dashboard name being moved back to: a request sent twice moves back once.
 	To string `json:"to"`
 }
 
 type commitDomainsRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty"`
+	identityProof
 	// SignInReady: the new dashboard address was added at every identity provider. Needed when
 	// providers exist and the dashboard moves: sign-in through them uses the new address at once.
 	SignInReady bool `json:"signInReady,omitempty"`
@@ -280,7 +273,7 @@ func (s *Server) commitDomainMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "the sign-in providers use the dashboard's address: add the new one at each, then confirm it")
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	if !st.Move.freshlyProven() {
@@ -307,7 +300,7 @@ func (s *Server) moveDomainsBack(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	if err := s.moveBack(r.Context(), in.To); err != nil {
@@ -319,8 +312,7 @@ func (s *Server) moveDomainsBack(w http.ResponseWriter, r *http.Request) {
 }
 
 type retireRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty"`
+	identityProof
 	// Name is the old dashboard name, typed: retiring cannot be undone.
 	Name string `json:"name"`
 }
@@ -343,7 +335,7 @@ func (s *Server) retireDomains(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the old dashboard name, "+st.Previous.Panel+", to confirm")
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	if err := s.retireNames(r.Context()); err != nil {

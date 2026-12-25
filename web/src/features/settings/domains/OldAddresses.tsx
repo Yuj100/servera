@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Dot } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -7,15 +7,15 @@ import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { DrawnCheck } from '@/components/ui/DoneButton'
-import { ErrorState } from '@/components/ui/EmptyState'
 import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { pluralize } from '@/lib/format'
-import { noIdentity } from '@/lib/identity'
+import type { Proof } from '@/lib/identity'
 import { keys } from '@/lib/queries'
 import type { DomainsState, DomainTodo } from '@/lib/types'
-import { Identity } from '../Identity'
+import { Confirm, OtherWay } from '../Confirm'
+import { useConfirmed } from '../useConfirmed'
 
 const order = { pending: 0, info: 1, done: 2 }
 
@@ -72,7 +72,7 @@ export function OldAddresses({
               label={step === 'back' ? 'Move Back' : 'Retire'}
               danger={step === 'retire'}
               typed={step === 'retire' ? prev.panel : undefined}
-              run={(id, name) => (step === 'back' ? api.moveDomainsBack(id.password, id.code, prev.panel) : api.retireDomains(id.password, id.code, name))}
+              run={(proof, name) => (step === 'back' ? api.moveDomainsBack(proof, prev.panel) : api.retireDomains(proof, name))}
               goesTo={(st) => (step === 'back' && st.panel !== d.panel ? `${st.panelUrl}/settings/domains` : null)}
               onBack={() => setStep('list')}
               onDone={() => onOpenChange(false)}
@@ -130,7 +130,7 @@ function Todo({ t }: { t: DomainTodo }) {
   )
 }
 
-/** A step that needs the password (and a code when two-step sign-in is on), and one a name typed. */
+/** A step that has to be confirmed, and one of them a name typed. */
 function Confirmed({
   label,
   danger,
@@ -143,18 +143,16 @@ function Confirmed({
   label: string
   danger?: boolean
   typed?: string
-  run: (id: typeof noIdentity, name: string) => Promise<DomainsState>
+  run: (proof: Proof, name: string) => Promise<DomainsState>
   /** Where the dashboard is after it, when that is another address. */
   goesTo: (st: DomainsState) => string | null
   onBack: () => void
   onDone: () => void
 }) {
   const qc = useQueryClient()
-  const [id, setId] = useState(noIdentity)
   const [name, setName] = useState('')
-  const go = useMutation({
-    mutationFn: () => run(id, name.trim()),
-    meta: { silent: true }, // shown in the form
+  const step = useConfirmed({
+    run: (proof) => run(proof, name.trim()),
     onSuccess: (st) => {
       const url = goesTo(st)
       if (url) return window.location.assign(url)
@@ -165,18 +163,17 @@ function Confirmed({
   return (
     <Form
       className="flex flex-col gap-5"
-      onSend={() => go.mutate()}
+      onSend={() => step.go()}
     >
       {typed && (
         <Field label={<span className="break-words">Type {typed} to confirm</span>} htmlFor="domains-typed" wants={name.trim() !== typed && (name.trim() ? 'That is another name' : 'Type the name')}>
           <Input id="domains-typed" value={name} spellCheck={false} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} />
         </Field>
       )}
-      <Identity value={id} onChange={setId} />
-      {go.error && <ErrorState message={errorMessage(go.error)} />}
-      <DialogFooter>
+      <Confirm of={step.confirm} />
+      <DialogFooter under={<OtherWay of={step.confirm} />}>
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={go.isPending || (go.isSuccess && !!goesTo(go.data))}>
+        <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={step.isPending || (!!step.data && !!goesTo(step.data))}>
           {label}
         </Button>
       </DialogFooter>

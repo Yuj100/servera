@@ -105,7 +105,7 @@ function toDocService(s) {
   if (o.source) {
     if (s.template) throw new Error(`${s.name}: databases get their image from the template; remove "source"`);
     const ofFunction = FUNCTION_KEYS.find((k) => o.source[k] !== undefined);
-    if (ofFunction) throw new Error(`${s.name}.source.${ofFunction} is a function's, and servera.ts does not describe functions yet: leave the service out (apply keeps it as it is), or use servera.json`);
+    if (ofFunction) throw new Error(`${s.name}.source.${ofFunction} is a function's, and servera.ts does not describe functions yet: leave the service out (apply keeps it as it is), or use servera.json. A newer CLI may describe them: run servera upgrade`);
     onlyKnown(`${s.name}.source`, o.source, SOURCE_KEYS);
     if (o.source.request && (o.source.image || o.source.repo)) throw new Error(`${s.name}: source has "request" beside ${o.source.image ? '"image"' : '"repo"'}; keep one`);
     if (o.source.image) config.source = { type: "image", image: o.source.image, autoUpdate: o.source.autoUpdate };

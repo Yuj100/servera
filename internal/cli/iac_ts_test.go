@@ -108,7 +108,9 @@ export default defineConfig({ project: "p", services: [service("fn", { source: {
 	want := map[string]string{"unknown option": "a.replica is not a key this CLI knows",
 		"unknown source key": "a.source.brunch is not a key this CLI knows. Did you mean branch? A newer one may know it: run servera upgrade",
 		"unknown domain key": "a.domains[1].protected is not a key this CLI knows. There are hostname, generated, port.",
-		"a newer format":     "format is not a key this CLI knows", "a function": "fn.source.runtime is a function's", "missing secret": "SURELY_NOT_SET_42", "no file system": "fs",
+		"a newer format":     "format is not a key this CLI knows",
+		"a function":         "fn.source.runtime is a function's, and servera.ts does not describe functions yet: leave the service out (apply keeps it as it is), or use servera.json. A newer CLI may describe them: run servera upgrade",
+		"missing secret":     "SURELY_NOT_SET_42", "no file system": "fs",
 		"too slow": "longer than 5s", "duplicate": "defined twice", "syntax": "servera.ts", "two sources": `"request" beside "image"`}
 	for name, src := range cases {
 		_, err := evalServeraTS(writeTS(t, map[string]string{"servera.ts": src}), "production")

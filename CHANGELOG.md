@@ -13,6 +13,20 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Changed
+
+- **Your servers reach less of each other.** Over the private network a server opens to the others only the ports
+  that Servera uses between them. Every port was open before, also past the server's own firewall, so somebody who
+  broke into one server could try SSH and everything else on the others
+  ([guide](docs/guides/servers.md#services-on-different-servers)).
+
+### Upgrade notes
+
+- If you reach something of your own at a server's private address (`10.127.0.N`), such as SSH or a monitoring
+  agent, that stops with this version. Use the server's public or local address.
+
 ## v0.1.0-rc.55 (2026-12-25)
 
 ### Security

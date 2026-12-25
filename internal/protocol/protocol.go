@@ -1608,6 +1608,15 @@ const FeatureExtensionName = "extension-name"
 // other (ADR 0129).
 const ExtensionsPrivateHost = "api.extensions.servera.internal"
 
+// VolumeReceivePort and ImageReceivePort are the first ports a server receives a volume or an image on, on
+// its mesh address while the copy runs; TransferPorts is how many there are of each. The mesh firewall lets
+// servers reach no others (servers.md): a new port is opened by one release and used by a later one.
+const (
+	VolumeReceivePort = 51900
+	ImageReceivePort  = 52000
+	TransferPorts     = 256
+)
+
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880
 

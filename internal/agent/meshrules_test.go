@@ -49,6 +49,26 @@ func TestOnlySystemContainersReachTheServersThemselves(t *testing.T) {
 	}
 }
 
+// On this server itself another one reaches the ports Servera's servers use between each other, and no others.
+func TestAnotherServerReachesOnlyServerasPorts(t *testing.T) {
+	want := `*filter
+:SERVERA-MESH-IN - [0:0]
+-A SERVERA-MESH-IN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A SERVERA-MESH-IN ! -s 10.127.0.0/16 -j DROP
+-A SERVERA-MESH-IN -p icmp -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 7600 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 51880 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 51881 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 51900:52155 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 52000:52255 -j ACCEPT
+-A SERVERA-MESH-IN -j DROP
+COMMIT
+`
+	if got := meshInputRestore(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // `wg show <if> latest-handshakes` lists each peer's key and a Unix time, 0 for never (ADR 0085).
 func TestParseHandshakes(t *testing.T) {
 	got := parseHandshakes("aGVsbG8=\t1766232000\nd29ybGQ=\t0\n\nbroken line here\n")

@@ -22,6 +22,7 @@ import (
 	"golang.org/x/crypto/curve25519"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/takeover"
 )
 
 // The node mesh: a WireGuard interface (servera0), routes to every peer node's container
@@ -33,6 +34,7 @@ const (
 	MeshInterface     = "servera0"
 	meshContainerName = "servera-mesh"
 	meshChain         = "SERVERA-MESH"
+	meshInputChain    = "SERVERA-MESH-IN"
 	// ContainerRange holds every node's environment subnets: 10.(128+N).k.0/24.
 	ContainerRange = "10.128.0.0/9"
 	// MeshRange holds node addresses on the WireGuard interface: 10.127.0.N.
@@ -268,19 +270,52 @@ func MeshApply(r io.Reader) error {
 			break
 		}
 	}
-	// The other servers reach this one's own mesh address (volume and image transfers, the voter
-	// of ADR 0033): a host firewall that denies incoming traffic (the installer's ufw) must let
-	// them in. Only from servers' mesh addresses: a container of another server keeps its own
-	// address across the mesh and is not let in.
-	inputRule := []string{"-s", MeshRange, "-i", MeshInterface, "-j", "ACCEPT"} // iptables -S canonical order
-	if err := ensureFirst(run, ipt, "filter", "INPUT", inputRule); err != nil {
+	// What arrives over the mesh for this server itself is decided here alone, before the host's own
+	// firewall. The chain is filled in one step, so it is never half there.
+	if _, err := runIn(meshInputRestore(), ipt+"-restore", "-w", "--noflush"); err != nil {
 		return err
+	}
+	if err := ensureFirst(run, ipt, "filter", "INPUT", []string{"-i", MeshInterface, "-j", meshInputChain}); err != nil {
+		return err
+	}
+	// Up to v0.1.0-rc.55 every port of a server was open to the others.
+	for i := 0; i < 8; i++ {
+		if _, err := run(ipt, "-t", "filter", "-D", "INPUT", "-s", MeshRange, "-i", MeshInterface, "-j", "ACCEPT"); err != nil {
+			break
+		}
 	}
 	// Docker drops packets to container addresses that arrive on non-bridge interfaces
 	// (raw PREROUTING); allow those coming from the mesh, the filter chain decides.
 	rawRule := []string{"-d", ContainerRange, "-i", MeshInterface, "-j", "ACCEPT"} // iptables -S canonical order
 	_ = ensureFirst(run, ipt, "raw", "PREROUTING", rawRule)
 	return nil
+}
+
+// meshInputRestore is the SERVERA-MESH-IN chain as iptables-restore reads it: what another server reaches on
+// this one's own addresses. Those are the ports Servera's servers use between each other, and no others: SSH,
+// or whatever else listens on this server, is not for a server that somebody broke into. A container of another
+// server keeps its own address across the mesh and gets nothing.
+func meshInputRestore() string {
+	rules := []string{
+		"-m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+		"! -s " + MeshRange + " -j DROP",
+		"-p icmp -j ACCEPT",
+	}
+	for _, ports := range []string{
+		strconv.Itoa(takeover.Port),
+		strconv.Itoa(protocol.HomeDoorPort),
+		strconv.Itoa(protocol.HomeReceiverPort),
+		fmt.Sprintf("%d:%d", protocol.VolumeReceivePort, protocol.VolumeReceivePort+protocol.TransferPorts-1),
+		fmt.Sprintf("%d:%d", protocol.ImageReceivePort, protocol.ImageReceivePort+protocol.TransferPorts-1),
+	} {
+		rules = append(rules, "-p tcp -m tcp --dport "+ports+" -j ACCEPT")
+	}
+	rules = append(rules, "-j DROP")
+	out := "*filter\n:" + meshInputChain + " - [0:0]\n"
+	for _, r := range rules {
+		out += "-A " + meshInputChain + " " + r + "\n"
+	}
+	return out + "COMMIT\n"
 }
 
 // nodeEnvRange holds the subnets of the environments on the node with mesh index n:

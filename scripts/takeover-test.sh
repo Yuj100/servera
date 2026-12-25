@@ -176,8 +176,8 @@ for target in "10.127.0.$I2" "10.127.0.$I3"; do
     fail "an environment's container got an answer from the voter at $target: $OUT"
   fi
 done
-# The servers reach each other's voters (the mesh lets servers in, whatever the host firewall).
-grep -q -- "-A INPUT -s 10.127.0.0/16 -i servera0 -j ACCEPT" <<<"$(docker exec servera-node2 iptables -S INPUT 2>/dev/null || docker exec servera-node2 iptables-nft -S INPUT)" ||
+# The servers reach each other's voters (the mesh lets servers in there, whatever the host firewall).
+grep -q -- "--dport 7600 -j ACCEPT" <<<"$(docker exec servera-node2 iptables -S SERVERA-MESH-IN 2>/dev/null || docker exec servera-node2 iptables-nft -S SERVERA-MESH-IN)" ||
   fail "node 2 does not let the other servers in on the mesh"
 ok "register in sync at epoch 1, three voters serving; environments cannot reach a voter"
 

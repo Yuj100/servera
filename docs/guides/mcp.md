@@ -89,7 +89,8 @@ Notes on a few of them:
 
 - **`update-service`** takes a JSON merge patch of the service configuration
   (`{"deploy": {"replicas": 2, "startCommand": "npm start"}}`), an optional new `name`, and
-  `deploy: true` to apply it right away. `get-service-config` shows the fields.
+  `deploy: true` to apply it right away. `get-service-config` shows the fields. An image without a shell
+  takes a list, [`deploy.startArgs`](config-as-code.md#a-command-without-a-shell), in place of `startCommand`.
 - **`create-service`** with `url` and `cronSchedule` makes a cron job that only
   [calls a URL](cron-jobs.md#requests), with `method` for another than `GET`. Headers, a body and
   retries go through `update-service`, in `source.request`. `cronSchedule` also puts a repository or an

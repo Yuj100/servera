@@ -165,8 +165,10 @@ type extensionVersion struct {
 	Compose       string   `json:"compose"`
 	Image         string   `json:"image"`
 	Consent       string   `json:"consent"`
-	// StartCommand is the file's command with the image's entrypoint before it.
-	StartCommand string `json:"startCommand,omitempty"`
+	// StartCommand is the file's command with the image's entrypoint before it, and StartArgs the same where the
+	// file writes it as a list (ADR 0132).
+	StartCommand string   `json:"startCommand,omitempty"`
+	StartArgs    []string `json:"startArgs,omitempty"`
 }
 
 // offerExtension reads a file from its address and looks up its image. now is the extension that would be
@@ -232,7 +234,7 @@ func readOffer(ctx context.Context, content string) (*extensionOffer, error) {
 		return nil, validationError{err}
 	}
 	v := extensionVersion{Name: f.Name, About: f.About, Version: f.Version, Contract: f.Contract, Level: f.Level, Permissions: f.Permissions,
-		Links: f.Links, VariableNames: f.Variables, Compose: content, Image: f.Service.Image, StartCommand: f.Service.StartCommand}
+		Links: f.Links, VariableNames: f.Variables, Compose: content, Image: f.Service.Image, StartCommand: f.Service.StartCommand, StartArgs: f.Service.StartArgs}
 	if f.Public > 0 {
 		v.PublicPort = &f.Public
 	}
@@ -275,7 +277,9 @@ func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 		return validationError{fmt.Errorf("the image %s is for no server of Servera's: it needs Linux on amd64 or arm64", named)}
 	}
 	if o.file.Service.NeedsEntrypoint {
-		o.version.StartCommand = "exec " + compose.ShellJoin(append(slices.Clone(cfg.Entrypoint), o.file.Service.Command...))
+		sv := o.file.Service
+		sv.Start(append(slices.Clone(cfg.Entrypoint), sv.Command...))
+		o.version.StartCommand, o.version.StartArgs = sv.StartCommand, sv.StartArgs
 		if len(o.version.StartCommand) > maxExtensionCommand {
 			return validationError{fmt.Errorf("the image %s starts with a command of more than %d letters", named, maxExtensionCommand)}
 		}
@@ -466,7 +470,8 @@ func whereTheyDiffer(a, b string) (string, string) {
 }
 
 // sameUnseen says whether two versions of a file are the same in what compareOffer has no line for: which
-// variable takes which setting and how that is read, limits and how it stops.
+// variable takes which setting and how that is read, limits, how it stops, and of its command whether the image's
+// own entrypoint runs it and whether a shell does.
 func sameUnseen(a, b *extfile.File) bool {
 	unseen := func(f, other *extfile.File) []any {
 		takes, settings := map[string]string{}, []extfile.Setting{}
@@ -482,7 +487,8 @@ func sameUnseen(a, b *extfile.File) bool {
 			}
 		}
 		sv := f.Service
-		return []any{f.About, takes, settings, sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
+		ownEntrypoint := sv.NeedsEntrypoint || sv.StartCommand == ""
+		return []any{f.About, takes, settings, ownEntrypoint, sv.Listed(), sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
 	}
 	return reflect.DeepEqual(unseen(a, b), unseen(b, a))
 }

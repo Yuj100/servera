@@ -11,6 +11,7 @@ import { Dots, Value, Word } from '@/features/variables/Value'
 import { settingIsCode, settingLabel, settingLang, settingValue } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { splitReferences } from '@/lib/references'
+import { written } from '@/lib/startCommand'
 import type { ComposeChoice, ComposePublic, ComposeService, ComposeVariable, References } from '@/lib/types'
 import { becomes, capital, isMissed, isVolume, missingImage, nameOf, plannedKind } from './composeText'
 import { madeHere } from './values'
@@ -66,7 +67,7 @@ function Setup({ s, onChoose }: { s: ComposeService; onChoose: (c: ComposeChoice
   // What a deployment will run with, by the names and in the words of the service's Settings.
   const settings: Array<[string, string | number | false | undefined]> = [
     ['networking.port', !s.managed && s.port],
-    ['deploy.startCommand', s.startCommand?.replace(/^exec /, '')],
+    ['deploy.startCommand', s.startArgs?.length ? written(s.startArgs) : s.startCommand?.replace(/^exec /, '')],
     ['deploy.healthcheckPath', s.healthcheckPath],
     ['deploy.replicas', (s.replicas ?? 0) > 1 && s.replicas],
     ['deploy.resources.cpus', s.cpus],

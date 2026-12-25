@@ -43,6 +43,19 @@ volumes:
 `)
   })
 
+  it('is run without a shell, with another entrypoint as well', () => {
+    expect(file('docker run --entrypoint /app acme/app --name "two words"')).toBe(`services:
+  app:
+    image: "acme/app"
+    entrypoint:
+      - "/app"
+    command:
+      - "--name"
+      - "two words"
+`)
+    expect(file('docker run --entrypoint "" acme/app /app')).toContain('entrypoint:\n      - ""\n    command:\n      - "/app"\n')
+  })
+
   it('is found among the other lines that were copied with it', () => {
     const block = '# Create the volume\ndocker volume create data\ndocker run -d \\\n  -v data:/data \\\n  acme/app:2\ndocker logs -f app'
     expect(runLine(block)).toBe('docker run -d -v data:/data acme/app:2')

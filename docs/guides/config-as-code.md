@@ -72,6 +72,20 @@ they are. `servera.json` has them.
 Everything below about plans, safety rules and CI applies to `servera.ts` too: it compiles to the
 same document as `servera.json`.
 
+### A command without a shell
+
+`deploy.startCommand` runs in the image's `/bin/sh`. For an image that has none, give `deploy.startArgs`
+instead, a program and its arguments:
+
+```ts
+deploy: { startArgs: ["/whoami", "--port", "${{PORT}}", "--name", "two words"] },
+```
+
+They run as they are, so `$PORT` would stay that text. `${{PORT}}` is the service's own variable, which
+Servera fills in. Each of the two takes the other's place; where a file has both, the command runs. A
+[Compose file](compose.md#what-becomes-what) that writes its command as a list sets `startArgs`
+([ADR 0132](../adr/0132-a-command-written-as-a-list.md)).
+
 ## railway.json / railway.toml (per service, read at build time)
 
 A `railway.json` or `railway.toml` in the service's root directory is read on every build, exactly

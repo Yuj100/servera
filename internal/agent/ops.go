@@ -169,9 +169,8 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 		Labels: map[string]string{LabelManaged: "true", LabelKind: "exec"},
 	}
 	cfg.User, cfg.WorkingDir = req.User, req.WorkingDir
-	if len(req.Command) > 0 && req.Function == nil { // otherwise the image's own entrypoint and command run
-		cfg.Entrypoint = []string{"/bin/sh", "-c"}
-		cfg.Cmd = []string{strings.Join(req.Command, " ")}
+	if req.Function == nil { // without either, the image's own entrypoint and command run
+		startWith(cfg, req.Command, req.Args)
 	}
 	// The same limits as the service's own containers (createWorkload): a pre-deploy command or a
 	// cron run is its code too, and must not sniff the network or fork without end.

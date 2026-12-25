@@ -45,3 +45,29 @@ func TestChangeConfigKeepsWhatOthersChange(t *testing.T) {
 		}
 	}
 }
+
+// A start command and arguments that run without a shell take each other's place, whichever a change gives. The
+// server keeps a list that it is not sent, so one that goes is sent empty.
+func TestAStartCommandAndArgumentsTakeEachOthersPlace(t *testing.T) {
+	const text, list = `{"deploy":{"startCommand":"npm start"}}`, `{"deploy":{"startArgs":["/app","-v"]}}`
+	for _, tc := range []struct{ live, patch, want string }{
+		{text, list, list},
+		{list, text, `{"deploy":{"startArgs":[],"startCommand":"npm start"}}`},
+		{list, `{"deploy":{"startArgs":["/app"]}}`, `{"deploy":{"startArgs":["/app"]}}`},
+		{list, `{"deploy":{"replicas":2}}`, `{"deploy":{"replicas":2,"startArgs":["/app","-v"]}}`},
+		{list, `{"deploy":{"startCommand":""}}`, `{"deploy":{"startArgs":["/app","-v"],"startCommand":""}}`},
+		// A file with both says what the server makes of it: the command wins.
+		{text, `{"deploy":{"startArgs":["/app"],"startCommand":"npm start"}}`, text},
+		// Taken away, by itself or with everything around it.
+		{list, `{"deploy":{"startArgs":null}}`, `{"deploy":{"startArgs":[]}}`},
+		{list, `{"deploy":{"startArgs":[]}}`, `{"deploy":{"startArgs":[]}}`},
+		{list, `{"deploy":null}`, `{"deploy":{"startArgs":[]}}`},
+		{text, `{"deploy":null}`, `{}`},
+	} {
+		var live, patch any
+		_, _ = json.Unmarshal([]byte(tc.live), &live), json.Unmarshal([]byte(tc.patch), &patch)
+		if got, _ := json.Marshal(mergeSettings(live, patch)); string(got) != tc.want {
+			t.Errorf("%s with %s is %s, want %s", tc.live, tc.patch, got, tc.want)
+		}
+	}
+}

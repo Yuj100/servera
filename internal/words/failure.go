@@ -75,7 +75,7 @@ func ended(title string) func([]string) Failure {
 const (
 	printed = `(?:; it last printed: ((?s:.+)))?`
 	notUp   = `^(?:deployment failed: )?not healthy before timeout: `
-	noShell = `exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)` // every command is given to one
+	noShell = `exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)` // every command that is text is given to one
 	notRun  = "It was not running on its server"
 )
 
@@ -142,6 +142,8 @@ var failures = []failureRule{
 	said(`(?i)^pre-deploy command (?s:.*)`+noShell, always("This image has no shell, so it cannot run a pre-deploy command", "")),
 	said(`^pre-deploy command exited with code (\d+)`+printed, ended("The pre-deploy command failed")),
 	said(`^resolve variables: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "A variable cannot be resolved", Detail: why(m[1])} }),
+	// startArgs in internal/server/startargs.go.
+	said(`^the start command uses (?s:.*)$`, func(m []string) Failure { return Failure{Title: "The start command cannot run", Detail: full(m[0])} }),
 	// A cron job's request (requestCommand in internal/server/cronrequest.go). The sentence names what is wrong
 	// in full, with no value in it.
 	said(`^the (?:request|header \S+) (?s:.*)$`, func(m []string) Failure { return Failure{Title: "The request cannot be sent", Detail: full(m[0])} }),

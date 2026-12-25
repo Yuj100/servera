@@ -173,10 +173,19 @@ describe('why it failed', () => {
     const zero = 'deployment failed: container exited with code 0'
     expect(problemOf(failed(zero, image()))).toMatchObject({ title: 'It finished at once', detail: 'Nothing in this image keeps running.', fix: { label: 'Set Start Command', target: 'deploy.startCommand' } })
     expect(problemOf(failed(zero, image({ startCommand: 'true' })))).toMatchObject({ detail: 'Nothing in it keeps running.', fix: { label: 'Change Start Command' } })
+    expect(problemOf(failed(zero, image({ startArgs: ['/tool', 'version'] })))).toMatchObject({ detail: 'Nothing in it keeps running.', fix: { label: 'Change Start Command' } })
     expect(says(zero, { config: config({ source: { type: 'code', autoDeploy: false } }) })[2]).toBe('code')
     const tini = '[FATAL tini (7)] exec /bin/sh failed: No such file or directory'
     expect(problemOf(failed(`deployment failed: container exited with code 127; it last printed: ${tini}`, image({ startCommand: 'serve' })))).toEqual({ title: 'This image has no shell, so it cannot run a start command', fix: { label: 'Change Start Command', tab: 'settings', section: 'deploy', target: 'deploy.startCommand' } })
     expect(says(`pre-deploy command exited with code 127; it last printed: ${tini}`)[0]).toBe('This image has no shell, so it cannot run a pre-deploy command')
+  })
+
+  test('a variable that its arguments use and it does not have', () => {
+    expect(says('the start command uses ${{NOPE}}, which is not a variable of this service: add one under Variables and write ${{NAME}}')).toEqual([
+      'The start command cannot run',
+      'The start command uses ${{NOPE}}, which is not a variable of this service: add one under Variables and write ${{NAME}}.',
+      'variables',
+    ])
   })
 
   test('a password the registry does not take', () => {
@@ -412,6 +421,8 @@ test('a body as long as a file is not listed whole', () => {
   const command = 'echo a && '.repeat(50)
   const started = config({ deploy: { resources: {}, startCommand: command } })
   expect(settingsOf(started, started).find((s) => s.name === 'Start command')?.value).toBe(command)
+  const listed = config({ deploy: { resources: {}, startArgs: ['/app', 'two words'] } })
+  expect(settingsOf(listed, started).find((s) => s.name === 'Start command')).toEqual({ name: 'Start command', value: "/app 'two words'", now: command })
 })
 
 test('its settings, and where today differs', () => {

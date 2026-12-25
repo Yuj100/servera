@@ -25,7 +25,7 @@ import (
 
 // SettingChange is one setting that differs from the running deployment's.
 type SettingChange struct {
-	Path string          `json:"path" description:"The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path."`
+	Path string          `json:"path" description:"The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. deploy.startCommand stands for deploy.startArgs too: its value is a list where those run."`
 	From json.RawMessage `json:"from" description:"Its value in the running deployment; null when it was not set."`
 	To   json.RawMessage `json:"to" description:"Its saved value; null when it is no longer set."`
 	By   string          `json:"by,omitempty" description:"Who changed it last, when the audit log says."`
@@ -35,11 +35,16 @@ type SettingChange struct {
 // changeableSections are the parts of the configuration a deploy applies, and a discard restores.
 var changeableSections = []string{"source", "build", "deploy", "networking"}
 
+// startPath is the one setting that what a service starts with is, as text or as a list (ADR 0132): each
+// takes the other's place, so they change, are put back and are copied together.
+const startPath = "deploy.startCommand"
+
 // configLeaves flattens the configuration's deploy-applied sections into dotted paths and their
 // JSON values: an object is descended into, anything else (a list included) is one value. The
 // update window is left out: it applies without a deploy (ADR 0053).
 func configLeaves(c model.ServiceConfig) map[string]json.RawMessage {
-	c.Source.AutoUpdate = nil
+	args := c.Deploy.Args()
+	c.Source.AutoUpdate, c.Deploy.StartArgs = nil, nil
 	raw, _ := json.Marshal(c)
 	var top map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &top)
@@ -59,6 +64,9 @@ func configLeaves(c model.ServiceConfig) map[string]json.RawMessage {
 		if v, ok := top[s]; ok {
 			walk(s, v)
 		}
+	}
+	if len(args) > 0 {
+		out[startPath], _ = json.Marshal(args)
 	}
 	return out
 }
@@ -128,6 +136,10 @@ func restoreSetting(cur, base model.ServiceConfig, path string) (model.ServiceCo
 	parts := strings.Split(path, ".")
 	if len(parts) < 2 || !slices.Contains(changeableSections, parts[0]) {
 		return cur, validationError{errors.New("not a setting a deploy changes: " + path)}
+	}
+	if path == startPath {
+		cur.Deploy.StartCommand, cur.Deploy.StartArgs = base.Deploy.StartCommand, base.Deploy.StartArgs
+		return cur, nil
 	}
 	toMap := func(c model.ServiceConfig) map[string]any {
 		raw, _ := json.Marshal(c)

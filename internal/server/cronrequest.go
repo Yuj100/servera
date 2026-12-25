@@ -49,17 +49,11 @@ func requestCommand(r *model.RequestConfig, env map[string]string) (string, erro
 		}
 	}
 	fill := func(s string) string {
-		if ref := brokenRefRe.FindString(refRe.ReplaceAllString(s, " ")); ref != "" {
-			refuse("the request uses %s, which is not the name of a variable: write ${{NAME}}, with letters, digits and _", ref)
+		filled, err := fillOwn("request", s, env)
+		if err != nil {
+			refuse("%w", err)
 		}
-		return refRe.ReplaceAllStringFunc(s, func(ref string) string {
-			m := refRe.FindStringSubmatch(ref)
-			v, ok := env[m[2]]
-			if m[1] != "" || !ok {
-				refuse("the request uses %s, which is not a variable of this service: add one under Variables and write ${{NAME}}", ref)
-			}
-			return v
-		})
+		return filled
 	}
 	timeout := r.TimeoutSeconds
 	if timeout == 0 {

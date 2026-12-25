@@ -342,6 +342,9 @@ func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg mode
 		if extension && !d.srv.hub.hasFeature(id, protocol.FeatureExtensionName) {
 			continue // nor does the extensions' (ADR 0129)
 		}
+		if len(cfg.Deploy.Args()) > 0 && !d.srv.hub.hasFeature(id, protocol.FeatureStartArgs) {
+			continue // it would run them in a shell, which the image may not have (ADR 0132)
+		}
 		if node, ok := d.srv.copyableNode(ctx, id); ok && node.takesWork() {
 			candidates = append(candidates, id)
 		}

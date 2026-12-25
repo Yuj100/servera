@@ -223,7 +223,7 @@ func (s *Server) readImages(ctx context.Context, plan *compose.Plan) {
 		// preview is the place to say so.
 		if sv.Managed || sv.Image == "" || strings.Contains(sv.Image, "${") {
 			if sv.NeedsEntrypoint {
-				sv.StartCommand = "exec " + compose.ShellJoin(sv.Command)
+				sv.Start(sv.Command)
 			}
 			continue
 		}
@@ -249,11 +249,11 @@ func (s *Server) readImages(ctx context.Context, plan *compose.Plan) {
 			if sv.NeedsEntrypoint {
 				switch {
 				case err != nil || cfg == nil:
-					sv.StartCommand = "exec " + compose.ShellJoin(sv.Command)
+					sv.Start(sv.Command)
 					sv.NotCarried = append(sv.NotCarried, compose.Note{What: "the image's entrypoint",
 						Why: "the registry did not say it (a private image?): the command runs on its own; check the start command"})
 				default:
-					sv.StartCommand = "exec " + compose.ShellJoin(append(append([]string{}, cfg.Entrypoint...), sv.Command...))
+					sv.Start(append(append([]string{}, cfg.Entrypoint...), sv.Command...))
 				}
 			}
 			if sv.Port == 0 && err == nil && cfg != nil {
@@ -584,6 +584,9 @@ func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewSer
 		RestartPolicy: cs.Restart, DrainSeconds: cs.DrainSeconds,
 		User: cs.User, WorkingDir: cs.WorkingDir, ShmSizeMB: cs.ShmSizeMB,
 		Resources: model.Resources{CPUs: cs.CPUs, MemoryMB: cs.MemoryMB},
+	}
+	if len(cs.StartArgs) > 0 {
+		cfg.Deploy.StartCommand, cfg.Deploy.StartArgs = "", cs.StartArgs
 	}
 	for i, v := range cs.Volumes {
 		if i == 0 {

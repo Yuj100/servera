@@ -16,6 +16,8 @@
 #      by a host variable, nginx with two ports and its own command, Mailpit, an internal service,
 #      YAML anchors and a profile: everything deploys, n8n and its workers reach Postgres and Redis,
 #      nginx and Mailpit answer; an image its registry does not have is flagged in the preview
+#   8. A command written as a list, on an image without a shell: it runs as it is, with the service's own
+#      variables in it; one that the service does not have fails the deployment by its name
 set -euo pipefail
 
 URL=${SERVERA_URL:-http://servera.localhost}
@@ -311,5 +313,31 @@ done
 echo "$logs" | grep -i "worker.*ready\|ready.*worker\|Worker started" >/dev/null || fail "the n8n worker did not report ready: $(echo "$logs" | tail -5)"
 [ "$(services "SELECT count(*) FROM deployments d WHERE d.service_id='$W' AND d.status='active'")" -ge 1 ] || fail "worker not active"
 ok "n8n answers, its workers run against Postgres and Redis, nginx and Mailpit answer on their domains"
+
+step "8. A command written as a list, on an image without a shell"
+cat >"$WORK/list.yml" <<'EOF'
+services:
+  whoami:
+    image: traefik/whoami:v1.11.0
+    command: ["--port", "$${{PORT}}", "--name", "$${{WHO}}, not $$WHO"]
+    environment: {WHO: hello}
+    ports: ["9000:9000"]
+EOF
+P=$(project "compose list $(date +%H%M%S)"); PID=${P%%|*}; ENV=${P#*|}
+api POST "/projects/$PID/compose" "$(body "$WORK/list.yml")" >/dev/null
+W=$(sid "$PID" whoami)
+got=$(api GET "/services/$W/config?environment=$ENV" | json 'json.dumps(d["deploy"]["startArgs"])')
+[ "$got" = '["/whoami", "--port", "${{PORT}}", "--name", "${{WHO}}, not $WHO"]' ] || fail "its arguments: $got"
+echo "  $(wait_all_active "$PID")"
+answers "$(domain_of "$PID" whoami)" / 200
+grep -x 'Name: hello, not $WHO' "$WORK/page" >/dev/null || fail "its name: $(head -1 "$WORK/page")"
+ok "whoami has no shell, and answers on its port with the name it was given"
+api PATCH "/services/$W/variables?environment=$ENV" '{"remove":["WHO"]}' >/dev/null
+api POST "/services/$W/deployments?environment=$ENV" >/dev/null
+st=$(wait_all_active "$PID")
+why=$(services "SELECT status_detail FROM deployments WHERE service_id='$W' ORDER BY created_at DESC LIMIT 1")
+[[ "$st" == whoami=failed && "$why" == *'${{WHO}}'* ]] || fail "without its variable: $st, $why"
+answers "$(domain_of "$PID" whoami)" / 200
+ok "a variable it does not have fails the deployment by its name, and the one before runs on"
 
 printf '\n\033[1;32mCompose import test passed.\033[0m\n'

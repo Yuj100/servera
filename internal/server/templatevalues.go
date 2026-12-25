@@ -148,6 +148,10 @@ func notRailways(own map[string]bool) func(string) string {
 // eachText changes the texts of a service's settings that may name another service.
 func eachText(cfg *model.ServiceConfig, change func(string) string) {
 	cfg.Deploy.StartCommand = change(cfg.Deploy.StartCommand)
+	cfg.Deploy.StartArgs = slices.Clone(cfg.Deploy.StartArgs)
+	for i := range cfg.Deploy.StartArgs {
+		cfg.Deploy.StartArgs[i] = change(cfg.Deploy.StartArgs[i])
+	}
 	cfg.Deploy.PreDeployCommand = change(cfg.Deploy.PreDeployCommand)
 	cfg.Deploy.HealthcheckCommand = change(cfg.Deploy.HealthcheckCommand)
 	if cfg.Source.Request != nil {

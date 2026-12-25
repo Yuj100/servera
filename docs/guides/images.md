@@ -103,7 +103,9 @@ Through the API: `GET`, `POST /api/v1/workspaces/{id}/registries`, `PATCH` and `
 A service runs its image's own command, as its image's user, in its image's working directory, with
 Docker's 64 MB of shared memory. Settings → Running changes each, the last three under **Advanced**:
 
-- **Start command** replaces the command, run with `sh -c`.
+- **Start command** replaces the command, run with `sh -c`. An image without a shell takes a program and its
+  arguments as a list instead: `command` in a [Compose file](compose.md#what-becomes-what), or `startArgs` in
+  [`servera.ts`](config-as-code.md#a-command-without-a-shell).
 - **User** runs it as another user: a name or UID, with an optional `:group` (`1000:1000`,
   `node`). Files it writes to a volume belong to that user.
 - **Working directory** is where the command starts, an absolute path.

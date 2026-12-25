@@ -45,7 +45,8 @@ export function readRun(text: string): { image: string; content: string } | unde
 
   const service = {
     image,
-    entrypoint: one('entrypoint'),
+    // Lists, as Docker runs both without a shell.
+    entrypoint: every('entrypoint').slice(-1),
     command: args.filter(known),
     ports: every('publish'),
     expose: every('expose'),

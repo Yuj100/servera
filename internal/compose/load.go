@@ -63,6 +63,8 @@ type source struct {
 	docs []map[string]any
 	// extends are the files its services extend from, by service, also through others of this file.
 	extends map[string]string
+	// lists are the services that write their command and entrypoint as lists.
+	lists map[string]bool
 	// nodes and resets are how much it is, written out.
 	nodes, resets int
 }
@@ -416,6 +418,7 @@ func (s *source) load(ctx context.Context, env types.Mapping) (*types.Project, m
 		return nil, nil, err
 	}
 	left := s.takeOut(model)
+	s.lists = listed(model)
 	model["name"] = projectName
 	if model, err = loader.Normalize(model, env); err != nil {
 		return nil, nil, err
@@ -433,6 +436,20 @@ func (s *source) load(ctx context.Context, env types.Mapping) (*types.Project, m
 		return nil, nil, err
 	}
 	return project, left, nil
+}
+
+// listed are the services whose command and entrypoint are written as lists, which Docker runs as they
+// are. The library makes one list of both ways of writing them.
+func listed(model map[string]any) map[string]bool {
+	out := map[string]bool{}
+	services, _ := model["services"].(map[string]any)
+	for name, e := range services {
+		entry, _ := e.(map[string]any)
+		command, _ := entry["command"].(string)
+		entrypoint, _ := entry["entrypoint"].(string)
+		out[name] = command == "" && entrypoint == ""
+	}
+	return out
 }
 
 const projectName = "import"

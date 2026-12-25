@@ -359,7 +359,7 @@ func NewMCPServer() *mcp.Server {
 	type updateServiceIn struct {
 		serviceIn
 		Name   string         `json:"name,omitempty" jsonschema:"New service name"`
-		Config map[string]any `json:"config,omitempty" jsonschema:"JSON merge patch (RFC 7386) applied to the service configuration, e.g. {\"deploy\":{\"replicas\":2,\"startCommand\":\"npm start\"}}; {\"build\":{\"buildServer\":true}} builds it on a build server, when list-nodes shows one. Use get-service-config to see the fields."`
+		Config map[string]any `json:"config,omitempty" jsonschema:"JSON merge patch (RFC 7386) applied to the service configuration, e.g. {\"deploy\":{\"replicas\":2,\"startCommand\":\"npm start\"}}; {\"build\":{\"buildServer\":true}} builds it on a build server, when list-nodes shows one; deploy.startArgs, a program and its arguments as a list, starts an image that has no shell in place of startCommand. Use get-service-config to see the fields."`
 		Deploy bool           `json:"deploy,omitempty" jsonschema:"Redeploy after the change so it takes effect"`
 	}
 	tool(s, "update-service", "Rename a service and/or change its configuration (build, start command, replicas, healthcheck, resources, cron schedule, backups…).", func(ctx context.Context, in updateServiceIn) (any, error) {

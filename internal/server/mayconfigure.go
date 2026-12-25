@@ -43,6 +43,10 @@ func (s *Server) mayConfigure(r *http.Request, sv Service, envID uuid.UUID, cur,
 			return validationError{err}
 		}
 	}
+	// Servera reads a database's start command and adds to it (pgextensions.go, redisimage.go): that is text.
+	if sv.Kind == "database" && len(next.Deploy.StartArgs) > 0 {
+		return validationError{errors.New("a database starts with deploy.startCommand: it takes no deploy.startArgs")}
+	}
 	var why error
 	switch {
 	case sv.Kind == "database" && slices.ContainsFunc(settingChanges(cur, next), func(c SettingChange) bool { return decidesWhatRuns(c.Path) }):

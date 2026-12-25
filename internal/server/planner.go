@@ -468,6 +468,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if cfg.Deploy.StartCommand != "" {
 				w.Command = []string{cfg.Deploy.StartCommand}
 			}
+			w.Args, _ = d.startArgs(d.env) // checked when it was deployed
 			w.User, w.WorkingDir, w.ShmSizeMB = cfg.Deploy.User, cfg.Deploy.WorkingDir, cfg.Deploy.ShmSizeMB
 			if d.Source.Bundle != "" {
 				// A function (ADR 0067): the runtime's launcher on the prepared files.
@@ -494,6 +495,8 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			// replaced for it: they keep their names until their next deploy, and meanwhile a
 			// name resolves to both, which reach the same container.
 			w.ConfigHash = hashWorkload(w)
+			// After the hash: an agent that learns to run them as they are replaces nothing for it.
+			w.Command, w.Args = argsFor(w.Command, w.Args, s.hub.hasFeature(nodeID, protocol.FeatureStartArgs))
 			// The hash is of the service's own policy: supervision (ADR 0032) is applied in place by
 			// the agent, so a database gaining or losing its standby keeps running.
 			w.Restart = restartFor(w.Restart, d.service, d.EnvironmentID, haPrimaries)

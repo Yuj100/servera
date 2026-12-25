@@ -252,7 +252,7 @@ func (c *Client) changeConfig(ctx context.Context, service, envQuery string, pat
 		if _, err := c.once(ctx, http.MethodGet, path, nil, "", &state, &cfg); err != nil {
 			return nil, err
 		}
-		raw, err := json.Marshal(mergePatch(cfg, patch))
+		raw, err := json.Marshal(mergeSettings(cfg, patch))
 		if err != nil {
 			return nil, err
 		}
@@ -269,6 +269,37 @@ func (c *Client) changeConfig(ctx context.Context, service, envQuery string, pat
 			}
 		}
 	}
+}
+
+// mergeSettings is mergePatch for a service's settings, where a start command and startArgs take each other's
+// place (ADR 0132): arguments that the patch gives remove the command, and any command there is removes
+// arguments. The server keeps a list that it is not sent, so one that goes is sent empty.
+func mergeSettings(cfg, patch any) any {
+	deploy := func(v any) map[string]any {
+		all, _ := v.(map[string]any)
+		d, _ := all["deploy"].(map[string]any)
+		return d
+	}
+	listed := func(v any) bool {
+		args, _ := deploy(v)["startArgs"].([]any)
+		return len(args) > 0
+	}
+	typed := func(v any) bool {
+		command, _ := deploy(v)["startCommand"].(string)
+		return command != ""
+	}
+	was, gives := listed(cfg), listed(patch) && !typed(patch) // before the merge, which changes cfg itself
+	out := mergePatch(cfg, patch)
+	switch {
+	case gives:
+		delete(deploy(out), "startCommand")
+	case typed(out):
+		delete(deploy(out), "startArgs")
+	}
+	if was && !listed(out) {
+		return mergePatch(out, map[string]any{"deploy": map[string]any{"startArgs": []any{}}})
+	}
+	return out
 }
 
 // once sends a request once. held names the question when it waits for a person instead. With state,

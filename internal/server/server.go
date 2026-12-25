@@ -140,6 +140,7 @@ type Server struct {
 	live           liveFeed // changes the dashboard follows (livechanges.go)
 	telling        sync.Map // people whose phones are being told of a question (approvals.go)
 	logFeed        logFeed
+	logCovers      logCovers     // what hides secrets in the lines extensions read (extension_logs.go)
 	logNotify      logNotifier   // optional override (e.g. Postgres LISTEN/NOTIFY); defaults to &s.logFeed
 	logFallback    time.Duration // optional fallback interval for runtimeLogs; defaults to runtimeLogFallbackInterval
 	logFlush       time.Duration // optional flush interval for runLogWriter; defaults to runtimeLogFlushInterval

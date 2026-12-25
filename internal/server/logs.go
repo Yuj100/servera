@@ -33,6 +33,9 @@ type logKey struct {
 	environmentID uuid.UUID
 }
 
+// everyLog is subscribed to by who follows many services at once (extension_logs.go).
+var everyLog = logKey{}
+
 // logNotifier wakes live log streams after new lines are stored for a (service, environment)
 // pair. Kept minimal so a multi-control-plane deployment can later swap in Postgres
 // LISTEN/NOTIFY without touching runtimeLogs or runLogWriter.
@@ -79,10 +82,12 @@ func (f *logFeed) subscribe(key logKey) (<-chan struct{}, func()) {
 func (f *logFeed) notify(key logKey) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for ch := range f.subs[key] {
-		select {
-		case ch <- struct{}{}:
-		default:
+	for _, k := range [...]logKey{key, everyLog} {
+		for ch := range f.subs[k] {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
 		}
 	}
 }

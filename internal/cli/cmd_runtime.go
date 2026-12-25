@@ -1267,11 +1267,18 @@ func backupCmd() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return printJSON(d)
+			if err := printJSON(d); err != nil {
+				return err
+			}
 		}
 		if d["status"] != "succeeded" {
-			fmt.Println(red("✖ " + words.Why(fmt.Sprint(d["detail"])).String()))
+			if !asJSON {
+				fmt.Println(red("✖ " + words.Why(fmt.Sprint(d["detail"])).String()))
+			}
 			return &exitError{code: 1}
+		}
+		if asJSON {
+			return nil
 		}
 		ms, _ := d["durationMs"].(float64)
 		fmt.Printf("%s %s in %s\n", green("✔"), d["detail"], words.Duration(time.Duration(ms)*time.Millisecond))

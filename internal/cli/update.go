@@ -72,10 +72,17 @@ func installationVersion(ctx context.Context) (version, url string) {
 	return v.Current, cl.URL
 }
 
-// newestRelease is the newest release on GitHub, prereleases included: the version for a CLI that
-// is not signed in to an installation.
+// releasesURL lists the newest releases, newest first. A test points it elsewhere.
+var releasesURL = "https://api.github.com/repos/" + releasesRepo + "/releases?per_page=30"
+
+type githubRelease struct {
+	Tag        string `json:"tag_name"`
+	Prerelease bool   `json:"prerelease"`
+}
+
+// newestRelease is the release on GitHub for a CLI that is not signed in to an installation.
 func newestRelease(ctx context.Context) (string, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+releasesRepo+"/releases?per_page=1", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, releasesURL, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -85,16 +92,43 @@ func newestRelease(ctx context.Context) (string, error) {
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("GitHub answered %s", res.Status)
 	}
-	var rels []struct {
-		Tag string `json:"tag_name"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&rels); err != nil || len(rels) == 0 {
+	var rels []githubRelease
+	if err := json.NewDecoder(res.Body).Decode(&rels); err != nil {
 		return "", errors.New("no release found")
 	}
-	return rels[0].Tag, nil
+	if v := newestFor(Version, rels); v != "" {
+		return v, nil
+	}
+	return "", errors.New("no release found")
 }
 
-// wantedVersion is the CLI version to run: the installation's, else the newest release.
+// newestFor is the highest version among rels that a CLI of version have moves to, by the server's rule
+// (fetchChannel): final releases, and pre-releases too when it is one. Without a final release in the
+// list, a CLI built from a commit takes the newest pre-release, and a final one stays what it is.
+func newestFor(have string, rels []githubRelease) string {
+	pre := releaseVersion(have) && semver.Prerelease(have) != ""
+	final, highest := "", ""
+	for _, r := range rels {
+		if !releaseVersion(r.Tag) {
+			continue
+		}
+		if highest == "" || olderThan(highest, r.Tag) {
+			highest = r.Tag
+		}
+		if !r.Prerelease && (final == "" || olderThan(final, r.Tag)) {
+			final = r.Tag
+		}
+	}
+	switch {
+	case pre:
+		return highest
+	case final == "" && releaseVersion(have) && highest != "":
+		return have
+	}
+	return firstNonEmpty(final, highest)
+}
+
+// wantedVersion is the CLI version to run: the installation's, else the newest release for this CLI.
 func wantedVersion(ctx context.Context) (version, from string, err error) {
 	if v, url := installationVersion(ctx); releaseVersion(v) {
 		return v, url, nil
@@ -158,8 +192,9 @@ func upgradeCmd() *cobra.Command {
 		Use:   "upgrade",
 		Short: "Replace this CLI (and its MCP server) with the version your installation runs",
 		Long: "Downloads the servera CLI of the version the signed-in installation runs (or --version, or the newest\n" +
-			"release when not signed in) from GitHub, checks it against the release's SHA-256 sums, and replaces\n" +
-			"this program with it. Restart MCP clients (Claude, Cursor…) afterwards to load the new tools.",
+			"final release when not signed in) from GitHub, checks it against the release's SHA-256 sums, and\n" +
+			"replaces this program with it. A CLI that is itself a pre-release takes newer pre-releases too.\n" +
+			"Restart MCP clients (Claude, Cursor…) afterwards to load the new tools.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			from := "--version"

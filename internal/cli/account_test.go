@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -96,6 +97,80 @@ func TestTheEnvironmentsSignInIsNotSaved(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An older CLI on the same machine leaves alone what a newer one wrote into the config file.
+func TestSavingKeepsWhatItDoesNotKnow(t *testing.T) {
+	installation(t, shop)
+	wd, _ := os.Getwd()
+	write := func() {
+		t.Helper()
+		link := `{"projectId":"p1","projectName":"shop","environmentId":"e1","environmentName":"production","serviceId":"s1","url":"https://a.example","color":{"a":[1,2]}}`
+		raw := `{"version":2,"URL":"https://a.example","token":"mine","contexts":{"b":{"n":12345678901234567890}},"links":{` + strconv.Quote(wd) + `:` + link + `,"/elsewhere":` + link + `}}`
+		if err := os.WriteFile(configPath(), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (file struct {
+		Version  int
+		URL      string
+		Token    string
+		Contexts json.RawMessage
+		Links    map[string]map[string]any
+	}) {
+		t.Helper()
+		raw, err := os.ReadFile(configPath())
+		if err == nil {
+			err = json.Unmarshal(raw, &file)
+		}
+		if err != nil || strings.Contains(string(raw), `"URL"`) {
+			t.Fatalf("%v: %s", err, raw)
+		}
+		return file
+	}
+	for args, want := range map[string]struct {
+		links   int
+		service any // of this folder's link
+		known   any // what a newer CLI wrote into it
+	}{
+		"service link api":                {2, "s2", "https://a.example"},
+		"environment link production":     {2, nil, "https://a.example"},
+		"link -p old -e production":       {2, nil, nil}, // it was about the other project
+		"unlink":                          {1, nil, nil},
+		"login https://b.example --token": {2, "s1", "https://a.example"},
+	} {
+		write()
+		if strings.HasPrefix(args, "login") {
+			other, _ := answering(t, map[string]string{"GET /me": `{"user":{"email":"a@example.com"}}`})
+			args = "login " + other.URL + " --token new"
+		}
+		if out, err := said(t, strings.Fields(args)...); err != nil {
+			t.Fatalf("%s: %v\n%s", args, err, out)
+		}
+		file := read()
+		if file.Version != 2 || !strings.Contains(string(file.Contexts), "12345678901234567890") || len(file.Links) != want.links || file.Links["/elsewhere"]["color"] == nil {
+			t.Errorf("%s: lost something: %+v", args, file)
+		}
+		if link := file.Links[wd]; link["serviceId"] != want.service || link["url"] != want.known {
+			t.Errorf("%s: this folder's link is %v", args, link)
+		}
+		if signedIn := strings.HasPrefix(args, "login"); signedIn != (file.Token == "new") || signedIn == (file.URL == "https://a.example") {
+			t.Errorf("%s: signed in to %s with %q", args, file.URL, file.Token)
+		}
+	}
+	// The last link takes the key with it.
+	if err := (&Config{}).Save(); err != nil {
+		t.Fatal(err)
+	}
+	if file := read(); file.Links != nil || file.Version != 2 {
+		t.Errorf("without links: %+v", file)
+	}
+	if err := os.WriteFile(configPath(), []byte(`{"version":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Config{}).Save(); err == nil {
+		t.Error("a file that cannot be read was written over")
 	}
 }
 

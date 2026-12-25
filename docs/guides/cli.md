@@ -41,13 +41,17 @@ servera version     # this CLI, and the installation's version
 servera upgrade     # install the CLI of the installation's version, in place
 ```
 
-`servera upgrade` downloads that version from the GitHub releases (the newest release when not
-signed in; `--version v0.1.0-rc.35` for another), checks it against the release's SHA-256 sums and
-replaces the program it runs as. It never installs an older CLI on its own: against an older
-installation it says so and leaves the CLI as it is. Restart MCP clients (Claude, Cursor…) afterwards to load the new
-tools. Other commands say so in one line, once a day, when the CLI is older than the installation;
-`SERVERA_NO_UPDATE_NOTICE=1` turns that off. A CLI from before v0.1.0-rc.35 has no `upgrade`:
-install it once more with the installer above.
+`servera upgrade` downloads that version from the GitHub releases (the newest final release when not
+signed in, and newer pre-releases too when the CLI is one; `--version v0.1.0-rc.35` for another),
+checks it against the release's SHA-256 sums and replaces the program it runs as. It never installs
+an older CLI on its own: against an older installation it says so and leaves the CLI as it is.
+Restart MCP clients (Claude, Cursor…) afterwards to load the new tools. Other commands say so in one
+line, once a day, when the CLI is older than the installation; `SERVERA_NO_UPDATE_NOTICE=1` turns
+that off. A CLI from before v0.1.0-rc.35 has no `upgrade`: install it once more with the installer
+above.
+
+Every call tells your installation which CLI makes it, in the `User-Agent` header:
+`servera-cli/v0.1.0-rc.54 (darwin/arm64)`.
 
 ## Sign in
 
@@ -58,7 +62,7 @@ servera login https://servera.example.com
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
 CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
-an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+an API token named "CLI on <hostname>" and stores it in its [config file](#the-config-file).
 In a folder that is linked to a project the page also asks what the sign-in is for: an agent on that
 project only, for 30 days, or you, everywhere ([Ask first](ask-first.md#which-tokens-ask)).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
@@ -81,7 +85,20 @@ export SERVERA_TOKEN=srv_...
 
 `servera whoami` shows who you are (and the token's scope); `servera logout` revokes and removes the
 stored token, never the one in `SERVERA_TOKEN`.
-`SERVERA_CONFIG` points the CLI at another config file.
+
+### The config file
+
+The sign-in and the [links](#link-a-directory) are in one file that only you can read (mode 0600):
+
+| System | Path |
+|---|---|
+| Linux | `~/.config/servera/config.json`, or under `$XDG_CONFIG_HOME` when that is set |
+| macOS | `~/Library/Application Support/servera/config.json` |
+| Windows | `%AppData%\servera\config.json` |
+
+`servera login --help` prints the path on this machine, and `SERVERA_CONFIG` points the CLI at another
+file. The CLI keeps what it does not know in there, so an older one beside it leaves a newer one's settings
+alone.
 
 ## Link a directory
 
@@ -343,7 +360,7 @@ servera mcp install                # register it with Claude Code (or --agent cu
 `servera --help` lists the commands by what they are about. Commands of Railway's CLI that have another
 name here (`servera delete`, `servera deploy -t`, `servera service logs`) work without being listed.
 
-Every listing command takes `--json`: its values are the API's and do not change, while a table says
+Every listing command takes `--json`, for scripts ([what stays the same](#what-is-stable)); a table says
 things in the dashboard's words. Commands that destroy something ask for confirmation in a
 terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
 
@@ -364,8 +381,29 @@ Codex, Cursor, Gemini CLI and what sets `AI_AGENT`), or what you put in `SERVERA
 
 ## Exit codes
 
-`0` success, `1` error (message on stderr) or failed deployment, or the remote command's exit code
-for `ssh -- …`.
+`0` is success. `1` is an error, or a job that did not end well: a deployment that failed, a test
+restore that did not pass (`backup drill`), lost tables that could not be opened again or brought back
+(`db`), DNS that is still yours to set up (`domain dns`), a webhook that was not delivered
+(`webhook test`), a list of what needs you that could not be read (`status`). `ssh -- …` ends with the
+remote command's exit code.
+
+`--json` does not change the exit code: the JSON is printed first, so a script gets both. One command
+is different: `servera functions invoke --json` ends with `0` whatever the function answered, because
+the answer's HTTP status is in the JSON. Without `--json`, a status of 400 or more ends with `1`.
+
+## What is stable
+
+What a script may rely on, from one version to the next:
+
+- The names of commands and flags, and the `SERVERA_*` variables in this guide.
+- The keys that `--json` prints. New ones may appear: ignore those you do not know. A listing may have
+  fewer fields than the API; `servera api GET …` gives all of them.
+- With `servera up --json` the result is the last JSON value. New keys and new kinds of lines may appear
+  before it: skip those you do not know.
+- Exit code `0` is success and any other is a failure. There may be more codes than `1` one day, so
+  compare with `0`.
+
+Text for people may change at any time: tables, messages, and all that goes to stderr.
 
 ## Testing
 

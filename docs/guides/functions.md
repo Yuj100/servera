@@ -112,6 +112,12 @@ servera functions invoke /?name=you --service hello       # one request, its ans
 servera functions list
 ```
 
+With `--json`, `new` and `push` print the deployment's log as one JSON object a line, and what is
+meant for people goes to stderr.
+
+`invoke` ends with exit code 1 when the function answers 400 or more. With `--json` it prints the
+answer with its status, headers and body, and ends with 0 whatever the status is: read `status`.
+
 A folder's dot files, `node_modules`, `__pycache__`, `.venv` and `dist` are left out.
 
 Through the API, `base` in `PUT /api/v1/services/{id}/code` is the `bundle` the code was read with; where

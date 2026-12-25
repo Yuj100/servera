@@ -47,6 +47,59 @@ func TestUpgradesTo(t *testing.T) {
 	}
 }
 
+// A final CLI is never offered a pre-release: the rule is compiled in, and one that is out keeps it.
+func TestNewestFor(t *testing.T) {
+	rels := func(tags ...string) (out []githubRelease) {
+		for _, tag := range tags {
+			out = append(out, githubRelease{Tag: tag, Prerelease: strings.Contains(tag, "-")})
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		have string
+		rels []githubRelease
+		want string
+	}{
+		"a final CLI skips a candidate":              {"v1.0.0", rels("v1.1.0-rc.1", "v1.0.0"), "v1.0.0"},
+		"a fix of an older series is not the newest": {"v1.0.0", rels("v1.0.5", "v1.1.0-rc.1", "v1.1.0", "v1.0.4"), "v1.1.0"},
+		"a candidate takes the next one":             {"v1.1.0-rc.9", rels("v1.1.0-rc.10", "v1.1.0-rc.9", "v1.0.0"), "v1.1.0-rc.10"},
+		"a candidate takes the release":              {"v1.1.0-rc.9", rels("v1.1.0", "v1.1.0-rc.10"), "v1.1.0"},
+		"a commit build takes a final release":       {"main-cc91231", rels("v1.1.0-rc.1", "v1.0.0"), "v1.0.0"},
+		"a commit build before the first one":        {"dev", rels("v0.1.0-rc.9", "v0.1.0-rc.54"), "v0.1.0-rc.54"},
+		"only candidates in the list":                {"v1.0.0", rels("v1.1.0-rc.31", "v1.1.0-rc.30"), "v1.0.0"},
+		"other tags":                                 {"v1.0.0", rels("nightly", "v1.0.1"), "v1.0.1"},
+		"nothing":                                    {"v1.0.0", nil, ""},
+	} {
+		if got := newestFor(tc.have, tc.rels); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// What GitHub marks as a pre-release is read, and neither version nor upgrade speaks of it.
+func TestAFinalCLIHearsOfNoCandidate(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"tag_name":"v1.1.0-rc.1","prerelease":true},{"tag_name":"v1.0.0","prerelease":false}]`))
+	}))
+	defer github.Close()
+	was, wasURL := Version, releasesURL
+	defer func() { Version, releasesURL = was, wasURL }()
+	Version, releasesURL = "v1.0.0", github.URL
+	t.Setenv("SERVERA_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("SERVERA_URL", "")
+	t.Setenv("SERVERA_TOKEN", "")
+	if out, err := said(t, "version"); err != nil || out != "servera v1.0.0\n" {
+		t.Errorf("version: %v\n%s", err, out)
+	}
+	if out, err := said(t, "upgrade"); err != nil || !strings.Contains(out, "runs already") {
+		t.Errorf("upgrade: %v\n%s", err, out)
+	}
+	Version = "v1.1.0-rc.0"
+	if out, err := said(t, "version"); err != nil || !strings.Contains(out, "v1.1.0-rc.1 is out") {
+		t.Errorf("version of a candidate: %v\n%s", err, out)
+	}
+}
+
 // The running program is replaced whole, keeping its permissions.
 func TestReplaceSelf(t *testing.T) {
 	self := filepath.Join(t.TempDir(), "servera")

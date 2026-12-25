@@ -286,6 +286,9 @@ leads the page in red and is sent to the project's webhooks as `backup.drill_fai
 ([alerts](alerts.md)). One that was broken off, because a server went away or Servera restarted, tested
 nothing: it is not listed, and a scheduled one is tried again within the hour.
 
+`servera backup drill` ends with exit code 1 when the backup does not restore, with `--json` too, so a
+job of your own can tell you.
+
 A test needs disk space for one restored copy while it runs, and fails when there is too little. It is
 limited to 2 GB of memory, and two run at a time per installation. Base backups (for point-in-time
 recovery) are tried by `scripts/durability-test.sh`, not by these tests.

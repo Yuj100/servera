@@ -23,7 +23,7 @@ func loginCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "login [URL]",
 		Short: "Sign in to a Servera installation",
-		Long:  "Opens the dashboard to approve this CLI and stores an API token in ~/.config/servera/config.json.\nUse --token for CI (or set SERVERA_URL and SERVERA_TOKEN).",
+		Long:  "Opens the dashboard to approve this CLI and stores an API token in\n" + configPath() + ".\nUse --token for CI (or set SERVERA_URL and SERVERA_TOKEN).",
 		Args:  takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := LoadConfig()
@@ -534,7 +534,10 @@ func statusCmd() *cobra.Command {
 			if unread != nil {
 				out["needsError"] = unread.Error()
 			}
-			return printJSON(out)
+			if err := printJSON(out); err != nil {
+				return err
+			}
+			return unread
 		}
 		// The services are read; the list is not. It is said, and the command fails.
 		defer func() {

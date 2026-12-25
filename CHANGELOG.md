@@ -19,7 +19,13 @@ How to write an entry:
 
 - **Build servers that are there only while you build.** An extension can add a build server when a build waits and let it
   go afterwards. You choose for which projects, how many at a time and how many an hour
-  ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)). Thanks to @omersrnone.
+  ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)). The first extension that does it is on its
+  way and not on the reviewed list yet. Thanks to @omersrnone.
+
+### Changed
+
+- **The guide says what a restart and sleep do to Servera on a Windows PC** ([guide](docs/guides/your-own-computer.md)).
+  Thanks to @Yuj100.
 
 ## v0.1.0-rc.56 (2026-12-25)
 

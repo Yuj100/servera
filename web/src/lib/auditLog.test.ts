@@ -55,6 +55,8 @@ describe('auditSentence', () => {
     expect(says('auth.login', undefined, { ip: '203.0.113.7', passkey: '1Password' })).toBe('signed in with a passkey')
     expect(auditDetails(entry('auth.login', { data: { passkey: '1Password', passkeyId: '01a29d3e-1e74-768d-8efc-3597794ab6cd' } })).facts).toEqual([['Passkey', '1Password']])
     expect(says('auth.passkey.add', undefined, { passkey: '1Password' })).toBe('added the passkey 1Password')
+    expect(says('auth.device.confirm')).toBe('confirmed their password in the app')
+    expect(says('auth.device.confirm', undefined, { passkey: '1Password' })).toBe('confirmed with a passkey in the app')
     expect(says('auth.passkey.rename', undefined, { passkey: 'Laptop', was: '1Password' })).toBe('renamed the passkey 1Password to Laptop')
     expect(says('auth.passkey.remove', undefined, { passkey: '1Password' })).toBe('removed the passkey 1Password')
     expect(says('auth.passkey.refused', undefined, { passkey: '1Password' })).toBe('was not let in with the passkey 1Password, which may have been copied')

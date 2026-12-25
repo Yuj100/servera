@@ -513,80 +513,8 @@ func (s *Server) enableTwoStep(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, recoveryCodesResponse{RecoveryCodes: codes})
 }
 
-// confirmIdentity checks the password and, when two-step sign-in is on, a current code or a
-// recovery code: what turning it off or making new recovery codes needs.
-func (s *Server) confirmIdentity(w http.ResponseWriter, r *http.Request, uid uuid.UUID, password, code string) bool {
-	u, err := s.store.UserByID(r.Context(), uid)
-	if err != nil {
-		s.fail(w, err)
-		return false
-	}
-	account := strings.ToLower(u.Email)
-	if s.accountLimiter.full(account) {
-		writeError(w, http.StatusTooManyRequests, "too many failed attempts for this account; try again in 15 minutes")
-		return false
-	}
-	if u.hash == "" {
-		why := "This account signs in through an identity provider and has no password to confirm this with. An administrator who has one can do it"
-		if strings.HasSuffix(r.URL.Path, "/me/confirm") { // the dashboard asks for none for what a paired app confirms
-			why = "This account signs in through an identity provider and has no password to confirm this with: open the dashboard for it"
-		}
-		writeError(w, http.StatusConflict, why)
-		return false
-	}
-	if !checkPassword(u.hash, password) {
-		s.accountLimiter.allow(account)
-		writeError(w, http.StatusUnprocessableEntity, "the password is not right")
-		return false
-	}
-	if u.TwoStep {
-		if _, ok := s.checkSecondStep(r.Context(), uid, code); !ok {
-			s.accountLimiter.allow(account)
-			writeError(w, http.StatusUnprocessableEntity, "the code is not right: use the current code from your authenticator app, or a recovery code")
-			return false
-		}
-	}
-	return true
-}
-
-type confirmRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
-}
-
-type confirmResponse struct {
-	Until time.Time `json:"until" description:"When the confirmation lapses: the app asks again after it."`
-}
-
-// confirmDevice records that a paired app confirmed the account's password and second step: for
-// confirmWindow its token may use the most sensitive settings, as a dashboard session does (ADR 0079).
-func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
-	p := principal(r.Context())
-	if !p.device() {
-		writeError(w, http.StatusForbidden, "only a paired app confirms its password: the dashboard needs no confirmation")
-		return
-	}
-	var in confirmRequest
-	if err := decode(r, &in); err != nil {
-		s.fail(w, err)
-		return
-	}
-	if !s.confirmIdentity(w, r, p.UserID, in.Password, in.Code) {
-		return
-	}
-	var at time.Time
-	if err := s.store.db.QueryRow(r.Context(), `UPDATE api_tokens SET confirmed_at=now() WHERE id=$1 RETURNING confirmed_at`,
-		p.Scope.TokenID).Scan(&at); err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "auth.device.confirm", "api_token", &p.Scope.TokenID, map[string]string{"ip": s.clientIP(r)})
-	writeJSON(w, http.StatusOK, confirmResponse{Until: at.Add(confirmWindow)})
-}
-
 type disableTwoStepRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+	identityProof
 }
 
 func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
@@ -599,7 +527,7 @@ func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, p.UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	ctx := r.Context()
@@ -621,8 +549,7 @@ func disableTwoStepFor(ctx context.Context, tx pgx.Tx, uid uuid.UUID) error {
 }
 
 type newRecoveryCodesRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code" description:"Authenticator or unused recovery code."`
+	identityProof
 }
 
 func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request) {
@@ -644,7 +571,7 @@ func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "two-step sign-in is off")
 		return
 	}
-	if !s.confirmIdentity(w, r, p.UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	ctx := r.Context()
@@ -692,6 +619,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.store.UserByID(r.Context(), p.UserID)
+	if err == nil {
+		u, err = s.shownTo(r, u)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -699,6 +629,8 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
+// changePassword asks for the password there is, whatever else confirms (ADR 0130): a device somebody
+// left open must not make the account theirs.
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.confirmedPrincipal(w, r)
 	if !ok {

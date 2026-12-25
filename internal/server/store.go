@@ -74,8 +74,10 @@ type User struct {
 	Disabled bool `json:"disabled,omitempty"`
 	// Avatar is the address of their picture, versioned by its upload; empty without one (ADR 0084).
 	Avatar string `json:"avatar,omitempty"`
-	hash   string
-	proven bool // see addressProven
+	// ConfirmsWithPasskey is in the caller's own account only (GET /me).
+	ConfirmsWithPasskey bool `json:"confirmsWithPasskey,omitempty" description:"Only in the caller's own account: it has a passkey that confirms a risky step for this caller now, in place of the password. For a browser at the address it is at, for a paired app at one it can open."`
+	hash                string
+	proven              bool // see addressProven
 }
 
 // addressProven reports whether the account's address is known to be its owner's: a link or a code mailed

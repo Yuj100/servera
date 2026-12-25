@@ -26,6 +26,7 @@ export function ConfirmDialog({
   confirmText,
   danger,
   loading,
+  under,
   onConfirm,
 }: {
   open: boolean
@@ -39,6 +40,8 @@ export function ConfirmDialog({
   confirmText?: string
   danger?: boolean
   loading?: boolean
+  /** Another way to do the same, in quiet words under the buttons. */
+  under?: ReactNode
   onConfirm: () => void
 }) {
   const [typed, setTyped] = useState('')
@@ -109,13 +112,16 @@ export function ConfirmDialog({
                 </Field>
               )}
             </div>
-            <div className="flex items-center justify-end gap-2 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
-              <Button onClick={() => change(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={loading}>
-                {confirmLabel}
-              </Button>
+            <div className="flex flex-col gap-3 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
+              <div className="flex items-center justify-end gap-2">
+                <Button onClick={() => change(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={loading}>
+                  {confirmLabel}
+                </Button>
+              </div>
+              {under}
             </div>
           </Form>
         </RD.Content>

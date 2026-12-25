@@ -132,6 +132,7 @@ record supersedes an earlier one.
 | [0125](0125-switching-from-dokploy.md) | Switching from Dokploy: the cutover there is, with one command | Accepted |
 | [0127](0127-a-private-address-for-buckets.md) | A private address for buckets | Accepted |
 | [0128](0128-administrators-of-the-installation.md) | Administrators of the installation | Accepted |
+| [0130](0130-a-passkey-confirms-risky-steps.md) | A passkey confirms risky steps | Accepted |
 
 ## Template
 

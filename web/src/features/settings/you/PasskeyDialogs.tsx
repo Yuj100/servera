@@ -11,7 +11,9 @@ import { noIdentity } from '@/lib/identity'
 import { answerOf, browserTrouble, creationOptions, forgetPasskey, isCancelled } from '@/lib/passkeys'
 import { keys } from '@/lib/queries'
 import type { AccountPasskeys, Passkey } from '@/lib/types'
+import { Confirm, OtherWay } from '../Confirm'
 import { Identity } from '../Identity'
+import { useConfirmed } from '../useConfirmed'
 import { browserName } from './signedIn'
 
 /** The server waits five minutes for what the browser makes. */
@@ -54,7 +56,7 @@ export function AddPasskeyDialog({ open, onClose, onAdded }: { open: boolean; on
   const browser = browserTrouble(add.error)
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Add a Passkey" description="It signs you in with your fingerprint, your face or a PIN. Your password keeps working.">
+      <DialogContent title="Add a Passkey" description="It signs you in and confirms important steps with your fingerprint, your face or a PIN. Your password keeps working.">
         <Form className="flex flex-col gap-5" onSend={() => !add.isPending && add.mutate()}>
           <Identity
             value={identity}
@@ -122,11 +124,8 @@ export function RenamePasskeyDialog({ passkey, open, onClose, onRenamed }: { pas
 
 export function RemovePasskeyDialog({ passkey, open, onClose, onRemoved }: { passkey: Passkey; open: boolean; onClose: () => void; onRemoved: () => void }) {
   const qc = useQueryClient()
-  const [identity, setIdentity] = useState(noIdentity)
-  const remove = useMutation({
-    mutationFn: () => api.removePasskey(passkey.id, identity),
-    // The dialog shows a failure itself.
-    meta: { silent: true },
+  const remove = useConfirmed({
+    run: (proof) => api.removePasskey(passkey.id, proof),
     onSuccess: () => {
       forgetPasskey(passkey.host, passkey.credentialId)
       qc.setQueryData<AccountPasskeys>(keys.passkeys, (d) => d && { ...d, passkeys: d.passkeys.filter((k) => k.id !== passkey.id) })
@@ -137,16 +136,9 @@ export function RemovePasskeyDialog({ passkey, open, onClose, onRemoved }: { pas
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Remove ${passkey.name}?`} description="It cannot sign you in any more. Other browsers that signed in with it are signed out.">
-        <Form className="flex flex-col gap-5" onSend={() => remove.mutate()}>
-          <Identity
-            value={identity}
-            onChange={(v) => {
-              setIdentity(v)
-              if (remove.isError) remove.reset()
-            }}
-          />
-          <FormError error={remove.error} />
-          <DialogFooter>
+        <Form className="flex flex-col gap-5" onSend={() => remove.go()}>
+          <Confirm of={remove.confirm} />
+          <DialogFooter under={<OtherWay of={remove.confirm} />}>
             <DialogCancel onClick={onClose} />
             <Button type="submit" variant="danger" loading={remove.isPending}>
               Remove

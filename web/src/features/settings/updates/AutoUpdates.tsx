@@ -5,19 +5,18 @@ import { UpdateWindowFields } from '@/components/UpdateWindowFields'
 import { Button } from '@/components/ui/Button'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Form } from '@/components/ui/Form'
-import { FormError } from '@/components/ui/FormError'
 import { Switch } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
-import { noIdentity } from '@/lib/identity'
 import { keys } from '@/lib/queries'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
 import { DEFAULT_WINDOW, describeWindow } from '@/lib/updateWindow'
 import { autoRow, series } from '@/lib/upgrade'
-import { Identity } from '../Identity'
+import { Confirm, OtherWay } from '../Confirm'
+import { useConfirmed } from '../useConfirmed'
 
 /**
  * Servera updating itself (ADR 0104), as a service's image does: a switch, and under it the window.
- * Turning it on, or moving the window, takes the password; turning it off does not.
+ * Turning it on, or moving the window, has to be confirmed; turning it off does not.
  */
 export function AutoUpdates({ v, u }: { v: VersionInfo; u: UpgradeInfo }) {
   const qc = useQueryClient()
@@ -68,24 +67,21 @@ function WindowForm({ u, onDone }: { u: UpgradeInfo; onDone: () => void }) {
   // What it was opened for stays, also while the answer comes in and the dialog goes.
   const [on] = useState(!!u.auto)
   const [w, setW] = useState(u.auto?.window ?? DEFAULT_WINDOW)
-  const [id, setId] = useState(noIdentity)
-  const save = useMutation({
-    mutationFn: async () => {
-      await api.setAutoUpgrade(w, id.password, id.code)
+  const save = useConfirmed({
+    run: async (proof) => {
+      await api.setAutoUpgrade(w, proof)
       await qc.refetchQueries({ queryKey: keys.upgrade })
     },
-    meta: { silent: true }, // shown in the form
     onSuccess: onDone,
   })
   return (
     <Form
       className="flex flex-col gap-5"
-      onSend={() => save.mutate()}
+      onSend={() => save.go()}
     >
       <UpdateWindowFields value={w} onChange={setW} />
-      <Identity value={id} onChange={setId} />
-      <FormError error={save.error} />
-      <DialogFooter>
+      <Confirm of={save.confirm} />
+      <DialogFooter under={<OtherWay of={save.confirm} />}>
         <DialogCancel onClick={onDone} />
         <Button type="submit" variant="primary" loading={save.isPending}>
           {on ? 'Save' : 'Turn On'}

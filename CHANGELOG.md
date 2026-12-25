@@ -27,8 +27,12 @@ How to write an entry:
   own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
 - **More than one administrator:** *Settings → People → Administrators* lists who administers the installation,
   and adds and removes administrators ([guide](docs/guides/workspaces.md#administrators)). Adding somebody takes
-  your password. One administrator who can sign in without an identity provider always remains. On the server,
+  your password or a passkey. One administrator who can sign in without an identity provider always remains. On the server,
   `servera-server account make-admin <email>` does it for somebody with an account.
+- **A passkey confirms, too.** Updating Servera, moving its address, adding an administrator and every other step that
+  asked for your password and code now asks for your passkey instead, if you have one; *Use Password Instead* is
+  below. Changing your password or email address and adding a passkey still take the password
+  ([guide](docs/guides/account-security.md#passkeys)).
 - **A new alert: *Administrators changed*.** Channels and phones that are told of the servers are told when
   somebody becomes an administrator, or is one no longer.
 

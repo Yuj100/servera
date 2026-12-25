@@ -4,10 +4,11 @@ import type { noIdentity } from '@/lib/identity'
 import { meQuery } from '@/lib/queries'
 
 /**
- * What confirms something that a stolen browser must not be able to do: the password, and a current
- * code too when two-step sign-in is on. The server asks for both.
+ * The password, and a current code too when two-step sign-in is on. By itself it stands only where nothing
+ * else will do, since a way into the account changes (ADR 0130): a new password, another email address, one
+ * more passkey. Every other step that has to be confirmed uses Confirm.
  */
-export function Identity({ value, onChange }: { value: typeof noIdentity; onChange: (v: typeof noIdentity) => void }) {
+export function Identity({ value, onChange, autoFocus }: { value: typeof noIdentity; onChange: (v: typeof noIdentity) => void; autoFocus?: boolean }) {
   const me = useQuery(meQuery)
   return (
     <div className="flex flex-col gap-5 text-left">
@@ -15,6 +16,7 @@ export function Identity({ value, onChange }: { value: typeof noIdentity; onChan
         <Input
           id="identity-password"
           type="password"
+          autoFocus={autoFocus}
           autoComplete="current-password"
           value={value.password}
           onChange={(e) => onChange({ ...value, password: e.target.value })}

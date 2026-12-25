@@ -40,7 +40,7 @@ type TokenScope struct {
 	Role        string      // "" = no ceiling
 	Projects    []uuid.UUID // nil = all
 	Device      bool        // a paired app's token (ADR 0075)
-	ConfirmedAt *time.Time  // when the app last confirmed the account's password (ADR 0079)
+	ConfirmedAt *time.Time  // when the app last confirmed its account (ADR 0079)
 }
 
 func (t *TokenScope) restricted() bool { return t != nil && (t.Role != "" || t.Projects != nil) }
@@ -367,7 +367,7 @@ func (s *Server) capToken(r *http.Request, expires *time.Time) (*time.Time, erro
 	return expires, nil
 }
 
-// confirmWindow is how long a paired app's password confirmation opens the most sensitive settings
+// confirmWindow is how long a paired app's confirmation opens the most sensitive settings
 // to its token (ADR 0079): long enough for one change, short enough that a token taken from an
 // unlocked phone later finds them closed.
 const confirmWindow = 10 * time.Minute
@@ -387,7 +387,7 @@ func (p *Principal) actorKind() string {
 }
 
 // confirmed reports whether the request may use the most sensitive settings: from the dashboard,
-// or from a paired app that confirmed the account's password within confirmWindow.
+// or from a paired app that confirmed its account within confirmWindow.
 func (p *Principal) confirmed(now time.Time) bool {
 	if p == nil {
 		return false
@@ -400,7 +400,7 @@ func (p *Principal) confirmed(now time.Time) bool {
 
 // requireSession keeps the most sensitive settings (the backup recovery key and where backups go,
 // sign-in providers, the SCIM token, pairing another app) to the account's owner at hand: a
-// dashboard session, or a paired app that has just confirmed the password. Other API tokens, even
+// dashboard session, or a paired app that has just confirmed (POST /me/confirm). Other API tokens, even
 // unrestricted ones, cannot read or change them (ADR 0072).
 func (s *Server) requireSession(w http.ResponseWriter, r *http.Request) bool {
 	p := principal(r.Context())
@@ -408,7 +408,7 @@ func (s *Server) requireSession(w http.ResponseWriter, r *http.Request) bool {
 	case p.confirmed(time.Now()):
 		return true
 	case p.device():
-		writeJSON(w, http.StatusForbidden, apiError{Error: "confirm your password to change this", Code: codeConfirmIdentity})
+		writeJSON(w, http.StatusForbidden, askToConfirm)
 	default:
 		writeError(w, http.StatusForbidden, "this setting can only be used from the dashboard or a paired app")
 	}

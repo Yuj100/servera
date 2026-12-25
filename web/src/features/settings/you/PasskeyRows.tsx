@@ -26,6 +26,8 @@ export function PasskeyRows() {
   const [fresh, markFresh] = useFresh(2400)
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.passkeys })
+    // Whether one confirms.
+    void qc.invalidateQueries({ queryKey: keys.me })
     // The browsers that a removed one had signed in are gone, and one passkey is a second step.
     void qc.invalidateQueries({ queryKey: keys.accountSecurity })
     void qc.invalidateQueries({ queryKey: keys.needs })

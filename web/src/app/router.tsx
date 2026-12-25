@@ -4,6 +4,7 @@ import {
   createRouter,
   Outlet,
   redirect,
+  useLocation,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isApiError } from '@/lib/api'
@@ -16,6 +17,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { SignedInPage } from '@/features/auth/SignedInPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
+import { ConfirmPage } from '@/features/auth/ConfirmPage'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { ApprovePage } from '@/features/approve/ApprovePage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
@@ -111,6 +113,17 @@ const cliLoginRoute = createRoute({
     }
   },
   component: CliLoginPage,
+})
+
+// Where a paired app has a step confirmed with a passkey (ADR 0130). It needs no session: the browser that an app
+// opens is often signed out.
+const confirmRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/confirm',
+  component: function Confirm() {
+    const { hash } = useLocation()
+    return <ConfirmPage key={hash} request={hash} />
+  },
 })
 
 // What an API token asks a person first (ADR 0108): signed in like the CLI's page, outside the app shell.
@@ -413,6 +426,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   signedInRoute,
   cliLoginRoute,
+  confirmRoute,
   approveRoute,
   inviteRoute,
   appRoute.addChildren([

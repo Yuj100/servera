@@ -176,7 +176,7 @@ const SAYS: Record<string, Says> = {
   'auth.password.change': 'changed their password',
   'auth.password.reset': (_, e) => `gave ${e.person || 'someone'} a new password`,
   'auth.session.end': 'signed out a browser',
-  'auth.device.confirm': 'confirmed their password in the app',
+  'auth.device.confirm': (d) => (d.passkey ? 'confirmed with a passkey in the app' : 'confirmed their password in the app'),
   'auth.sso.connect': (d) => `connected ${text(d.provider)} to their account`,
   'auth.sso.refused': (d) => `turned away ${text(d.email) || 'someone'}, who came with ${text(d.provider)}`,
   'setup.complete': 'set up this installation',

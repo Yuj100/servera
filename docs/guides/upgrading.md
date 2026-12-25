@@ -76,7 +76,7 @@ installation older than that upgrades with the command once.
 ## Let Servera update itself
 
 **Settings → Updates → Update automatically** ([ADR 0104](../adr/0104-servera-updates-itself-in-a-window.md)):
-choose the days and hours, in UTC, and confirm with your password. It is off until you turn it on.
+choose the days and hours, in UTC, and confirm with your password or a passkey. It is off until you turn it on.
 
 - In those hours Servera installs the newest release **of the series it runs**: 0.4.3 on 0.4.2. A new
   series (0.5.0) always waits for you.

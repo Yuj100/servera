@@ -100,7 +100,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it. */
+        /** @description Requires a dashboard session or a paired app's token, and that it is confirmed. Signs out the other browsers that signed in with it. */
         delete: operations["removePasskey"];
         options?: never;
         head?: never;
@@ -170,6 +170,40 @@ export interface paths {
         put?: never;
         /** @description Refuses the held call, and the same call again for ten minutes. Takes back a yes that still stands, and closes what is open in the database with it. From the dashboard or a paired app, never with an API token; needs the role the action needs. */
         post: operations["refuseApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description For the page of POST /me/confirm/browser: takes the passkey's answer and says where the page goes, back to the app with a code. */
+        post: operations["confirmPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/confirm/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description For the page of POST /me/confirm/browser: which app asks, and a challenge for a passkey of its account. 404 when the request is too old or was used. */
+        post: operations["confirmPageOptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1286,8 +1320,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A paired app confirms the account's password and second step: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079). Device tokens only. */
+        /** @description A paired app confirms that it is the account's owner, with the password and second step or with the code of POST /me/confirm/browser: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079), and send what asks for the password without it. Device tokens only. */
         post: operations["confirmDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/confirm/browser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Begins a paired app's confirmation with a passkey, on a page in the system's browser (ADR 0130). It works once, for five minutes, and a new one ends the last. 409 when the account has no passkey for an address the app can open. Device tokens only. */
+        post: operations["beginBrowserConfirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1407,23 @@ export interface paths {
         put?: never;
         /** @description Requires a dashboard session or a paired app's token. */
         post: operations["declineMyInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session. A challenge for confirming one request with a passkey of the account: its answer goes into that request as passkey. It works once, for five minutes. 409 when the account has no passkey for this address. */
+        post: operations["passkeyConfirmOptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4835,10 +4903,17 @@ export interface components {
             entries: components["schemas"]["ActivityEntry"][];
         };
         AddAdministratorRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
+            code?: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
+        };
+        AddPasskeyOptionsRequest: {
             /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
             code?: string;
-            /** @description The caller's own. A paired app confirms it with POST /me/confirm instead. */
-            password?: string;
+            password: string;
         };
         AddPasskeyRequest: {
             /** @description The browser and system it is made with: its name, where what keeps it is not known. */
@@ -5033,11 +5108,13 @@ export interface components {
             window: components["schemas"]["UpdateWindow"];
         };
         AutoUpgradeRequest: {
-            /** @description Authenticator or recovery code, required with a window while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            /** @description Required with a window. */
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
             password?: string;
-            /** @description When Servera may update itself, in UTC. Leave it out to turn this off. */
+            /** @description When Servera may update itself, in UTC. Leave it out to turn this off, which nothing has to confirm. */
             window?: components["schemas"]["UpdateWindow"];
         };
         BackObject: {
@@ -5174,6 +5251,16 @@ export interface components {
         };
         /** @enum {string} */
         BlockKind: "cpu" | "disk" | "egress" | "errors" | "http_logs" | "ingress" | "latency" | "logs" | "memory" | "requests" | "usage";
+        BrowserConfirmRequest: {
+            /** @description The SHA-256 of a random text that the app keeps, its verifier, as base64url without padding. */
+            challenge: string;
+        };
+        BrowserConfirmResponse: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description The dashboard's page that asks for the passkey, to open in the system's browser. It ends at servera://confirmed?code=… */
+            url: string;
+        };
         BucketBackupInfo: {
             mirrorError: string;
             /** Format: date-time */
@@ -5537,8 +5624,12 @@ export interface components {
             workloads: number;
         };
         CommitDomainsRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             signInReady?: boolean;
         };
         ComposeBuild: {
@@ -5654,10 +5745,34 @@ export interface components {
             /** @description The code mailed to the new address. */
             code: string;
         };
+        ConfirmPageAnswer: {
+            /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
+            credential: unknown;
+            /** @description What stands after the # of the page's address. */
+            request: string;
+        };
+        ConfirmPageOptions: {
+            /** @description The paired app that asks. */
+            device: string;
+            /** @description The options for the browser, as PublicKeyCredential.parseRequestOptionsFromJSON reads them. */
+            publicKey: unknown;
+        };
+        ConfirmPageRequest: {
+            /** @description What stands after the # of the page's address. */
+            request: string;
+        };
+        ConfirmPageResponse: {
+            /** @description Where the page goes now: back to the app, with a code that works once, for two minutes, and only for that app. */
+            redirect: string;
+        };
         ConfirmRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description In place of both: the code the browser's page came back with (POST /me/confirm/browser). */
+            browserCode?: string;
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            password?: string;
+            /** @description With browserCode: the text whose SHA-256 was its challenge. */
+            verifier?: string;
         };
         ConfirmResponse: {
             /**
@@ -6350,9 +6465,12 @@ export interface components {
             qr: string;
         };
         DisableTwoStepRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         DiscardServiceChangesRequest: {
             /** @description Only these variables of the service. */
@@ -6504,8 +6622,12 @@ export interface components {
             value: string;
         };
         DomainsBackRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             to: string;
         };
         DomainsPrev: {
@@ -7700,9 +7822,12 @@ export interface components {
             port?: number;
         };
         NewRecoveryCodesRequest: {
-            /** @description Authenticator or unused recovery code. */
-            code: string;
-            password: string;
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
+            code?: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         Node: {
             address: string;
@@ -8065,11 +8190,6 @@ export interface components {
             name: string;
             /** @description It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now. */
             usable: boolean;
-        };
-        PasskeyConfirm: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
-            code?: string;
-            password: string;
         };
         PasskeyLoginRequest: {
             /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
@@ -8873,9 +8993,12 @@ export interface components {
             version: string;
         };
         RemovePasskeyRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         RenameEnvironmentRequest: {
             name: string;
@@ -9012,9 +9135,13 @@ export interface components {
             truncated: boolean;
         };
         RetireRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
             name: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         RowChange: {
             key?: {
@@ -9514,20 +9641,30 @@ export interface components {
             takeover: null | components["schemas"]["TakeoverView"];
         };
         StartHomeMoveRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
             /** Format: uuid */
             nodeId: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
             password?: string;
         };
         StartNodeUpgradesRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         StartUpgradeRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             version: string;
         };
         StartedBackupResponse: {
@@ -9856,6 +9993,8 @@ export interface components {
         User: {
             admin: boolean;
             avatar?: string;
+            /** @description Only in the caller's own account: it has a passkey that confirms a risky step for this caller now, in place of the password. For a browser at the address it is at, for a paired app at one it can open. */
+            confirmsWithPasskey?: boolean;
             /** Format: date-time */
             createdAt: string;
             disabled?: boolean;
@@ -10192,7 +10331,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasskeyConfirm"];
+                "application/json": components["schemas"]["AddPasskeyOptionsRequest"];
             };
         };
         responses: {
@@ -10390,6 +10529,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPageAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPageResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmPageOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPageOptions"];
                 };
             };
             default: {
@@ -12801,6 +13004,38 @@ export interface operations {
             };
         };
     };
+    beginBrowserConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserConfirmResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     changeEmail: {
         parameters: {
             query?: never;
@@ -12910,6 +13145,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passkeyConfirmOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
             };
             default: {
                 headers: {

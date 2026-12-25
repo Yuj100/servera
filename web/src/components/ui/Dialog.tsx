@@ -129,10 +129,13 @@ export function DialogBack({ label, onClick }: { label: 'Back' | 'Cancel'; onCli
 export function DialogFooter({
   over,
   aside,
+  under,
   children,
 }: {
   /** What goes with the actions, a line of its own over them: why one was refused. */
   over?: ReactNode
+  /** Another way to do the same, in quiet words under the actions. */
+  under?: ReactNode
   /** What stands at the other end. Where the line is too short for all of them, it goes over the others. */
   aside?: ReactNode
   children: ReactNode
@@ -144,6 +147,7 @@ export function DialogFooter({
         {aside && <div className="mr-auto">{aside}</div>}
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">{children}</div>
       </div>
+      {under}
     </div>
   )
 }

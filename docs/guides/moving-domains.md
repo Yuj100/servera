@@ -23,7 +23,7 @@ close the dialog: the rows say how far it is, and open it again. **Cancel Move**
 
 ## 3. Move
 
-The dialog says what happens and asks for your password (and a code with two-step sign-in). **Move**
+The dialog says what happens and asks for your password (and a code with two-step sign-in) or your passkey. **Move**
 does it in one step:
 
 - the dashboard answers at its new name; you sign in once there, with your password: passkeys belong to

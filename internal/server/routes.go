@@ -77,7 +77,7 @@ const (
 
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, projectTemplateRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
-	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, administratorRoutes, passkeyRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
+	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, administratorRoutes, passkeyRoutes, confirmRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
 	publicVariableRoutes, planRoutes, lossRoutes)
 
 var serviceRoutes = []route{

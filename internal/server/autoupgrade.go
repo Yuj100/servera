@@ -41,9 +41,8 @@ type AutoUpgradeInfo struct {
 }
 
 type autoUpgradeRequest struct {
-	Window   *model.UpdateWindow `json:"window,omitempty" description:"When Servera may update itself, in UTC. Leave it out to turn this off."`
-	Password string              `json:"password,omitempty" description:"Required with a window."`
-	Code     string              `json:"code,omitempty" description:"Authenticator or recovery code, required with a window while two-step sign-in is enabled."`
+	identityProof
+	Window *model.UpdateWindow `json:"window,omitempty" description:"When Servera may update itself, in UTC. Leave it out to turn this off, which nothing has to confirm."`
 }
 
 // upgradeNotesHeading finds CHANGELOG.md's "### Upgrade notes" in a release's notes.
@@ -111,7 +110,7 @@ func (s *Server) autoUpgradeInfo(ctx context.Context) *AutoUpgradeInfo {
 	return info
 }
 
-// PUT /system/upgrade/auto {"window", "password", "code"}: when Servera may update itself.
+// PUT /system/upgrade/auto {"window", …}: when Servera may update itself.
 func (s *Server) putAutoUpgrade(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
 		return
@@ -127,7 +126,7 @@ func (s *Server) putAutoUpgrade(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+		if !s.confirmIdentity(w, r, in.identityProof) {
 			return
 		}
 	}

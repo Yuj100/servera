@@ -197,8 +197,12 @@ type Server struct {
 	passkeyWaits   passkeyCeremonies
 	passkeyAdds    passkeyCeremonies
 	passkeyLimiter *limiter
-	proxies        *trustedProxies
-	setupToken     string
+	// passkeyConfirms are the challenges that confirm a risky step, and browserConfirms the paired apps
+	// that confirm in a browser (confirm.go).
+	passkeyConfirms passkeyCeremonies
+	browserConfirms browserConfirms
+	proxies         *trustedProxies
+	setupToken      string
 	// outbound sends webhooks and notifications (no redirects) and gitPoll polls Git hosts: both
 	// refuse private destinations unless the installation allows them. gitHTTP fetches what a
 	// person names (a compose file's URL) and Servera's own releases, never on a private network.

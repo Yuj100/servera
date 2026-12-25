@@ -6,13 +6,12 @@ import { DialogStep } from '@/components/ui/DialogStep'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Form, Wanted } from '@/components/ui/Form'
-import { FormError } from '@/components/ui/FormError'
 import { OtpInput } from '@/components/ui/OtpInput'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
-import { noIdentity } from '@/lib/identity'
-import { Identity } from '../Identity'
+import { Confirm, OtherWay } from '../Confirm'
+import { useConfirmed } from '../useConfirmed'
 
 export type TwoStepAsk = 'on' | 'off' | 'codes'
 
@@ -52,7 +51,7 @@ export function TwoStepDialog({ open, ask, onClose, onChanged }: { open: boolean
           ) : ask === 'on' ? (
             <SetUp onCodes={got} onClose={onClose} />
           ) : (
-            <Confirm
+            <Confirmed
               ask={ask}
               onClose={onClose}
               onCodes={got}
@@ -165,31 +164,21 @@ function Key({ secret, uri }: { secret: string; uri?: string }) {
   )
 }
 
-/** The password and a current code, for what a stolen browser must not be able to do. */
-function Confirm({ ask, onClose, onCodes, onOff }: { ask: 'off' | 'codes'; onClose: () => void; onCodes: (codes: string[]) => void; onOff: () => void }) {
-  const [identity, setIdentity] = useState(noIdentity)
-  const run = useMutation({
-    mutationFn: async () => (ask === 'codes' ? (await api.twoStepRecoveryCodes(identity)).recoveryCodes : void (await api.twoStepDisable(identity))),
-    // The form shows a failure itself.
-    meta: { silent: true },
+/** Off, or new codes: what a stolen browser must not be able to do. */
+function Confirmed({ ask, onClose, onCodes, onOff }: { ask: 'off' | 'codes'; onClose: () => void; onCodes: (codes: string[]) => void; onOff: () => void }) {
+  const step = useConfirmed({
+    run: async (proof) => (ask === 'codes' ? (await api.twoStepRecoveryCodes(proof)).recoveryCodes : void (await api.twoStepDisable(proof))),
     onSuccess: (codes) => (codes ? onCodes(codes) : onOff()),
   })
   return (
     <Form
       className="flex flex-col gap-5"
-      onSend={() => run.mutate()}
+      onSend={() => step.go()}
     >
-      <Identity
-        value={identity}
-        onChange={(v) => {
-          setIdentity(v)
-          if (run.isError) run.reset()
-        }}
-      />
-      <FormError error={run.error} />
-      <DialogFooter>
+      <Confirm of={step.confirm} />
+      <DialogFooter under={<OtherWay of={step.confirm} />}>
         <DialogCancel onClick={onClose} />
-        <Button type="submit" variant={ask === 'off' ? 'danger' : 'primary'} loading={run.isPending}>
+        <Button type="submit" variant={ask === 'off' ? 'danger' : 'primary'} loading={step.isPending}>
           {ask === 'off' ? 'Turn Off' : 'Make New Codes'}
         </Button>
       </DialogFooter>

@@ -102,7 +102,7 @@ does not make anyone an administrator.
 ### Administrators
 
 **Settings → People → Administrators** lists them, for administrators. **Add Administrator…** takes one of
-the people who have an account, and your password. From that moment they can do everything on every server
+the people who have an account, and your password or a passkey. From that moment they can do everything on every server
 of this installation, and add and remove administrators themselves. Somebody without an account is
 [invited](#members-and-invitations) to a workspace first; an invitation never makes an administrator.
 

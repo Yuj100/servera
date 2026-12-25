@@ -296,11 +296,14 @@ func said(at string, v any, most int) (string, error) {
 		return "", fmt.Errorf("%s is missing", at)
 	case utf8.RuneCountInString(s) > most:
 		return "", fmt.Errorf("%s has %d letters, at most %d", at, utf8.RuneCountInString(s), most)
-	case strings.ContainsFunc(s, unwanted):
+	case !Plain(s):
 		return "", fmt.Errorf("%s must be plain text on one line", at)
 	}
 	return strings.Join(strings.Fields(s), " "), nil // two spaces, or a wider one, look like one
 }
+
+// Plain says whether a text shows all there is of it.
+func Plain(s string) bool { return !strings.ContainsFunc(s, unwanted) }
 
 // unwanted are characters that cannot be seen or that turn the direction of what follows: a name with one
 // can look like another. Some of them count as letters, such as the Hangul filler.
@@ -685,8 +688,12 @@ func (f *File) plan(ctx context.Context, content []byte, service map[string]any)
 			return fmt.Errorf("the service wants %s of its server: no extension gets one, so use a named volume", v.Source)
 		}
 	}
-	if n := len(sv.StartCommand) + len(compose.ShellJoin(sv.Command)); n > maxCommand {
+	command := sv.StartCommand + compose.ShellJoin(sv.Command)
+	if n := len(command); n > maxCommand {
 		return fmt.Errorf("the command has %d letters, at most %d: put it into the image", n, maxCommand)
+	}
+	if !Plain(strings.NewReplacer("\n", " ", "\t", " ").Replace(command)) {
+		return errors.New("the command has characters that nobody sees")
 	}
 	sv.Title, sv.Port = f.Name, f.Public
 	sv.Public = ""

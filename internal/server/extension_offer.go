@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/compose"
@@ -55,16 +59,19 @@ type extensionAddress struct {
 	from   string // whose it is: github.com/owner/repository, or the host and path
 	file   string // the same file in whatever version
 	commit bool   // it names a commit, whose file never changes
+	forks  bool   // it may name a commit, and GitHub shows those of forks under the repository's name
 }
 
 var (
-	githubFile = regexp.MustCompile(`^https://(?:github\.com/([^/]+)/([^/]+)/blob|raw\.githubusercontent\.com/([^/]+)/([^/]+))/((?:refs/(?:heads|tags)/)?[^/]+)/(.+)$`)
+	githubFile = regexp.MustCompile(`^(?:github\.com/([\w.-]+)/([\w.-]+)/blob|raw\.githubusercontent\.com/([\w.-]+)/([\w.-]+))/((?:refs/(?:heads|tags)/)?[^/]+)/(.+)$`)
 	commitName = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	likeCommit = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`) // GitHub takes the first letters of one too
+	plainHost  = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?$`)
 )
 
+// addressOfExtension reads an address and writes it in one way, so that whose file it is can be said.
 func addressOfExtension(raw string) (extensionAddress, error) {
-	raw = strings.TrimSpace(raw)
-	u, err := url.Parse(raw)
+	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return extensionAddress{}, validationError{errors.New("give the https:// address of the extension's Compose file")}
 	}
@@ -72,15 +79,24 @@ func addressOfExtension(raw string) (extensionAddress, error) {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return extensionAddress{}, validationError{errors.New("the address must end with the file's name, without a ? or a #")}
 	}
-	if m := githubFile.FindStringSubmatch(raw); m != nil {
-		repo := "github.com/" + m[1] + m[3] + "/" + m[2] + m[4]
-		return extensionAddress{url: raw, from: repo, file: strings.ToLower(repo) + "/" + m[6], commit: commitName.MatchString(m[5])}, nil
+	host, path := strings.TrimSuffix(strings.ToLower(u.Host), ":443"), strings.Trim(u.Path, "/")
+	odd := func(part string) bool { return part == "" || part == "." || part == ".." }
+	if !plainHost.MatchString(host) || !extfile.Plain(path) || strings.Contains(path, `\`) || strings.Count(path, "/") != strings.Count(strings.Trim(u.EscapedPath(), "/"), "/") ||
+		path != "" && slices.ContainsFunc(strings.Split(path, "/"), odd) {
+		return extensionAddress{}, validationError{errors.New("the address is written in a way that hides where it leads: open the file, and copy its address")}
 	}
-	if u.Host == "github.com" {
-		return extensionAddress{}, validationError{errors.New("open the Compose file on GitHub and give the address of that page")}
+	at := host + "/" + path
+	clean := "https://" + host + (&url.URL{Path: "/" + path}).EscapedPath()
+	if host != "github.com" && host != "raw.githubusercontent.com" {
+		return extensionAddress{url: clean, from: strings.TrimSuffix(at, "/"), file: strings.TrimSuffix(at, "/")}, nil
 	}
-	at := u.Host + strings.TrimSuffix(u.Path, "/")
-	return extensionAddress{url: raw, from: at, file: at}, nil
+	m := githubFile.FindStringSubmatch(at)
+	// refs/pull/ is what anybody proposes to a repository, and not its owner's.
+	if m == nil || m[5] == "refs" || m[5] == "pull" {
+		return extensionAddress{}, validationError{errors.New("open the Compose file on GitHub, in a branch, a tag or a commit, and give the address of that page")}
+	}
+	repo := "github.com/" + m[1] + m[3] + "/" + m[2] + m[4]
+	return extensionAddress{url: clean, from: repo, file: strings.ToLower(repo) + "/" + m[6], commit: commitName.MatchString(m[5]), forks: likeCommit.MatchString(m[5])}, nil
 }
 
 // extensionOrigin is whose an installed extension is, as the address says it where that is all there is.
@@ -158,9 +174,15 @@ func (s *Server) offerExtension(ctx context.Context, source string, now *extensi
 	if err != nil {
 		return nil, err
 	}
-	content, err := s.fetchCompose(ctx, a.url)
+	// Each server that is asked can take its time, and one can lead to the next.
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	content, led, err := s.fetchComposeFrom(ctx, a.url)
 	if err != nil {
 		return nil, err
+	}
+	if led != "" {
+		return nil, validationError{fmt.Errorf("the address leads on to %s, which is somebody else's perhaps: give the address of the file itself", led)}
 	}
 	o, err := readOffer(ctx, content)
 	if err != nil {
@@ -171,8 +193,11 @@ func (s *Server) offerExtension(ctx context.Context, source string, now *extensi
 		return nil, err
 	}
 	o.version.Reviewed = s.isReviewed(a, content, o.version.Image)
+	if _, err := s.extensionService(uuid.Nil, o.file, o.version); err != nil {
+		return nil, err // said now, and not when somebody has agreed
+	}
 	s.describeOffer(o)
-	if a.commit && !o.version.Reviewed && strings.HasPrefix(a.from, "github.com/") {
+	if a.forks && !o.version.Reviewed {
 		// Whoever forks a repository can show a commit of theirs under its name.
 		o.preview.Notes = append(o.preview.Notes, "The address names a single commit. GitHub also shows commits of forks there, so it may be by somebody else than "+a.from+".")
 	}
@@ -189,6 +214,9 @@ func (s *Server) offerExtension(ctx context.Context, source string, now *extensi
 func (s *Server) offerFile(ctx context.Context, content string) (*extensionOffer, error) {
 	o, err := readOffer(ctx, content)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := s.extensionService(uuid.Nil, o.file, o.version); err != nil {
 		return nil, err
 	}
 	s.describeOffer(o)
@@ -209,6 +237,11 @@ func readOffer(ctx context.Context, content string) (*extensionOffer, error) {
 	return &extensionOffer{content: content, file: f, version: v}, nil
 }
 
+var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// maxExtensionCommand is for a file's command with the entrypoint a registry says before it.
+const maxExtensionCommand = 4000
+
 // findImage finds the image's digest, and what of the image its command needs.
 func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 	named := o.file.Service.Image
@@ -224,9 +257,15 @@ func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 		if digest, err = s.registry.Digest(ctx, name); err != nil {
 			return cannot(err)
 		}
+		if !imageDigest.MatchString(digest) {
+			return cannot(errNotThatDigest)
+		}
 	}
 	o.version.Image = pinImage(name, digest)
-	cfg, err := s.registry.config(ctx, name, digest)
+	cfg, err := s.registry.exactConfig(ctx, name, digest)
+	if errors.Is(err, errNotThatDigest) {
+		return validationError{fmt.Errorf("the registry of the image %s answers with something else than the image it names: do not install this", named)}
+	}
 	if err != nil {
 		return cannot(err)
 	}
@@ -235,6 +274,9 @@ func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 	}
 	if o.file.Service.NeedsEntrypoint {
 		o.version.StartCommand = "exec " + compose.ShellJoin(append(slices.Clone(cfg.Entrypoint), o.file.Service.Command...))
+		if len(o.version.StartCommand) > maxExtensionCommand {
+			return validationError{fmt.Errorf("the image %s starts with a command of more than %d letters", named, maxExtensionCommand)}
+		}
 	}
 	// The deployer makes a volume for each directory an image keeps data in, where the file names none.
 	if dirs := dataPaths(slices.Collect(maps.Keys(cfg.Volumes))); len(o.file.Service.Volumes) == 0 && len(dirs) > 1 {
@@ -251,6 +293,13 @@ func (s *Server) describeOffer(o *extensionOffer) {
 		Links: v.Links, Public: v.PublicPort != nil, Variables: v.VariableNames, Notes: slices.Clone(f.Notes)}
 	for _, st := range f.Settings {
 		o.preview.Settings = append(o.preview.Settings, ExtensionSetting{Name: st.Name, Label: st.Label, Value: st.Default, Secret: st.Secret, Required: st.Required})
+	}
+	// With these a known image can do anything, so its name says little.
+	if c := ownCommand(f); c != "" {
+		o.preview.Notes = append(o.preview.Notes, "It starts its image with a command of its own: "+c)
+	}
+	if f.Service.User != "" {
+		o.preview.Notes = append(o.preview.Notes, "It runs as the user "+f.Service.User+" in its container.")
 	}
 	if o.preview.Public && s.private() {
 		o.preview.Notes = append(o.preview.Notes, "It wants a public address, and this installation has none: what others would send to it does not arrive until Servera has one.")
@@ -338,11 +387,42 @@ func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *exten
 	}
 	change("Settings", strings.Join(added(labels(o.file), labels(was)), ", "), strings.Join(added(labels(was), labels(o.file)), ", "))
 	change("Keeps its data in", dataDirectory(was), dataDirectory(o.file))
-	if len(out) == 0 && now.Compose != o.content {
+	change("Starts with", ownCommand(was), ownCommand(o.file))
+	change("Runs as the user", was.Service.User, o.file.Service.User)
+	if len(out) == 0 && now.Compose != o.content || !sameUnseen(was, o.file) {
 		change("Its file", "", "Changed in what is not shown here")
 	}
 	o.preview.Changes = out
 	return nil
+}
+
+// ownCommand is the command a file gives its image, "" where it starts as it was built to.
+func ownCommand(f *extfile.File) string {
+	if f.Service.NeedsEntrypoint {
+		return compose.ShellJoin(f.Service.Command)
+	}
+	return strings.TrimPrefix(f.Service.StartCommand, "exec ")
+}
+
+// sameUnseen says whether two versions of a file are the same in what compareOffer has no line for: the
+// variables that nobody fills in, how a setting is read, limits and how it stops.
+func sameUnseen(a, b *extfile.File) bool {
+	unseen := func(f, other *extfile.File) []any {
+		fixed, settings := map[string]string{}, []extfile.Setting{}
+		for k, v := range f.Service.Variables {
+			if !strings.Contains(v, "${{") {
+				fixed[k] = v
+			}
+		}
+		for _, st := range f.Settings { // one that comes or goes has its line
+			if slices.ContainsFunc(other.Settings, func(o extfile.Setting) bool { return o.Label == st.Label }) {
+				settings = append(settings, st)
+			}
+		}
+		sv := f.Service
+		return []any{f.About, fixed, settings, sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
+	}
+	return reflect.DeepEqual(unseen(a, b), unseen(b, a))
 }
 
 func standingWords(reviewed bool) string {

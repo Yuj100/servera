@@ -198,6 +198,7 @@ func TestRefusals(t *testing.T) {
 		"key twice at the top":    {"    level: 1\n", "    level: 1\n    level: 1\n", "already defined"},
 		"end of a text":           {"MODE: soft", `MODE: "a\0b"`, "no program can be given"},
 		"long command":            {"    container_name: lamp\n", "    command: [" + strings.Repeat("a, ", 1500) + "a]\n", "at most 2000"},
+		"command that turns":      {"    container_name: lamp\n", "    command: [lamp, \"a\\u202Eb\"]\n", "nobody sees"},
 		"volume that climbs":      {"data:/data", "data:/data/../etc", "needs a directory"},
 		"volume over processes":   {"data:/data", "data:/proc/sys", "where Linux keeps its own"},
 		"two documents":           {"volumes:\n  data:\n", "---\nservices: {b: {image: b}}\n", "more than one YAML document"},

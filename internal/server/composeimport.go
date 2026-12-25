@@ -56,18 +56,24 @@ var githubBlob = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/blob/(
 
 // fetchCompose reads a Compose file from a URL, through the outbound guard.
 func (s *Server) fetchCompose(ctx context.Context, raw string) (string, error) {
+	content, _, err := s.fetchComposeFrom(ctx, raw)
+	return content, err
+}
+
+// fetchComposeFrom is fetchCompose, and says where it was led to: "" where the file is at its address.
+func (s *Server) fetchComposeFrom(ctx context.Context, raw string) (content, led string, err error) {
 	if m := githubBlob.FindStringSubmatch(raw); m != nil {
 		raw = "https://raw.githubusercontent.com/" + m[1] + "/" + m[2] + "/" + m[3]
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return "", validationError{errors.New("the URL must be an https:// address of a Compose file")}
+		return "", "", validationError{errors.New("the URL must be an https:// address of a Compose file")}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	resp, err := s.gitHTTP.Do(req)
 	if err != nil {
@@ -75,20 +81,23 @@ func (s *Server) fetchCompose(ctx context.Context, raw string) (string, error) {
 		if ue := (*url.Error)(nil); errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return "", validationError{fmt.Errorf("could not fetch the file: %v", err)}
+		return "", "", validationError{fmt.Errorf("could not fetch the file: %v", err)}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", validationError{fmt.Errorf("could not fetch the file: %s", resp.Status)}
+		return "", "", validationError{fmt.Errorf("could not fetch the file: %s", resp.Status)}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, compose.MaxSize+1))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if len(body) > compose.MaxSize {
-		return "", validationError{fmt.Errorf("the file is larger than %d KiB", compose.MaxSize>>10)}
+		return "", "", validationError{fmt.Errorf("the file is larger than %d KiB", compose.MaxSize>>10)}
 	}
-	return string(body), nil
+	if at := resp.Request.URL; at.String() != u.String() {
+		led = at.Host + at.Path
+	}
+	return string(body), led, nil
 }
 
 // planCompose makes the plan of a request: the file, its slugs in the project, the choices, and

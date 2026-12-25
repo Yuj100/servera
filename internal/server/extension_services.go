@@ -21,20 +21,20 @@ var extensionServicesRoutes = []extensionRoute{
 	{Method: http.MethodGet, Path: "/deployments", Permission: mayServices, Handler: (*Server).extensionDeployments},
 }
 
-type extensionNamed struct {
+type extensionSubject struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 }
 
 type extensionEnvironment struct {
-	extensionNamed
+	extensionSubject
 	Production bool `json:"production"` // the one the project opens with
 }
 
 // extensionService is a service in one environment.
 type extensionService struct {
-	extensionNamed
-	Project     extensionNamed       `json:"project"`
+	extensionSubject
+	Project     extensionSubject     `json:"project"`
 	Environment extensionEnvironment `json:"environment"`
 	Kind        string               `json:"kind"`
 	State       string               `json:"state"` // ServiceState.Is

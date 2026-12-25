@@ -91,7 +91,7 @@ func extensionGrants(permissions []string) []ExtensionGrant {
 	out := []ExtensionGrant{}
 	for _, p := range permissionOrder {
 		if slices.Contains(permissions, p) {
-			out = append(out, ExtensionGrant{Permission: p, Title: extensionPermissions[p].Title, Note: extensionPermissions[p].Note})
+			out = append(out, ExtensionGrant{Permission: p, Title: extensionPermissions[p].Title, Note: extensionPermissions[p].Note, Projects: extensionPermissions[p].Projects})
 		}
 	}
 	return out

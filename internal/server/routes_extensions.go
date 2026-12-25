@@ -69,6 +69,7 @@ type ExtensionGrant struct {
 	Permission string `json:"permission"`
 	Title      string `json:"title"`
 	Note       string `json:"note"`
+	Projects   bool   `json:"projects" description:"It holds for the projects that a person chooses."`
 }
 
 type ExtensionSetting struct {

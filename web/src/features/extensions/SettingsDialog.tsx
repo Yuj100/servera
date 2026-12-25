@@ -10,13 +10,13 @@ import type { Extension } from '@/lib/extensions'
 import { keys } from '@/lib/queries'
 import { useProjectChoices } from './projects'
 import { SettingFields } from './SettingFields'
-import { changesOf, wrongSettings, type SettingDraft } from './settings'
+import { asksForProjects, changesOf, versionLine, wrongSettings, type SettingDraft } from './settings'
 
 /** Which projects an extension has, and what it was told at installing. */
 export function SettingsDialog({ extension: x, open, onClose }: { extension: Extension; open: boolean; onClose: () => void }) {
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Settings of ${x.name}`} description={<span className="wrap-anywhere">{`Version ${x.version}, from ${x.standing.from}`}</span>}>
+      <DialogContent title={`Settings of ${x.name}`} description={<span className="wrap-anywhere">{versionLine(x)}</span>}>
         <Settings extension={x} onClose={onClose} />
       </DialogContent>
     </DialogRoot>
@@ -42,11 +42,9 @@ function Settings({ extension: x, onClose }: { extension: Extension; onClose: ()
     },
   })
   const wrong = wrongSettings(save.error)
-  // One that asks for nothing in a project is given none.
-  const asksForProjects = had.permissions.length > 0
   return (
     <Form className="flex flex-col gap-5" onSend={() => (moved || Object.keys(settings).length > 0 ? save.mutate() : onClose())}>
-      {asksForProjects && (
+      {asksForProjects(had) && (
         <PickList label="Projects" heading>
           {all.map((p) => (
             <Tick key={p.id} title={p.name} value={p.where} on={chosen.includes(p.id)} onChange={(on) => setChosen(on ? [...chosen, p.id] : chosen.filter((id) => id !== p.id))} />

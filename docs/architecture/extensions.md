@@ -114,7 +114,8 @@ Extension        { id, name, about, version, standing, state, tone, busy, label,
                    development, projectId, environmentId, serviceId, update?, canGoBack, left?:[text] }
                    update: {version}
 Standing         { reviewed, from }           from: the host and path of its file, "github.com/someone/night-lamp"
-Grant            { permission, title, note }  the sentences are Servera's
+Grant            { permission, title, note, projects }  the sentences are Servera's; projects: it holds for
+                 those a person chooses
 Setting          { name, label, value?, secret, required, set }
 ExtensionPreview { consent, name, about, version, standing, image, grants:[Grant], projects:bool,
                    settings:[Setting], links:[host], public:bool, variables:[name], notes:[text],

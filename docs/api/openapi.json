@@ -23651,6 +23651,10 @@
           "permission": {
             "type": "string"
           },
+          "projects": {
+            "description": "It holds for the projects that a person chooses.",
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           }
@@ -23658,7 +23662,8 @@
         "required": [
           "permission",
           "title",
-          "note"
+          "note",
+          "projects"
         ],
         "type": "object"
       },

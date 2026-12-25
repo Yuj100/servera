@@ -1,5 +1,5 @@
 import { isApiError } from '@/lib/api'
-import type { ExtensionPreview, ExtensionSetting } from '@/lib/extensions'
+import type { Extension, ExtensionPreview, ExtensionSetting } from '@/lib/extensions'
 
 /** What was typed, by the setting's name; what is not in it was not touched. */
 export type SettingDraft = Record<string, string>
@@ -27,3 +27,9 @@ export function wrongSettings(err: unknown): Record<string, string> | undefined 
   const fields = body && typeof body === 'object' && 'fields' in body ? body.fields : undefined
   return fields && typeof fields === 'object' && Object.keys(fields).length > 0 ? (fields as Record<string, string>) : undefined
 }
+
+/** One that asks for nothing in a project is given none. */
+export const asksForProjects = (x: Pick<Extension, 'permissions'>) => x.permissions.some((p) => p.projects)
+
+/** In development it has no address that it is from. */
+export const versionLine = (x: Pick<Extension, 'version' | 'standing'>) => `Version ${x.version}, ${x.standing.from ? `from ${x.standing.from}` : 'in development'}`

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ApiError } from '@/lib/api'
 import type { ExtensionSetting } from '@/lib/extensions'
-import { changedPreview, changesOf, wants, wrongSettings } from './settings'
+import { asksForProjects, changedPreview, changesOf, wants, wrongSettings, versionLine } from './settings'
 
 const setting = (name: string, more: Partial<ExtensionSetting> = {}): ExtensionSetting => ({ name, label: name, secret: false, required: true, set: false, ...more })
 const token = setting('TOKEN', { secret: true, set: true })
@@ -27,4 +27,15 @@ test('reads what a refusal brings along', () => {
   expect(changedPreview(new ApiError(409, '', 'exists'))).toBeUndefined()
   expect(wrongSettings(new ApiError(422, '', undefined, { fields: { TOKEN: 'Refused' } }))).toEqual({ TOKEN: 'Refused' })
   expect(wrongSettings(new ApiError(422, '', undefined, { fields: {} }))).toBeUndefined()
+})
+
+test('chooses projects only for one that asks for something in them', () => {
+  const grant = (permission: string, projects: boolean) => ({ permission, projects, title: '', note: '' })
+  expect(asksForProjects({ permissions: [grant('needs', false)] })).toBe(false)
+  expect(asksForProjects({ permissions: [grant('needs', false), grant('logs', true)] })).toBe(true)
+})
+
+test('says where a version is from', () => {
+  expect(versionLine({ version: '1.4.0', standing: { reviewed: false, from: 'github.com/someone/lamp' } })).toBe('Version 1.4.0, from github.com/someone/lamp')
+  expect(versionLine({ version: '1.4.0', standing: { reviewed: false, from: '' } })).toBe('Version 1.4.0, in development')
 })

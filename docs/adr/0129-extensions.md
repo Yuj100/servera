@@ -111,5 +111,9 @@ pages contain; Servera draws them.**
 - Servera limits what an extension does here. It cannot limit what it does on the internet with what it read, and
   the install page says so.
 - Private installations can use extensions, except `build-servers`.
+- There is one control plane, and this counts on it. What waits for an extension, its limits and how far it has heard
+  are in memory; after a restart it is told to look at everything again, and presses that it had not taken are
+  withdrawn. Its place in the logs is a line's number, which is safe because one writer stores them in order. A second
+  control plane at the same time would need all of this in the database.
 - The first two are ours and test different parts: **Errors** reads a lot and changes nothing; **Tripwire** reads
   almost nothing, adds something of its own and is called from outside.

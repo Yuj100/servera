@@ -40,7 +40,8 @@ const (
 	needSnoozeFor    = 30 * 24 * time.Hour
 	addressCheckFor  = 25 * time.Minute // addresses are checked every ten minutes
 	forecastEvery    = 10 * time.Minute
-	forecastRowUnder = 14 // days left at which a disk becomes a row
+	forecastAfter    = 3 * 24 * time.Hour // how long a disk is measured before it is judged
+	forecastRowUnder = 14                 // days left at which a disk becomes a row
 )
 
 // NeedAction is where a row ends, and what its button says.
@@ -407,7 +408,10 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 			}
 		}
 		if soonest == nil || *soonest.days >= 30 {
-			add("disks", snap.disksAt, 3*forecastEvery, "No disk fills up within a month")
+			// Of a server that is new, nobody knows it yet.
+			if !slices.ContainsFunc(snap.disks, func(d diskForecast) bool { return d.early }) {
+				add("disks", snap.disksAt, 3*forecastEvery, "No disk fills up within a month")
+			}
 		} else {
 			add("disks", snap.disksAt, 3*forecastEvery, "The disk of %s fills up in about %s", soonest.name, words.Plural(int(*soonest.days+0.5), "day", "days"))
 		}

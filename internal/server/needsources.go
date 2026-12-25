@@ -933,9 +933,10 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 
 // diskForecast is when a server's disk is full if it keeps filling the way it did this week.
 type diskForecast struct {
-	node uuid.UUID
-	name string
-	days *float64 // nil: it does not fill up
+	node  uuid.UUID
+	name  string
+	early bool     // not measured for long enough to say
+	days  *float64 // nil: it does not fill up, or it is too early
 }
 
 // serverNeeds: servers that are away, full, failing or on an older version.
@@ -985,7 +986,7 @@ func (s *Server) serverNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			row("disk", rank, "The disk of "+n.Name+" is almost full", words.Bytes(float64(st.Capacity.DiskFree))+" left. Backups, builds and databases fail when it is full.", "Free Up Space").Since = a.Since
 		} else if i := slices.IndexFunc(snap.disks, func(d diskForecast) bool { return d.node == id }); i >= 0 && snap.disks[i].days != nil && *snap.disks[i].days < forecastRowUnder {
 			row("disk-soon", needWaiting, fmt.Sprintf("The disk of %s is full in about %s", n.Name, words.Plural(int(math.Max(1, math.Round(*snap.disks[i].days))), "day", "days")),
-				"If it keeps filling the way it did this week.", "Free Up Space")
+				"If it keeps filling the way it did this week.", "Free Up Space").Snoozable = true
 		}
 		if a, ok := alerts[key+"memory"]; ok {
 			row("memory", needWaiting, n.Name+" is short of memory", "Apps are stopped when it runs out.", "Open Server").Since = a.Since
@@ -1034,29 +1035,35 @@ func (s *Store) activeAlerts(ctx context.Context) ([]platformAlert, error) {
 }
 
 // forecastDisks works out when each server's disk is full, from the last week. It speaks only after
-// a day of measurements that lie roughly on a line: a disk that jumps up and down says nothing.
+// three days of measurements that lie roughly on a line: a disk that jumps up and down says nothing.
+// The disk must have filled over the last day too, and the slower of the two paces counts, so that
+// one busy day is not taken for how it goes on. The last day is what is free now against a day
+// before, which is the same at every hour for a disk that fills at one moment of the day.
 func (s *Server) forecastDisks(ctx context.Context, nodes []Node, now time.Time) error {
 	if now.Sub(s.needs.disksAt) < forecastEvery {
 		return nil
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT target_id, coalesce(regr_slope(disk_free, extract(epoch FROM ts)), 0), coalesce(regr_r2(disk_free, extract(epoch FROM ts)), 0),
-		extract(epoch FROM max(ts) - min(ts))::float8, (array_agg(disk_free ORDER BY ts DESC))[1]
+		extract(epoch FROM max(ts) - min(ts))::float8, (array_agg(disk_free ORDER BY ts DESC))[1],
+		coalesce((array_agg(disk_free ORDER BY ts DESC) FILTER (WHERE ts <= now() - interval '1 day'))[1], 0),
+		coalesce(extract(epoch FROM max(ts) - max(ts) FILTER (WHERE ts <= now() - interval '1 day')), 0)::float8
 		FROM metric_samples WHERE kind = 'node' AND disk_free IS NOT NULL AND ts > now() - interval '7 days' GROUP BY target_id`)
 	if err != nil {
 		return err
 	}
 	var out []diskForecast
 	var id uuid.UUID
-	var slope, fit, span float64
-	var free int64
-	if _, err := pgx.ForEachRow(rows, []any{&id, &slope, &fit, &span, &free}, func() error {
+	var slope, fit, span, since float64
+	var free, before int64
+	if _, err := pgx.ForEachRow(rows, []any{&id, &slope, &fit, &span, &free, &before, &since}, func() error {
 		i := slices.IndexFunc(nodes, func(n Node) bool { return n.ID == id })
 		if i < 0 {
 			return nil
 		}
-		d := diskForecast{node: id, name: nodes[i].Name}
-		if slope < 0 && fit > 0.6 && span > 24*3600 {
-			days := float64(free) / -slope / (24 * 3600)
+		d := diskForecast{node: id, name: nodes[i].Name, early: span < forecastAfter.Seconds()}
+		if !d.early && slope < 0 && fit > 0.6 && since > 0 && free < before {
+			pace := min(-slope, float64(before-free)/since) // bytes a second
+			days := float64(free) / pace / (24 * 3600)
 			d.days = &days
 		}
 		out = append(out, d)

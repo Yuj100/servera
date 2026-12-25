@@ -86,6 +86,14 @@ func TestNeedsListState(t *testing.T) {
 		t.Errorf("an administrator's facts: %v", all)
 	}
 
+	// Nobody knows yet how the disk of a new server fills up, which is no reason to doubt the rest.
+	fresh := snap()
+	fresh.disks = append(fresh.disks, diskForecast{name: "new", early: true})
+	fresh.addresses = nil
+	if got := fresh.listFor(admin, now); got.State != needsFine || facts(got)["disks"] != "" {
+		t.Errorf("a server that is new: %s %v", got.State, got.Facts)
+	}
+
 	// A lookup that failed says nothing about an address, unless none succeeds.
 	odd := snap()
 	odd.addresses = append(odd.addresses, addressSeen{project: mine, unseen: true, at: now})

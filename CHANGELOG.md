@@ -20,6 +20,13 @@ How to write an entry:
 - **Arguments for an image without a shell:** `startArgs` in `servera.ts`, `servera.json` and the API is a program and
   its arguments, which run as they are ([guide](docs/guides/config-as-code.md#a-command-without-a-shell)).
 
+### Changed
+
+- **Your servers reach less of each other.** Over the private network a server opens to the others only the ports
+  that Servera uses between them. Every port was open before, also past the server's own firewall, so somebody who
+  broke into one server could try SSH and everything else on the others
+  ([guide](docs/guides/servers.md#services-on-different-servers)).
+
 ### Fixed
 
 - **A Compose file's command on an image without a shell.** Written as a list (`command: ["--port", "8080"]`), it
@@ -36,7 +43,8 @@ How to write an entry:
 
 ### Upgrade notes
 
-- Nothing to do.
+- If you reach something of your own at a server's private address (`10.127.0.N`), such as SSH or a monitoring
+  agent, that stops with this version. Use the server's public or local address.
 
 ## v0.1.0-rc.55 (2026-12-25)
 

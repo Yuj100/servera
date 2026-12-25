@@ -82,6 +82,10 @@ its first container starts, wherever that container runs.
 Projects stay isolated between servers too: a server accepts mesh traffic into an environment's
 network only from the same environment on the others.
 
+The servers themselves are kept apart as well. Over the mesh one reaches on another only what Servera uses
+between them, such as copying a volume, and nothing else that runs there. SSH and tools of your own are reached
+at a server's public or local address, not at its mesh address (`10.127.0.N`).
+
 ## Domains
 
 When the dashboard moves to another name, the other servers check it and reconnect there on their own
@@ -330,9 +334,9 @@ NODE_NAME=node3 scripts/dev-node.sh up   # a third server, for automatic takeove
 scripts/takeover-test.sh      # automatic takeover on three servers
 ```
 
-The servers reach each other on their mesh addresses (volume and image transfers, the voters of
-automatic takeover): the mesh firewall lets the other servers' mesh addresses in, also through a
-host firewall such as the installer's ufw, and nothing else from the mesh.
+The servers reach each other on their mesh addresses only at the ports Servera uses: 7600 (the voters of
+automatic takeover), 51880 and 51881 (the home), 51900–52155 (volumes) and 52000–52255 (images). The mesh
+firewall opens these also through a host firewall such as the installer's ufw, and closes all others.
 
 After rebuilding `servera-server` locally, run `scripts/dev-node.sh up` again: the simulated server
 connects to the control plane's container by its address, which changes when the container is recreated.

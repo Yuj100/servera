@@ -15,7 +15,8 @@ func TestMeshKeyGoesInOnStdin(t *testing.T) {
 	// Deleting a rule fails, as it does once no copy of it is left.
 	ipt := "#!/bin/sh\ncase \"$*\" in *\" -D \"*) exit 1;; esac\n"
 	for name, script := range map[string]string{"wg": wg, "ip": "#!/bin/sh\necho \"ip $*\" >>" + log + "\n",
-		"iptables": ipt, "iptables-nft": ipt, "iptables-legacy": ipt} {
+		"iptables": ipt, "iptables-nft": ipt, "iptables-legacy": ipt,
+		"iptables-restore": ipt, "iptables-nft-restore": ipt, "iptables-legacy-restore": ipt} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}

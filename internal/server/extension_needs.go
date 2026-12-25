@@ -28,9 +28,8 @@ var extensionNeedsRoutes = []extensionRoute{
 }
 
 const (
-	extensionNoticesMost = 5 // in 24 hours
-	extensionNeedTitle   = 80
-	extensionNeedDetail  = 160
+	extensionNeedTitle  = 80
+	extensionNeedDetail = 160
 
 	extensionLostAfter = 10 * time.Minute // without a sign of life, Servera says so itself
 )
@@ -72,7 +71,7 @@ func (s *Server) putExtensionNeed(w http.ResponseWriter, r *http.Request, e *ext
 		return
 	}
 	if err := in.check(); err != nil {
-		s.failExtension(w, err)
+		s.failExtension(w, validationError{err})
 		return
 	}
 	if in.Project != nil && !e.sees(*in.Project) {
@@ -133,7 +132,7 @@ func (s *Store) saveExtensionNeed(ctx context.Context, extension uuid.UUID, key 
 		if _, err := tx.Exec(ctx, `DELETE FROM extension_notified WHERE extension_id = $1 AND at <= now() - interval '1 day'`, extension); err != nil {
 			return err
 		}
-		if announce = said < extensionNoticesMost; !announce {
+		if announce = said < extensionNotifies; !announce {
 			return nil
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO extension_notified (extension_id) VALUES ($1)`, extension)

@@ -92,7 +92,7 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ✅ Contributors' pull requests reviewed and tested end to end ([CONTRIBUTING.md](../CONTRIBUTING.md))
 - ✅ Good first issues open for newcomers: twelve templates, and six guides (a Next.js, a Python and
   a Laravel deploy, moving from Heroku, off-site backup destinations, troubleshooting a deploy)
-- ○ Extensions, as a beta: apps that add to Servera through the API with only the permissions a person agreed
+- 🚧 Extensions, as a beta ([guide](guides/extensions.md), [ADR 0129](adr/0129-extensions.md)): apps that add to Servera through the API with only the permissions a person agreed
   to ([#253](https://github.com/servera-build/servera/issues/253)); their API stays outside the promise below
   until more than one extension has used it
 - ✅ GitHub Discussions for questions ([Discussions](https://github.com/servera-build/servera/discussions))

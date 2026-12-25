@@ -103,7 +103,7 @@ type Figure struct {
 
 type Series struct {
 	Name   string     `json:"name"`
-	Values []*float64 `json:"values"` // null is a gap
+	Values []*float64 `json:"values" nullable:"false"` // null is a gap
 }
 
 // Text is words of the extension, or the name of a service or project, which Servera fills in: it then

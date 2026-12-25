@@ -1,70 +1,33 @@
-import { useNavigate, type LinkProps } from '@tanstack/react-router'
-import { useEffect } from 'react'
 import { settingsRoute } from '@/app/router'
 import { NotYours } from '@/components/NotYours'
-import { BackHeader, Groups, SettingsFrame } from '@/components/Pane'
+import { BackHeader, Groups } from '@/components/Pane'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AgentsPage } from '@/features/agents/AgentsPage'
-import { SETTINGS_NAMES, SETTINGS_PANES, type SettingsPane } from '@/lib/places'
-import { isTypingTarget, overlayOpen } from '@/lib/platform'
-import { useIsAdmin } from '@/lib/queries'
+import { ExtensionsPane } from '@/features/extensions/ExtensionsPane'
+import { SETTINGS_NAMES, type SettingsPane } from '@/lib/places'
 import { useWorkspace } from '@/lib/workspace'
 import { AccountSection } from './AccountSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
 import { DomainsSection } from './DomainsSection'
+import { InstallationSettings } from './InstallationSettings'
 import { MembersSection } from './MembersSection'
 import { NotificationsSection } from './NotificationsSection'
+import { UNDER, useEscapeTo, useVisiblePanes } from './panes'
 import { SignInSection } from './SignInSection'
 import { SourcesSection } from './SourcesSection'
 import { UpdatesSection } from './UpdatesSection'
 import { WorkspaceSection } from './WorkspaceSection'
 
-/** The panes that are pages of another; the others are in the side list. */
-const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', 'sign-in': 'people', activity: 'people' }
-
-/** The panes a person can use: the installation's are its administrator's (ADR 0042). */
-function useVisiblePanes(): SettingsPane[] {
-  const isAdmin = useIsAdmin()
-  const { current } = useWorkspace()
-  const manages = current?.role === 'owner' || current?.role === 'admin'
-  const deploys = !!current && current.role !== 'viewer'
-  const can: Record<SettingsPane, boolean> = {
-    you: true,
-    agents: true,
-    notifications: isAdmin,
-    backups: isAdmin,
-    domains: isAdmin,
-    sources: isAdmin || deploys,
-    people: !!current,
-    'sign-in': isAdmin,
-    activity: manages,
-    updates: isAdmin,
-  }
-  return SETTINGS_PANES.filter((p) => can[p])
-}
-
 /** Settings (experience.md, "Settings"): the words of its panes, and the one that is open. */
 export function SettingsPage() {
   const { pane } = settingsRoute.useParams() as { pane: SettingsPane }
-  const navigate = useNavigate()
   const visible = useVisiblePanes()
   const title = SETTINGS_NAMES[pane]
   const under = UNDER[pane]
-  useEffect(() => {
-    if (!under) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) void navigate({ to: '/settings/$pane', params: { pane: under } })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [under, navigate])
-  const current = under ?? pane
-  const items = visible
-    .filter((p) => !UNDER[p])
-    .map((p) => ({ id: p, label: SETTINGS_NAMES[p], to: { to: '/settings/$pane', params: { pane: p } } as LinkProps, current: p === current }))
+  useEscapeTo(under && { to: '/settings/$pane', params: { pane: under } })
   return (
-    <SettingsFrame label="Settings" items={items} pane={pane}>
+    <InstallationSettings pane={pane}>
       {/* The header of a page that is under another is its heading. */}
       {(!under || !visible.includes(pane)) && <h1 className="sr-only">{title}</h1>}
       {!visible.includes(pane) ? (
@@ -81,7 +44,7 @@ export function SettingsPage() {
           <PaneBody pane={pane} />
         </>
       )}
-    </SettingsFrame>
+    </InstallationSettings>
   )
 }
 
@@ -100,6 +63,8 @@ function PaneBody({ pane }: { pane: SettingsPane }) {
       return <DomainsSection />
     case 'sources':
       return <SourcesSection key={workspace?.id} />
+    case 'extensions':
+      return <ExtensionsPane />
     case 'people':
       return (
         workspace && (

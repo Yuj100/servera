@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -236,15 +237,9 @@ func (s *Server) addressExtension(ctx context.Context, sv Service, env uuid.UUID
 	if len(have) > 0 || s.baseDomain() == "" {
 		return nil
 	}
-	p, err := s.store.GetProject(ctx, sv.ProjectID)
-	if err != nil {
-		return err
-	}
-	e, err := s.store.GetEnvironment(ctx, env)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.CreateDomain(ctx, sv.ID, env, s.generatedHost(ctx, sv, p, e, true), "generated", nil)
+	// Not named after it: strangers see this address, and one for traps must not say what it is.
+	host := strings.ToLower(rand.Text()[:10]) + "." + s.baseDomain()
+	_, err = s.store.CreateDomain(ctx, sv.ID, env, host, "generated", nil)
 	return err
 }
 

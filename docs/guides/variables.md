@@ -109,7 +109,7 @@ when you press it and shows them, with the shared variables the service receives
 
 ## Variables of extensions
 
-An extension that may do so adds variables of its own to the apps of its projects, for example the address
+An [extension](extensions.md) that may do so adds variables of its own to the apps of its projects, for example the address
 that errors are sent to. The service gets them with its next deployment. They are not a change that waits
 for one, so nothing asks you to deploy.
 

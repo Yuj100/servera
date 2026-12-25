@@ -778,6 +778,24 @@ export interface paths {
         };
         get: operations["listExtensions"];
         put?: never;
+        /** @description Installs what the preview showed: everything, or nothing. 409 with the code changed and a new preview when anything on it is different now. 422 with fields when a setting does not fit. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["installExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The extensions that Servera has reviewed. */
+        get: operations["extensionCatalog"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -802,6 +820,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What installing an extension, or updating one, would bring: the file and the image as they are now, and a consent that stands for all of it. Nothing is installed. */
+        post: operations["previewExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/extensions/{extensionID}": {
         parameters: {
             query?: never;
@@ -812,6 +847,25 @@ export interface paths {
         get: operations["getExtension"];
         put?: never;
         post?: never;
+        /** @description Removes it at once when it has nothing in other apps. Otherwise it is asked to clean up, and goes when it has; anyway removes it now and says what is left. Its data can be put back for as long as that of a deleted project. Requires a dashboard session or a paired app's token. */
+        delete: operations["removeExtension"];
+        options?: never;
+        head?: never;
+        /** @description Changes the projects it may see, or its settings. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        patch: operations["changeExtension"];
+        trace?: never;
+    };
+    "/extensions/{extensionID}/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs the version before the last update again, with its permissions, on the data as it is now. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["backExtension"];
         delete?: never;
         options?: never;
         head?: never;
@@ -863,6 +917,23 @@ export interface paths {
         get: operations["getExtensionPress"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs the version the preview for this extension showed. The present one is kept for back. 409 with the code changed and a new preview when anything on it is different now. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["updateExtension"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5317,6 +5388,14 @@ export interface components {
             variablesChanged: boolean;
             volumes: components["schemas"]["Volume"][];
         };
+        CatalogExtension: {
+            about: string;
+            id: string;
+            installed: boolean;
+            name: string;
+            /** @description The address to install it from. */
+            source: string;
+        };
         CfChange: {
             /** @enum {string} */
             action: "create" | "update" | "delete" | "keep";
@@ -5362,6 +5441,14 @@ export interface components {
         ChangeEmailResponse: {
             /** @description Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already. */
             codeSent: boolean;
+        };
+        ChangeExtensionRequest: {
+            /** @description Those its permissions hold for from now on. Omitted: as before. */
+            projects?: string[];
+            /** @description New values by the settings' names; the others stay. A new value restarts it. */
+            settings?: {
+                [key: string]: string;
+            };
         };
         ChangePasswordRequest: {
             current: string;
@@ -6230,6 +6317,8 @@ export interface components {
             deletedAt: string;
             /** @description The person's name. */
             deletedBy?: string;
+            /** @description The project of an extension: it comes back installed, with what was agreed to. For administrators. */
+            extension?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -6742,10 +6831,20 @@ export interface components {
             update?: components["schemas"]["ExtensionUpdate"];
             version: string;
         };
+        ExtensionChange: {
+            from: string;
+            to: string;
+            what: string;
+        };
         ExtensionGrant: {
             note: string;
             permission: string;
             title: string;
+        };
+        ExtensionOfferChanged: {
+            code?: string;
+            error: string;
+            preview: components["schemas"]["ExtensionPreview"];
         };
         ExtensionPage: {
             blocks: components["schemas"]["ExtensionPageBlock"][];
@@ -6843,7 +6942,7 @@ export interface components {
         };
         ExtensionPageSeries: {
             name: string;
-            values: (null | number)[] | null;
+            values: (null | number)[];
         };
         ExtensionPageState: {
             /** @description Its dot moves. */
@@ -6877,6 +6976,30 @@ export interface components {
              * @enum {string}
              */
             state: "waiting" | "taken" | "done" | "failed" | "not-taken" | "unknown";
+        };
+        ExtensionPreview: {
+            about: string;
+            /** @description For an update: what is different from the version that is installed. */
+            changes?: components["schemas"]["ExtensionChange"][];
+            /** @description Stands for all that is on this page. Installing and updating send it back. */
+            consent: string;
+            grants: components["schemas"]["ExtensionGrant"][];
+            /** @description With its digest. */
+            image: string;
+            /** @description Hosts its pages may lead to. */
+            links: string[];
+            name: string;
+            /** @description What else is good to know, one sentence each. */
+            notes: string[];
+            /** @description Its permissions hold for projects, which are chosen at installing. */
+            projects: boolean;
+            /** @description It gets an address that everybody reaches. */
+            public: boolean;
+            settings: components["schemas"]["ExtensionSetting"][];
+            standing: components["schemas"]["ExtensionStanding"];
+            /** @description The names of the variables it may add to services. */
+            variables: string[];
+            version: string;
         };
         ExtensionProject: {
             /** Format: uuid */
@@ -7447,6 +7570,17 @@ export interface components {
             variables: string[];
             volumeMount?: string;
             warnings: string[];
+        };
+        InstallExtensionRequest: {
+            /** @description As the preview has it. */
+            consent: string;
+            /** @description Those its permissions hold for. */
+            projects?: string[];
+            /** @description Values by the settings' names. */
+            settings?: {
+                [key: string]: string;
+            };
+            source: string;
         };
         Invitation: {
             /** @description Whether an account exists for the invited address. */
@@ -8641,6 +8775,17 @@ export interface components {
             name: string;
             seed?: components["schemas"]["PreviewSeedChoice"];
         };
+        PreviewExtensionRequest: {
+            /** @description The Compose file itself, to look at: it cannot be installed from here. */
+            compose?: string;
+            /**
+             * Format: uuid
+             * @description The installed extension that would be updated: changes says what is different. Without source, its newest version.
+             */
+            extension?: string;
+            /** @description The https:// address of its Compose file. */
+            source?: string;
+        };
         PreviewGitHub: {
             app: boolean;
             token: boolean;
@@ -9152,6 +9297,12 @@ export interface components {
             /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
             code?: string;
             password: string;
+        };
+        RemovedExtension: {
+            /** @description What it has in other apps. */
+            left: string[];
+            /** @description False while it cleans up: it is asked to, and goes when it has. */
+            removed: boolean;
         };
         RenameEnvironmentRequest: {
             name: string;
@@ -9980,6 +10131,16 @@ export interface components {
             /** @description Project IDs. An empty list subscribes to all projects. */
             projects?: string[];
             url?: string;
+        };
+        UpdateExtensionRequest: {
+            /** @description As the preview for this extension has it. */
+            consent: string;
+            /** @description Values of settings that are new, or that change. */
+            settings?: {
+                [key: string]: string;
+            };
+            /** @description The address the preview was made with, where it was given one. */
+            source?: string;
         };
         UpdateMeRequest: {
             name: string;
@@ -11951,6 +12112,75 @@ export interface operations {
             };
         };
     };
+    installExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionOfferChanged"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extensionCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogExtension"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     developExtension: {
         parameters: {
             query?: never;
@@ -11983,7 +12213,136 @@ export interface operations {
             };
         };
     };
+    previewExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPreview"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeExtension: {
+        parameters: {
+            query?: {
+                /** @description Removes it now, without waiting for it to clean up. */
+                anyway?: boolean;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedExtension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    backExtension: {
         parameters: {
             query?: never;
             header?: never;
@@ -12103,6 +12462,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtensionPress"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionOfferChanged"];
                 };
             };
             default: {

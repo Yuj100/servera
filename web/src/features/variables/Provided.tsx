@@ -1,9 +1,10 @@
 import { ChevronRight, Globe } from 'lucide-react'
 import { useState } from 'react'
-import { ActionRow } from '@/components/Pane'
+import { ActionRow, Group } from '@/components/Pane'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { cn } from '@/lib/cn'
 import { isFact } from '@/lib/references'
+import type { ExtensionVariable } from '@/lib/types'
 import { Line, NameText, valueButton, valueText } from './Line'
 import { named } from './model'
 import { Dots, Plain, Sealed, Word } from './Value'
@@ -45,6 +46,23 @@ export function Provided({ shared, names, values, sealed, find, shown }: Props) 
       )}
     </>
   )
+}
+
+/** What extensions added to the service, under the name of each. Only the extension changes it, and nobody reads it. */
+export function FromExtensions({ added, find }: { added: ExtensionVariable[]; find: string }) {
+  const listed = find ? added.filter((v) => named(v.key, find)) : added
+  return [...new Set(listed.map((v) => v.extensionId))].map((id) => {
+    const its = listed.filter((v) => v.extensionId === id)
+    return (
+      <Group key={id} title={its[0].extension} className="mt-10">
+        <div role="list" className="divide-y divide-border">
+          {its.map((v) => (
+            <Line key={v.key} name={<NameText quiet>{v.key}</NameText>} value={<div className={valueText}>{v.live ? <Sealed /> : <Word>At the Next Deployment</Word>}</div>} />
+          ))}
+        </div>
+      </Group>
+    )
+  })
 }
 
 /** Its name and value. A name or an address stands in the open; what lets someone in is behind dots. */

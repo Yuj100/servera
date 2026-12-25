@@ -23984,10 +23984,7 @@
                 "number"
               ]
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [

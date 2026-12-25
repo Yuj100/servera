@@ -442,9 +442,9 @@ func TestExtensionNeeds(t *testing.T) {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
 	}
-	waitFor(t, func() bool { return len(relay.received()) == extensionNoticesMost })
+	waitFor(t, func() bool { return len(relay.received()) == extensionNotifies })
 	time.Sleep(200 * time.Millisecond)
-	if n := len(relay.received()); n != extensionNoticesMost {
+	if n := len(relay.received()); n != extensionNotifies {
 		t.Errorf("%d notifications", n)
 	}
 	if rows := f.needs(t, true); len(rows) != 3 {

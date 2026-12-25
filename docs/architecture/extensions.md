@@ -126,6 +126,13 @@ ExtensionPress   { id, state, say?, open?, fields? }   state: waiting, taken, do
 ago", "Not heard from yet", "Leaving", "Down". `answers` is false when it has not been heard from for two minutes: its
 pages are still shown, its buttons are off, and the page says "Last heard from" with the time.
 
+Refusals look as in the rest of `/api/v1`, `{error, code?}`. A 409 `changed` of an install or an update carries
+`preview`, what it asks for now; one of a press carries nothing more. A 422 may carry `fields:{name:text}`: a
+setting's name, or a field's id. `open` of a press is the id of a page.
+
+A row of `GET /needs` that an extension wrote has the action `{place:"extension", extensionId, page, url}`, with `url`
+leading to `/settings/extensions/{id}` or `/settings/extensions/{id}/{page}`.
+
 **A press** is refused in this order: it does not come from a session or a paired app, or not from an administrator
 (403); the page no longer shows this button as it was `seen` (409 `changed`); an answer does not fit (422 with
 `fields`). The same `key` of the same person is the same press, and is answered with it before the page is looked at.

@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -175,6 +177,29 @@ func TestAgentName(t *testing.T) {
 		}
 		if got := agentName(ctx); got != tc.want {
 			t.Errorf("%+v: %q", tc, got)
+		}
+	}
+}
+
+// Every way to the server says which version calls: a request, an upload, and a shell's socket.
+func TestTheServerLearnsTheVersion(t *testing.T) {
+	was := Version
+	defer func() { Version = was }()
+	Version = "v1.2.0"
+	said := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		said[r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]] = r.UserAgent()
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer srv.Close()
+	tg := &target{client: &Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}, env: Environment{ID: "e1"}, service: &CanvasService{Service: Service{ID: "s1"}}}
+	_ = tg.client.Do(t.Context(), http.MethodGet, "/me", nil, nil)
+	_, _ = uploadArchive(t.Context(), tg, []byte("x"), "")
+	_, _ = dialExec(t.Context(), tg, url.Values{})
+	want := "servera-cli/v1.2.0 (" + runtime.GOOS + "/" + runtime.GOARCH + ")"
+	for _, what := range []string{"me", "uploads", "exec"} {
+		if said[what] != want {
+			t.Errorf("%s: %q, want %q", what, said[what], want)
 		}
 	}
 }

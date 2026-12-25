@@ -49,6 +49,9 @@ tools. Other commands say so in one line, once a day, when the CLI is older than
 `SERVERA_NO_UPDATE_NOTICE=1` turns that off. A CLI from before v0.1.0-rc.35 has no `upgrade`:
 install it once more with the installer above.
 
+Every call tells your installation which CLI makes it, in the `User-Agent` header:
+`servera-cli/v0.1.0-rc.54 (darwin/arm64)`.
+
 ## Sign in
 
 ```bash

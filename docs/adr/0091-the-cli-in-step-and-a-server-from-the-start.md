@@ -47,6 +47,9 @@ service never deployed. The MCP server's instructions say to use it when the per
   once a day (cached next to the config); never for `servera mcp`, whose output is the protocol, nor
   when stderr is not a terminal, nor with `SERVERA_NO_UPDATE_NOTICE`.
 - The MCP `whoami` tool says whether the CLI is older, so an agent can tell the person.
+- Every call names the CLI's version and system in its `User-Agent`
+  (`servera-cli/v0.1.0-rc.54 (darwin/arm64)`). Nothing reads it yet. A later server can answer an old
+  CLI in the old way, or tell it to upgrade; a CLI that did not say it could never be told apart.
 
 A CLI built from a commit (`main-…`, `dev`) is never called old.
 

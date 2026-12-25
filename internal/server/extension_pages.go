@@ -111,15 +111,19 @@ func extensionFrom(source string) string {
 type extensionRunning struct {
 	liveAt *time.Time // since when one is live; nil when none is
 	coming bool       // one is on its way
+	failed bool       // the newest version did not start: what is live or coming is the one before
 }
 
 func (s *Store) extensionRuns(ctx context.Context, e *extension) (out extensionRunning, err error) {
 	if e.ServiceID == nil || e.EnvironmentID == nil {
 		return out, nil
 	}
-	err = s.db.QueryRow(ctx, `SELECT max(coalesce(live_at, updated_at)) FILTER (WHERE status = $3), coalesce(bool_or(status = ANY($4)), false)
+	// Where an update failed the version before is deployed again (restore), and a move that failed leaves the
+	// same version where it was: neither says that the newest version started.
+	err = s.db.QueryRow(ctx, `SELECT max(coalesce(live_at, updated_at)) FILTER (WHERE status = $3), coalesce(bool_or(status = ANY($4)), false),
+			coalesce((array_agg(status ORDER BY created_at DESC, id DESC) FILTER (WHERE trigger NOT IN ('move', 'restore')))[1] = $5, false)
 		FROM deployments WHERE service_id=$1 AND environment_id=$2`, *e.ServiceID, *e.EnvironmentID, StatusActive,
-		[]DeploymentStatus{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying}).Scan(&out.liveAt, &out.coming)
+		[]DeploymentStatus{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying}, StatusFailed).Scan(&out.liveAt, &out.coming, &out.failed)
 	return out, err
 }
 
@@ -127,6 +131,8 @@ func extensionState(e *extension, heard *time.Time, answers bool, runs extension
 	switch {
 	case e.State == "leaving":
 		return "warning", true, "Leaving"
+	case !e.Development && runs.failed && (runs.liveAt != nil || runs.coming):
+		return "warning", false, e.Version + " did not start"
 	case answers:
 		return "success", false, "Running"
 	case !e.Development && (runs.coming || runs.liveAt != nil && now.Sub(*runs.liveAt) < extensionSilent):

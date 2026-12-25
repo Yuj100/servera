@@ -155,6 +155,8 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 		}
 		if typ == EventDeploymentSucceeded {
 			s.extensionVariablesLive(ctx, dep)
+		} else if own, err := s.store.ownExtension(ctx, dep.ServiceID); typ == EventDeploymentFailed && err == nil && own != nil {
+			s.publishExtension(own.ID, "extension.state")
 		}
 		ev, err := s.newServiceEvent(ctx, typ, dep.ServiceID, dep.EnvironmentID)
 		if err != nil {

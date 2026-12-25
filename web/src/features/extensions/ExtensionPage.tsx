@@ -66,16 +66,17 @@ function Open({ id, page }: { id: string; page: string }) {
   })
   const left = q.data?.state === 'leaving' ? q.data.name : undefined
   const isGone = gone(q.error)
-  // It has left while somebody watched: there is nothing here any more.
-  const leaving = useRef<string>(undefined)
+  // It went while somebody watched: there is nothing here any more. One that made nothing is gone at once.
+  const here = q.isPlaceholderData || isGone ? undefined : q.data?.name
+  const watched = useRef<string>(undefined)
   useEffect(() => {
-    if (left) leaving.current = left
-    if (!isGone || !leaving.current) return
-    toast(`${leaving.current} was removed`)
-    leaving.current = undefined
+    if (here) watched.current = here
+    if (!isGone || !watched.current) return
+    toast(`${watched.current} was removed`)
+    watched.current = undefined
     void qc.invalidateQueries({ queryKey: keys.extensions, exact: true })
     void navigate({ ...LIST, replace: true })
-  }, [left, isGone, qc, navigate])
+  }, [here, isGone, qc, navigate])
   const failure = useFailure(q)
   if (isGone || failure || !q.data) {
     return (

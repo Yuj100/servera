@@ -93,7 +93,7 @@ type extensionPermission struct {
 
 var extensionPermissions = map[string]extensionPermission{
 	mayServices:     {Title: "See your services", Note: "Names, addresses, whether they run, and their deployments, in the projects you choose.", Projects: true},
-	mayLogs:         {Title: "Read logs", Note: "In the projects you choose. The values of secrets are left out; what your apps print about people is not.", Projects: true},
+	mayLogs:         {Title: "Read logs", Note: "In the projects you choose. Values of secrets are left out; what your apps print about people is not.", Projects: true},
 	mayNeeds:        {Title: "Notify you", Note: "Up to 3 lines in What Needs You, and 5 notifications a day."},
 	mayOwnVariables: {Title: "Add variables of its own", Note: "In the projects you choose. It cannot read or change yours.", Projects: true},
 }

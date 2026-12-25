@@ -193,6 +193,15 @@ const SAYS: Record<string, Says> = {
   'token.revoke': 'revoked {token}',
   'token.update': (d) => (d.asks ? 'made {token} ask first' : 'let {token} go ahead without asking'),
 
+  'extension.install': (d) => `installed the extension {t}${text(d.version) ? ` ${text(d.version)}` : ''}`,
+  'extension.change': 'changed the extension {t}',
+  'extension.update': (d) => `updated the extension {t}${text(d.version) ? ` to ${text(d.version)}` : ''}`,
+  'extension.back': (d) => `went back to ${text(d.version) || 'the version before'} of the extension {t}`,
+  'extension.leave': 'asked the extension {t} to clean up and leave',
+  'extension.remove': 'removed the extension {t}',
+  'extension.restore': 'put back the extension {t}',
+  'extension.purge': 'deleted the extension {t} for good',
+
   'approval.ask': (d) => `asked to ${text(d.what)}`,
   'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,
   'approval.refuse': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}`,
@@ -385,5 +394,5 @@ export const AUDIT_KINDS: AuditKind[] = [
   { id: 'signins', label: 'Sign-ins and accounts', actions: ['auth', 'user', 'device', 'scim', 'setup'], installation: true },
   { id: 'tokens', label: 'Agents and tokens', actions: ['token', 'approval'] },
   { id: 'servers', label: 'Servers', actions: ['node'], installation: true },
-  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry'] },
+  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry', 'extension'] },
 ]

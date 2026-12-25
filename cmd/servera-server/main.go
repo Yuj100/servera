@@ -152,6 +152,8 @@ func run(log *slog.Logger) error {
 		StoragePublicURL:         env.String("SERVERA_STORAGE_PUBLIC_URL", ""),
 		StorageGatewayListen:     env.String("SERVERA_STORAGE_GATEWAY_LISTEN", ":8081"),
 		StorageGatewayUpstream:   env.String("SERVERA_STORAGE_GATEWAY_UPSTREAM", "servera-server:8081"),
+		ExtensionsListen:         env.String("SERVERA_EXTENSIONS_LISTEN", ":8082"),
+		ExtensionsUpstream:       env.String("SERVERA_EXTENSIONS_UPSTREAM", "servera-server:8082"),
 		AllowPrivateDestinations: env.Bool("SERVERA_ALLOW_PRIVATE_DESTINATIONS", false),
 		BootstrapNodeName:        env.String("SERVERA_BOOTSTRAP_NODE_NAME", ""),
 		BootstrapNodeToken:       env.String("SERVERA_BOOTSTRAP_NODE_TOKEN", ""),

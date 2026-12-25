@@ -67,8 +67,8 @@ func (s *Store) validMappings(ctx context.Context, ms []GroupMapping) error {
 		if m.Role != "viewer" && m.Role != "member" && m.Role != "admin" {
 			return validationError{errors.New("a group gives the role viewer, member or admin")}
 		}
-		var ok bool
-		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id=$1 AND deleted_at IS NULL)`, m.WorkspaceID).Scan(&ok); err != nil {
+		ok, err := s.workspaceForPeople(ctx, m.WorkspaceID)
+		if err != nil {
 			return err
 		}
 		if !ok {
@@ -104,7 +104,7 @@ func applyGroupMappings(ctx context.Context, tx pgx.Tx, p SignInProvider, userID
 	for ws, role := range want {
 		keep = append(keep, ws)
 		if _, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role,managed_by)
-			SELECT id, $2, $3, $4 FROM workspaces WHERE id=$1 AND deleted_at IS NULL
+			SELECT id, $2, $3, $4 FROM workspaces WHERE id=$1 AND deleted_at IS NULL AND NOT system
 			ON CONFLICT (workspace_id,user_id) DO UPDATE SET role=excluded.role WHERE workspace_members.managed_by=$4`,
 			ws, userID, role, p.ID); err != nil {
 			return err

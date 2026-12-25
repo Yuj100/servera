@@ -41,12 +41,14 @@ type imagedDeployment struct {
 }
 
 // ImagedDeployments are the running deployments of image sources. The image that sends a cron job's
-// request is Servera's to change, with a release (ADR 0118).
+// request is Servera's to change, with a release (ADR 0118), and an extension's changes on its own page,
+// where a person agrees to the new one (ADR 0129).
 func (s *Store) ImagedDeployments(ctx context.Context) ([]imagedDeployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (d.service_id, d.environment_id) d.service_id, d.environment_id, p.workspace_id, d.node_id, d.image
 		FROM deployments d
 		JOIN services sv ON sv.id = d.service_id AND sv.deleted_at IS NULL AND sv.standby_of IS NULL
 		JOIN projects p ON p.id = sv.project_id
+		JOIN workspaces w ON w.id = p.workspace_id AND NOT w.system
 		JOIN environments e ON e.id = d.environment_id AND e.deleted_at IS NULL
 		WHERE d.status `+sqlIn(currentStatuses())+` AND coalesce(d.source->>'image', '') <> '' AND d.image <> ''
 		AND coalesce(d.config->'source'->>'type', '') <> 'http'

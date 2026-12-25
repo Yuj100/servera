@@ -18,6 +18,8 @@ How to write an entry:
 ### Added
 
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+- **A guide for a deploy that does not go live.** It goes from the sentence the failed deployment shows to
+  what mends it ([guide](docs/guides/troubleshooting.md)).
 
 ### Changed
 

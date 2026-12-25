@@ -436,7 +436,8 @@ Adding servers should mean a lost server does not take the apps down, not only m
   set spread over the nodes, with an arbiter on a witness and majority writes; its own election
   decides, not the register. Redis/Valkey is left out: its replication is asynchronous, it cannot
   promise to keep acknowledged writes, and it mostly holds caches
-- ○ **Step 3: replica autoscaling** by CPU and memory, within limits the person sets
+- ○ **Step 3: replica autoscaling** by CPU, within limits the person sets, after 1.0 ([ADR
+  0135](adr/0135-replica-autoscaling.md))
 
 **Exit:** killing any node other than the control plane's leaves stateless services answering (with
 replicas) or back within minutes (without), and Postgres with a replica fails over without data loss.

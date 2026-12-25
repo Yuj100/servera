@@ -49,6 +49,9 @@ How to write an entry:
 - **A `.gitignore` line counts in upper and in lower case on a Mac and on Windows,** as for Git there. Before, a
   folder you dropped or sent with `servera up` could take `secrets.json` along where the line says `Secrets.json`,
   although Git never showed you that file ([guide](docs/guides/drop-a-folder.md#what-stays-on-your-computer)).
+- **What an extension says is always told with its name.** In an open project, "Needs You" left the name of the
+  extension out, so its line looked like one of Servera's own. The short message at the end of a press names it too
+  when you have gone on to another page.
 
 ### Upgrade notes
 

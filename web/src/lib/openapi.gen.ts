@@ -8221,7 +8221,7 @@ export interface components {
             /** @description It can be hidden for 30 days (POST /needs/snooze). */
             snoozable: boolean;
             title: string;
-            /** @description The project, and the environment when the project has more than one. */
+            /** @description The project, and the environment when the project has more than one, or the extension that says it. */
             where?: string;
         };
         NeedAction: {

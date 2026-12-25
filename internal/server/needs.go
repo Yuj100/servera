@@ -70,7 +70,7 @@ type Need struct {
 	Rank       string     `json:"rank" enum:"broken,waiting,idea" description:"broken: visitors or data are affected now. waiting: nothing is broken yet, but it will be, or something waits for a person. idea: worth doing, never counted."`
 	Title      string     `json:"title"`
 	Detail     string     `json:"detail,omitempty"`
-	Where      string     `json:"where,omitempty" description:"The project, and the environment when the project has more than one."`
+	Where      string     `json:"where,omitempty" description:"The project, and the environment when the project has more than one, or the extension that says it."`
 	Since      time.Time  `json:"since"`
 	At         *time.Time `json:"at,omitempty" description:"When it happened, for a row that tells of one event: \"at 14:02\" belongs after its title, in the reader's own time."`
 	AtAbout    bool       `json:"atAbout,omitempty" description:"at is not known to the second: \"around 14:02\"."`

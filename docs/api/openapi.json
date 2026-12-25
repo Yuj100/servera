@@ -28108,7 +28108,7 @@
             "type": "string"
           },
           "where": {
-            "description": "The project, and the environment when the project has more than one.",
+            "description": "The project, and the environment when the project has more than one, or the extension that says it.",
             "type": "string"
           }
         },

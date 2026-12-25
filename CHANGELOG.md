@@ -19,7 +19,7 @@ How to write an entry:
 
 - **Build servers that are there only while you build.** An extension can add a build server when a build waits and let it
   go afterwards. You choose for which projects, how many at a time and how many an hour
-  ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)).
+  ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)). Thanks to @omersrnone.
 
 ## v0.1.0-rc.56 (2026-12-25)
 

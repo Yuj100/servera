@@ -821,41 +821,59 @@ func (h *Hub) unsettled(d Deployment) bool {
 // secretNames are the variables of a deployment that are secret whatever they look like: those that
 // hold a sealed value, and those that hold the password of a database of its environment.
 func (s *Server) secretNames(ctx context.Context, sv Service, envID uuid.UUID, env map[string]string) ([]string, error) {
-	resolve, err := s.envResolverSealed(ctx, sv.ProjectID, envID)
+	secrets, err := s.environmentSecrets(ctx, sv.ProjectID, envID)
 	if err != nil {
 		return nil, err
 	}
-	services, err := s.store.ListServices(ctx, sv.ProjectID)
+	return secrets.names(sv.ID, env), nil
+}
+
+// environmentSecrets is what secretNames reads, once for all services of an environment.
+type environmentSecrets struct {
+	resolve   func(serviceID uuid.UUID, deploymentID *uuid.UUID) (map[string]string, []string, map[string]bool)
+	services  map[uuid.UUID]bool
+	passwords []string
+	added     map[uuid.UUID][]extensionVariable
+}
+
+func (s *Server) environmentSecrets(ctx context.Context, projectID, envID uuid.UUID) (*environmentSecrets, error) {
+	resolve, err := s.envResolverSealed(ctx, projectID, envID)
 	if err != nil {
 		return nil, err
 	}
-	var passwords []string
+	services, err := s.store.ListServices(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := &environmentSecrets{resolve: resolve, services: map[uuid.UUID]bool{}}
 	for _, db := range services {
+		out.services[db.ID] = true
 		if v := passwordVariable(engineOf(db.Template)); db.Kind == "database" && v != "" {
 			vars, _, _ := resolve(db.ID, nil)
 			if p := vars[v]; len(p) >= 8 {
-				passwords = append(passwords, p)
+				out.passwords = append(out.passwords, p)
 			}
 		}
 	}
-	_, _, sealed := resolve(sv.ID, nil)
 	// What an extension added is hidden wherever values are shown, but is no secret by that alone: the
 	// address errors are sent to belongs into a page.
-	added, err := s.store.extensionVariables(ctx, envID)
-	if err != nil {
-		return nil, err
-	}
-	for _, v := range added[sv.ID] {
+	out.added, err = s.store.extensionVariables(ctx, envID)
+	return out, err
+}
+
+func (x *environmentSecrets) names(service uuid.UUID, env map[string]string) []string {
+	_, _, sealed := x.resolve(service, nil)
+	for _, v := range x.added[service] {
 		delete(sealed, v.Key)
 	}
 	out := []string{}
 	for name, value := range env {
-		if sealed[name] || name == extensionTokenVariable || slices.ContainsFunc(passwords, func(p string) bool { return strings.Contains(value, p) }) {
+		if sealed[name] || name == extensionTokenVariable || slices.ContainsFunc(x.passwords, func(p string) bool { return strings.Contains(value, p) }) {
 			out = append(out, name)
 		}
 	}
 	slices.Sort(out)
-	return out, nil
+	return out
 }
 
 // visitHost is a name people reach the service by, and the port behind it in each version.

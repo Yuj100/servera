@@ -46,6 +46,7 @@ const (
 type extensionLogPage struct {
 	Cursor string             `json:"cursor"`
 	Lines  []extensionLogLine `json:"lines"`
+	More   bool               `json:"more"` // to read at once: without it, the reader has caught up
 }
 
 type extensionLogLine struct {
@@ -103,18 +104,18 @@ func (s *Server) extensionLogs(w http.ResponseWriter, r *http.Request, e *extens
 	defer over.Stop()
 	budget := time.Now().Add(max(extensionLogsBudget, time.Duration(wait)*time.Second))
 	for {
-		lines, place, end, err := s.readLogs(ctx, e.ID, after, max(limit, 1), budget)
+		lines, place, more, err := s.readLogs(ctx, e.ID, after, max(limit, 1), budget)
 		if err != nil {
 			s.failExtension(w, err)
 			return
 		}
 		after = place
-		if len(lines) > 0 || !end || !time.Now().Before(until) {
-			if err := s.hideInLines(ctx, lines); err != nil { // better no line than one with a secret in it
+		if len(lines) > 0 || more || !time.Now().Before(until) {
+			if lines, err = s.hideInLines(ctx, lines); err != nil { // better no line than one with a secret in it
 				s.failExtension(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, extensionLogPage{Cursor: strconv.FormatInt(after, 10), Lines: lines})
+			writeJSON(w, http.StatusOK, extensionLogPage{Cursor: strconv.FormatInt(after, 10), Lines: lines, More: more})
 			return
 		}
 		select {
@@ -152,9 +153,9 @@ func (s *Server) logPlace(ctx context.Context, cursor string) (int64, error) {
 	return at, nil
 }
 
-// readLogs reads up to limit lines after a place, and says where it came to. end is false when there may
-// be more right away.
-func (s *Server) readLogs(ctx context.Context, extension uuid.UUID, after int64, limit int, budget time.Time) (lines []extensionLogLine, place int64, end bool, err error) {
+// readLogs reads up to limit lines after a place, and says where it came to. more is that there is another
+// line to read right away, or that there may be: it stops looking when its budget is used up.
+func (s *Server) readLogs(ctx context.Context, extension uuid.UUID, after int64, limit int, budget time.Time) (lines []extensionLogLine, place int64, more bool, err error) {
 	lines, place = []extensionLogLine{}, after
 	var oldest, newest *int64
 	var services, envs []uuid.UUID
@@ -165,48 +166,43 @@ func (s *Server) readLogs(ctx context.Context, extension uuid.UUID, after int64,
 		return nil, after, false, err
 	}
 	if newest == nil || *newest <= after {
-		return lines, after, true, nil
+		return lines, after, false, nil
 	}
 	if len(services) == 0 {
-		return lines, *newest, true, nil
+		return lines, *newest, false, nil
 	}
 	place = max(after, *oldest-1)
 	size := 0
-	for place < *newest {
+	for place < *newest && !more {
 		upTo := min(place+extensionLogsWindow, *newest)
+		// One line beyond the page says whether there is more.
 		rows, err := s.store.db.Query(ctx, `SELECT id, ts, service_id, environment_id, deployment_id, replica, stream, level, message, attributes FROM service_logs
-			WHERE id > $1 AND id <= $2 AND service_id = ANY($3) AND environment_id = ANY($4) ORDER BY id LIMIT $5`, place, upTo, services, envs, limit-len(lines))
+			WHERE id > $1 AND id <= $2 AND service_id = ANY($3) AND environment_id = ANY($4) ORDER BY id LIMIT $5`, place, upTo, services, envs, limit-len(lines)+1)
 		if err != nil {
 			return nil, after, false, err
 		}
-		full := false
 		var l extensionLogLine
 		_, err = pgx.ForEachRow(rows, []any{&l.id, &l.At, &l.Service, &l.Environment, &l.Deployment, &l.Replica, &l.Stream, &l.Level, &l.Text, &l.attrs}, func() error {
-			if full {
+			if more = more || size >= extensionLinesBytes || len(lines) >= limit; more {
 				return nil
 			}
 			line := l
 			line.attrs, l.attrs, l.Deployment = bytes.Clone(l.attrs), nil, nil
 			lines = append(lines, line)
-			size += len(line.Text) + len(line.attrs)
-			full = size >= extensionLinesBytes || len(lines) >= limit
+			place, size = line.id, size+len(line.Text)+len(line.attrs)
 			return nil
 		})
 		if err != nil {
 			return nil, after, false, err
 		}
-		if full {
-			place = lines[len(lines)-1].id
-			break
-		}
-		if place = upTo; time.Now().After(budget) {
-			break
+		if !more {
+			place = upTo
+			more = place < *newest && time.Now().After(budget)
 		}
 	}
-	end = place >= *newest
 	// Within a page as people read them.
 	slices.SortStableFunc(lines, func(a, b extensionLogLine) int { return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.id, b.id)) })
-	return lines, place, end, nil
+	return lines, place, more, nil
 }
 
 // ---- secrets ------------------------------------------------------------------------
@@ -242,63 +238,86 @@ func (c *logCovers) get(k coverKey, print string) *pagecheck.Cover {
 func (c *logCovers) set(k coverKey, print string, cover *pagecheck.Cover) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.known == nil || len(c.known) >= logCoversMost {
+	if c.known == nil {
 		c.known = map[coverKey]logCover{}
+	}
+	if len(c.known) >= logCoversMost {
+		for old := range c.known { // any one: to begin anew would read them all again
+			delete(c.known, old)
+			break
+		}
 	}
 	c.known[k] = logCover{print, cover}
 }
 
-func (s *Server) hideInLines(ctx context.Context, lines []extensionLogLine) error {
+// hideInLines takes the secrets out of lines. Those of a service that was deleted since they were read are
+// left out: nobody can say any more what was a secret of it.
+func (s *Server) hideInLines(ctx context.Context, lines []extensionLogLine) ([]extensionLogLine, error) {
 	if len(lines) == 0 {
-		return nil
+		return lines, nil
 	}
 	envs := map[uuid.UUID]bool{}
 	for _, l := range lines {
 		envs[l.Environment] = true
 	}
 	// Read after the lines: what one of them was printed with is in here.
-	prints := map[uuid.UUID]string{}
-	rows, err := s.store.db.Query(ctx, `SELECT e, md5(concat(
-			(SELECT string_agg(v.id::text || v.xmin::text, ',' ORDER BY v.id) FROM variables v WHERE v.environment_id = e), '/',
-			(SELECT string_agg(x.service_id::text || x.key || x.xmin::text, ',' ORDER BY x.service_id, x.key) FROM extension_variables x WHERE x.environment_id = e)))
-		FROM unnest($1::uuid[]) e`, slices.Collect(maps.Keys(envs)))
+	type environment struct {
+		project uuid.UUID
+		print   string
+		secrets *environmentSecrets // read when a cover has to be made
+		gone    bool
+	}
+	of := map[uuid.UUID]*environment{}
+	rows, err := s.store.db.Query(ctx, `SELECT e.id, e.project_id, md5(concat(
+			(SELECT string_agg(v.id::text || v.xmin::text, ',' ORDER BY v.id) FROM variables v WHERE v.environment_id = e.id), '/',
+			(SELECT string_agg(x.service_id::text || x.key || x.xmin::text, ',' ORDER BY x.service_id, x.key) FROM extension_variables x WHERE x.environment_id = e.id)))
+		FROM environments e WHERE e.id = ANY($1)`, slices.Collect(maps.Keys(envs)))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var env uuid.UUID
-	var print string
-	if _, err := pgx.ForEachRow(rows, []any{&env, &print}, func() error { prints[env] = print; return nil }); err != nil {
-		return err
+	var id uuid.UUID
+	var in environment
+	if _, err := pgx.ForEachRow(rows, []any{&id, &in.project, &in.print}, func() error { have := in; of[id] = &have; return nil }); err != nil {
+		return nil, err
 	}
-	for i := range lines {
-		l := &lines[i]
+	out := lines[:0]
+	for _, l := range lines {
+		env := of[l.Environment]
+		if env == nil || env.gone {
+			continue
+		}
 		k := coverKey{logKey: logKey{serviceID: l.Service, environmentID: l.Environment}}
 		if l.Deployment != nil {
 			k.deployment = *l.Deployment
 		}
-		cover := s.logCovers.get(k, prints[l.Environment])
+		cover := s.logCovers.get(k, env.print)
 		if cover == nil {
-			if cover, err = s.coverFor(ctx, k); err != nil {
-				return fmt.Errorf("hide the secrets of a service's lines: %w", err)
+			if env.secrets == nil {
+				env.secrets, err = s.environmentSecrets(ctx, env.project, l.Environment)
+				if env.gone = errors.Is(err, ErrNotFound); env.gone {
+					continue
+				}
+				if err != nil {
+					return nil, fmt.Errorf("hide the secrets of an environment's lines: %w", err)
+				}
 			}
-			s.logCovers.set(k, prints[l.Environment], cover)
+			if !env.secrets.services[l.Service] {
+				continue
+			}
+			if cover, err = s.coverFor(ctx, env.secrets, k); err != nil {
+				return nil, fmt.Errorf("hide the secrets of a service's lines: %w", err)
+			}
+			s.logCovers.set(k, env.print, cover)
 		}
 		l.hide(cover)
+		out = append(out, l)
 	}
-	return nil
+	return out, nil
 }
 
 // coverFor hides the values a deployment was given, and those its service has now.
-func (s *Server) coverFor(ctx context.Context, k coverKey) (*pagecheck.Cover, error) {
-	sv, err := s.store.GetService(ctx, k.serviceID)
-	if err != nil {
-		return nil, err
-	}
-	resolve, err := s.envResolverSealed(ctx, sv.ProjectID, k.environmentID)
-	if err != nil {
-		return nil, err
-	}
-	now, _, hidden := resolve(sv.ID, nil)
+func (s *Server) coverFor(ctx context.Context, secrets *environmentSecrets, k coverKey) (*pagecheck.Cover, error) {
+	now, _, hidden := secrets.resolve(k.serviceID, nil)
 	names := slices.Collect(maps.Keys(hidden))
 	given := []map[string]string{now}
 	if k.deployment != uuid.Nil {
@@ -315,11 +334,7 @@ func (s *Server) coverFor(ctx context.Context, k coverKey) (*pagecheck.Cover, er
 	}
 	covered := make([]pagecheck.Environment, 0, len(given))
 	for _, env := range given {
-		more, err := s.secretNames(ctx, sv, k.environmentID, env)
-		if err != nil {
-			return nil, err
-		}
-		covered = append(covered, pagecheck.Environment{Vars: env, Sealed: slices.Concat(names, more)})
+		covered = append(covered, pagecheck.Environment{Vars: env, Sealed: slices.Concat(names, secrets.names(k.serviceID, env))})
 	}
 	return pagecheck.NewCover(covered...), nil
 }

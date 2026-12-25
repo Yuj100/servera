@@ -46,7 +46,7 @@ Unknown keys in an answer are to be ignored.
 | `POST /presses/{id}` | | `{result:"done"\|"failed", say, errors:{field:text}, pages:{page:{…}}, open}` |
 | `GET /services` | `services` | `[{id, name, project:{id,name}, environment:{id,name,production}, kind, state, addresses:[], deployment:{id, status, message, by, createdAt}}]`, one for each service and environment |
 | `GET /deployments?service=&environment=&limit=` | `services` | newest first: `[{id, service, environment, status, message, commit, by, createdAt, activeAt}]` |
-| `GET /logs?after=&limit=&wait=` | `logs` | `{cursor, lines:[{at, service, environment, deployment, replica, stream, level, text, fields}]}` of all its projects, oldest first. Without `after` it begins now; `after=start` with the oldest kept. `wait` holds the answer until there is a line |
+| `GET /logs?after=&limit=&wait=` | `logs` | `{cursor, lines:[{at, service, environment, deployment, replica, stream, level, text, fields}], more}` of all its projects, oldest first. Without `after` it begins now; `after=start` with the oldest kept. `wait` holds the answer until there is a line |
 | `PUT`, `DELETE /needs/{key}` | `needs` | `{rank:"broken"\|"waiting", title, detail, page, project}` |
 | `GET /variables` | `own-variables` | `[{service, environment, name, live}]`: its own, and whether the running deployment has it |
 | `PUT /variables/{service}/{environment}/{name}` | `own-variables` | `{value}`. 409 with the reason: `taken`, `database`, `not-yours` |
@@ -61,8 +61,9 @@ most 200.
 
 **Logs.** The cursor follows the order in which lines arrive, so one that a server sends late is not missed; it can
 be older than a line of the page before. Within a page lines are by time. 500 come without a `limit`, at most 1000 or
-4 MB, and `wait` is at most 50. An answer may have no lines and a new cursor: always go on with the newest. Values of
-secrets read `${NAME}`, by the name of the variable; those shorter than 6 letters are not replaced. Where a secret
+4 MB, and `wait` is at most 50. `more` says that there is more to read at once, `false` that the reader has caught up:
+nothing it may see had arrived behind the cursor. An answer may have no lines, a new cursor and `more`, when the
+lines of other projects take long to look through: always go on with the newest cursor. Values of secrets read `${NAME}`, by the name of the variable; those shorter than 6 letters are not replaced. Where a secret
 could be put together from the text and a field, `fields` is `null` and the text has all of the line.
 
 **Needs.** The key and `page` are written like the id of a page; `page` is `home` when it is left out, `title` has at

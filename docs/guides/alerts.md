@@ -40,6 +40,8 @@ list of events, or only some projects, is set through the API (`/api/v1/settings
 …/notifications/check` sends a test with settings not saved yet, `POST …/notifications/telegram` lists
 a bot's chats). Bot tokens, URLs and passwords are stored encrypted.
 
+What happens to the app of an [extension](extensions.md) is told whatever projects were chosen: it is in none.
+
 ### Telegram
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and pick a name. It replies

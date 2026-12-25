@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -774,5 +775,71 @@ func TestAnExtensionsToken(t *testing.T) {
 	}
 	if n := f.count(t, `deployment_logs WHERE line LIKE '%srvx_%'`); n != 0 {
 		t.Error("it is in a log")
+	}
+}
+
+// Nobody is a member of an extension's project, so what is wrong with its app is told to administrators:
+// in the list, and by every phone and channel, whatever projects were chosen there.
+func TestAnExtensionInTrouble(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	e := f.install(t)
+	ctx := t.Context()
+	needs := func(session string) []Need {
+		t.Helper()
+		if err := f.s.collectNeeds(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var list NeedsList
+		if a := f.call(t, session, http.MethodGet, "/needs", ""); json.Unmarshal([]byte(a.body), &list) != nil {
+			t.Fatalf("%d %s", a.code, a.body)
+		}
+		return slices.DeleteFunc(list.Rows, func(n Need) bool { return !strings.Contains(n.Title, "Clock") && !strings.Contains(n.ID, e.ServiceID.String()) })
+	}
+	member := f.signIn(t, f.person(t, "member@example.com", "owner"))
+	f.s.startedAt = time.Now().Add(-time.Hour)
+	f.exec(t, `UPDATE extensions SET installed_at = now() - interval '1 day', heard_at = now() - interval '1 hour'`)
+	f.exec(t, `UPDATE deployments SET status='active', live_at = now() - interval '1 day', finished_at = now() - interval '1 day' WHERE service_id=$1`, *e.ServiceID)
+	if rows := needs(f.session); len(rows) != 1 || !strings.HasPrefix(rows[0].ID, "extension-silent") {
+		t.Errorf("it runs and is silent: %+v", rows)
+	}
+	for status, title := range map[string]string{"crashed": "Clock is down", "failed": "Clock is down"} {
+		f.exec(t, `UPDATE deployments SET status=$2, status_detail='exited with 1' WHERE service_id=$1`, *e.ServiceID, status)
+		rows := needs(f.session)
+		if len(rows) != 1 || rows[0].Title != title || rows[0].Where != "Extensions" || rows[0].ProjectID != nil {
+			t.Errorf("%s: %+v", status, rows)
+			continue
+		}
+		at := rows[0].Action
+		if at.Place != "deployment" || at.DeploymentID == nil || at.ProjectID == nil || *at.ProjectID != *e.ProjectID {
+			t.Errorf("%s: it leads to %+v", status, at)
+		} else if a := f.call(t, f.session, http.MethodGet, "/deployments/"+at.DeploymentID.String(), ""); a.code != http.StatusOK {
+			t.Errorf("%s: whoever is led there sees %d %s", status, a.code, a.body)
+		}
+		if rows := needs(member); len(rows) != 0 {
+			t.Errorf("%s: others see %+v", status, rows)
+		}
+	}
+
+	ev, err := f.s.newServiceEvent(ctx, EventDeploymentCrashed, *e.ServiceID, *e.EnvironmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	some := NotificationChannel{Enabled: true, Events: []string{EventDeploymentCrashed}, Projects: []uuid.UUID{f.project.ID}}
+	if !some.wants(ev) {
+		t.Error("a channel for some projects does not tell of it, and none can be for this one")
+	}
+	phone := phoneSubscription{UserID: f.owner.ID, Events: []string{EventDeploymentCrashed}, Projects: []uuid.UUID{f.project.ID}}
+	if !f.s.phoneWants(ctx, phone, ev) {
+		t.Error("an administrator's phone does not tell of it")
+	}
+	if phone.UserID = f.person(t, "third@example.com", "owner"); f.s.phoneWants(ctx, phone, ev) {
+		t.Error("somebody else's phone tells of it")
+	}
+	if ev, err = f.s.newServiceEvent(ctx, EventDeploymentCrashed, f.web.ID, f.env.ID); err != nil {
+		t.Fatal(err)
+	}
+	if some.Projects = []uuid.UUID{uuid.New()}; some.wants(ev) {
+		t.Error("a channel tells of a project that was not chosen")
 	}
 }

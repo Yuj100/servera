@@ -7,7 +7,8 @@ do. It runs in a container on your installation, like any other app
 ## Install one
 
 The ones whose code Servera has read are listed under **Reviewed by Servera**. Any other is installed with
-**Install from an Address…**: the address of its repository or of its Compose file.
+**Install from an Address…**: the address of its Compose file. On GitHub that is the page of the file, in a
+branch, a tag or a commit.
 
 Before anything is installed you see what it asks for:
 

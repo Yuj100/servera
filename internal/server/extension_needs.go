@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -240,6 +241,31 @@ func (s *Server) extensionNeeds(ctx context.Context, sc *needScope, snap *needsS
 	return nil
 }
 
+// needsOfExtensions gives what is wrong with the apps of extensions to administrators: nobody is a member
+// of their projects, so nobody would see it. What only the author can better is left out.
+func (s *Server) needsOfExtensions(ctx context.Context, snap *needsSnapshot) error {
+	rows, err := s.store.db.Query(ctx, `SELECT p.id FROM projects p JOIN workspaces w ON w.id = p.workspace_id AND w.system WHERE p.deleted_at IS NULL`)
+	if err != nil {
+		return err
+	}
+	of, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(of) == 0 {
+		return err
+	}
+	kept := snap.rows[:0]
+	for _, n := range snap.rows {
+		if n.ProjectID != nil && slices.Contains(of, *n.ProjectID) {
+			if n.notAdmin || n.Rank == needIdea {
+				continue
+			}
+			n.adminOnly, n.projectAdm, n.ProjectID, n.Where = true, false, nil, "Extensions"
+		}
+		kept = append(kept, n)
+	}
+	snap.rows = kept
+	return nil
+}
+
 // extensionShouldRun says whether an extension's service has been up long enough to have called. One that
 // somebody stopped, that is being deployed, or whose server is away, has its own reason.
 func (s *Server) extensionShouldRun(ctx context.Context, sc *needScope, e extension) (bool, error) {
@@ -254,7 +280,7 @@ func (s *Server) extensionShouldRun(ctx context.Context, sc *needScope, e extens
 		if n.ServiceID != *e.ServiceID || n.EnvironmentID != *e.EnvironmentID {
 			continue
 		}
-		if n.State.Doing != "" || n.State.Is == isNone || n.State.Is == isStopped || n.State.Is == isUnknown {
+		if n.State.Doing != "" || n.State.Is == isNone || n.State.Is == isStopped || n.State.Is == isDown || n.State.Is == isUnknown {
 			return false, nil
 		}
 		var live *time.Time

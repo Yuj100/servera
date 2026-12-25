@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/client/pkg/versions"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 var errOthersBuild = errors.New("this image was built by Servera for another service; deploy that service's source instead")
@@ -31,6 +32,36 @@ func (r *Runtime) serviceImage(ctx context.Context, ref, auth, service string) (
 		return "", err
 	}
 	return ref, r.refuseOthers(ctx, ref, service, had)
+}
+
+// mayUseCopy reports whether a service may run the copy of ref this server has without the registry
+// handing it over. Docker keeps one copy for every workspace, also of an image that only one of them
+// can pull: another workspace gets it from the registry, or not at all (ADR 0050).
+func (r *Runtime) mayUseCopy(ctx context.Context, ref string, copies *protocol.ImageCopies) bool {
+	if copies == nil {
+		return true
+	}
+	img, err := r.docker.ImageInspect(ctx, ref)
+	if err != nil {
+		return false
+	}
+	// Without a registry's digest it was built or loaded here. (Docker's containerd store gives every
+	// image one.)
+	return len(img.RepoDigests) == 0 || slices.ContainsFunc(img.RepoDigests, func(d string) bool {
+		_, digest, _ := strings.Cut(d, "@")
+		return slices.Contains(copies.Known, digest)
+	})
+}
+
+// notAsked says a pull failed before the registry could say whether it gives the image: it is down, out
+// of reach, or limits how often it is asked. Any other failure counts as its no.
+func notAsked(err error) bool {
+	msg := strings.ToLower(err.Error())
+	if refusedPull(msg) || missingImage(msg) {
+		return false
+	}
+	return transientPullError(err) || lookupFailed(err) || slices.ContainsFunc([]string{"network is unreachable", "no route to host",
+		"context deadline exceeded", "client.timeout exceeded", "request canceled while waiting"}, func(s string) bool { return strings.Contains(msg, s) })
 }
 
 func (r *Runtime) hasImage(ctx context.Context, ref string) bool {

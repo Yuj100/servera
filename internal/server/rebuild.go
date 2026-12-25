@@ -379,6 +379,13 @@ func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequ
 			return Rebuild{}, validationError{err}
 		}
 		in.Image = model.NamedImage(in.Image)
+		node, err := s.store.GetNode(ctx, *t.dep.NodeID)
+		if err != nil {
+			return Rebuild{}, err
+		}
+		if err := s.probeImage(ctx, t.sv, node, in.Image); err != nil { // with the workspace's credentials
+			return Rebuild{}, validationError{fmt.Errorf("check %s: %w", in.Image, err)}
+		}
 		probe, err := s.pgProbe(ctx, *t.dep.NodeID, protocol.PGProbeRequest{Image: in.Image})
 		if err != nil {
 			return Rebuild{}, validationError{fmt.Errorf("check %s: %w", in.Image, err)}

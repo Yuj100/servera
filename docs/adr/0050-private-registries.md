@@ -46,8 +46,20 @@ asks the registry what a tag names now and reads an image's configuration (Compo
    and where to add them; with credentials it says the saved ones were refused. Railway imports name
    a service whose image needed credentials, since Railway does not give out the password.
 
+8. **A server's copy is not a way around the registry** (added 2026-12-25). Docker keeps one copy of an
+   image for everyone on the server, so a deployment runs the copy only when its workspace may have
+   it: the registry hands the image over to it, now, or the workspace ran that same image (its
+   digest) before. A registry that cannot be asked (it is down, or limits pulls) lets a copy run
+   unless another workspace signs in to it. The control plane knows the workspaces and sends what the
+   workspace may use (`copies`); the agent knows the copies and decides. Nothing changes with one
+   workspace, for what an installation's administrator deploys, or for an image without a registry's
+   digest: the servers, and what is built or loaded on them, are the administrator's.
+
 ## Consequences
 
+- With several workspaces, a member who deploys an image that is in no registry, built on the server
+  in Docker's containerd store (which gives every image a digest), is refused the first time. An
+  administrator deploys it once; from then on the workspace has run it.
 - Builds do not use the credentials yet: a Dockerfile whose `FROM` names a private image fails. That
   needs the credentials in BuildKit's session and is left for later.
 - Registries whose tokens expire within hours (AWS ECR, Google Artifact Registry with short-lived

@@ -763,8 +763,15 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		if cred != nil {
 			d.logf(dep.ID, "build", "Signing in to %s as %s", cred.Registry, cred.Username)
 		}
+		var copies *protocol.ImageCopies
+		if pull || strings.Contains(ref, "@") { // otherwise what the service runs already, or Servera's own
+			if copies, err = d.srv.imageCopies(ctx, dep.ServiceID, dep.TriggeredBy, ref); err != nil {
+				d.fail(dep, err)
+				return
+			}
+		}
 		var insp protocol.InspectImageResult
-		if err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestInspectImage, protocol.InspectImageRequest{Image: ref, ServiceID: dep.ServiceID.String(), Pull: pull, PullAuth: auth},
+		if err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestInspectImage, protocol.InspectImageRequest{Image: ref, ServiceID: dep.ServiceID.String(), Pull: pull, PullAuth: auth, Copies: copies},
 			func(lines []protocol.LogLine) {
 				for _, l := range lines {
 					d.logf(dep.ID, "build", "%s", l.Line)

@@ -87,6 +87,9 @@ private, or the name is wrong), or check the saved ones (the token was revoked o
 image). Running containers keep running when credentials are removed or stop working; the next
 deploy, or a move to another server, needs them.
 
+An image that one workspace can pull stays with it: another workspace on the same server cannot run
+it from the server's copy. It needs credentials of its own, or to have run that same image before.
+
 The same credentials let the [update check](#updates) see a private image's new releases, and a
 Compose file's private images be read on import. Builds do not use them yet: a Dockerfile whose
 `FROM` is a private image cannot be built. Registries with tokens that expire within hours (AWS
@@ -122,6 +125,7 @@ project admin, in its settings and through **Sync** alike.
   another version: **Update** moves the service to the tag's current image.
 - **Images in no registry** (built on the server, or loaded from an offline bundle with
   `install.sh --images`) run as the server has them: when the pull fails and the image is there,
-  the deployment uses it and says so in its log.
+  the deployment uses it and says so in its log. With more than one workspace, an administrator of
+  the installation deploys such an image the first time.
 - **Older agents** (before this release) deploy the tag as before, without a digest, until their
   server is upgraded.

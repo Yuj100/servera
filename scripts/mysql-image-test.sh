@@ -83,7 +83,7 @@ D=$(api POST "/services/$MA/backups/drills?environment=$ENV&wait=true")
 expect "the restore drill succeeds" "$(echo "$D" | json 'd["status"]')" "succeeded"
 expect "and finds the table" "$(echo "$D" | json 'd["tables"]')" "1"
 sqlq "$MA" "delete from orders"
-api POST "/backups/$(echo "$B" | json 'd["id"]')/restore" >/dev/null
+api POST "/backups/$(echo "$B" | json 'd["id"]')/restore?wait=true" >/dev/null
 expect "a restore brings the rows back" "$(sqlq "$MA" "select count(*) from orders")" "3"
 api POST "/services/$MA/database/reset-password?environment=$ENV" >/dev/null # it redeploys the database itself
 for _ in $(seq 1 120); do

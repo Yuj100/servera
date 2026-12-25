@@ -144,7 +144,7 @@ SIZE=$(api GET "/services/$DB/recovery?environment=$ENV" | json '(d.get("walShip
 [ "$SIZE" -gt 0 ] && ok "the archive's size is reported: $SIZE bytes" || fail "the archive's size is not reported"
 
 step "Point-in-time restore to $TARGET"
-NEW=$(api POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
+NEW=$(api POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
 wait_active "$NEW" "$ENV"
 for _ in $(seq 1 30); do psql_in "$NEW" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 ROWS=$(psql_in "$NEW" "select string_agg(name, ',' order by name) from events")
@@ -156,7 +156,7 @@ step "Point-in-time restore to 'now' (no writes after the target)"
 psql_in "$DB" "insert into events(name) values ('C')" >/dev/null
 sleep 1
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-NEW3=$(api POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$NOW\"}" | json 'd["id"]')
+NEW3=$(api POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$NOW\"}" | json 'd["id"]')
 wait_active "$NEW3" "$ENV"
 for _ in $(seq 1 30); do psql_in "$NEW3" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 ROWS=$(psql_in "$NEW3" "select string_agg(name, ',' order by name) from events")
@@ -168,7 +168,7 @@ LOC=$(echo "$L" | json 'd["location"]'); LID=$(echo "$L" | json 'd["id"]')
 [ "$(echo "$L" | json 'd["offsiteStatus"]')" = "uploaded" ] && ok "logical backup uploaded off-site" || fail "logical backup uploaded off-site"
 on_agents "rm -f /var/lib/servera/backups/$LOC"
 psql_in "$DB" "delete from events" >/dev/null
-api POST "/backups/$LID/restore" >/dev/null
+api POST "/backups/$LID/restore?wait=true" >/dev/null
 [ "$(psql_in "$DB" "select string_agg(name, ',' order by name) from events")" = "A,B,C" ] && ok "restored from off-site after the local file was deleted" || fail "restored from off-site after the local file was deleted"
 
 step "Restore drill from the off-site copy"
@@ -183,7 +183,7 @@ api POST "/deployments/$SRC_DEP/cancel" >/dev/null
 for _ in $(seq 1 30); do svc_exec "$DB" true >/dev/null 2>&1 || break; sleep 1; done
 on_agents "rm -rf /var/lib/servera/backups/$ENV/$DB"
 ok "source database stopped and its local backups deleted"
-NEW2=$(api POST "/services/$DB/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
+NEW2=$(api POST "/services/$DB/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
 wait_active "$NEW2" "$ENV"
 for _ in $(seq 1 30); do psql_in "$NEW2" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 ROWS=$(psql_in "$NEW2" "select string_agg(name, ',' order by name) from events")

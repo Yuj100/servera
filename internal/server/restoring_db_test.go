@@ -44,12 +44,19 @@ func TestFailedRestoreLeavesNoDatabase(t *testing.T) {
 	}
 	s := &Server{store: store, log: slog.New(slog.DiscardHandler)}
 	s.hub = newHub(s) // its server is offline, so the data cannot be brought
-	body := `{"targetTime":"` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `"}`
-	req := httptest.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodPost, "/api/v1/services/"+svc.String()+"/pitr?environment="+env.String(), strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	s.routes().ServeHTTP(rec, req)
+	restore := func(to time.Time, wait string) *httptest.ResponseRecorder {
+		body := `{"targetTime":"` + to.UTC().Format(time.RFC3339) + `"}`
+		req := httptest.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodPost, "/api/v1/services/"+svc.String()+"/pitr?environment="+env.String()+wait, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.routes().ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := restore(time.Now().Add(time.Hour), ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a moment still to come is not refused at once: %d %s", rec.Code, rec.Body)
+	}
+	rec := restore(time.Now().Add(-time.Hour), "&wait=true")
 	var e struct{ Error string }
 	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || rec.Code != http.StatusConflict {
 		t.Fatalf("answered %d: %s", rec.Code, rec.Body)

@@ -88,7 +88,7 @@ SIZE2=$(svc_exec "$APP" stat -c %s /data/busy.log)
 step "A restore"
 svc_exec "$APP" sh -c 'rm -rf /data/uploads; echo after > /data/new.txt'
 expect "a file is gone before the restore" "$(svc_exec "$APP" sh -c 'test -e /data/uploads/kept.txt && echo there || echo gone')" "gone"
-api POST "/backups/$B2ID/restore" >/dev/null
+api POST "/backups/$B2ID/restore?wait=true" >/dev/null
 wait_active "$APP"
 for _ in $(seq 1 30); do svc_exec "$APP" true 2>/dev/null && break; sleep 1; done
 expect "the backup's files are back" "$(svc_exec "$APP" cat /data/uploads/kept.txt)" "kept"

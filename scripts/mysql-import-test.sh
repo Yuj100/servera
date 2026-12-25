@@ -60,7 +60,7 @@ d = json.load(sys.stdin)
 r = d["resolved"]
 print("mysql://root:%s@%s:3306" % (urllib.parse.quote(r["MYSQL_ROOT_PASSWORD"], safe=""), r["MYSQLHOST"]))'
 }
-import_from() { try POST "/services/$1/import-data?environment=$ENV" "{\"sourceUrl\":\"$2\"}"; }
+import_from() { try POST "/services/$1/import-data?environment=$ENV&wait=true" "{\"sourceUrl\":\"$2\"}"; }
 schemas() { sql "$1" "SELECT GROUP_CONCAT(schema_name ORDER BY schema_name) FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"; }
 
 cleanup() {
@@ -111,7 +111,7 @@ expect "the account was not created" "$(sql "$DST" "SELECT COUNT(*) FROM mysql.u
 
 step "The safety backup holds every database of the target"
 B=$(api GET "/services/$DST/backups?environment=$ENV" | json '[b["id"] for b in d if b["trigger"] == "pre-import" and b["status"] == "succeeded"][0]')
-R=$(try POST "/backups/$B/restore")
+R=$(try POST "/backups/$B/restore?wait=true")
 [ -z "$R" ] || fail "the restore failed: $R"
 expect "restoring it brings back old_stuff" "$(sql "$DST" "SELECT v FROM old_stuff.t")" "7"
 expect "and app.stale" "$(sql "$DST" "SELECT v FROM app.stale")" "1"

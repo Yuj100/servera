@@ -711,13 +711,21 @@ type recoverTo struct {
 	made   func(Service) error // called when the new service exists, before it has data
 }
 
-func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID, to recoverTo) (Service, error) {
-	target, name, by := to.target, to.name, to.by
+// canRecover refuses a service that has no log to go back in.
+func canRecover(src Service) error {
 	if src.StandbyOf != nil {
-		return Service{}, validationError{errors.New("this is a standby, a copy of its database: restore the database")}
+		return validationError{errors.New("this is a standby, a copy of its database: restore the database")}
 	}
 	if src.Database == nil || !src.Database.PointInTimeRecovery {
-		return Service{}, validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
+		return validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
+	}
+	return nil
+}
+
+func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID, to recoverTo) (Service, error) {
+	target, name, by := to.target, to.name, to.by
+	if err := canRecover(src); err != nil {
+		return Service{}, err
 	}
 	if src.Database.Engine == dbengine.MySQL {
 		return s.mysqlPointInTimeRestore(ctx, src, envID, to)
@@ -1110,7 +1118,7 @@ func (s *Server) answerBackup(w http.ResponseWriter, r *http.Request, sv Service
 
 type pitrRequest struct {
 	serviceEnvParams
-	Wait       *bool     `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the restore goes."`
+	Wait       bool      `query:"wait" json:"-" description:"Set to true to be answered when it has ended, which can take hours."`
 	TargetTime time.Time `json:"targetTime"`
 	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the target time in UTC, then the source's name."`
 }
@@ -1137,6 +1145,15 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	}
 	var in pitrRequest
 	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	// What can never begin is refused here: after a 202 only the recovery says why it failed.
+	err = canRecover(sv)
+	if err == nil {
+		_, err = pastMoment(in.TargetTime, time.Now())
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

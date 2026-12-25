@@ -422,7 +422,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes. */
+        /** @description Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. Answered at once, and restore in the service's recovery says how it goes. With wait=true, waits for the end. */
         post: operations["restore"];
         delete?: never;
         options?: never;
@@ -3507,7 +3507,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Replaces the database with a copy from a connection URL after taking a safety backup. With wait=false it is answered at once, and restore in the service's recovery says how it goes and what it copied. */
+        /** @description Replaces the database with a copy from a connection URL after taking a safety backup. Answered at once, and restore in the service's recovery says how it goes and what it copied. With wait=true, waits for the end. */
         post: operations["importData"];
         delete?: never;
         options?: never;
@@ -3590,7 +3590,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made. */
+        /** @description Restores a database into a new service at the requested time. Answered at once, and restore in the service's recovery says how it goes, why it failed, and which service it made. With wait=true, waits for that service. */
         post: operations["pitr"];
         delete?: never;
         options?: never;
@@ -11477,8 +11477,8 @@ export interface operations {
     restore: {
         parameters: {
             query?: {
-                /** @description Set to false to be answered at once: the service's recovery says how the restore goes. */
-                wait?: null | boolean;
+                /** @description Set to true to be answered when it has ended, which can take hours. */
+                wait?: boolean;
             };
             header?: never;
             path: {
@@ -19354,8 +19354,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
-                /** @description Set to false to be answered at once: the service's recovery says how the import goes and what it copied. */
-                wait?: null | boolean;
+                /** @description Set to true to be answered when it has ended, which can take hours. */
+                wait?: boolean;
             };
             header?: never;
             path: {
@@ -19584,8 +19584,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
-                /** @description Set to false to be answered at once: the service's recovery says how the restore goes. */
-                wait?: null | boolean;
+                /** @description Set to true to be answered when it has ended, which can take hours. */
+                wait?: boolean;
             };
             header?: never;
             path: {

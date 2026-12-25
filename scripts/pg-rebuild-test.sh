@@ -161,7 +161,7 @@ sleep 2; TARGET=$(date -u +%Y-%m-%dT%H:%M:%SZ); sleep 2
 write "$PG" "insert into items (name) values ('pitr-B')"
 write "$PG" "select pg_switch_wal()"
 sleep 3
-NEW=$(api POST "/services/$PG/pitr?environment=$ENV" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
+NEW=$(api POST "/services/$PG/pitr?environment=$ENV&wait=true" "{\"targetTime\":\"$TARGET\"}" | json 'd["id"]')
 wait_active "$NEW"
 expect "point-in-time recovery works on the rebuilt cluster (its own base backup and WAL)" "$(sql "$NEW" "select string_agg(name, ',' order by name) from items where name like 'pitr-%'")" "pitr-A"
 api POST "/services/$PG/database/rebuild/finish?environment=$ENV" >/dev/null

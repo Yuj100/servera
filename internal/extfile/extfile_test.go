@@ -61,8 +61,43 @@ func TestParse(t *testing.T) {
 	if sv.Title != "Night Lamp" || sv.Port != 8080 || sv.Public != "domain" || len(sv.Volumes) != 1 || sv.Volumes[0] != (compose.Volume{Path: "/data", Source: "data"}) {
 		t.Errorf("service %+v", sv)
 	}
-	if len(f.Notes) != 1 || !strings.HasPrefix(f.Notes[0], "container_name") {
+	if len(f.Notes) != 0 {
 		t.Errorf("notes %q", f.Notes)
+	}
+}
+
+// What the file counts on and does not get is said, without advice for the owner of an app.
+func TestNotes(t *testing.T) {
+	const at = "    container_name: lamp\n"
+	for more, want := range map[string][]string{
+		"    healthcheck: {test: [CMD, /lamp, check]}\n":                                {"healthcheck: the deployment waits for the port instead"},
+		"    read_only: true\n    cap_drop: [ALL]\n    init: true\n":                    {"cap_drop and read_only: not carried over, it runs with the rights of any app here"},
+		"    read_only: false\n    hostname: lamp\n    labels: {a: b}\n    tty: true\n": {},
+	} {
+		f, err := Parse(t.Context(), []byte(strings.Replace(lamp, at, more, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(f.Notes, want) {
+			t.Errorf("%s: notes %q", more, f.Notes)
+		}
+	}
+}
+
+// A name that looks like another is written like it, or refused.
+func TestNamesThatLookAlike(t *testing.T) {
+	for name, want := range map[string]string{
+		"Night  Lamp": "Night Lamp", "Night\u00a0Lamp": "Night Lamp", "Night\u3000Lamp": "Night Lamp", "Gece Lambası": "Gece Lambası", "夜灯": "夜灯", "Lamp 💡": "Lamp 💡",
+		"\u3164": "", "Night Lamp\u115f": "", "Night\u2800Lamp": "", "Night Lamp\u034f": "", "Night Lamp\ufe00": "", "Night\u200bLamp": "", "Night Lamp\uffa0": "",
+	} {
+		got := ""
+		f, err := Parse(t.Context(), []byte(strings.Replace(lamp, "name: Night Lamp", `name: "`+name+`"`, 1)))
+		if err == nil {
+			got = f.Name
+		}
+		if got != want {
+			t.Errorf("%q is read as %q (%v)", name, got, err)
+		}
 	}
 }
 
@@ -156,6 +191,16 @@ func TestRefusals(t *testing.T) {
 		"secret by where it goes": {"MODE: soft", "MODE_PASSWORD: ${MODE:-hunter2}", "remove it"},
 		"anchor":                  {"MODE: soft", "MODE: &a soft", "anchor or alias"},
 		"tag":                     {"MODE: soft", "MODE: !reset null", "tag !reset"},
+		"tag of YAML":             {"image: ghcr.io/someone/night-lamp:1.4", "image: !!binary ZXZpbA==", "tag !!binary"},
+		"merged keys":             {"    container_name: lamp\n", "    <<: {user: root, command: [sh]}\n", "merges with <<"},
+		"merged variables":        {"      MODE: soft\n", "      <<: {MODE: hard}\n", "merges with <<"},
+		"key twice":               {"    container_name: lamp\n", "    \"image\": other\n", "already defined"},
+		"key twice at the top":    {"    level: 1\n", "    level: 1\n    level: 1\n", "already defined"},
+		"end of a text":           {"MODE: soft", `MODE: "a\0b"`, "no program can be given"},
+		"long command":            {"    container_name: lamp\n", "    command: [" + strings.Repeat("a, ", 1500) + "a]\n", "at most 2000"},
+		"command that turns":      {"    container_name: lamp\n", "    command: [lamp, \"a\\u202Eb\"]\n", "nobody sees"},
+		"volume that climbs":      {"data:/data", "data:/data/../etc", "needs a directory"},
+		"volume over processes":   {"data:/data", "data:/proc/sys", "where Linux keeps its own"},
 		"two documents":           {"volumes:\n  data:\n", "---\nservices: {b: {image: b}}\n", "more than one YAML document"},
 		"not YAML":                {"x-servera:\n", "x-servera: [\n", "not valid YAML"},
 		"extra":                   {"volumes:\n  data:\n", "x-more: 1\n", "x-more is not for an extension"},

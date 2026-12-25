@@ -38,7 +38,7 @@ cannot be put aside and does not have it.
 
 **Extensions** that may notify you add up to three lines of their own, in their own words; the extension's
 name stands with each. Administrators see them. An installed extension that has not called Servera for ten
-minutes, although it should be running, is a line too.
+minutes, although it should be running, is a line too. So is one whose app is down or did not deploy.
 
 You see what concerns you: the projects you can open and, if you are an administrator, the servers and
 the installation.

@@ -7,7 +7,8 @@ do. It runs in a container on your installation, like any other app
 ## Install one
 
 The ones whose code Servera has read are listed under **Reviewed by Servera**. Any other is installed with
-**Install from an Address…**: the address of its repository or of its Compose file.
+**Install from an Address…**: the address of its Compose file. On GitHub that is the page of the file, in a
+branch, a tag or a commit.
 
 Before anything is installed you see what it asks for:
 
@@ -16,6 +17,7 @@ Before anything is installed you see what it asks for:
   tap it, for what it means.
 - **What it can do.** Everything that is not on this list is refused by Servera, whatever the extension tries.
 - **Which projects it may see.** None is chosen for you.
+- **What it runs**, where its file gives a known image a command or a user of its own.
 - **Its settings**, such as a key of another service.
 
 Servera cannot limit what an extension does on the internet. What you let it see, it can send elsewhere.

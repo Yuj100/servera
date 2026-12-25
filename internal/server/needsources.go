@@ -166,6 +166,9 @@ func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
 			return nil, err
 		}
 	}
+	if err := s.needsOfExtensions(ctx, snap); err != nil {
+		return nil, err
+	}
 	for i := range snap.rows {
 		snap.rows[i].Action.URL = s.needURL(snap.rows[i].Action)
 	}

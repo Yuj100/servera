@@ -268,7 +268,7 @@ func (s *Server) phoneWants(ctx context.Context, p phoneSubscription, ev *Event)
 	if ev.projectID == uuid.Nil {
 		return false
 	}
-	if p.Projects != nil && !slices.Contains(p.Projects, ev.projectID) {
+	if p.Projects != nil && !ev.ofExtension && !slices.Contains(p.Projects, ev.projectID) {
 		return false
 	}
 	_, err := s.store.ProjectRole(ctx, p.UserID, ev.projectID)

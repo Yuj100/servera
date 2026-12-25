@@ -110,6 +110,9 @@ type Event struct {
 	Extension   map[string]any `json:"extension,omitempty"`
 
 	projectID uuid.UUID
+	// ofExtension: about the app of an extension, whose project nobody can choose. It passes every choice of
+	// projects.
+	ofExtension bool
 }
 
 // severity is that of its kind, except where an extension says that something is broken.
@@ -140,7 +143,11 @@ func (s *Server) newServiceEvent(ctx context.Context, typ string, serviceID, env
 	if err != nil {
 		return nil, err
 	}
-	return &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), projectID: p.ID,
+	people, err := s.store.workspaceForPeople(ctx, p.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), projectID: p.ID, ofExtension: !people,
 		URL:     fmt.Sprintf("%s/projects/%s?env=%s&service=%s", s.publicURL(), p.ID, env.ID, sv.ID),
 		Project: &eventRef{p.ID, p.Name}, Environment: &eventRef{env.ID, env.Name}, Service: &eventRef{sv.ID, sv.Name}}, nil
 }

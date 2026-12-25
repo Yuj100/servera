@@ -12,6 +12,7 @@ import (
 	"maps"
 	"math"
 	"net/netip"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,6 +36,7 @@ const (
 	maxLinks     = 20
 	maxSettings  = 20
 	maxVariables = 8
+	maxCommand   = 2000 // short enough to be read by whoever agrees to it
 )
 
 // permissions are those a file may ask for; the server has the sentences (extensionPermissions).
@@ -88,7 +90,7 @@ func Parse(ctx context.Context, content []byte) (*File, error) {
 	if err := f.head(doc); err != nil {
 		return nil, err
 	}
-	name, service, err := container(doc)
+	service, err := container(doc)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +100,7 @@ func Parse(ctx context.Context, content []byte) (*File, error) {
 	if err := outside(doc, service); err != nil {
 		return nil, err
 	}
-	if err := f.plan(ctx, content, name); err != nil {
+	if err := f.plan(ctx, content, service); err != nil {
 		return nil, err
 	}
 	return f, nil
@@ -125,19 +127,32 @@ func one(content []byte) (map[string]any, error) {
 	}
 	var doc map[string]any
 	if err := n.Decode(&doc); err != nil {
-		return nil, errors.New("the file is not a Compose file")
+		return nil, fmt.Errorf("the file is not a Compose file: %s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
 	return doc, nil
 }
 
-// plain refuses what makes a file read differently from how it looks: tags such as !reset, and anchors,
-// which can also write a small file out into an endless one.
+// plain refuses what makes a file read differently from how it looks: tags such as !reset and !!binary, the
+// merge key, and anchors, which can also write a small file out into an endless one.
 func plain(n *yaml.Node) error {
 	if n.Kind == yaml.AliasNode || n.Anchor != "" {
 		return fmt.Errorf("line %d uses a YAML anchor or alias: write the value out", n.Line)
 	}
 	if strings.HasPrefix(n.Tag, "!") && !strings.HasPrefix(n.Tag, "!!") {
 		return fmt.Errorf("line %d has the tag %s: an extension's file has none", n.Line, n.Tag)
+	}
+	if n.Style&yaml.TaggedStyle != 0 {
+		return fmt.Errorf("line %d has the tag %s: an extension's file has none", n.Line, n.ShortTag())
+	}
+	if n.Kind == yaml.ScalarNode && strings.ContainsRune(n.Value, 0) {
+		return fmt.Errorf("line %d has a character that no program can be given", n.Line)
+	}
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			if n.Content[i].Value == "<<" {
+				return fmt.Errorf("line %d merges with <<: write the keys out", n.Content[i].Line)
+			}
+		}
 	}
 	for _, c := range n.Content {
 		if err := plain(c); err != nil {
@@ -281,15 +296,21 @@ func said(at string, v any, most int) (string, error) {
 		return "", fmt.Errorf("%s is missing", at)
 	case utf8.RuneCountInString(s) > most:
 		return "", fmt.Errorf("%s has %d letters, at most %d", at, utf8.RuneCountInString(s), most)
-	case strings.ContainsFunc(s, unwanted):
+	case !Plain(s):
 		return "", fmt.Errorf("%s must be plain text on one line", at)
 	}
-	return s, nil
+	return strings.Join(strings.Fields(s), " "), nil // two spaces, or a wider one, look like one
 }
 
+// Plain says whether a text shows all there is of it.
+func Plain(s string) bool { return !strings.ContainsFunc(s, unwanted) }
+
 // unwanted are characters that cannot be seen or that turn the direction of what follows: a name with one
-// can look like another.
-func unwanted(r rune) bool { return !unicode.IsGraphic(r) || r == '\u2028' || r == '\u2029' }
+// can look like another. Some of them count as letters, such as the Hangul filler.
+func unwanted(r rune) bool {
+	return !unicode.IsGraphic(r) || r == '\u2028' || r == '\u2029' || r == '\u2800' ||
+		unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
 
 // texts is a list of different texts.
 func texts(e map[string]any, key string) ([]string, error) {
@@ -320,7 +341,7 @@ func texts(e map[string]any, key string) ([]string, error) {
 var serviceKeys = []string{"image", "environment", "command", "entrypoint", "volumes", "expose", "healthcheck", "restart",
 	"user", "working_dir", "shm_size", "stop_grace_period", "mem_limit", "cpus", "deploy"}
 
-// left are what only a run by hand needs, or what makes a container smaller: noted, and nothing is lost.
+// left are what only a run by hand needs, or what makes a container smaller: nothing is lost without them.
 var left = []string{"container_name", "hostname", "labels", "annotations", "logging", "init", "platform", "pull_policy", "read_only", "cap_drop", "stdin_open", "tty"}
 
 // hostRights are what would give a container something of its server.
@@ -328,46 +349,46 @@ var hostRights = []string{"privileged", "cap_add", "devices", "device_cgroup_rul
 	"userns_mode", "cgroup", "cgroup_parent", "security_opt", "sysctls", "ulimits", "volumes_from", "group_add", "extra_hosts", "dns", "dns_opt", "dns_search",
 	"external_links", "links", "oom_kill_disable", "oom_score_adj", "use_api_socket", "credential_spec", "isolation", "blkio_config", "storage_opt", "mac_address"}
 
-func container(doc map[string]any) (string, map[string]any, error) {
+func container(doc map[string]any) (map[string]any, error) {
 	for _, k := range slices.Sorted(maps.Keys(doc)) {
 		if !slices.Contains([]string{"name", "version", "services", "volumes", "x-servera"}, k) {
-			return "", nil, fmt.Errorf("%s is not for an extension: its file has services, volumes and x-servera", k)
+			return nil, fmt.Errorf("%s is not for an extension: its file has services, volumes and x-servera", k)
 		}
 	}
 	services, _ := doc["services"].(map[string]any)
 	if len(services) != 1 {
-		return "", nil, fmt.Errorf("the file has %d services: an extension is one container", len(services))
+		return nil, fmt.Errorf("the file has %d services: an extension is one container", len(services))
 	}
 	name := slices.Collect(maps.Keys(services))[0]
 	sv, _ := services[name].(map[string]any)
 	if sv == nil {
-		return "", nil, fmt.Errorf("the service %s says nothing: it needs an image", name)
+		return nil, fmt.Errorf("the service %s says nothing: it needs an image", name)
 	}
 	for _, k := range slices.Sorted(maps.Keys(sv)) {
 		switch {
 		case k == "build":
-			return "", nil, errors.New("the service is built from source, and an extension runs a published image: publish it and name it under image")
+			return nil, errors.New("the service is built from source, and an extension runs a published image: publish it and name it under image")
 		case k == "ports":
-			return "", nil, errors.New("the service opens ports on its server: remove ports, and name the port that wants a public address in x-servera.extension.public")
+			return nil, errors.New("the service opens ports on its server: remove ports, and name the port that wants a public address in x-servera.extension.public")
 		case slices.Contains(hostRights, k):
-			return "", nil, fmt.Errorf("the service asks for %s, a right on its server that no extension gets", k)
+			return nil, fmt.Errorf("the service asks for %s, a right on its server that no extension gets", k)
 		case !slices.Contains(serviceKeys, k) && !slices.Contains(left, k):
-			return "", nil, fmt.Errorf("the service has %s, which an extension cannot use", k)
+			return nil, fmt.Errorf("the service has %s, which an extension cannot use", k)
 		}
 	}
 	image, _ := sv["image"].(string)
 	switch {
 	case image == "":
-		return "", nil, errors.New("the service has no image")
+		return nil, errors.New("the service has no image")
 	case strings.Contains(image, "$"):
-		return "", nil, errors.New("the image depends on a setting: write its full name, so that everybody installs the same one")
+		return nil, errors.New("the image depends on a setting: write its full name, so that everybody installs the same one")
 	case strings.Contains(image, "@") && !digest.MatchString(image):
-		return "", nil, fmt.Errorf("the image %s has a digest that is none: it ends with @sha256: and 64 letters", image)
+		return nil, fmt.Errorf("the image %s has a digest that is none: it ends with @sha256: and 64 letters", image)
 	}
 	if err := small(sv); err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return name, sv, volumes(doc, sv)
+	return sv, volumes(doc, sv)
 }
 
 // small lets deploy limit what it uses and nothing else: a second container would take the orders of the
@@ -456,8 +477,11 @@ func volumes(doc, sv map[string]any) error {
 		if strings.ContainsAny(from, `/\~.$`) {
 			return fmt.Errorf("the service wants %s of its server: no extension gets a directory or file of one, so use a named volume", from)
 		}
-		if !strings.HasPrefix(to, "/") || to == "/" || strings.ContainsAny(to, "$:") {
+		if !strings.HasPrefix(to, "/") || to == "/" || strings.ContainsAny(to, "$:") || path.Clean(to) != strings.TrimSuffix(to, "/") {
 			return fmt.Errorf("the volume at %q needs a directory in the container, such as /data", to)
+		}
+		if top, _, _ := strings.Cut(to[1:], "/"); top == "proc" || top == "sys" || top == "dev" {
+			return fmt.Errorf("the volume at %s is where Linux keeps its own: use another directory, such as /data", to)
 		}
 	}
 	return nil
@@ -636,7 +660,7 @@ func outside(doc, sv map[string]any) error {
 func standsFor(name string) string { return "servera-setting<" + name + ">" }
 
 // plan lets the Compose import say what the container becomes.
-func (f *File) plan(ctx context.Context, content []byte, name string) error {
+func (f *File) plan(ctx context.Context, content []byte, service map[string]any) error {
 	values := map[string]string{}
 	for _, st := range f.Settings {
 		values[st.Name] = standsFor(st.Name)
@@ -664,6 +688,13 @@ func (f *File) plan(ctx context.Context, content []byte, name string) error {
 			return fmt.Errorf("the service wants %s of its server: no extension gets one, so use a named volume", v.Source)
 		}
 	}
+	command := sv.StartCommand + compose.ShellJoin(sv.Command)
+	if n := len(command); n > maxCommand {
+		return fmt.Errorf("the command has %d letters, at most %d: put it into the image", n, maxCommand)
+	}
+	if !Plain(strings.NewReplacer("\n", " ", "\t", " ").Replace(command)) {
+		return errors.New("the command has characters that nobody sees")
+	}
 	sv.Title, sv.Port = f.Name, f.Public
 	sv.Public = ""
 	if f.Public > 0 {
@@ -671,7 +702,21 @@ func (f *File) plan(ctx context.Context, content []byte, name string) error {
 	}
 	f.Notes = []string{}
 	for _, n := range sv.NotCarried {
-		f.Notes = append(f.Notes, n.What+": "+n.Why)
+		if n.What == "container_name" {
+			continue // nobody calls it by that name, and its card has the extension's
+		}
+		why, _, _ := strings.Cut(n.Why, "; ") // what follows is what an app's owner could set
+		f.Notes = append(f.Notes, n.What+": "+why)
+	}
+	// Whoever reads the file may count on these, so it is said that they do not hold.
+	var free []string
+	for _, k := range []string{"cap_drop", "read_only"} {
+		if service[k] != nil && service[k] != false {
+			free = append(free, k)
+		}
+	}
+	if len(free) > 0 {
+		f.Notes = append(f.Notes, strings.Join(free, " and ")+": not carried over, it runs with the rights of any app here")
 	}
 	f.Service = sv
 	return nil

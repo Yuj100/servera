@@ -255,7 +255,7 @@ func (c NotificationChannel) wants(ev *Event) bool {
 	if ev.Type != EventTest && !slices.Contains(c.Events, ev.Type) {
 		return false
 	}
-	if ev.projectID != uuid.Nil && c.Projects != nil && !slices.Contains(c.Projects, ev.projectID) {
+	if ev.projectID != uuid.Nil && !ev.ofExtension && c.Projects != nil && !slices.Contains(c.Projects, ev.projectID) {
 		return false
 	}
 	return true

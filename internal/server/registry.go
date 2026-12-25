@@ -167,6 +167,16 @@ func (c *registryClient) arches() []string {
 
 // config reads the configuration of the image at manifest (a digest or a tag).
 func (c *registryClient) config(ctx context.Context, ref, manifest string) (*imageConfig, error) {
+	return c.readConfig(ctx, ref, manifest, c.getJSON)
+}
+
+// exactConfig is config for a digest somebody agrees to: every answer must have the hash it was asked for
+// by, so that a registry cannot say of an image what is not in it.
+func (c *registryClient) exactConfig(ctx context.Context, ref, digest string) (*imageConfig, error) {
+	return c.readConfig(ctx, ref, digest, c.getExactJSON)
+}
+
+func (c *registryClient) readConfig(ctx context.Context, ref, manifest string, get func(ctx context.Context, repo registryRepo, path, accept string, v any) error) (*imageConfig, error) {
 	repo, err := parseRegistryRef(ref)
 	if err != nil {
 		return nil, err
@@ -183,7 +193,7 @@ func (c *registryClient) config(ctx context.Context, ref, manifest string) (*ima
 			Digest string `json:"digest"`
 		} `json:"config"`
 	}
-	if err := c.getJSON(ctx, repo, "/manifests/"+manifest, manifestAccept, &m); err != nil {
+	if err := get(ctx, repo, "/manifests/"+manifest, manifestAccept, &m); err != nil {
 		return nil, err
 	}
 	if len(m.Manifests) > 0 { // an index: one image per platform, all of one release
@@ -202,7 +212,7 @@ func (c *registryClient) config(ctx context.Context, ref, manifest string) (*ima
 		if pick == "" {
 			return nil, nil
 		}
-		if err := c.getJSON(ctx, repo, "/manifests/"+pick, manifestAccept, &m); err != nil {
+		if err := get(ctx, repo, "/manifests/"+pick, manifestAccept, &m); err != nil {
 			return nil, err
 		}
 	}
@@ -212,7 +222,7 @@ func (c *registryClient) config(ctx context.Context, ref, manifest string) (*ima
 	var cfg struct {
 		Config imageConfig `json:"config"`
 	}
-	if err := c.getJSON(ctx, repo, "/blobs/"+m.Config.Digest, "*/*", &cfg); err != nil {
+	if err := get(ctx, repo, "/blobs/"+m.Config.Digest, "*/*", &cfg); err != nil {
 		return nil, err
 	}
 	return &cfg.Config, nil
@@ -226,6 +236,26 @@ func (c *registryClient) getJSON(ctx context.Context, repo registryRepo, path, a
 	defer resp.Body.Close()
 	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(v)
 }
+
+// getExactJSON is getJSON for a path that ends with a digest, which the answer must have.
+func (c *registryClient) getExactJSON(ctx context.Context, repo registryRepo, path, accept string, v any) error {
+	resp, err := c.do(ctx, http.MethodGet, repo, path, accept)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(body)
+	if want := path[strings.LastIndex(path, "/")+1:]; want != "sha256:"+hex.EncodeToString(sum[:]) {
+		return errNotThatDigest
+	}
+	return json.Unmarshal(body, v)
+}
+
+var errNotThatDigest = errors.New("the registry's answer is not what its digest names")
 
 // do sends a request to the registry, with a token when the registry asks for one.
 // registryStatusError is a registry's answer other than 200.

@@ -22,7 +22,9 @@ What an extension, Servera and the apps say to each other. The reasons are in
 
 Its name is `x-servera.name`. Refused: `build`, `ports`, a second service, directories of the host,
 `privileged` and other rights on the host, variables named `SERVERA_*`, an image without a digest to be found, more
-than one volume. `variables` are in capitals, and none that a runtime or a common library reads by itself, such as
+than one volume, or one over `/proc`, `/sys` or `/dev`; a command of more than 2,000 letters; and what makes a file
+read differently from how it looks: anchors, `<<`, tags, letters that nobody sees. `cap_drop` and `read_only` are not
+carried over, and the page says so. `variables` are in capitals, and none that a runtime or a common library reads by itself, such as
 `NODE_OPTIONS`, `DATABASE_URL`, `PORT` or `AWS_…`: an extension that set one could turn a service around.
 
 A setting is secret when its name says so (`…_TOKEN`, `…_KEY`, `…_PASSWORD`), required when the file has no default
@@ -154,12 +156,19 @@ commit, the SHA-256 of its bytes and the image with its digest. All three match,
 with Servera, so a newer reviewed version is offered after an upgrade of Servera. Others are looked for at their own
 address every six hours. None is ever updated by itself.
 
+**Its address** says whose it is, so it is written in one way. On GitHub it names a branch, a tag or a commit; a pull
+request, dots in the path and an address that leads on to another one are refused. A commit may be a fork's, and the
+page says so.
+
 **Consent** is a hash over the page, the file's bytes, the image's digest and the command it starts with; for an update
-also over what is installed. Nobody can have agreed to anything else: installing reads file and image again.
+also over what is installed. Nobody can have agreed to anything else: installing reads file and image again, and what
+a registry says of the image must have the hash it was asked for by. The page names a command and a user of the file's
+own. An update says what is different, and also when something is that it has no line for.
 
 **Its project** is in a workspace that nobody is a member of. Administrators read it as viewers, for logs and
 deployments, and no list has it. What is changed there, deleted or moved is refused, for administrators too: that is
-what the extension's page is for. Emptying a server moves it as any other app.
+what the extension's page is for. Emptying a server moves it as any other app. When its app is down or does not deploy,
+administrators have it in `GET /needs`, and phones and channels tell of it whatever projects were chosen for them.
 
 **Each deployment** gets the address and a new token in its environment. They are in none of its variables, and the
 environment is stored encrypted. A redeploy, a rollback or a move is a deployment, and so has a new one; the token of

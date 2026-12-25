@@ -1677,6 +1677,8 @@ type serviceVariables struct {
 	Public   []string `json:"public" nullable:"false" description:"Names somebody said are meant to be public (public-variables)."`
 	// Port is what "Automatic" came to: the image's own port, PORT, or 8080.
 	Port int `json:"port,omitempty" description:"The port the running deployment is asked on, where none is set."`
+	// Extensions are the variables that extensions added (ADR 0129): in none of the lists above.
+	Extensions []serviceExtensionVariable `json:"extensions" nullable:"false" description:"Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one."`
 }
 
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
@@ -1698,6 +1700,15 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 	resolved, warnings, hidden := resolve(sv.ID, nil)
 	if warnings == nil {
 		warnings = []string{}
+	}
+	added, err := s.extensionVariablesOf(r.Context(), sv, env.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, v := range added {
+		delete(resolved, v.Key)
+		delete(hidden, v.Key)
 	}
 	sealed := []string{}
 	for k := range hidden {
@@ -1734,7 +1745,7 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 			port = servicePort(0, ran)
 		}
 	}
-	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public, Port: port})
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public, Port: port, Extensions: added})
 }
 
 type patchVariablesRequest struct {

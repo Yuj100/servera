@@ -53,6 +53,11 @@ var sealedColumns = []sealedColumn{
 		env, err := uuid.Parse(rest)
 		return bucketAAD(id, env), err
 	}},
+	{"extension_variables", "value_enc", "service_id", "environment_id::text || ' ' || key", func(id uuid.UUID, rest string) ([]byte, error) {
+		at, key, _ := strings.Cut(rest, " ")
+		env, err := uuid.Parse(at)
+		return extensionVariableAAD(id, env, key), err
+	}},
 	{"migrations", "token_enc", "id", "''", boundTo(tokenAAD)},
 	{"users", "totp_secret_enc", "id", "''", boundTo(totpAAD)},
 	{"users", "totp_pending_enc", "id", "''", boundTo(totpAAD)},

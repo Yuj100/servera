@@ -143,6 +143,9 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 		if sv, err := s.store.GetService(ctx, dep.ServiceID); err == nil {
 			s.publishChange(ctx, &sv.ProjectID, nil, "deployment", typ, &dep.ID)
 		}
+		if typ == EventDeploymentSucceeded {
+			s.extensionVariablesLive(ctx, dep)
+		}
 		ev, err := s.newServiceEvent(ctx, typ, dep.ServiceID, dep.EnvironmentID)
 		if err != nil {
 			return

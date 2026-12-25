@@ -839,6 +839,15 @@ func (s *Server) secretNames(ctx context.Context, sv Service, envID uuid.UUID, e
 		}
 	}
 	_, _, sealed := resolve(sv.ID, nil)
+	// What an extension added is hidden wherever values are shown, but is no secret by that alone: the
+	// address errors are sent to belongs into a page.
+	added, err := s.store.extensionVariables(ctx, envID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range added[sv.ID] {
+		delete(sealed, v.Key)
+	}
 	out := []string{}
 	for name, value := range env {
 		if sealed[name] || slices.ContainsFunc(passwords, func(p string) bool { return strings.Contains(value, p) }) {

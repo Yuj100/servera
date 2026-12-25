@@ -97,6 +97,11 @@ func newSealedFixture(t *testing.T) sealedFixture {
 	must(err)
 	phone := phoneSubscription{DeviceID: ids.New(), UserID: u.ID, RelayURL: "https://relay.example.com", grant: "a grant", PublicKey: make([]byte, 32), Events: []string{}}
 	must(st.savePhoneSubscription(ctx, phone))
+	ext := ids.New()
+	_, err = st.db.Exec(ctx, `INSERT INTO extensions (id, name, contract, level) VALUES ($1, 'Errors', 1, 1)`, ext)
+	must(err)
+	_, err = st.saveExtensionVariable(ctx, ext, f.app, f.base.ID, "SENTRY_DSN", "an extension's variable", func(bool) error { return nil })
+	must(err)
 	must(st.CreateBucketInstance(ctx, BucketInstance{ServiceID: f.db.ID, EnvironmentID: f.base.ID, BucketName: "b", GarageBucketID: "g", AccessKeyID: "k", Secret: "a bucket's secret"}))
 	m := &Migration{ProjectID: f.project.ID, Source: sourceRailway, SourceProjectID: "r"}
 	must(st.CreateMigration(ctx, m, "a Railway token"))
@@ -196,6 +201,9 @@ func newSealedFixture(t *testing.T) sealedFixture {
 		_, err = s.loadSealed(ctx, "of a later version", &later)
 		must(err)
 		out["later"] = later
+		added, err := st.extensionVariablesWhere(ctx, `x.service_id = $1`, f.app.ID)
+		must(err)
+		out["an extension's"] = added[0].value
 		var probe []byte
 		must(st.GetSetting(ctx, settingHomeProbe, &probe))
 		raw, err := st.box.Open(probe, []byte(settingHomeProbe))
@@ -215,7 +223,7 @@ func TestEverySealedColumnIsKnown(t *testing.T) {
 	st := newTestStore(t)
 	plain := map[string]bool{ // hashes, public keys, pictures, code
 		"workspaces.logo": true, "projects.logo": true, "users.avatar": true, "code_bundles.archive": true,
-		"sessions.id_hash": true, "api_tokens.token_hash": true, "nodes.token_hash": true, "workspace_invites.token_hash": true, "workspace_invites.mail_token_hash": true,
+		"sessions.id_hash": true, "api_tokens.token_hash": true, "nodes.token_hash": true, "extension_tokens.token_hash": true, "workspace_invites.token_hash": true, "workspace_invites.mail_token_hash": true,
 		"device_pairings.code_hash": true, "recovery_codes.code_hash": true, "sign_in_providers.scim_token_hash": true,
 		"passkeys.credential_id": true, "passkeys.public_key": true, "device_notifications.public_key": true,
 	}

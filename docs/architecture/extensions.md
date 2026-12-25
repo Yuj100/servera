@@ -1,8 +1,7 @@
 # Extensions: the contract
 
 What an extension, Servera and the apps say to each other. The reasons are in
-[ADR 0129](../adr/0129-extensions.md); the pages an extension sends are defined by
-[`internal/extui`](../../internal/extui/page.go), with examples in `internal/extui/testdata/pages`.
+[ADR 0129](../adr/0129-extensions.md), and [the guide](../guides/extensions.md#write-one) begins at the beginning.
 
 ## The file
 
@@ -36,8 +35,8 @@ for it, and called by `labels` or by its name.
 address is `http://api.extensions.servera.internal/v1`, which only such a container reaches. In development it is
 `https://<dashboard>/api/ext/v1`. A token works at its own address only: that of a deployment while it is live or on
 its way, one for development for 30 days. Errors are `{"error":{"code","message"}}`, with `path` where a part of what
-was sent is wrong: `token` (401), `permission` (403), `not-found` (404), `page` and `invalid` (422), `limit` (429).
-Unknown keys in an answer are to be ignored.
+was sent is wrong: `token` (401), `permission` (403), `not-found` (404), `page` and `invalid` (422), `limit` (429),
+`stopping` (503) while Servera starts anew: ask again after `Retry-After`. Unknown keys in an answer are to be ignored.
 
 | Route | Permission | |
 | --- | --- | --- |
@@ -96,6 +95,51 @@ a time, 5 notifications a day, and 20 changes of the value of one variable an ho
 More than one `/next` at a time: the older one is answered at once with nothing. While two deployments run during an
 update, only the newer one is told anything: the call of the older one waits for its time and is answered with
 nothing. When the newer one fails, the older one is told again, by the same call.
+
+## A page
+
+What `PUT /pages/{page}` takes, and `pages` of a press. A page's name is at most 80 of `a-z`, `0-9`, `.`, `-` and `_`, and
+`home` is the first. A key that is not here is refused. All text is plain, on one line, and at most as long as the number
+says. [`internal/extui`](../../internal/extui/page.go) checks it, and its `testdata/pages` are examples with what
+becomes of them.
+
+| Of a page | |
+| --- | --- |
+| `title` | 200. Every page but `home` has one: that has the extension's name |
+| `under` | The page that Back leads to; without it `home`. Not of `home` |
+| `state` | `{is, text, note}`: `is` is `fine`, `working`, `waiting`, `broken` or `off`, the others 80. `home` needs a `text` when it has one |
+| `main` | The action of its one main button |
+| `menu` | At most 8 actions, behind ⋯ |
+| `blocks` | At most 12, with 200 rows together. Each has an `id` of its own, a `kind` and a `title` (80) |
+| `actions` | At most 30, by name. A button leads to each |
+
+| Block | |
+| --- | --- |
+| `rows` | `rows`, at most 100; `add`, the action that adds one; `empty` (80), said when there is none |
+| `figures` | `items`: 1 to 4 of `{label, value}`, the label 40 |
+| `chart` | A `title`; `unit`: `count`, `bytes`, `percent` or `seconds`; `from`, a time; `step`, the seconds between two values; `series`: 1 to 8 of `{name, values}`, each with as many values, at most 500. `null` is a gap |
+| `log` | `lines`: 1 to 200, each 400 |
+
+| Of a row | |
+| --- | --- |
+| `id` | Its own in the block. At most 80 letters, digits and `.`, `-`, `_`, `:` |
+| `title` | 200, or `{"service": id}` or `{"project": id}`: Servera writes the name, also after it changed |
+| `state` | As above, in a word |
+| `note` | 160 |
+| `value` | Words (80), or one of `{"count"}`, `{"bytes"}`, `{"percent"}`, `{"uptime"}`, `{"seconds"}`, `{"money", "currency": "EUR"}`, `{"time": "2026-12-25T13:40:00Z"}`, `{"service"}` and `{"project"}`: Servera writes it out |
+| `opens` | Where it leads: one of `{"page"}`, `{"service"}`, `{"deployment"}`, `{"project"}` and `{"link"}`, an `https://` address on a host of `links` or its own public address |
+| `press` | Instead of `opens`: the action of its button |
+| `menu` | At most 8 actions |
+
+An action is `{label, submit, confirm, danger, fields}`. The label has at most 40 letters and no dots at its end. With a
+`confirm` (300), which says what will happen, or `fields` it opens a dialog first, whose button is called `submit`. `danger`
+is for what cannot be undone, and needs a `confirm`. Presses of the same action differ in `block` and `row`.
+
+A field is `{id, kind, label, required, value}`, at most 8 in a dialog; `value` is what it starts with. `text` and `lines`
+have a `max` of letters (without one 200 and 10,000), `number` has `least` and `most`, `choice` has `options`, at most 50 of
+`{value, label}`, and there is `switch`. In `input` each is as its kind, and `null` when it was left empty.
+
+Without `empty`, a list without rows says "Nothing here", and nothing when it has an `add`.
 
 ## What the dashboard and the apps call
 

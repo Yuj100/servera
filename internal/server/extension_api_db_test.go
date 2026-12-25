@@ -225,6 +225,20 @@ func TestExtensionTokenEnds(t *testing.T) {
 	if a := heardFrom(t, ended); a.code != http.StatusUnauthorized || len(l.queue) != 1 {
 		t.Errorf("a call that waited when its deployment ended: %d %s", a.code, a.body)
 	}
+	// This control plane stops while a call waits: that is no answer without words.
+	f.exec(t, `UPDATE extensions SET permissions='{logs}' WHERE id=$1`, f.id)
+	stopping, stop := context.WithCancel(t.Context())
+	for path, body := range map[string]string{"/next": `{"after":"c_` + f.s.extensions.line(f.id).epoch + `_0"}`, "/logs?wait=20": ""} {
+		method := map[bool]string{true: http.MethodGet, false: http.MethodPost}[body == ""]
+		go func() { ended <- serveExtension(stopping, f.mux, f.token, method, "/api/ext/v1"+path, body) }()
+	}
+	time.Sleep(300 * time.Millisecond)
+	stop()
+	for range 2 {
+		if a := heardFrom(t, ended); a.code != http.StatusServiceUnavailable || !strings.Contains(a.body, `"code":"stopping"`) {
+			t.Errorf("a call that waited when this control plane stopped: %d %q", a.code, a.body)
+		}
+	}
 	f.exec(t, `UPDATE extension_tokens SET expires_at=now() WHERE extension_id=$1`, f.id)
 	if a := f.ext(t, http.MethodGet, "/", ""); a.code != http.StatusUnauthorized {
 		t.Errorf("after its 30 days: %d", a.code)

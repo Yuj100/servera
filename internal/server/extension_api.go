@@ -158,10 +158,11 @@ func (s *Server) failExtension(w http.ResponseWriter, err error) {
 		said = &extensionError{Status: http.StatusConflict, Code: "conflict", Message: conflict.Error()}
 	case errors.Is(err, ErrNotFound):
 		said = &extensionError{Status: http.StatusNotFound, Code: "not-found", Message: "There is no such thing"}
+	case errors.Is(err, context.Canceled): // it hung up, or this control plane stops
+		w.Header().Set("Retry-After", "2")
+		said = &extensionError{Status: http.StatusServiceUnavailable, Code: "stopping", Message: "Servera is starting anew"}
 	default:
-		if !errors.Is(err, context.Canceled) { // it hung up
-			s.log.Error("a call of an extension failed", "err", err)
-		}
+		s.log.Error("a call of an extension failed", "err", err)
 		said = &extensionError{Status: http.StatusInternalServerError, Code: "failed", Message: "Servera could not do this"}
 	}
 	writeJSON(w, said.Status, map[string]*extensionError{"error": said})
@@ -385,6 +386,7 @@ func (s *Server) extensionNext(w http.ResponseWriter, r *http.Request, e *extens
 				gathered = true
 				select {
 				case <-ctx.Done():
+					s.failExtension(w, ctx.Err())
 					return
 				case <-over.C:
 					late = true
@@ -399,7 +401,8 @@ func (s *Server) extensionNext(w http.ResponseWriter, r *http.Request, e *extens
 			after = news.cursor // what changed is not for it to hear
 		}
 		select {
-		case <-ctx.Done(): // it hung up, or this control plane stops
+		case <-ctx.Done():
+			s.failExtension(w, ctx.Err())
 			return
 		case <-news.wake:
 		case <-over.C:

@@ -121,6 +121,7 @@ func (s *Server) extensionLogs(w http.ResponseWriter, r *http.Request, e *extens
 		}
 		select {
 		case <-ctx.Done():
+			s.failExtension(w, ctx.Err())
 			return
 		case <-over.C:
 		case <-wake:

@@ -763,7 +763,12 @@ func value(at string, v *Value) error {
 // unwanted are letters that would let a page say something else than it seems to: control characters,
 // and those that turn the direction of what follows.
 func unwanted(r rune) bool {
-	return unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069' || r == '\u200e' || r == '\u200f' || r == '\ufeff' || r == '\u2028' || r == '\u2029'
+	return unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069' || r == '\u200e' || r == '\u200f' || r == '\u061c' || r == '\ufeff' || r == '\u2028' || r == '\u2029'
+}
+
+// shown is a letter that leaves something on the screen.
+func shown(r rune) bool {
+	return !unicode.IsSpace(r) && r != '\u2800' && !unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Said checks words of an extension that stand outside a page, such as how a press ended: plain text on
@@ -772,7 +777,7 @@ func Said(at, s string) error { return said(at, s, maxText, false) }
 
 func said(at, s string, most int, needed bool) error {
 	switch {
-	case needed && strings.TrimSpace(s) == "":
+	case needed && !strings.ContainsFunc(s, shown):
 		return bad(at, "must say something")
 	case utf8.RuneCountInString(s) > most:
 		return bad(at, "at most %d letters", most)

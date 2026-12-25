@@ -491,7 +491,7 @@ func deploymentCmd() *cobra.Command {
 	}}
 	addTargetFlags(list, &t, true)
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	list.Flags().IntVar(&limit, "limit", 20, "Number of deployments")
+	list.Flags().IntVar(&limit, "limit", 20, "Number of deployments, at most 100")
 	up := upCmd()
 	up.Aliases = []string{"deploy"}
 	c.AddCommand(list, up, redeployCmd())

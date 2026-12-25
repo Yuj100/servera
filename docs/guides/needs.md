@@ -34,7 +34,8 @@ database has a newer image, your account has neither two-step sign-in nor a pass
 stand beside trouble.
 
 **Not Now** hides a row for 30 days, only for you. What is broken, or stops a project from working,
-cannot be put aside and does not have it.
+cannot be put aside and does not have it. That a disk fills up soon is a forecast and can be hidden; that it
+is almost full is measured, and shows all the same.
 
 **Extensions** that may notify you add up to three lines of their own, in their own words; the extension's
 name stands with each. Administrators see them. An installed extension that has not called Servera for ten
@@ -53,7 +54,7 @@ the installation.
 | Your domains: the DNS record, the certificate and a connection | every 10 minutes |
 | Backups: each schedule, the copy elsewhere, the buckets, the weekly test restore | when they run |
 | Tables of Postgres databases that disappear or are emptied | every minute, and it takes two looks |
-| Disk space | a forecast from the last days, shown when a disk fills up within 14 days |
+| Disk space | a forecast from the last days, shown when a disk fills up within 14 days: after three days of measurements, while it still fills up, at the slower pace of the week and the last day |
 | Alerts you set, cron jobs, webhooks and channels that do not deliver | as it happens |
 | Variables, image updates and old database versions | when a project changes, and every 10 minutes |
 

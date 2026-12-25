@@ -42,6 +42,10 @@ How to write an entry:
 - On a phone, the "⋯" of an extension's page is beside its headline instead of alone below it.
 - Moving everything off a server never goes to another one than you chose, when that one goes offline while the
   question is open.
+- **A disk that has stopped filling up is no longer said to be full in a few days.** The forecast waits for three
+  days of measurements, looks at whether the disk still filled over the last day, and counts the slower pace. You
+  can put it aside with **Not Now**; that a disk is almost full still shows
+  ([guide](docs/guides/needs.md#what-is-watched)).
 
 ### Upgrade notes
 

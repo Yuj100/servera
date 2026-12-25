@@ -154,6 +154,7 @@ func (s *Server) runNeeds(ctx context.Context) {
 	defer s.live.unsubscribe(changes)
 	next := time.NewTimer(5 * time.Second) // the agents connect first
 	defer next.Stop()
+	last := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -166,15 +167,22 @@ func (s *Server) runNeeds(ctx context.Context) {
 			if c.Project != nil {
 				s.needs.touch(*c.Project)
 			}
-			next.Reset(needsSettle)
+			next.Reset(needsWait(time.Since(last)))
 			continue
 		case <-next.C:
 		}
 		if err := s.collectNeeds(ctx); err != nil && ctx.Err() == nil {
 			s.log.Warn("needs", "err", err)
 		}
+		last = time.Now()
 		next.Reset(needsEvery)
 	}
+}
+
+// needsWait is how long after a change the list is worked out. What changes without a pause does not put it
+// off past its time.
+func needsWait(since time.Duration) time.Duration {
+	return min(needsSettle, max(0, needsEvery-since))
 }
 
 func (k *needsKeeper) touch(project uuid.UUID) {

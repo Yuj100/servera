@@ -51,7 +51,9 @@ Four things in the code today stand in the way:
    set it back by accident, because there is nothing to set back.
 8. **A new deployment starts with as many as run at that moment,** within its own fewest and most. It reads the number
    when its containers are about to start, not when it is queued, since a build can take longer than a rush. This
-   holds for a push, a rollback, a move and a recovery alike.
+   holds for a push, a rollback, a move and a recovery alike. Where a person has changed the fewest or the most and
+   more run than the new most, it starts with the new most, and with the new fewest where fewer run. Nobody is asked.
+   Without `deploy.autoscale` it starts with `deploy.replicas`, as today.
 9. **What a person sees in Scale:** Replicas shows "2 to 6, 4 now". Under it stands the last change with its reason,
    "3 to 4 at 14:05: CPU at 86% of the limit for 2 minutes", or why there is none: at the most, no server has room, or
    still measuring. The API has the same as an `autoscaling` object on the deployment, and Activity lists each change.
@@ -62,8 +64,8 @@ Four things in the code today stand in the way:
 10. **The control plane decides, from CPU time and not from percentages.** Agents add each container's total CPU time
     to their report. The control plane takes the difference between two reports it has itself received. Each comes
     with the time it was read, so a late report changes nothing. With fewer than two there is no value, which is not
-    0. A container that started again begins anew. An agent that does not send it yet leaves its services at the
-    number they have, and Scale says that the server needs an update.
+    the same as zero. A container that started again begins anew. An agent that does not send it yet leaves its
+    services at the number they have, and Scale says that the server needs an update.
 11. **The rule,** checked every 15 seconds, with *n* replicas and the target *T*:
     - **Up,** when the average use has been above 1.1 × *T* over 2 minutes: to as many as would bring it to *T*. Then
       it waits until the new ones are healthy and have been measured as well.
@@ -90,8 +92,11 @@ Four things in the code today stand in the way:
 16. **One that does not become healthy** within the health check's time is taken away, and nothing is added for 10
     minutes. The deployment stays live and is not marked as crashed for it, as it would be today when that replica is
     the only one on its server. Scale says what happened and leads to its log.
-17. **Going:** the replica added last goes first, in the way a previous deployment goes: out of the routing on every
-    server, the overlap, then SIGTERM and the draining time.
+17. **Going:** one goes from the server that runs the most of them, and there the one added last. Where servers run
+    equally many, it is the one added last of all. So the service stays spread as ADR 0031 wants it. It goes in the
+    way a previous deployment goes: out of the routing on every server, the overlap, then SIGTERM and the draining
+    time. The others keep their numbers, which are part of their containers' names, so none of them starts again. The
+    next one added takes the free number.
 18. **Full servers:** a replica is added only on a server that has as many CPUs as its limit, since Docker starts none
     there otherwise, where its memory fits, by its limit or by what the largest of the others uses, and where the CPU
     it is expected to use leaves the server below 90%. Where a workspace has limits
@@ -125,7 +130,8 @@ Four things in the code today stand in the way:
 - **Restart:** the control plane restarts under load, and once while idle. The number does not go down for 10 minutes.
 - **A lost server and a drain** in the middle of a rise: the service ends with the number it needs, and never has two
   deployments scaled at once.
-- **A deploy under load** starts with the number that runs.
+- **A deploy under load** starts with the number that runs, and with the new most when that is lower.
+- **Which one goes:** three replicas on two servers become two, one on each.
 
 The rule itself is a function without a clock or a network, and is tested on recorded and random loads.
 

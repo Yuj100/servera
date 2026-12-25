@@ -120,3 +120,20 @@ func TestConfigVolumes(t *testing.T) {
 		}
 	}
 }
+
+// Passed over in silence, a key would be missing from the environment while the plan says that it matches.
+func TestConfigRefusesUnknownKeys(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"project":"shop","services":{"web":{"variabels":{"K":"v"}}}}`:                                         "services.web.variabels is not a key this CLI knows. Did you mean variables? A newer one may know it: run servera upgrade",
+		`{"project":"shop","services":{"web":{"domains":[{"generated":true},{"hostname":"a","protected":1}]}}}`: "services.web.domains[1].protected is not a key this CLI knows. There are hostname, generated, port.",
+		// How a later release can keep an older CLI from reading its files.
+		`{"format":2,"project":"shop","services":{}}`: "format is not a key this CLI knows. There are project, environment,",
+		// Known: what editors use, any case, as before, and the settings, which the server checks.
+		`{"$schema":"x","Project":"shop","environment":"production","sharedVariables":{"any":"v"},"services":{"web":{"tcpproxies":[1],"config":{"deploy":{"newer":1}},"variables":{"any":"v"}}}}`: "",
+	} {
+		_, err := readDoc(configFile(t, text), targetFlags{})
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), "servera.json: "+want)) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}

@@ -350,11 +350,11 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 
 		// Configuration: the file is a merge patch over the live configuration.
 		if len(want.Config) > 0 {
-			merged := normalize(mergePatch(normalize(cur.config), normalize(want.Config)))
+			patch := want.Config
+			merged := normalize(mergePatch(normalize(cur.config), normalize(patch)))
 			var changed []string
 			diffKeys("", normalize(cur.config), merged, &changed)
 			if !exists || len(changed) > 0 {
-				patch := want.Config
 				detail := strings.Join(changed, ", ")
 				if !exists {
 					detail = "initial settings"
@@ -556,6 +556,11 @@ func readDoc(file string, t targetFlags) (iacDoc, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return doc, fmt.Errorf("%s: %w", file, err)
 	}
+	var all any
+	_ = json.Unmarshal(raw, &all)
+	if unknown := unknownIn(all, reflect.TypeFor[iacDoc](), ""); unknown != "" {
+		return doc, fmt.Errorf("%s: %s", file, unknown)
+	}
 	if doc.Services == nil {
 		doc.Services = map[string]iacService{}
 	}
@@ -646,9 +651,16 @@ func configCmd() *cobra.Command {
 		if format == "" && strings.HasSuffix(file, ".ts") {
 			format = "ts"
 		}
-		raw, _ := json.MarshalIndent(live.toDoc(withVars), "", "  ")
+		doc := live.toDoc(withVars)
+		written := len(doc.Services)
+		raw, _ := json.MarshalIndent(doc, "", "  ")
 		if format == "ts" {
-			raw = []byte(strings.TrimSuffix(generateServeraTS(live.toDoc(withVars)), "\n"))
+			raw = []byte(strings.TrimSuffix(generateServeraTS(doc), "\n"))
+			for _, s := range doc.Services {
+				if notInTS(s) != "" {
+					written--
+				}
+			}
 		}
 		if file == "-" {
 			fmt.Println(string(raw))
@@ -657,7 +669,7 @@ func configCmd() *cobra.Command {
 		if err := os.WriteFile(file, append(raw, '\n'), 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("Wrote %s (%d services)\n", file, len(live.services))
+		fmt.Printf("Wrote %s (%d services)\n", file, written)
 		if withVars {
 			fmt.Fprintln(os.Stderr, yell("The file contains variable values; do not commit secrets."))
 		}

@@ -99,6 +99,10 @@ describe('leftOut', () => {
   it('says that included files stay behind', () => {
     expect(leftOut(file, plan())).toEqual([{ line: 1, text: 'The files this one includes are not imported.' }])
   })
+  it('says which keys only another Servera knows, and where they are', () => {
+    const notes = ['Networks: every service joins the project’s one private network.', 'x-servera.region: this Servera does not know it; a newer one may.']
+    expect(leftOut('x-servera:\n  name: Shop\n  region: eu\nservices:\n  web:\n    image: nginx\n', { ...plan(), notes })).toEqual([{ line: 3, text: notes[1] }])
+  })
   it('says nothing when everything comes', () => {
     expect(leftOut('services:\n  web:\n    image: nginx\n', { services: [], variables: [] })).toEqual([])
   })

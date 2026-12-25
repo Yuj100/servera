@@ -37,7 +37,7 @@ type Plan struct {
 	Variables []Variable `json:"variables" nullable:"false"`
 	// Skipped are services that are not imported, and why (a profile).
 	Skipped []Skipped `json:"skipped,omitempty"`
-	// Notes are about the file as a whole (custom networks, top-level secrets).
+	// Notes are about the file as a whole (custom networks, top-level secrets, x-servera keys).
 	Notes []string `json:"notes,omitempty"`
 }
 
@@ -347,6 +347,11 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 	if x, ok := s.Extensions["x-servera"].(map[string]any); ok {
 		if t, ok := x["name"].(string); ok {
 			sv.Title = strings.TrimSpace(t)
+		}
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if k != "name" {
+				note("x-servera."+k, notKnown)
+			}
 		}
 	}
 
@@ -1189,6 +1194,14 @@ func shareVolumes(plan *Plan) {
 	}
 }
 
+// notKnown is why an x-servera key stays behind: x-servera is where a later Servera says more, and what it
+// says may matter, such as who can open an app.
+const notKnown = "this Servera does not know it; a newer one may"
+
+// catalogKeys are what a template says in x-servera at the top of its file (stackMeta in internal/server). An
+// import has no use for them and loses nothing.
+var catalogKeys = []string{"name", "description", "category", "website", "license", "icon", "signIn", "retired"}
+
 func fileNotes(project *types.Project) []string {
 	var notes []string
 	custom := 0
@@ -1202,6 +1215,15 @@ func fileNotes(project *types.Project) []string {
 	}
 	if len(project.Secrets) > 0 || len(project.Configs) > 0 {
 		notes = append(notes, "Secrets and configs are files on the host: put their values in variables.")
+	}
+	x, _ := project.Extensions["x-servera"].(map[string]any)
+	for _, k := range slices.Sorted(maps.Keys(x)) {
+		switch {
+		case k == "extension":
+			notes = append(notes, "x-servera.extension: this file is an extension's. Install it under Extensions.")
+		case !slices.Contains(catalogKeys, k):
+			notes = append(notes, "x-servera."+k+": "+notKnown+".")
+		}
 	}
 	return notes
 }

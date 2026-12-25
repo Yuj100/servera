@@ -39,6 +39,7 @@ describe('cardLine', () => {
     ['devices', without(['devices']), 'Devices stay behind', true],
     ['a service of another file', without(['extends: common.yml']), 'What it takes from common.yml stays behind', true],
     ['the Docker socket', without(['the Docker socket']), 'The Docker socket stays behind', true],
+    ['what only another Servera knows', without(['container_name'], ['x-servera.protected']), 'x-servera.protected stays behind', true],
     ['several', without(['env_file'], ['port 53/udp'], ['the Docker socket']), '3 things stay behind', true],
     ['a directory of settings', without(['host directory ./conf.d', "a host's directories are not given to services; /etc/nginx/conf.d gets a volume instead"]), 'conf.d stays behind', true],
     ['a directory of the system', without(['host directory /sys', "a host's directories are not given to services"]), 'sys stays behind', true],

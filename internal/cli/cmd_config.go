@@ -366,7 +366,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 		// Configuration: the file is a merge patch over the live configuration.
 		if len(want.Config) > 0 {
 			patch := startsDeploying(cur.config, want.Config)
-			merged := normalize(mergePatch(normalize(cur.config), normalize(patch)))
+			merged := normalize(mergeSettings(normalize(cur.config), normalize(patch)))
 			var changed []string
 			diffKeys("", normalize(cur.config), merged, &changed)
 			if !exists || len(changed) > 0 {

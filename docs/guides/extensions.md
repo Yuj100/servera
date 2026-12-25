@@ -4,6 +4,11 @@ An extension is an app that adds something to Servera: it shows a page of its ow
 do. It runs in a container on your installation, like any other app
 ([ADR 0129](../adr/0129-extensions.md)). They are in **Settings → Extensions**, and only administrators see them.
 
+Three are ours: [Errors](https://github.com/servera-build/extension-errors) finds the errors in your logs that are
+new since the last deploy, [Tripwire](https://github.com/servera-build/extension-tripwire) puts a fake key into your
+services and tells you when a thief tries it, and
+[Neighbours](https://github.com/servera-build/extension-neighbours) lets two Serveras watch each other.
+
 Extensions are a beta. [Write one](#write-one) is for authors.
 
 ## Install one
@@ -70,8 +75,7 @@ workspace stays with the extensions that have it.
 
 An extension is a program in a container that calls Servera; Servera never calls it. It needs no public address
 and no library, and any language will do. [`examples/extension`](../../examples/extension) is a whole one in 70
-lines: it shows which services are down. [Errors](https://github.com/servera-build/extension-errors) and
-[Tripwire](https://github.com/servera-build/extension-tripwire) are larger ones, in Go. Everything it can call
+lines: it shows which services are down. Errors, Tripwire and Neighbours are larger ones, in Go. Everything it can call
 and say, with every limit, is in [the contract](../architecture/extensions.md).
 
 **While this is a beta the contract may still change.** What does is in the

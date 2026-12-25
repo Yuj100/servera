@@ -1,6 +1,6 @@
 # 0038. Importing a Docker Compose file
 
-- **Status:** Accepted (amended by 0080, and on 2026-12-23)
+- **Status:** Accepted (amended by 0080, 0132, and on 2026-12-23)
 - **Date:** 2026-12-11
 
 ## Context

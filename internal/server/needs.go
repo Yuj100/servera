@@ -40,7 +40,8 @@ const (
 	needSnoozeFor    = 30 * 24 * time.Hour
 	addressCheckFor  = 25 * time.Minute // addresses are checked every ten minutes
 	forecastEvery    = 10 * time.Minute
-	forecastRowUnder = 14 // days left at which a disk becomes a row
+	forecastAfter    = 3 * 24 * time.Hour // how long a disk is measured before it is judged
+	forecastRowUnder = 14                 // days left at which a disk becomes a row
 )
 
 // NeedAction is where a row ends, and what its button says.
@@ -69,7 +70,7 @@ type Need struct {
 	Rank       string     `json:"rank" enum:"broken,waiting,idea" description:"broken: visitors or data are affected now. waiting: nothing is broken yet, but it will be, or something waits for a person. idea: worth doing, never counted."`
 	Title      string     `json:"title"`
 	Detail     string     `json:"detail,omitempty"`
-	Where      string     `json:"where,omitempty" description:"The project, and the environment when the project has more than one."`
+	Where      string     `json:"where,omitempty" description:"The project, and the environment when the project has more than one, or the extension that says it."`
 	Since      time.Time  `json:"since"`
 	At         *time.Time `json:"at,omitempty" description:"When it happened, for a row that tells of one event: \"at 14:02\" belongs after its title, in the reader's own time."`
 	AtAbout    bool       `json:"atAbout,omitempty" description:"at is not known to the second: \"around 14:02\"."`
@@ -407,7 +408,10 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 			}
 		}
 		if soonest == nil || *soonest.days >= 30 {
-			add("disks", snap.disksAt, 3*forecastEvery, "No disk fills up within a month")
+			// Of a server that is new, nobody knows it yet.
+			if !slices.ContainsFunc(snap.disks, func(d diskForecast) bool { return d.early }) {
+				add("disks", snap.disksAt, 3*forecastEvery, "No disk fills up within a month")
+			}
 		} else {
 			add("disks", snap.disksAt, 3*forecastEvery, "The disk of %s fills up in about %s", soonest.name, words.Plural(int(*soonest.days+0.5), "day", "days"))
 		}

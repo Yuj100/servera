@@ -368,6 +368,8 @@ type Workload struct {
 	// part of the hash, logged or written to disk: a changed token must not restart anything.
 	PullAuth string   `json:"pullAuth,omitempty"`
 	Command  []string `json:"command,omitempty"` // shell form start command, run with sh -c
+	// Args, instead of Command, run without a shell (FeatureStartArgs).
+	Args []string `json:"args,omitempty"`
 	// User and WorkingDir replace the image's own; ShmSizeMB sizes /dev/shm (ADR 0081).
 	User       string            `json:"user,omitempty"`
 	WorkingDir string            `json:"workingDir,omitempty"`
@@ -1152,6 +1154,7 @@ type ExecRequest struct {
 	ServiceID string            `json:"serviceId,omitempty"` // as InspectImageRequest.ServiceID
 	PullAuth  string            `json:"pullAuth,omitempty"`  // as Workload.PullAuth
 	Command   []string          `json:"command"`
+	Args      []string          `json:"args,omitempty"` // as Workload.Args
 	Env       map[string]string `json:"env"`
 	Network   string            `json:"network"`
 	// Subnet is the network's routable subnet on multi-node installs; the agent creates the
@@ -1543,6 +1546,10 @@ const FeatureVolumeGC = "volume-gc"
 // FeatureTakeover: the agent votes on database registers and guards their primaries (ADR 0033).
 const FeatureTakeover = "takeover"
 
+// FeatureStartArgs: the agent runs Workload.Args and ExecRequest.Args without a shell. An older one
+// would ignore them and run the image's own command, so it gets them as a shell command.
+const FeatureStartArgs = "start-args"
+
 // FeatureStaticBuild: the agent knows the static builder and its settings (ADR 0048). An older
 // agent would build such a service with plain Railpack and ignore the folder to serve.
 const FeatureStaticBuild = "static-build"
@@ -1607,6 +1614,15 @@ const FeatureExtensionName = "extension-name"
 // ExtensionsPrivateHost is where an extension calls Servera, at the edge inside its own network and in no
 // other (ADR 0129).
 const ExtensionsPrivateHost = "api.extensions.servera.internal"
+
+// VolumeReceivePort and ImageReceivePort are the first ports a server receives a volume or an image on, on
+// its mesh address while the copy runs; TransferPorts is how many there are of each. The mesh firewall lets
+// servers reach no others (servers.md): a new port is opened by one release and used by a later one.
+const (
+	VolumeReceivePort = 51900
+	ImageReceivePort  = 52000
+	TransferPorts     = 256
+)
 
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880

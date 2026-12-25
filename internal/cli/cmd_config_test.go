@@ -201,3 +201,44 @@ export default defineConfig({ project: "shop", services: [service("web", { sourc
 		}
 	}
 }
+
+// Arguments that run without a shell come back as the list they are, and a file that starts the service another
+// way takes them away.
+func TestConfigKeepsStartArgs(t *testing.T) {
+	const live = `{"source":{"type":"image","image":"traefik/whoami:v1.11.0"},"deploy":{"startArgs":["/whoami","--port","${{PORT}}","--name","it's $HOME"]}}`
+	saved := ""
+	installation(t, func(method, path string, body map[string]any) (int, string) {
+		switch {
+		case strings.HasSuffix(path, "/canvas"):
+			return http.StatusOK, `{"services":[{"service":{"id":"s1","name":"web"},"config":` + live + `}]}`
+		case strings.HasSuffix(path, "/tcp-proxies"):
+			return http.StatusOK, `[]`
+		case path == "/services/s1/config":
+			if method == http.MethodPut {
+				deploy, _ := json.Marshal(body["deploy"])
+				saved = string(deploy)
+			}
+			return http.StatusOK, live
+		}
+		return shop(method, path, body)
+	})
+	for _, name := range []string{"servera.json", "servera.ts"} {
+		file := filepath.Join(t.TempDir(), name)
+		if out, err := said(t, "config", "pull", "-f", file); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		text, _ := os.ReadFile(file)
+		if out, err := said(t, "config", "plan", "-f", file); err != nil || !strings.Contains(out, "No changes") || !strings.Contains(string(text), "startArgs") {
+			t.Errorf("%s does not say what runs: %v\n%s\n%s", name, err, out, text)
+		}
+	}
+	for deploy, want := range map[string]string{
+		`{"startCommand":"/whoami --port $PORT"}`: `{"startArgs":[],"startCommand":"/whoami --port $PORT"}`,
+		`{"startArgs":["/whoami"]}`:               `{"startArgs":["/whoami"]}`,
+	} {
+		out, err := said(t, "config", "apply", "-y", "--no-deploy", "-f", configFile(t, `{"project":"shop","services":{"web":{"config":{"deploy":`+deploy+`}}}}`))
+		if err != nil || saved != want {
+			t.Errorf("%s: %v, saved %s, not %s\n%s", deploy, err, saved, want, out)
+		}
+	}
+}

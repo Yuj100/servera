@@ -707,7 +707,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 		return
 	}
 	token := hex.EncodeToString(randomBytes(24))
-	listen := fmt.Sprintf("10.127.0.%d:%d", *target.MeshIndex, 51900+int(randomBytes(1)[0]))
+	listen := fmt.Sprintf("10.127.0.%d:%d", *target.MeshIndex, protocol.VolumeReceivePort+int(randomBytes(1)[0]))
 	recvDone := make(chan error, 1)
 	var recvRes protocol.VolumeTransferResult
 	cctx, cancel := context.WithTimeout(ctx, 6*time.Hour)

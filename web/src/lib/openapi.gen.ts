@@ -5903,6 +5903,7 @@ export interface components {
             settings?: string[];
             shmSizeMB?: number;
             slug: string;
+            startArgs?: string[];
             startCommand?: string;
             title?: string;
             user?: string;
@@ -6533,6 +6534,8 @@ export interface components {
             restartPolicy?: "always" | "on-failure" | "never" | "";
             scale?: components["schemas"]["ScaleConfig"];
             shmSizeMB?: number;
+            /** @description A program and its arguments, run without a shell. Used while startCommand is empty. ${{NAME}} in one is the service's own variable. Saving settings without it leaves it as it is; an empty list removes it. */
+            startArgs?: string[];
             startCommand?: string;
             user?: string;
             workingDir?: string;
@@ -8234,7 +8237,7 @@ export interface components {
             /** @description It can be hidden for 30 days (POST /needs/snooze). */
             snoozable: boolean;
             title: string;
-            /** @description The project, and the environment when the project has more than one. */
+            /** @description The project, and the environment when the project has more than one, or the extension that says it. */
             where?: string;
         };
         NeedAction: {
@@ -9991,7 +9994,7 @@ export interface components {
             by?: string;
             /** @description Its value in the running deployment; null when it was not set. */
             from: unknown;
-            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. */
+            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. deploy.startCommand stands for deploy.startArgs too: its value is a list where those run. */
             path: string;
             /** @description Its saved value; null when it is no longer set. */
             to: unknown;

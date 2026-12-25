@@ -292,6 +292,10 @@ const (
 
 type DeployConfig struct {
 	StartCommand string `json:"startCommand,omitempty"`
+	// StartArgs, instead of StartCommand, are a program and its arguments that run without a shell, as
+	// Docker runs a command written as a list: an image need not have one. A start command wins, so
+	// one that is typed later replaces them.
+	StartArgs []string `json:"startArgs,omitempty" description:"A program and its arguments, run without a shell. Used while startCommand is empty. ${{NAME}} in one is the service's own variable. Saving settings without it leaves it as it is; an empty list removes it."`
 	// User runs the container as this user instead of the image's own: name or UID, with an
 	// optional :group (ADR 0081).
 	User string `json:"user,omitempty"`
@@ -362,6 +366,15 @@ func (s ScaleConfig) Defaults() ScaleConfig {
 		s.TimeoutSeconds = 60
 	}
 	return s
+}
+
+// Args are the arguments a container starts with, without a shell; none when a start command or the
+// image's own runs.
+func (d DeployConfig) Args() []string {
+	if d.StartCommand != "" {
+		return nil
+	}
+	return d.StartArgs
 }
 
 // ChecksPages reports whether new versions are opened before they go live (ADR 0105): they are, unless
@@ -597,6 +610,9 @@ func (c ServiceConfig) Validate() error {
 	}
 	if c.Deploy.DrainSeconds < 0 || c.Deploy.DrainSeconds > 3600 {
 		errs = append(errs, errors.New("deploy.drainSeconds must be between 0 and 3600"))
+	}
+	if a := c.Deploy.StartArgs; len(a) > 0 && (a[0] == "" || strings.Contains(strings.Join(a, ""), "\x00")) {
+		errs = append(errs, errors.New("deploy.startArgs must begin with a program, and no argument can hold a NUL character"))
 	}
 	if u := c.Deploy.User; u != "" && !userRe.MatchString(u) {
 		errs = append(errs, fmt.Errorf("deploy.user %q is not a user name or UID, with an optional :group", u))

@@ -220,7 +220,8 @@ func (s *Server) extensionNeeds(ctx context.Context, sc *needScope, snap *needsS
 				n.Project = nil
 				return nil
 			}
-			row.ProjectID, row.Where = &p.ID, name+" · "+p.Name
+			// The project first, as everywhere: in it the clients leave that part out, and never whose words these are.
+			row.ProjectID, row.Where = &p.ID, p.Name+" · "+name
 		}
 		n.Project = nil
 		snap.rows = append(snap.rows, row)

@@ -1130,6 +1130,7 @@ func (sp ImportServicePlan) hidden() ImportServicePlan {
 	sp.Config.Source, sp.Config.Build = from.Source, from.Build
 	to := &sp.Config.Deploy
 	to.StartCommand, to.HealthcheckPath, to.User, to.WorkingDir = from.Deploy.StartCommand, from.Deploy.HealthcheckPath, from.Deploy.User, from.Deploy.WorkingDir
+	to.StartArgs = from.Deploy.StartArgs
 	sp.VolumeMount, sp.MoreVolumes = sp.shown.VolumeMount, sp.shown.MoreVolumes
 	return sp
 }

@@ -20419,6 +20419,12 @@
           "slug": {
             "type": "string"
           },
+          "startArgs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "startCommand": {
             "type": "string"
           },
@@ -22402,6 +22408,13 @@
             "maximum": 16384,
             "minimum": 0,
             "type": "integer"
+          },
+          "startArgs": {
+            "description": "A program and its arguments, run without a shell. Used while startCommand is empty. ${{NAME}} in one is the service's own variable. Saving settings without it leaves it as it is; an empty list removes it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "startCommand": {
             "type": "string"
@@ -28132,7 +28145,7 @@
             "type": "string"
           },
           "where": {
-            "description": "The project, and the environment when the project has more than one.",
+            "description": "The project, and the environment when the project has more than one, or the extension that says it.",
             "type": "string"
           }
         },
@@ -34050,7 +34063,7 @@
             "description": "Its value in the running deployment; null when it was not set."
           },
           "path": {
-            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path.",
+            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. deploy.startCommand stands for deploy.startArgs too: its value is a list where those run.",
             "type": "string"
           },
           "to": {

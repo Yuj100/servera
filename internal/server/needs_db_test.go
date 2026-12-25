@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -308,6 +309,59 @@ func TestNeedsComeAndGo(t *testing.T) {
 		c.mend()
 		if got := list(); len(got.Rows) != 0 {
 			t.Errorf("%s: still there after it was mended: %+v", c.name, got.Rows)
+		}
+	}
+}
+
+// A disk is said to fill up only when it still does, at the slower of the week's pace and the last day's.
+func TestDiskForecast(t *testing.T) {
+	f := newKeptFixture(t)
+	f.s.platform = newPlatformMonitor()
+	node := *f.deployment.NodeID
+	f.exec(t, `UPDATE nodes SET status='online'`)
+	for _, c := range []struct {
+		name  string
+		free  string // GB free, h hours ago
+		hours int    // measured for so long
+		want  string // the row, "" for none
+		fact  bool   // whether anything is said about disks
+	}{
+		{"fills at one pace", "20 + h * 5 / 24.0", 168, "The disk of test-node is full in about 4 days", true},
+		{"loses it at one moment of the day", "20 + 5 * div(h + 7, 24)", 168, "The disk of test-node is full in about 4 days", true},
+		{"filled fast, now slower", "20 + h * 2 / 24.0 + greatest(h - 48, 0) * 8 / 24.0", 168, "The disk of test-node is full in about 10 days", true},
+		{"filled for four days, then stopped", "20 + greatest(h - 72, 0) * 10 / 24.0", 168, "", true},
+		{"lost much at once in the middle of the week", "CASE WHEN h > 84 THEN 60 ELSE 20 END", 168, "", true},
+		{"filled for six days, then some was freed", "CASE WHEN h < 24 THEN 33 ELSE 18 + (h - 24) * 7 / 24.0 END", 168, "", true},
+		{"a server's first two days", "20 + h * 10 / 24.0", 48, "", false},
+	} {
+		f.exec(t, `DELETE FROM metric_samples`)
+		f.exec(t, `INSERT INTO metric_samples (ts, kind, target_id, disk_free, disk_total)
+			SELECT now() - make_interval(hours => h), 'node', $1, ((`+c.free+`) * 1000000000.0)::bigint, 200000000000 FROM generate_series(0, $2::int) h`, node, c.hours)
+		f.s.needs.disksAt = time.Time{}
+		if err := f.s.collectNeeds(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		snap := f.s.needs.latest()
+		viewer := needsViewer{user: f.owner.ID, admin: true, snoozed: map[string]bool{}}
+		id := "server-disk-soon:" + node.String()
+		find := func(l NeedsList) (title string) {
+			for _, r := range l.Rows {
+				if r.ID == id {
+					title = r.Title
+				}
+			}
+			return title
+		}
+		list := snap.listFor(viewer, time.Now())
+		if got := find(list); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		if got := slices.ContainsFunc(list.Facts, func(n NeedFact) bool { return n.ID == "disks" }); got != c.fact {
+			t.Errorf("%s: something said about disks: %v, want %v", c.name, got, c.fact)
+		}
+		viewer.snoozed[id] = true
+		if got := find(snap.listFor(viewer, time.Now())); got != "" {
+			t.Errorf("%s: put aside and still there: %q", c.name, got)
 		}
 	}
 }

@@ -1,12 +1,34 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Group } from '@/components/Pane'
+import { settingLabel } from '@/lib/changes'
+import { startText, typedStart } from '@/lib/startCommand'
 import { checkAbsolute, checkUser } from './checks'
 import { isSet, type SettingPath } from './config'
-import { Advanced, NumberRow, SwitchRow, TextRow } from './fields'
+import { Advanced, FieldRow, NumberRow, SwitchRow, TextRow } from './fields'
 import { HealthCheckRow } from './HealthCheck'
 import { RestartRows } from './Restart'
 import { ScheduleRow } from './Schedule'
-import { useSettings } from './useSettings'
+import { notDeployed, useSave, useSettings, useWaiting } from './useSettings'
+
+/** What it starts with. Arguments (ADR 0132) are shown as a shell would be given them, and an edited line is a start command. */
+function StartRow() {
+  const { config, deployed } = useSettings()
+  const save = useSave()
+  const waiting = useWaiting(['deploy.startCommand', 'deploy.startArgs'])
+  return (
+    <FieldRow
+      id="deploy.startCommand"
+      title={settingLabel('deploy.startCommand')}
+      hint={config.deploy.startArgs?.length ? 'Runs as it is, with no shell around it. Once you change it, the image’s own /bin/sh runs it.' : undefined}
+      waiting={waiting && notDeployed(deployed && startText(deployed.deploy))}
+      value={startText(config.deploy)}
+      onSave={(text) => save.mutateAsync((c) => ({ ...c, deploy: { ...c.deploy, ...typedStart(text, deployed?.deploy) } }))}
+      placeholder="Automatic"
+      mono
+      long
+    />
+  )
+}
 
 /** How a deployment starts, takes over from the one before it, and what happens when it stops. */
 export function Deploy() {
@@ -26,7 +48,7 @@ export function Deploy() {
     <Group>
       {scheduled && <ScheduleRow />}
       {rows([
-        { id: 'deploy.startCommand', works: own, row: <TextRow path="deploy.startCommand" placeholder="Automatic" mono long /> },
+        { id: 'deploy.startCommand', brings: ['deploy.startArgs'], works: own, row: <StartRow /> },
         { id: 'deploy.preDeployCommand', works: own, row: <TextRow path="deploy.preDeployCommand" hint="Runs once in the new version before it starts, for migrations." placeholder="None" mono long /> },
         { id: 'deploy.healthcheckPath', brings: ['deploy.healthcheckCommand'], works: !cron, row: <HealthCheckRow /> },
       ]).map((r) => (

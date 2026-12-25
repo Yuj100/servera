@@ -497,7 +497,7 @@ func TestExtensionNeeds(t *testing.T) {
 		t.Errorf("the phone got %+v", p)
 	}
 	rows := f.needs(t, true)
-	if len(rows) != 1 || rows[0].Where != "Errors · Shop" || rows[0].Title != "Checkout fails" || rows[0].Rank != needBroken || rows[0].Snoozable || rows[0].Action.Place != "extension" ||
+	if len(rows) != 1 || rows[0].Where != "Shop · Errors" || rows[0].Title != "Checkout fails" || rows[0].Rank != needBroken || rows[0].Snoozable || rows[0].Action.Place != "extension" ||
 		*rows[0].Action.ExtensionID != f.ext || !strings.HasSuffix(rows[0].Action.URL, "/settings/extensions/"+f.ext.String()+"/issue-7") {
 		t.Errorf("rows: %+v", rows)
 	}

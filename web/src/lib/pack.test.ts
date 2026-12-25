@@ -58,6 +58,15 @@ describe('the rules are the server’s', () => {
     const leaves = (path: string) => path.split('/').some((_, i, parts) => ignore.has(parts.slice(0, i + 1).join('/'), i + 1 < parts.length))
     expect(Object.fromEntries(Object.keys(paths).map((p) => [p, leaves(p)]))).toEqual(paths)
   })
+  // Git on a Mac and on Windows would never have shown these, so the person counts on them staying.
+  it('keeps back in either case and takes back only as written', () => {
+    const [mac, linux] = [new Ignore(true), new Ignore()]
+    for (const one of [mac, linux]) one.add('', '/Secrets.json\nPrivate/\n*.PEM\nDump-?.sql\nx[!a]\n*.md\n!README.md\n')
+    const all = ['secrets.json', 'Secrets.json', 'a/key.pem', 'dump-1.SQL', 'xA', 'readme.md', 'README.md', 'xa', 'a/secrets.json', 'my-secrets.json']
+    expect(all.filter((p) => mac.has(p, false))).toEqual(all.slice(0, 6))
+    expect(all.filter((p) => linux.has(p, false))).toEqual(['Secrets.json', 'xA', 'readme.md'])
+    expect([mac.has('web/private', true), mac.has('private', false)]).toEqual([true, false])
+  })
 })
 
 describe('pack', () => {

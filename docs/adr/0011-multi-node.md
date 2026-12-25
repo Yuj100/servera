@@ -43,7 +43,10 @@ and drop everything else arriving on `servera0`. A workload keeps its opening fo
 not only while its deployment is the live one: while it starts, and through the overlap after it is
 replaced, since every edge switches its routes at its own moment (amended 2026-12-16, issue #149). Container subnets are unreachable from any non-mesh,
 non-bridge interface. Environment traffic keeps its source address over the mesh (no masquerade) so
-these rules can see which environment it comes from.
+these rules can see which environment it comes from. On a server's own addresses the mesh reaches only the ports
+that Servera's servers use between each other (chain `SERVERA-MESH-IN`, first in `INPUT`): the voters, the home's
+door and receiver, and the copies of volumes and images. Until v0.1.0-rc.55 a server reached every port of the
+others, so whoever took over one was at the door of all, past their host firewalls (amended 2026-12-25, issue #253).
 
 **Service names across nodes.** Docker's DNS only knows local containers. For every service of an
 environment that runs on another node, the agent starts a tiny TCP proxy container (the agent binary in

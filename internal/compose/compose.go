@@ -89,12 +89,15 @@ type Service struct {
 	Command         []string `json:"command,omitempty"`
 	StartCommand    string   `json:"startCommand,omitempty"`
 	NeedsEntrypoint bool     `json:"-"`
-	HealthcheckPath string   `json:"healthcheckPath,omitempty"`
-	Replicas        int      `json:"replicas,omitempty"`
-	CPUs            float64  `json:"cpus,omitempty"`
-	MemoryMB        int      `json:"memoryMB,omitempty"`
-	Restart         string   `json:"restart,omitempty"`
-	DrainSeconds    int      `json:"drainSeconds,omitempty"`
+	// StartArgs are what StartCommand says, for a file that writes it as a list: they run without a shell.
+	StartArgs       []string `json:"startArgs,omitempty"`
+	listed          bool
+	HealthcheckPath string  `json:"healthcheckPath,omitempty"`
+	Replicas        int     `json:"replicas,omitempty"`
+	CPUs            float64 `json:"cpus,omitempty"`
+	MemoryMB        int     `json:"memoryMB,omitempty"`
+	Restart         string  `json:"restart,omitempty"`
+	DrainSeconds    int     `json:"drainSeconds,omitempty"`
 	// User, WorkingDir and ShmSizeMB are the file's user, working_dir and shm_size (ADR 0081).
 	User       string `json:"user,omitempty"`
 	WorkingDir string `json:"workingDir,omitempty"`
@@ -239,7 +242,7 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	sort.Slice(plan.Skipped, func(i, j int) bool { return plan.Skipped[i].Name < plan.Skipped[j].Name })
 
 	for _, name := range names {
-		plan.Services = append(plan.Services, planService(name, project.Services[name], left[name], opts))
+		plan.Services = append(plan.Services, planService(name, project.Services[name], left[name], src.lists[name], opts))
 	}
 	connect(plan, project)
 	renameHosts(plan)
@@ -285,6 +288,9 @@ func (p *Plan) replace(old, new string) {
 		}
 		for j := range sv.Entrypoint {
 			sv.Entrypoint[j] = r(sv.Entrypoint[j])
+		}
+		for j := range sv.StartArgs {
+			sv.StartArgs[j] = r(sv.StartArgs[j])
 		}
 		for j := range sv.Volumes {
 			sv.Volumes[j].Path, sv.Volumes[j].Source = r(sv.Volumes[j].Path), r(sv.Volumes[j].Source)
@@ -337,8 +343,8 @@ var nonHTTP = map[int]bool{21: true, 22: true, 25: true, 53: true, 110: true, 14
 	993: true, 1433: true, 1883: true, 3306: true, 4222: true, 5432: true, 5672: true, 6379: true, 8883: true,
 	9042: true, 11211: true, 25565: true, 27017: true}
 
-func planService(name string, s types.ServiceConfig, left []Note, opts Options) Service {
-	sv := Service{Name: name, Image: s.Image, Variables: map[string]string{}, Public: ""}
+func planService(name string, s types.ServiceConfig, left []Note, listed bool, opts Options) Service {
+	sv := Service{Name: name, Image: s.Image, listed: listed, Variables: map[string]string{}, Public: ""}
 	sv.Slug = name
 	if opts.Slug != nil {
 		sv.Slug = opts.Slug(name)
@@ -458,9 +464,12 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 		sv.ShmSizeMB = min(int((s.ShmSize+(1<<20)-1)>>20), 16384) // whole megabytes, rounded up
 	}
 	sv.Entrypoint, sv.Command = s.Entrypoint, s.Command
+	emptied := s.Entrypoint != nil && strings.Join(s.Entrypoint, "") == ""
 	switch {
-	case len(s.Entrypoint) > 0:
-		sv.StartCommand = "exec " + ShellJoin(append(append([]string{}, s.Entrypoint...), s.Command...))
+	case len(s.Entrypoint) > 0 && !emptied:
+		sv.Start(append(append([]string{}, s.Entrypoint...), s.Command...))
+	case len(s.Command) > 0 && emptied:
+		sv.Start(s.Command) // Docker runs it without the image's own entrypoint then
 	case len(s.Command) > 0:
 		sv.NeedsEntrypoint = true // the server reads the image's entrypoint and runs it with these
 	}
@@ -517,6 +526,10 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 		sv.Public = "" // a published database port is a convenience for a laptop; offered, not opened
 	}
 	if !sv.Managed {
+		if emptied && len(s.Command) == 0 {
+			// Docker runs the image's CMD alone then, which only the image knows.
+			note("an empty entrypoint", "without a command beside it, the image's own entrypoint still runs; write the command too, and it runs alone")
+		}
 		for _, p := range sv.Local {
 			note(LocalPort(p), "only its own server or private network reached it: it stays private, and a domain or a TCP proxy opens it")
 		}
@@ -642,6 +655,21 @@ func ShellJoin(args []string) string {
 		out[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 	}
 	return strings.Join(out, " ")
+}
+
+// ShellCommand is the start command that runs args in a shell, in its place.
+func ShellCommand(args []string) string { return "exec " + ShellJoin(args) }
+
+// Listed says whether the file writes what the service runs as a list, or not at all: no shell runs it then.
+func (sv Service) Listed() bool { return sv.listed }
+
+// Start sets what the service runs: args as they are when the file writes them as a list, and else in a
+// shell, as Servera has always run them.
+func (sv *Service) Start(args []string) {
+	sv.StartCommand, sv.StartArgs = ShellCommand(args), nil
+	if sv.listed {
+		sv.StartArgs = slices.Clone(args)
+	}
 }
 
 // ---- databases -------------------------------------------------------------------------------
@@ -783,7 +811,7 @@ func adaptToDatabases(plan *Plan) {
 			if pw := redisPassword(append(append([]string{}, db.Entrypoint...), db.Command...)); pw != "" {
 				db.Variables["REDIS_PASSWORD"] = pw
 			}
-			db.Entrypoint, db.Command, db.StartCommand, db.NeedsEntrypoint = nil, nil, "", false
+			db.Entrypoint, db.Command, db.StartCommand, db.StartArgs, db.NeedsEntrypoint = nil, nil, "", nil, false
 		} else if len(db.Command) > 0 || len(db.Entrypoint) > 0 {
 			settings, ok := postgresSettings(db.Database, db.Entrypoint, db.Command)
 			if ok {
@@ -792,7 +820,7 @@ func adaptToDatabases(plan *Plan) {
 				db.NotCarried = append(db.NotCarried, Note{What: "command: " + ShellJoin(append(append([]string{}, db.Entrypoint...), db.Command...)),
 					Why: "a managed database runs with Servera's own settings; set server options in its Settings afterwards"})
 			}
-			db.Entrypoint, db.Command, db.StartCommand, db.NeedsEntrypoint = nil, nil, "", false
+			db.Entrypoint, db.Command, db.StartCommand, db.StartArgs, db.NeedsEntrypoint = nil, nil, "", nil, false
 		}
 		for _, v := range db.Volumes {
 			if v.Bind {

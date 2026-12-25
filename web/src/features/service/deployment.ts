@@ -1,6 +1,7 @@
 import { brief, settingLabel, settingValue, unsetValue } from '@/lib/changes'
 import { capital, cores, dayTime, duration, listed, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
+import { startText } from '@/lib/startCommand'
 import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import type { CanvasService, Deployment, DeploymentLogLine, Environment, ServiceConfig } from '@/lib/types'
@@ -221,6 +222,7 @@ const rules: Rule[] = [
   [/^pre-deploy command [\s\S]*exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i, () => ({ title: 'This image has no shell, so it cannot run a pre-deploy command', fix: PREPARE })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? PREPARE })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
+  [/^the start command uses /, ({ input }) => ({ title: 'The start command cannot run', detail: sentence(input), fix: VARIABLES })],
   [/^the (?:request|header \S+) /, ({ input }) => ({ title: 'The request cannot be sent', detail: sentence(input), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
@@ -274,7 +276,7 @@ export function problemOf(d: Deployment): Problem | null {
 function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   if (p.fix === COMMAND) {
     if (config.source.type === 'code') return { ...p, fix: { label: 'Edit Code', tab: 'code' } }
-    if (config.deploy.startCommand) return { ...p, fix: START }
+    if (startText(config.deploy)) return { ...p, fix: START }
     return config.source.type === 'image' ? { ...p, detail: 'Nothing in this image keeps running.' } : p
   }
   // Its image is Servera's own: there is none to change.
@@ -499,7 +501,7 @@ function named({ source, build, deploy, networking }: ServiceConfig): Record<str
     'build.buildCommand': build.buildCommand,
     'build.buildServer': build.buildServer ? 'On' : '',
     'deploy.preDeployCommand': deploy.preDeployCommand,
-    'deploy.startCommand': deploy.startCommand,
+    'deploy.startCommand': startText(deploy),
     'networking.port': networking.port,
     'deploy.healthcheckPath': deploy.healthcheckPath,
     'deploy.healthcheckCommand': deploy.healthcheckCommand,

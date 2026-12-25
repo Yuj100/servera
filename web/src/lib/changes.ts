@@ -1,5 +1,6 @@
 import type { Lang } from './syntax'
 import { megabytes } from './format'
+import { written } from './startCommand'
 
 /**
  * Change sets in words (ADR 0056): a setting's path as the Settings tab names it, and its values as
@@ -168,7 +169,7 @@ function inWords(path: string, value: unknown): string | null {
   if (typeof value === 'boolean') return value ? 'on' : 'off'
   if (typeof value === 'number') return `${value}${units[path] ?? ''}`
   if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map(String).join(', ') || null
+  if (Array.isArray(value)) return (path === 'deploy.startCommand' ? written(value) : value.map(String).join(', ')) || null
   return JSON.stringify(value)
 }
 

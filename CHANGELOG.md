@@ -21,6 +21,59 @@ How to write an entry:
   go afterwards. You choose for which projects, how many at a time and how many an hour
   ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)).
 
+## v0.1.0-rc.56 (2026-12-25)
+
+### Added
+
+- **Neighbours, our third extension.** Nothing on a server can tell you that the server itself is down; another Servera
+  can. [Neighbours](https://github.com/servera-build/extension-neighbours) lets two of them watch each other, a friend's
+  and yours or two of your own. The other side is told when your server is gone, and you are when one of your public
+  addresses does not open from outside. No service of ours is in between. Install it on both sides from
+  *Settings → Extensions*.
+- **Arguments for an image without a shell:** `startArgs` in `servera.ts`, `servera.json` and the API is a program and
+  its arguments, which run as they are ([guide](docs/guides/config-as-code.md#a-command-without-a-shell)).
+  Thanks to @merttopuz.
+
+### Changed
+
+- **Your servers reach less of each other.** Over the private network a server opens to the others only the ports
+  that Servera uses between them. Every port was open before, also past the server's own firewall, so somebody who
+  broke into one server could try SSH and everything else on the others
+  ([guide](docs/guides/servers.md#services-on-different-servers)). Thanks to @omersrnone.
+
+### Fixed
+
+- **A Compose file's command on an image without a shell.** Written as a list (`command: ["--port", "8080"]`), it
+  runs as Docker runs it, without one, and so does the command of a `docker run` line that you paste. Before, such a
+  service never started. A start command that you type, or that a file writes as text, runs in a shell as before, and
+  so do the services you have ([guide](docs/guides/compose.md#what-becomes-what)). Thanks to @merttopuz.
+- **An empty `entrypoint` beside a `command` in a Compose file** (`entrypoint: []`) takes the image's own away, as in
+  Docker. Before, the `command` still ran through it. Without a `command`, the import now says that the image's own
+  still runs.
+- Deleting a project, an environment or a database with a lot of data works again from the iPhone and Mac
+  apps and behind a proxy such as Cloudflare. Its last backup took longer than they wait for an answer, and
+  the deletion ended there. It now goes on by itself.
+- On a phone, the "⋯" of an extension's page is beside its headline instead of alone below it.
+- Moving everything off a server never goes to another one than you chose, when that one goes offline while the
+  question is open.
+- **A disk that has stopped filling up is no longer said to be full in a few days.** The forecast waits for three
+  days of measurements, looks at whether the disk still filled over the last day, and counts the slower pace. You
+  can put it aside with **Not Now**; that a disk is almost full still shows
+  ([guide](docs/guides/needs.md#what-is-watched)). Thanks to @omersrnone.
+- **A `.gitignore` line counts in upper and in lower case on a Mac and on Windows,** as for Git there. Before, a
+  folder you dropped or sent with `servera up` could take `secrets.json` along where the line says `Secrets.json`,
+  although Git never showed you that file ([guide](docs/guides/drop-a-folder.md#what-stays-on-your-computer)).
+- **What an extension says is always told with its name.** In an open project, "Needs You" left the name of the
+  extension out, so its line looked like one of Servera's own. The short message at the end of a press names it too
+  when you have gone on to another page.
+- **Errors and Tripwire 0.1.1:** after a backup of Servera was put back, their pages show how it is now instead of how
+  it was then. The update is offered on their pages.
+
+### Upgrade notes
+
+- If you reach something of your own at a server's private address (`10.127.0.N`), such as SSH or a monitoring
+  agent, that stops with this version. Use the server's public or local address.
+
 ## v0.1.0-rc.55 (2026-12-25)
 
 ### Security

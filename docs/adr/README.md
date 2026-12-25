@@ -43,7 +43,7 @@ record supersedes an earlier one.
 | [0035](0035-volume-backups.md) | Backups of app volumes | Accepted |
 | [0036](0036-mysql-point-in-time-recovery.md) | Point-in-time recovery for MySQL and MariaDB | Accepted |
 | [0037](0037-tls-for-tcp-proxies.md) | TLS for databases reached through a TCP proxy | Accepted |
-| [0038](0038-docker-compose-import.md) | Importing a Docker Compose file | Accepted (amended by 0080, 0081) |
+| [0038](0038-docker-compose-import.md) | Importing a Docker Compose file | Accepted (amended by 0080, 0081, 0132) |
 | [0039](0039-removing-deleted-volumes.md) | Removing the data of deleted volumes | Accepted, in part superseded by 0100 |
 | [0040](0040-templates-as-compose-files.md) | Templates are Compose files | Accepted |
 | [0041](0041-pull-request-previews.md) | Pull request previews | Accepted |
@@ -136,6 +136,7 @@ record supersedes an earlier one.
 | [0129](0129-extensions.md) | Extensions: apps with few rights, and screens that Servera draws | Accepted |
 | [0130](0130-a-passkey-confirms-risky-steps.md) | A passkey confirms risky steps | Accepted |
 | [0131](0131-what-stays-the-same.md) | What stays the same from 1.0 on | Accepted |
+| [0132](0132-a-command-written-as-a-list.md) | A command written as a list runs without a shell | Accepted |
 | [0133](0133-extensions-add-build-servers.md) | An extension can add build servers | Proposed |
 
 ## Template

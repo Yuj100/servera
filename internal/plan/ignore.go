@@ -10,6 +10,11 @@ import (
 // last line that fits decides, "!" takes a path back, a pattern with a slash in it counts from its
 // own folder, and nothing inside an ignored folder can be taken back.
 type Ignore struct {
+	// AnyCase is for a computer whose git takes upper and lower case for the same, as on a Mac and on
+	// Windows: a line keeps a file back in either. The server tells them apart, so "!" takes back only
+	// what is written the same. It is set before Add.
+	AnyCase bool
+
 	rules   []ignoreRule
 	folders map[string]bool // what Leaves has said of the folders so far
 }
@@ -17,9 +22,11 @@ type Ignore struct {
 type ignoreRule struct {
 	base    string // the folder the file is in, "" for the root
 	re      *regexp.Regexp
-	end     string // instead of re, for "*.log": how the name ends
-	name    string // instead of re, for "dist" and "/dist": the name, or the path when it is anchored
+	loose   *regexp.Regexp // re in any case; both are asked, as "[!a]" fits "A" only where case counts
+	end     string         // instead of re, for "*.log": how the name ends
+	name    string         // instead of re, for "dist" and "/dist": the name, or the path when it is anchored
 	whole   bool
+	anyCase bool
 	back    bool // "!pattern"
 	dirOnly bool // "pattern/"
 }
@@ -35,6 +42,11 @@ func (ig *Ignore) Add(file, content string) {
 	for _, line := range strings.Split(strings.TrimPrefix(content, "\xef\xbb\xbf"), "\n") {
 		if r, ok := ignoreLine(strings.TrimSuffix(line, "\r")); ok {
 			r.base = base
+			if ig.AnyCase && !r.back {
+				if r.anyCase = true; r.re != nil {
+					r.loose = regexp.MustCompile("(?i)" + r.re.String())
+				}
+			}
 			ig.rules = append(ig.rules, r)
 		}
 	}
@@ -127,15 +139,17 @@ func ignoreLine(line string) (ignoreRule, bool) {
 }
 
 func (r *ignoreRule) fits(p string) bool {
+	same := func(a, b string) bool { return a == b || r.anyCase && strings.EqualFold(a, b) }
 	switch {
 	case r.re != nil:
-		return r.re.MatchString(p)
+		return r.re.MatchString(p) || r.loose != nil && r.loose.MatchString(p)
 	case r.name == "":
-		return strings.HasSuffix(p, r.end)
+		return len(p) >= len(r.end) && same(p[len(p)-len(r.end):], r.end)
 	case r.whole || len(p) <= len(r.name):
-		return p == r.name
+		return same(p, r.name)
 	}
-	return strings.HasSuffix(p, r.name) && p[len(p)-len(r.name)-1] == '/'
+	at := len(p) - len(r.name)
+	return p[at-1] == '/' && same(p[at:], r.name)
 }
 
 // Rules is how many there are.

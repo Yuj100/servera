@@ -5,6 +5,7 @@
 #   2. a client on node 2 reaches Postgres on node 1 by its private name (proxy over the mesh),
 #      and a new service's name resolves on both nodes from its creation, before anything runs
 #   3. a container of another project cannot reach that Postgres (isolation across nodes)
+#   3b. node 1 itself reaches no port of node 2 but Servera's own
 #   4. Postgres moves to node 2 with its volume; its data survives (checksummed transfer)
 #   5. draining node 2 moves its stateless services back to node 1
 set -euo pipefail
@@ -134,6 +135,20 @@ if dexec node2 exec "$ICT" sh -c "pg_isready -h $DBIP -p 5432 -t 5" >/dev/null 2
   fail "project isolation broken: intruder reached $DBIP:5432"
 fi
 ok "intruder on node 2 cannot reach Postgres ($DBIP) on node 1"
+
+step "3b. A server reaches only Servera's ports on another"
+I2=$(api GET /nodes | json "[n['meshIndex'] for n in d if n['name']=='node2'][0]")
+# Something of node 2's own that listens on every address, as SSH does, and on one of Servera's ports.
+for port in 2222 52000; do
+  dexec node2 run -d --rm --name "servera-test-listen-$port" --network host postgres:18-alpine nc -lk -p "$port" -e echo hello >/dev/null
+done
+sleep 1
+from1() { docker run --rm --network host postgres:18-alpine sh -c "nc -w 3 10.127.0.$I2 $1 </dev/null" 2>/dev/null || true; }
+OPEN=$(from1 52000); SHUT=$(from1 2222)
+dexec node2 rm -f servera-test-listen-2222 servera-test-listen-52000 >/dev/null
+[ "$OPEN" = hello ] || fail "node 1 does not reach a port that servers use between each other: '$OPEN'"
+[ -z "$SHUT" ] || fail "node 1 reaches a port of node 2 that is not Servera's: '$SHUT'"
+ok "node 1 reaches port 52000 of node 2, and not port 2222"
 
 step "Outbound internet from workloads on both nodes"
 grep -q . <<<"$(docker exec "$CT" wget -q -O - -T 10 https://github.com 2>/dev/null | head -c 100 || true)" \

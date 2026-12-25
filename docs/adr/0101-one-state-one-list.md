@@ -51,8 +51,8 @@ for when it is empty.
 - **No row without a button that can end it.**
 - Three ranks: `broken` (visitors or data are affected now), `waiting` (nothing is broken yet, but it
   will be, or something waits for a person) and `idea` (worth doing). Only the first two are counted.
-- `idea` rows, and the `waiting` rows about how the installation is kept, have **Not Now**: hidden for
-  30 days, for the person who pressed it.
+- `idea` rows, the `waiting` rows about how the installation is kept, and the forecast that a disk fills
+  up, have **Not Now**: hidden for 30 days, for the person who pressed it.
 - The list holds only what the person asking may see: a project's rows for its members, servers and
   settings for administrators.
 - **"All fine" is a claim, so it needs proof.** It is said only when nothing is broken or waiting *and*

@@ -118,7 +118,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 		return res, fmt.Errorf("the image was built on %s for %s processors, and %s's is %s", src.Name, nodeArch(src), dst.Name, nodeArch(dst))
 	}
 	token := hex.EncodeToString(randomBytes(24))
-	listen := fmt.Sprintf("10.127.0.%d:%d", *dst.MeshIndex, 52000+int(randomBytes(1)[0]))
+	listen := fmt.Sprintf("10.127.0.%d:%d", *dst.MeshIndex, protocol.ImageReceivePort+int(randomBytes(1)[0]))
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	recvDone := make(chan error, 1)
@@ -341,6 +341,9 @@ func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg mode
 		}
 		if extension && !d.srv.hub.hasFeature(id, protocol.FeatureExtensionName) {
 			continue // nor does the extensions' (ADR 0129)
+		}
+		if len(cfg.Deploy.Args()) > 0 && !d.srv.hub.hasFeature(id, protocol.FeatureStartArgs) {
+			continue // it would run them in a shell, which the image may not have (ADR 0132)
 		}
 		if node, ok := d.srv.copyableNode(ctx, id); ok && node.takesWork() {
 			candidates = append(candidates, id)

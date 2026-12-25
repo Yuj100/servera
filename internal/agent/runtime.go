@@ -523,9 +523,8 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 			"dev.servera.stop-timeout": strconv.Itoa(max(w.StopTimeout, 1)),
 		},
 	}
-	if len(w.Command) > 0 && w.Function == nil {
-		cfg.Entrypoint = []string{"/bin/sh", "-c"}
-		cfg.Cmd = []string{strings.Join(w.Command, " ")}
+	if w.Function == nil {
+		startWith(cfg, w.Command, w.Args)
 	}
 	cfg.User, cfg.WorkingDir = w.User, w.WorkingDir
 	if w.StopTimeout > 0 {
@@ -538,7 +537,7 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 			Type:   "json-file",
 			Config: map[string]string{"max-size": "20m", "max-file": "5"},
 		},
-		Init: boolPtr(!r.imageIsInit(ctx, image, w.Command)),
+		Init: boolPtr(!r.imageIsInit(ctx, image, w.Command, w.Args)),
 		// Hardening defaults: no new privileges, no raw sockets (packet spoofing and sniffing on
 		// the environment network), and a process limit so a fork bomb cannot exhaust the node.
 		SecurityOpt: []string{"no-new-privileges:true"},
@@ -722,10 +721,24 @@ func restartPolicy(policy string, maxRetries int) container.RestartPolicy {
 
 func boolPtr(b bool) *bool { return &b }
 
+// startWith sets what a container runs in place of the image's own: a start command in a shell, or
+// arguments as they are.
+func startWith(cfg *container.Config, command, args []string) {
+	switch {
+	case len(args) > 0:
+		cfg.Entrypoint, cfg.Cmd = args, []string{}
+	case len(command) > 0:
+		cfg.Entrypoint, cfg.Cmd = []string{"/bin/sh", "-c"}, []string{strings.Join(command, " ")}
+	}
+}
+
 // imageIsInit reports whether the image's own entrypoint is an init that must run as PID 1:
 // s6-overlay's /init (Paperless-ngx, the linuxserver.io images) refuses to start under Docker's
 // init. Every other workload gets Docker's init, which reaps zombies and forwards signals.
-func (r *Runtime) imageIsInit(ctx context.Context, image string, command []string) bool {
+func (r *Runtime) imageIsInit(ctx context.Context, image string, command, args []string) bool {
+	if len(args) > 0 {
+		return startsInit(nil, args[:1], args[1:])
+	}
 	if len(command) > 0 {
 		return false // the start command replaces the entrypoint
 	}

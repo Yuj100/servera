@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/words"
 )
@@ -57,8 +58,9 @@ func cronListCmd() *cobra.Command {
 						} `json:"request"`
 					} `json:"source"`
 					Deploy struct {
-						CronSchedule string `json:"cronSchedule"`
-						StartCommand string `json:"startCommand"`
+						CronSchedule string   `json:"cronSchedule"`
+						StartCommand string   `json:"startCommand"`
+						StartArgs    []string `json:"startArgs"`
 					} `json:"deploy"`
 				} `json:"config"`
 			} `json:"services"`
@@ -81,7 +83,7 @@ func cronListCmd() *cobra.Command {
 			if s.Deployment != nil {
 				st = s.Deployment.Status
 			}
-			does := s.Config.Deploy.StartCommand
+			does := firstNonEmpty(s.Config.Deploy.StartCommand, compose.ShellJoin(s.Config.Deploy.StartArgs))
 			if src := s.Config.Source; src.Type == model.SourceHTTP {
 				does = firstNonEmpty(src.Request.Method, "GET") + " " + openURL(src.Request.URL)
 			}

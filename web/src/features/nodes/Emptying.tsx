@@ -16,9 +16,10 @@ export function EmptyDialog({ node: n, servers, open, close }: { node: ClusterNo
   // The one Servera runs on first: it is the one that stays.
   const takers = servers.filter((s) => s.id !== n.id && takesWork(s)).sort((a, b) => Number(b.controlPlane) - Number(a.controlPlane))
   const [chosen, choose] = useState<string>()
-  const to = takers.find((s) => s.id === chosen) ?? takers[0]
+  // One that was chosen and went away is waited for: another never takes its place unasked.
+  const to = chosen ? takers.find((s) => s.id === chosen) : takers[0]
   const start = useMutation({
-    mutationFn: () => api.emptyNode(n.id, to.id),
+    mutationFn: () => api.emptyNode(n.id, to!.id),
     // The dialog shows a failure itself.
     meta: { silent: true },
     onSuccess: async () => {
@@ -32,16 +33,16 @@ export function EmptyDialog({ node: n, servers, open, close }: { node: ClusterNo
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title={takers.length === 1 ? `Move Everything to ${to.name}?` : `Move Everything From ${n.name}?`}
+      title={takers.length === 1 && to ? `Move Everything to ${to.name}?` : `Move Everything From ${n.name}?`}
       description="Services with data go one after the other, and each is away while its data is copied. Nothing new starts here."
       confirmLabel="Move"
       loading={start.isPending}
       onConfirm={() => to && start.mutate()}
     >
-      {takers.length > 1 && (
+      {(takers.length > 1 || (takers.length === 1 && !to)) && (
         <Choices label="Where to" className="grid gap-2">
           {takers.map((s) => (
-            <Choice key={s.id} on={s.id === to.id} onSelect={() => choose(s.id)} title={s.name} badge={publicAddress(s)} />
+            <Choice key={s.id} on={s.id === to?.id} onSelect={() => choose(s.id)} title={s.name} badge={publicAddress(s)} />
           ))}
         </Choices>
       )}

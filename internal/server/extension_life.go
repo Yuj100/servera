@@ -218,7 +218,7 @@ func extensionServiceVariables(f *extfile.File, values map[string]string) (set m
 // extensionService is the app of one version, with the image at its digest and without variables.
 func (s *Server) extensionService(project uuid.UUID, f *extfile.File, v extensionVersion) (NewService, error) {
 	cs := f.Service
-	cs.Image, cs.StartCommand, cs.Variables = v.Image, v.StartCommand, nil
+	cs.Image, cs.StartCommand, cs.StartArgs, cs.Variables = v.Image, v.StartCommand, v.StartArgs, nil
 	ns, err := s.composeService(project, cs)
 	ns.Slug, ns.Private = model.Slugify(v.Name), true // it has the address that was agreed to, and no other
 	if err != nil {
@@ -488,9 +488,9 @@ func (v extensionVersion) values() []any {
 }
 
 // versionOf is the version an extension runs. The command is the service's, where the file has one.
-func (e *extension) versionOf(command string) extensionVersion {
+func (e *extension) versionOf(command model.DeployConfig) extensionVersion {
 	return extensionVersion{Name: e.Name, About: e.About, Version: e.Version, Contract: e.Contract, Level: e.Level, Permissions: e.Permissions, Links: e.Links,
-		VariableNames: e.VariableNames, PublicPort: e.PublicPort, Source: e.Source, Reviewed: e.Reviewed, Compose: e.Compose, Image: e.Image, Consent: e.Consent, StartCommand: command}
+		VariableNames: e.VariableNames, PublicPort: e.PublicPort, Source: e.Source, Reviewed: e.Reviewed, Compose: e.Compose, Image: e.Image, Consent: e.Consent, StartCommand: startText(command), StartArgs: command.Args()}
 }
 
 func (s *Store) createExtension(ctx context.Context, v extensionVersion, project, env, service, by uuid.UUID) (id uuid.UUID, err error) {
@@ -922,7 +922,7 @@ func (s *Server) runVersion(r *http.Request, e *extension, f *extfile.File, v ex
 		var before *extensionVersion
 		filled := map[string]string{}
 		if keep {
-			now := e.versionOf(inst.Config.Deploy.StartCommand)
+			now := e.versionOf(inst.Config.Deploy)
 			before = &now
 			for _, st := range was.Settings {
 				if v, ok := have[st.Name]; ok && !slices.ContainsFunc(f.Settings, func(n extfile.Setting) bool { return n.Name == st.Name }) {

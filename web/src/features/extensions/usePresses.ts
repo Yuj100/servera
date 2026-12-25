@@ -71,7 +71,9 @@ export function usePresses({ id, name }: Pick<Extension, 'id' | 'name'>, page: s
 
       const stayed = there.current && here()
       if (end.is === 'done') {
-        if (end.say) toast(end.say)
+        // Elsewhere it says whose words these are.
+        if (end.say && stayed) toast(end.say)
+        else if (end.say) toast(name, { description: end.say })
         // Whoever has gone on is not taken away from where they are.
         if (end.open && stayed) void navigate(pageLink(id, end.open))
         return end

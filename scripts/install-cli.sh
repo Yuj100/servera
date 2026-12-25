@@ -8,7 +8,7 @@
 # SERVERA_CLI_DIR chooses where it goes (default: /usr/local/bin when writable, else ~/.local/bin).
 set -eu
 
-VERSION="__SERVERA_VERSION__" # filled in by the server; a placeholder means: the newest release
+VERSION="__SERVERA_VERSION__" # filled in by the server; a placeholder means: the newest final release
 URL="__SERVERA_URL__"
 REPO="servera-build/servera"
 
@@ -83,11 +83,19 @@ case "$arch" in
   *) fail "no build for $arch" ;;
 esac
 
-# A server built from a commit (not a release) installs the newest release, prereleases included.
+# A server built from a commit (not a release) installs the newest final release, and the newest
+# pre-release while there is no final one: what `servera upgrade` does. A fix of an older series may be
+# published last, so the highest version counts, not the first in the list.
+highest() { sort -t. -k1.2,1n -k2,2n -k3,3n -k4,4n | tail -n 1; }
 case "$VERSION" in
   v[0-9]*) ;;
   *)
-    VERSION=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=1" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
+    # One "tag prerelease" pair per line.
+    pairs=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" | tr ',' '\n' |
+      sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/T \1/p; s/.*"prerelease": *\([a-z]*\).*/P \1/p' |
+      awk '$1=="T"{t=$2} $1=="P"{if (t != "") print t, $2; t=""}')
+    VERSION=$(printf '%s\n' "$pairs" | awk '$2=="false"{print $1}' | highest)
+    [ -n "$VERSION" ] || VERSION=$(printf '%s\n' "$pairs" | awk '{print $1}' | highest)
     [ -n "$VERSION" ] || fail "could not find a release of $REPO"
     ;;
 esac

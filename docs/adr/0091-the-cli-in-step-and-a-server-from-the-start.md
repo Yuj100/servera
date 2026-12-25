@@ -36,13 +36,17 @@ service never deployed. The MCP server's instructions say to use it when the per
 
 - `servera version` prints the CLI's version and the signed-in installation's
   (`GET /system/version`), and says to upgrade when the CLI is older.
-- `servera upgrade` installs the CLI of the installation's version (the newest release when not
-  signed in, or `--version`): the release's archive for this system, checked against its
+- `servera upgrade` installs the CLI of the installation's version (the newest final release when
+  not signed in, or `--version`): the release's archive for this system, checked against its
   `checksums.txt`, written beside the running program and renamed over it (on Windows the old one is
   moved aside first). MCP clients are restarted afterwards to load it. It only ever goes up on its
   own: against an older installation it says so and changes nothing, since an older CLI may lack
   the upgrade command itself (rc.35 put rc.34 in its place before this rule); `--version` goes back
   when asked.
+- The newest release is chosen as the server chooses its own: the highest version among the last 30
+  releases, without pre-releases unless the CLI is one itself. A CLI built from a commit takes the
+  newest pre-release while there is no final release. `/cli/install.sh`, handed out by a server built
+  from a commit, follows the same rule.
 - Other commands print one line on stderr when the CLI is older, asking the installation at most
   once a day (cached next to the config); never for `servera mcp`, whose output is the protocol, nor
   when stderr is not a terminal, nor with `SERVERA_NO_UPDATE_NOTICE`.

@@ -8,3 +8,5 @@ plus one with a Dockerfile. Each answers `Hello from <language>` on `$PORT`.
 ```bash
 cd examples/go && servera up --new
 ```
+
+[`extension`](extension) is something else: a small [extension](../docs/guides/extensions.md#write-one) of Servera.

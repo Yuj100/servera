@@ -125,7 +125,7 @@ function AddressDialog({ open, onClose }: { open: boolean; onClose: () => void }
             <Input
               id="extension-address"
               value={address}
-              placeholder="https://github.com/someone/night-lamp"
+              placeholder="https://example.com/compose.yaml"
               inputMode="url"
               autoComplete="off"
               autoCapitalize="none"

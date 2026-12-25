@@ -2,6 +2,7 @@ package extfile
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -243,5 +244,27 @@ func TestOwnVariable(t *testing.T) {
 		if OwnVariable(name) == nil {
 			t.Errorf("%s was taken", name)
 		}
+	}
+}
+
+// The guide's example is what the guide says it is.
+func TestTheExample(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/extension/compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Parse(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Name != "Night Lamp" || len(f.Settings) != 1 || f.Settings[0].Label != "Name of the lamp" || f.Settings[0].Required || len(f.Notes) != 0 {
+		t.Errorf("%+v", f)
+	}
+	guide, err := os.ReadFile("../../docs/guides/extensions.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(guide), string(raw)) {
+		t.Error("docs/guides/extensions.md shows another file than examples/extension/compose.yaml")
 	}
 }

@@ -17,6 +17,12 @@ How to write an entry:
 
 ### Added
 
+- **Extensions, as a beta.** An extension is a small app that adds a page of its own to Servera and does only what you let it: see
+  your services, read their logs without the secrets, tell you in **Needs You**, or add variables of its own. *Settings → Extensions*
+  installs one from its address, and before that says what it may do, what it runs and whether we have read its code. An
+  update says what is different, and *Go Back* takes the version before ([guide](docs/guides/extensions.md)).
+- **Write an extension of your own,** in any language: a Compose file and a program that calls Servera
+  ([guide](docs/guides/extensions.md#write-one), [example](examples/extension)). What it can call may still change while this is a beta.
 - **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
   generated token from the first minute, and lets a browser in once you approve it
   ([guide](docs/guides/template-sign-in.md)).
@@ -42,6 +48,13 @@ How to write an entry:
   wakes all at once, so its database keeps 7 connections open instead of 17.
 - **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in
   without a provider. They are no longer an administrator then, and activating them again does not make them one.
+
+### Fixed
+
+- **A volume that moves to another server keeps its folder's owner,** and so do its backups. An app that does not run as root
+  could change its files after a move, or after a backup was restored into a new volume, but make no new one (`Permission denied`).
+  A volume that was moved before stays as it is, also after a deploy: [one command](docs/guides/volumes.md#permission-denied-after-a-move)
+  on its server mends it.
 
 ## v0.1.0-rc.53 (2026-12-24)
 

@@ -35,7 +35,8 @@ and Postgres, MySQL, MariaDB, Redis, MongoDB, buckets, functions and cron jobs.
 
 Every week a test [restores your database backups](docs/guides/backups.md#test-restores). A
 project [moves in from Railway](docs/guides/import-from-railway.md), with its databases. A real Mac app.
-[Drop a folder on it](docs/guides/drop-a-folder.md) and it deploys. No meter, no paid tier.
+[Drop a folder on it](docs/guides/drop-a-folder.md) and it deploys. An [extension](docs/guides/extensions.md), of
+yours or somebody else's, adds a page to Servera and does only what you let it: a beta. No meter, no paid tier.
 
 [Site](https://servera.build) · [Documentation](https://docs.servera.build) ·
 [AI agents](docs/guides/agents.md) · [Changelog](CHANGELOG.md) ·

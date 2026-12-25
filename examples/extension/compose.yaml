@@ -1,0 +1,15 @@
+x-servera:
+  name: Night Lamp
+  extension:
+    contract: 1
+    level: 1
+    version: 0.1.0
+    about: Shows which of your services are down, and says so.
+    permissions: [services, needs]
+    labels: { LAMP_NAME: Name of the lamp }
+
+services:
+  lamp:
+    image: ghcr.io/someone/night-lamp:0.1.0
+    environment:
+      LAMP_NAME: ${LAMP_NAME:-Night lamp}

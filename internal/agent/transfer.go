@@ -83,6 +83,7 @@ func receiveTar(br *bufio.Reader, dir string) (*transferResult, error) {
 		return nil, err
 	}
 	defer root.Close()
+	var own *tar.Header // the volume's own folder, which an older sender leaves out
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -93,6 +94,7 @@ func receiveTar(br *bufio.Reader, dir string) (*transferResult, error) {
 		}
 		name := filepath.Clean(hdr.Name)
 		if name == "." {
+			own = hdr
 			continue
 		}
 		mode := fs.FileMode(hdr.Mode).Perm()
@@ -151,6 +153,9 @@ func receiveTar(br *bufio.Reader, dir string) (*transferResult, error) {
 	if want != sum || wantN != n {
 		return nil, fmt.Errorf("checksum mismatch: sent %s (%d bytes), received %s (%d bytes)", want, wantN, sum, n)
 	}
+	if own != nil && own.Typeflag == tar.TypeDir {
+		applyMeta(dir, own) // last: writing into it changed its time
+	}
 	return &transferResult{Bytes: n, SHA256: sum}, nil
 }
 
@@ -206,10 +211,8 @@ func VolumeSendMain(ctx context.Context, to, token, dir string) error {
 		if err != nil {
 			return err
 		}
+		// The volume's own folder goes first: a program that is not root writes into it only as its owner.
 		rel, _ := filepath.Rel(dir, path)
-		if rel == "." {
-			return nil
-		}
 		info, err := d.Info()
 		if err != nil {
 			return err

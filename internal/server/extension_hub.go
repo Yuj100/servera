@@ -22,20 +22,27 @@ const (
 	extensionSilent = 2 * time.Minute  // without a sign of life it does not answer
 	heardEvery      = 15 * time.Second // how often its sign of life is written down
 
-	extensionCalls  = 300 // a minute
-	extensionWrites = 60  // of pages, a minute
+	extensionCalls   = 300 // a minute
+	extensionWrites  = 60  // of pages, a minute
+	extensionAtOnce  = 10  // calls, those that wait among them
+	extensionChanges = 20  // of the value of one variable, an hour
+
+	// What changes comes in bursts, such as the steps of a deployment: they are told as one.
+	extensionGathers = 300 * time.Millisecond
 )
 
 type extensionHub struct {
 	mu    sync.Mutex
 	lines map[uuid.UUID]*extensionLine
+	rests map[string]time.Time // by the hash of a token that called too often: refused until then without a look at the database
 }
 
 // extensionLine is one extension's: how far it has heard, what was pressed, and how much it asked.
 type extensionLine struct {
-	calls, writes *limiter
+	calls, writes, changes *limiter
 
 	mu      sync.Mutex
+	open    int               // calls that are not answered yet
 	epoch   string            // of this run of the control plane, so that a place of another is unknown
 	seq     uint64            // grows with every change
 	changed map[string]uint64 // topic → the seq of its last change; "" is what it only has to wake for
@@ -61,7 +68,7 @@ func (h *extensionHub) line(id uuid.UUID) *extensionLine {
 	defer h.mu.Unlock()
 	l := h.lines[id]
 	if l == nil {
-		l = &extensionLine{calls: newLimiter(extensionCalls, time.Minute), writes: newLimiter(extensionWrites, time.Minute),
+		l = &extensionLine{calls: newLimiter(extensionCalls, time.Minute), writes: newLimiter(extensionWrites, time.Minute), changes: newLimiter(extensionChanges, time.Hour),
 			epoch: strings.ReplaceAll(ids.New().String(), "-", ""), changed: map[string]uint64{}, wake: make(chan struct{}), inputs: map[uuid.UUID]map[string]any{}}
 		if h.lines == nil {
 			h.lines = map[uuid.UUID]*extensionLine{}
@@ -93,6 +100,45 @@ func (h *extensionHub) forget(id uuid.UUID) {
 	}
 }
 
+// rest notes that a token called too often, and resting how much longer it is refused.
+func (h *extensionHub) rest(hash []byte, d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rests == nil {
+		h.rests = map[string]time.Time{}
+	}
+	h.rests[string(hash)] = time.Now().Add(d)
+}
+
+func (h *extensionHub) resting(hash []byte) time.Duration {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	until, ok := h.rests[string(hash)]
+	left := time.Until(until)
+	if ok && left <= 0 {
+		delete(h.rests, string(hash))
+	}
+	return max(left, 0)
+}
+
+// enter lets a call in, unless too many are open: each may hold a goroutine and a connection to the
+// database, which are there for everybody.
+func (l *extensionLine) enter() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.open >= extensionAtOnce {
+		return false
+	}
+	l.open++
+	return true
+}
+
+func (l *extensionLine) leave() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.open--
+}
+
 func (l *extensionLine) wakeLocked() {
 	close(l.wake)
 	l.wake = make(chan struct{})
@@ -122,6 +168,21 @@ func (l *extensionLine) begin(tok extensionToken) *extensionTurn {
 	}
 	l.turn = &extensionTurn{}
 	return l.turn
+}
+
+// leader is the deployment an older one steps aside for, and deposed says that its token has ended.
+func (l *extensionLine) leader() extensionToken {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.lead
+}
+
+func (l *extensionLine) deposed(tok extensionToken) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.lead.ID == tok.ID {
+		l.lead, l.leadAt = extensionToken{}, time.Time{}
+	}
 }
 
 func (l *extensionLine) end(t *extensionTurn) {
@@ -252,7 +313,7 @@ var servicesChange = map[string]bool{"service": true, "deployment": true, "domai
 // extensionsFollow passes a change in a project on: to the extensions that see it, and to the pages of the
 // one whose own it is.
 func (s *Server) extensionsFollow(ctx context.Context, c liveChange) {
-	if c.Project == nil || !servicesChange[c.Kind] {
+	if c.Project == nil || !servicesChange[c.Kind] || c.Action == extensionVariablesChanged { // which no list of theirs shows
 		return
 	}
 	s.extensionsSeeing(ctx, *c.Project, topicServices)
@@ -266,6 +327,7 @@ func (s *Server) extensionsFollow(ctx context.Context, c liveChange) {
 	}
 	for _, id := range own {
 		s.publishExtension(id, "extension.state")
+		s.extensionWakes(id) // the deployment that waits may have ended, or the one it stepped aside for
 	}
 }
 

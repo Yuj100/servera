@@ -159,7 +159,9 @@ func (s *Server) failExtension(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrNotFound):
 		said = &extensionError{Status: http.StatusNotFound, Code: "not-found", Message: "There is no such thing"}
 	default:
-		s.log.Error("a call of an extension failed", "err", err)
+		if !errors.Is(err, context.Canceled) { // it hung up
+			s.log.Error("a call of an extension failed", "err", err)
+		}
 		said = &extensionError{Status: http.StatusInternalServerError, Code: "failed", Message: "Servera could not do this"}
 	}
 	writeJSON(w, said.Status, map[string]*extensionError{"error": said})
@@ -185,13 +187,27 @@ func (s *Server) extensionRouter(inside bool) chi.Router {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tooOften := func(left time.Duration) { s.tooMany(w, left, "At most %d calls a minute", extensionCalls) }
+			token, _ := isExtensionToken(r)
+			if left := s.extensions.resting(hashToken(token)); left > 0 {
+				tooOften(left)
+				return
+			}
 			e, t, err := s.authenticateExtension(r, inside)
 			if err != nil {
 				s.failExtension(w, err)
 				return
 			}
-			if l := s.extensions.line(e.ID); !l.calls.allow("") {
-				s.tooMany(w, l.calls.wait(""), "At most %d calls a minute", extensionCalls)
+			l := s.extensions.line(e.ID)
+			if !l.enter() {
+				s.tooMany(w, time.Second, "At most %d calls at a time", extensionAtOnce)
+				return
+			}
+			defer l.leave()
+			if !l.calls.allow("") {
+				left := l.calls.wait("")
+				s.extensions.rest(t.hash, left)
+				tooOften(left)
 				return
 			}
 			ctx := context.WithValue(withExtension(r.Context(), &e), extensionTokenKey{}, t)
@@ -253,7 +269,7 @@ func (s *Server) extensionSelf(w http.ResponseWriter, r *http.Request, e *extens
 	}
 	writeJSON(w, http.StatusOK, extensionSelfAnswer{Servera: s.cfg.Version, Contract: extensionContract, Level: extui.Level, Name: e.Name,
 		Permissions: e.Permissions, Projects: projects, PublicURL: s.extensionPublicURL(r.Context(), e),
-		Limits: map[string]int{"callsPerMinute": extensionCalls, "pageWritesPerMinute": extensionWrites, "pages": extensionPages,
+		Limits: map[string]int{"callsPerMinute": extensionCalls, "callsAtOnce": extensionAtOnce, "pageWritesPerMinute": extensionWrites, "pages": extensionPages,
 			"pageBytes": extui.MaxPage, "needs": extensionNeeds, "notificationsPerDay": extensionNotifies}})
 }
 
@@ -317,22 +333,29 @@ func (s *Server) extensionNext(w http.ResponseWriter, r *http.Request, e *extens
 		s.failExtension(w, err)
 		return
 	}
+	// Read to its end, or nobody notices when the caller hangs up, and what is pressed goes to a closed connection.
+	_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 64<<10))
 	wait := extensionWait
 	if in.Wait != nil {
-		wait = min(wait, time.Duration(max(0, *in.Wait))*time.Second)
+		wait = time.Duration(min(max(0, *in.Wait), int(extensionWait/time.Second))) * time.Second
 	}
 	ctx := r.Context()
 	tok := ctx.Value(extensionTokenKey{}).(extensionToken)
 	l := s.extensions.line(e.ID)
 	turn := l.begin(tok)
-	defer l.end(turn)
+	defer func() { l.end(turn) }()
 	if !turn.aside {
 		s.extensionHeard(ctx, e, l)
 	}
 	over := time.NewTimer(wait)
 	defer over.Stop()
-	after, late := in.After, false
+	after, late, gathered := in.After, false, false
 	for {
+		if turn.aside && !late && s.extensionLeadEnded(ctx, l, !e.Development) { // such as an update that failed
+			if turn = l.begin(tok); !turn.aside {
+				s.extensionHeard(ctx, e, l)
+			}
+		}
 		news := l.news(turn, after)
 		if news.ended || turn.aside && late {
 			writeJSON(w, http.StatusOK, extensionNextAnswer{Cursor: after, Changed: []string{}, Presses: []extensionPress{}})
@@ -358,6 +381,17 @@ func (s *Server) extensionNext(w http.ResponseWriter, r *http.Request, e *extens
 				s.failExtension(w, err)
 				return
 			}
+			if len(out.Changed) > 0 && len(out.Presses) == 0 && !late && !gathered && !news.unknown && !out.Leaving {
+				gathered = true
+				select {
+				case <-ctx.Done():
+					return
+				case <-over.C:
+					late = true
+				case <-time.After(extensionGathers):
+				}
+				continue
+			}
 			if late || news.unknown || len(out.Changed) > 0 || len(out.Presses) > 0 || out.Leaving && news.topics("") {
 				writeJSON(w, http.StatusOK, out)
 				return
@@ -372,6 +406,16 @@ func (s *Server) extensionNext(w http.ResponseWriter, r *http.Request, e *extens
 			late = true
 		}
 	}
+}
+
+// extensionLeadEnded says whether the deployment that an older one steps aside for is over.
+func (s *Server) extensionLeadEnded(ctx context.Context, l *extensionLine, inside bool) bool {
+	lead := l.leader()
+	if _, _, err := s.store.extensionByToken(ctx, lead.hash, inside); !errors.Is(err, ErrNotFound) {
+		return false
+	}
+	l.deposed(lead)
+	return true
 }
 
 // POST /left: it has cleaned up, and nothing of it is needed any more.

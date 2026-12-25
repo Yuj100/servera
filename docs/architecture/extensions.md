@@ -74,7 +74,7 @@ manifest, or one that no extension sets: `PORT`, `SERVERA_*`, `RAILWAY_*`, and t
 from, such as `NODE_OPTIONS`. A service gets a variable with its next deployment.
 
 **`/next`** answers at once when something waits, and otherwise after `wait` seconds, at most 50. An unknown `after`
-is answered with every topic it may hear. Topics are `services` (a service, its state or a deployment changed),
+is answered with every topic it may hear. What changes within a third of a second is told together. Topics are `services` (a service, its state or a deployment changed),
 `variables` and `settings` (its projects or permissions changed). A press is
 `{id, page, action, block, row, input:{…}, by:{id, name}, at}`, handed out once. `by.id` is made for this
 extension and means nothing elsewhere. With `leaving: true` it cleans up what it has elsewhere, takes its own
@@ -84,10 +84,11 @@ things back and calls `POST /left`; 409 `not-leaving` when nobody asked it to.
 one line of at most 160 letters, `open` is one of its pages. `pages` are stored together with the end, or nothing is.
 The end is taken once (409 `ended`), and also after the ten minutes in which it was expected.
 
-**Limits:** 60 writes of pages and 300 calls a minute, 100 pages, 3 `needs` at a time and 5 notifications a day.
-Past one: 429 with `Retry-After`. More than one `/next` at a time: the older one is answered at once with nothing.
-While two deployments run during an update, only the newer one is told anything: the call of the older one waits for
-its time and is answered with nothing.
+**Limits:** 60 writes of pages and 300 calls a minute, 10 calls at a time with those that wait, 100 pages, 3 `needs` at
+a time, 5 notifications a day, and 20 changes of the value of one variable an hour. Past one: 429 with `Retry-After`.
+More than one `/next` at a time: the older one is answered at once with nothing. While two deployments run during an
+update, only the newer one is told anything: the call of the older one waits for its time and is answered with
+nothing. When the newer one fails, the older one is told again, by the same call.
 
 ## What the dashboard and the apps call
 

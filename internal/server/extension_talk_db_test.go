@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -241,5 +246,155 @@ func TestExtensionNeedAgain(t *testing.T) {
 		if told != (i%2 == 0) {
 			t.Errorf("%d, %s: told %v", i, title, told)
 		}
+	}
+}
+
+// Calls that wait hold something each: only so many are let in, and one past the limit asks the database
+// for nothing.
+func TestExtensionCallsAtOnce(t *testing.T) {
+	f := newExtensionFixture(t)
+	l := f.s.extensions.line(f.id)
+	for range extensionAtOnce {
+		if !l.enter() {
+			t.Fatal("refused too early")
+		}
+	}
+	if a := f.ext(t, http.MethodGet, "/", ""); a.code != http.StatusTooManyRequests || a.question != "1" || !strings.Contains(a.body, "10 calls at a time") {
+		t.Errorf("one more: %d %s, again after %q", a.code, a.body, a.question)
+	}
+	l.leave()
+	if a := f.ext(t, http.MethodGet, "/", ""); a.code != http.StatusOK || l.open != extensionAtOnce-1 {
+		t.Errorf("after one ended: %d, %d open", a.code, l.open)
+	}
+
+	for l.calls.allow("") {
+	}
+	if a := f.ext(t, http.MethodGet, "/", ""); a.code != http.StatusTooManyRequests {
+		t.Fatalf("past the limit: %d", a.code)
+	}
+	before := f.store.db.Stat().AcquireCount()
+	a := f.ext(t, http.MethodGet, "/", "")
+	if n := f.store.db.Stat().AcquireCount() - before; a.code != http.StatusTooManyRequests || a.question == "" || n != 0 {
+		t.Errorf("again: %d after %d queries", a.code, n)
+	}
+}
+
+// Whoever hangs up is noticed, also when the body came in chunks: what is pressed then waits for the next call.
+func TestExtensionHangsUp(t *testing.T) {
+	f := newExtensionFixture(t)
+	srv := httptest.NewServer(f.mux)
+	defer srv.Close()
+	l := f.s.extensions.line(f.id)
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	body := fmt.Sprintf(`{"after":"c_%s_0"}`, l.epoch)
+	if _, err := fmt.Fprintf(conn, "POST /api/ext/v1/next HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n", f.token, len(body), body); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := io.WriteString(conn, "0\r\n\r\n"); err != nil { // the end of the body comes by itself
+		t.Fatal(err)
+	}
+	waits := func() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.turn != nil }
+	soon(t, "the call waits", waits)
+	_ = conn.Close()
+	soon(t, "the call ends with its connection", func() bool { return !waits() })
+}
+
+func TestExtensionWaitsNoLongerThanItMay(t *testing.T) {
+	f := newExtensionFixture(t)
+	l := f.s.extensions.line(f.id)
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	// More seconds than a duration can hold.
+	if a := serveExtension(ctx, f.mux, f.token, http.MethodPost, "/api/ext/v1/next", fmt.Sprintf(`{"after":"c_%s_0","wait":9223372036854775807}`, l.epoch)); a.body != "" {
+		t.Errorf("it did not wait: %s", a.body)
+	}
+}
+
+// An update that failed leaves the deployment before it running: that one is told again, and at once.
+func TestExtensionAfterAFailedUpdate(t *testing.T) {
+	f := newExtensionFixture(t)
+	f.exec(t, `UPDATE extensions SET project_id=$2 WHERE id=$1`, f.lodger, f.project.ID)
+	newer := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, Trigger: "manual", Config: f.deployment.Config}
+	if err := f.store.CreateDeployment(t.Context(), &newer); err != nil {
+		t.Fatal(err)
+	}
+	token, err := f.store.newExtensionToken(t.Context(), f.lodger, &newer.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func(token string, wait int) <-chan answer {
+		got, ctx := make(chan answer, 1), t.Context()
+		go func() {
+			got <- serveExtension(ctx, f.insider, token, http.MethodPost, "/v1/next", fmt.Sprintf(`{"after":"c_%s_0","wait":%d}`, f.s.extensions.line(f.lodger).epoch, wait))
+		}()
+		return got
+	}
+	if a := heardFrom(t, next(token, 0)); a.code != http.StatusOK {
+		t.Fatalf("the newer one: %d %s", a.code, a.body)
+	}
+	old := next(f.inside, 20)
+	time.Sleep(200 * time.Millisecond)
+	press := uuid.New()
+	f.s.extensions.line(f.lodger).press(press, nil)
+	select {
+	case a := <-old:
+		t.Fatalf("the older one was answered: %d %s", a.code, a.body)
+	case <-time.After(200 * time.Millisecond):
+	}
+	f.exec(t, `UPDATE deployments SET status='failed' WHERE id=$1`, newer.ID)
+	f.s.extensionsFollow(t.Context(), liveChange{Kind: "deployment", Project: &f.project.ID})
+	l := f.s.extensions.line(f.lodger)
+	soon(t, "the older one leads", func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.turn != nil && len(l.queue) == 0 || len(old) > 0
+	})
+}
+
+// What changes in one burst is told once, and the variables of extensions are news to none.
+func TestExtensionIsToldOnce(t *testing.T) {
+	f := newExtensionFixture(t)
+	here := f.next(t, "", 0).Cursor
+	got := f.waiting(t, here)
+	f.s.extensionsFollow(t.Context(), liveChange{Kind: "service", Action: extensionVariablesChanged, Project: &f.project.ID})
+	select {
+	case a := <-got:
+		t.Fatalf("told of a variable: %+v", a)
+	case <-time.After(2 * extensionGathers):
+	}
+	f.s.extensionChanged(t.Context(), f.id, topicServices)
+	time.Sleep(extensionGathers / 4)
+	f.s.extensionChanged(t.Context(), f.id, topicSettings)
+	if a := heardFrom(t, got); !slices.Equal(a.Changed, []string{topicServices, topicSettings}) {
+		t.Errorf("told of %v", a.Changed)
+	}
+}
+
+// Two programs that set the same variable in turn do not fill the activity log.
+func TestExtensionVariableTooOften(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	path := "/variables/" + f.service.ID.String() + "/" + f.env.ID.String() + "/SENTRY_DSN"
+	put := func(v string) *httptest.ResponseRecorder {
+		return f.as(t, f.ext, "PUT", path, map[string]string{"value": v}, nil)
+	}
+	for i := range extensionChanges {
+		if rec := put(fmt.Sprint(i)); rec.Code != 204 {
+			t.Fatalf("%d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	if rec := put(fmt.Sprint(extensionChanges - 1)); rec.Code != 204 {
+		t.Errorf("the value it has: %d", rec.Code)
+	}
+	if rec := put("another"); refusal(t, rec) != "429 limit" || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("once more: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.as(t, f.ext, "DELETE", path, nil, nil); rec.Code != 204 {
+		t.Errorf("taking it back: %d", rec.Code)
 	}
 }

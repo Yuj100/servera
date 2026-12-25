@@ -246,15 +246,23 @@ func (s *Server) putExtensionVariable(w http.ResponseWriter, r *http.Request, e 
 		return
 	}
 	given, _, _ := resolve(sv.ID, nil)
+	changes, place := s.extensions.line(e.ID).changes, sv.ID.String()+env.String()+key
 	changed, err := s.store.saveExtensionVariable(ctx, e.ID, sv, env, key, *in.Value, func(ours bool) error {
 		if _, has := given[key]; has && !ours {
 			return variableRefused{variableTaken, sv.Name + " has a variable " + key + " already"}
+		}
+		if !changes.allow(place) {
+			return errVariableTooOften
 		}
 		return nil
 	})
 	var no variableRefused
 	if errors.As(err, &no) {
 		refuse(no.code, no.why)
+		return
+	}
+	if errors.Is(err, errVariableTooOften) {
+		s.tooMany(w, changes.wait(place), "At most %d changes of a variable an hour", extensionChanges)
 		return
 	}
 	if err != nil {
@@ -348,8 +356,12 @@ func (s *Server) extensionVariableChanged(ctx context.Context, e *extension, sv 
 	defer cancel()
 	s.store.Audit(ctx, s.store.projectWorkspace(ctx, sv.ProjectID), nil, "system", "extension.variables", "service", &sv.ID,
 		map[string]any{"extension": e.Name, "environment": env, "key": key, "removed": removed})
-	s.publishChange(ctx, &sv.ProjectID, nil, "service", "extension.variables", &sv.ID)
+	s.publishChange(ctx, &sv.ProjectID, nil, "service", extensionVariablesChanged, &sv.ID)
 }
+
+const extensionVariablesChanged = "extension.variables"
+
+var errVariableTooOften = errors.New("the value of this variable changes too often")
 
 // extensionVariablesLive tells extensions that a deployment with their variables, or without one it had,
 // runs now.

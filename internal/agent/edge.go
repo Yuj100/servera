@@ -54,6 +54,9 @@ type Edge struct {
 	http        *http.Client
 	adminListen string
 	lastHash    string
+	// served and certs are what Apply loaded last.
+	served []protocol.Route
+	certs  []CertHost
 	// degraded says what the edge could not do with the last config it took (its image has no rate
 	// limit module): reported with every apply until the config changes.
 	degraded string
@@ -125,11 +128,37 @@ func (e *Edge) Apply(ctx context.Context, routes []protocol.Route, certs ...Cert
 			return err
 		}
 	}
-	e.lastHash, e.degraded = hash, degraded
+	e.lastHash, e.degraded, e.served, e.certs = hash, degraded, routes, certs
 	if degraded != "" {
 		return errors.New(degraded)
 	}
 	return nil
+}
+
+// Ahead loads the routes that a new container asks from its first moment on, those to single networks
+// (ADR 0129), beside what the edge serves now: the others wait until their containers run. A restarted agent
+// does not know what the edge serves, and leaves all of it to Apply.
+func (e *Edge) Ahead(ctx context.Context, routes []protocol.Route) error {
+	if e.lastHash == "" {
+		return nil
+	}
+	with, more := slices.Clone(e.served), false
+	for _, r := range routes {
+		if len(r.InsideOf) == 0 {
+			continue
+		}
+		i := slices.IndexFunc(with, func(s protocol.Route) bool { return s.Host == r.Host && len(s.InsideOf) > 0 })
+		switch {
+		case i < 0:
+			with, more = append(with, r), true
+		case slices.ContainsFunc(r.InsideOf, func(n string) bool { return !slices.Contains(with[i].InsideOf, n) }):
+			with[i], more = r, true
+		}
+	}
+	if !more {
+		return nil
+	}
+	return e.Apply(ctx, with, e.certs...)
 }
 
 // load replaces Caddy's whole configuration; Caddy keeps the old one if it refuses the new one.

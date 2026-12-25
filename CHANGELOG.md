@@ -22,25 +22,128 @@ How to write an entry:
   right before, and **Bring Them Back…** copies them into the live database. It works by itself where
   point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
   [Guide](docs/guides/lost-tables.md)
-- **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
-  SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
-  providers you choose. It asks for a generated password from the first minute.
+- **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
+  generated token from the first minute, and lets a browser in once you approve it
+  ([guide](docs/guides/template-sign-in.md)).
+- **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+- **A guide for a deploy that does not go live.** It goes from the sentence the failed deployment shows to
+  what mends it ([guide](docs/guides/troubleshooting.md)).
+- **Servera on a Windows PC:** a guide for WSL2, checked on Windows 11 Home. The PC becomes a whole Servera of its
+  own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
+- **More than one administrator:** *Settings → People → Administrators* lists who administers the installation,
+  and adds and removes administrators ([guide](docs/guides/workspaces.md#administrators)). Adding somebody takes
+  your password. One administrator who can sign in without an identity provider always remains. On the server,
+  `servera-server account make-admin <email>` does it for somebody with an account.
+- **A new alert: *Administrators changed*.** Channels and phones that are told of the servers are told when
+  somebody becomes an administrator, or is one no longer.
+
+### Changed
+
+- **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
+  wakes all at once, so its database keeps 7 connections open instead of 17.
+- **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in
+  without a provider. They are no longer an administrator then, and activating them again does not make them one.
 
 ### Fixed
 
-- An installation built from source that moved to a published version could make no new databases or
-  functions: it went on looking for their images on its own servers. They come from the registry now, the
-  edge too, and going back to the version before brings the old settings back.
-- When an update brings a new edge, its image is there before the old one stops. Up to now public requests
-  were refused for as long as it was fetched.
 - Restoring a MySQL or MariaDB database to a moment could fail with "file exists" when it began in the second in
   which the minute's copy of the binary log was made. The two wait for each other now.
 - A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
   point-in-time recovery stopped there. The file is copied again now.
 - Turning on point-in-time recovery for a MariaDB older than 10.6 kept it from starting, because it does not know
   one of the options. It gets one that every version knows.
+
+## v0.1.0-rc.53 (2026-12-24)
+
+### Security
+
+Update soon if you run previews of pull requests from forks, if people you do not fully trust are members
+of a project, or if people sign in through an identity provider. Reported by @omersrnone.
+Thank you!
+
+- **A preview of a fork's pull request builds the commit an admin approved.** Only an admin can change the
+  repository or the branch its services are built from ([guide](docs/guides/previews.md)).
+- **How long backups are kept has bounds.** *Keep for* is at most 3650 days, and what was saved before is
+  brought inside that. One service's setting does not affect the clean-up of others. The time limit of a
+  health check and the waiting times of a function have an upper bound too.
+- **A sign-in through an identity provider is bound to the dashboard's own address.** Over HTTPS the
+  browser takes the cookie for that, with OpenID, GitHub and SAML, only from the dashboard, as it does the
+  session's.
+
+### Added
+
+- **Switch from Dokploy with one command.** **Switch…** on the map of a project moved from Dokploy gives you one
+  command for its server. It stops the apps there and sends the databases and the files of the volumes here
+  over HTTPS; Servera then points the domains here, and **Move Back…** undoes it. If it fails, the apps start
+  again there as they were, by the command itself where Servera cannot reach Dokploy. A database that is too new
+  for the one here, or does not run there, is refused before anything stops. What you did not import is named, as
+  it goes on running there ([guide](docs/guides/import-from-dokploy.md#switch)).
+- **Buckets inside the private network.** `${{Uploads.PRIVATE_ENDPOINT}}` leads to a bucket from every service
+  of the installation without going over its public address, and stays the same when you change its domain.
+  `ENDPOINT` stays as it is, and presigned links still need it
+  ([guide](docs/guides/buckets.md#inside-the-private-network)).
+- **Open Notebook template.** A research notebook in the style of NotebookLM in one step, with its
+  SurrealDB: it summarizes your sources, chats with them and makes podcasts of them, on the model
+  providers you choose. It asks for a generated password from the first minute.
+
+### Changed
+
+- The switch from Dokploy brings the data itself, so copying it before is a choice now: **⋯ → Copy the Data
+  First…** on the map, to try the project here ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+
+### Fixed
+
+- **A schedule that never comes due no longer runs every minute.** A cron job or a backup with a schedule
+  that matches no date, such as `0 0 30 2 *` (30 February), ran every minute. It never runs now, so it
+  works as a way to switch a job off. Its runs show no next run, and its backups do not count as late.
+- A Redis that comes from a Compose file, Railway or Dokploy no longer gets an older version than it was:
+  `redis:8` and `redis:latest` became 8.2, which cannot read the data of 8.12. An image of a PostgreSQL
+  extension that does not name the server's version is no longer taken for that version of PostgreSQL.
+- A service whose data is moving to another server, or is still being restored, could be started without it
+  by a redeploy, a rollback, a deploy of one commit, `servera up`, a push or a new database password. All of
+  them wait for the data now, as Deploy did, and a move does not begin while a deployment is under way. A
+  push during a move is deployed after it.
+- A Postgres that was redeployed after an extension was added in its settings started without the library
+  that extension needs.
+- The CLI no longer writes `SERVERA_URL` and `SERVERA_TOKEN` into its config file: they count for one run, and
+  the sign-in that was saved stays. If you used them on a machine others can read, look into
+  `~/.config/servera/config.json` there and revoke a token you find.
+- `servera config apply` no longer stops halfway at a new database that lists its volume. A volume that cannot
+  be made is named before anything changes.
+- `servera config apply` deploys a changed image, repository, branch or build from its source. It started the
+  old image again, and the next plan showed nothing to do. The plan says how each service is deployed.
+- `servera config apply` no longer deploys a service again for an empty value in the file, such as
+  `"rootDir": ""`, that changes nothing. When the server refuses a deployment, it says why.
+- `servera config apply` makes a Redis where the file names one. It made a Valkey.
+- An installation built from source that moved to a published version could make no new databases or
+  functions: it went on looking for their images on its own servers. They come from the registry now, the
+  edge too, and going back to the version before brings the old settings back.
+- **GitHub's repositories show up on a new installation.** The first workspace was given no account, so a GitHub
+  that was connected showed no repository, and with one workspace nothing in Settings could change it. It uses
+  every account now, also on installations made without it. An account connected from another workspace is given
+  to that one.
+- Builds failed until somebody started `servera-buildkit` when Docker could not start it as the server came up,
+  which happens in the Ubuntu of WSL2. The next build starts it now.
+- When an update brings a new edge, its image is there before the old one stops. Up to now public requests
+  were refused for as long as it was fetched.
+- **The installer says at the start when port 8080 is taken.** A first server needs that port on the server
+  itself, and the installer found out only after it had installed Docker and downloaded Servera. It now stops
+  before it changes anything and names the program that has the port. In WSL2 on Windows, where a container
+  of Docker Desktop can have it, it says so.
 - **`servera.ts` works on Windows.** The command line refused every `servera.ts` there with "may import only
   local files", whatever the file imported ([guide](docs/guides/config-as-code.md)).
+
+Made with @omersrnone (the switch from Dokploy, buckets inside the private network, schedules, and most of
+the reports), @Yuj100 (port 8080, `servera.ts` on Windows, the builder in WSL2) and @merttopuz (Open Notebook).
+Thank you!
+
+### Upgrade notes
+
+- A project with databases or volumes that you moved from Dokploy with v0.1.0-rc.51 can neither copy its data
+  nor switch: import it again for that, or point its domains here yourself.
+- Once after the update, the edge joins the private network of each environment again: requests that are
+  under way at that moment can break.
+- `PRIVATE_ENDPOINT` works on a server once its agent runs this version too.
 
 ## v0.1.0-rc.52 (2026-12-24)
 

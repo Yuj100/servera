@@ -66,6 +66,7 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   return (
     <Group>
       <Row title="Workspace" value={<span className="block max-w-40 truncate sm:max-w-80">{workspace.name}</span>} onPress={manages ? () => setOpen('workspace') : undefined} menuLabel="More for the workspace" menu={more} />
+      {isAdmin && <Row title="Administrators" to={{ to: '/settings/$pane', params: { pane: 'administrators' } }} />}
       {isAdmin && <Row title="Sign-In" to={{ to: '/settings/$pane', params: { pane: 'sign-in' } }} />}
       {manages && <Row title="Activity Log" to={{ to: '/settings/$pane', params: { pane: 'activity' } }} />}
 

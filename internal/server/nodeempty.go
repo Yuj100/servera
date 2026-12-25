@@ -289,6 +289,7 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	waits, why := "", "" // the first that cannot move just now
 	for _, v := range todo {
 		if slices.ContainsFunc(e.Left, func(l EmptyingLeft) bool { return l.ServiceID == *v.ServiceID && l.EnvironmentID == v.EnvironmentID }) {
 			continue
@@ -299,7 +300,12 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 		}
 		_, running := s.store.ActiveDeployment(ctx, sv.ID, v.EnvironmentID)
 		dep, err := s.doMoveService(ctx, sv, v.EnvironmentID, to, e.By)
-		if err != nil {
+		if busy := (busyError{}); errors.As(err, &busy) {
+			if waits == "" {
+				waits, why = sv.Name, err.Error()
+			}
+			continue
+		} else if err != nil {
 			e.Left = append(e.Left, EmptyingLeft{ServiceID: sv.ID, EnvironmentID: v.EnvironmentID, Name: sv.Name, Why: err.Error()})
 			if err := keep(); err != nil {
 				return err
@@ -308,10 +314,18 @@ func (s *Server) tendEmptying(ctx context.Context) error {
 		}
 		if dep == nil { // nothing had to be copied
 			e.Moved++
+			e.Now, e.Detail = "", ""
 			return keep()
 		}
 		e.Current = &emptyingCurrent{ServiceID: sv.ID, EnvironmentID: v.EnvironmentID, Name: sv.Name, DeploymentID: dep.ID, Stopped: errors.Is(running, ErrNotFound)}
 		e.Now, e.Detail = sv.Name, dep.StatusDetail
+		return keep()
+	}
+	if waits != "" { // it is tried again at the next look
+		if e.Now == waits && e.Detail == why {
+			return nil
+		}
+		e.Now, e.Detail = waits, why
 		return keep()
 	}
 	e.end(emptyingDone)

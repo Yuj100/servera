@@ -455,11 +455,13 @@ services:
   b: {image: "redis/redis-stack-server:7.4.0-v1"}
   c: {image: "valkey/valkey:8"}
   d: {image: "redis"}
+  e: {image: "redis:8-alpine"}
+  f: {image: "redis:7"}
 `), nil, opts())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"a": "redis 8.12", "b": "redis 8.2", "c": "valkey 8", "d": "redis 8.2"} {
+	for name, want := range map[string]string{"a": "redis 8.12", "b": "redis 8.2", "c": "valkey 8", "d": "redis 8.12", "e": "redis 8.12", "f": "redis 8.2"} {
 		if s := service(t, p, name); s.Database+" "+s.Version != want {
 			t.Errorf("%s: %s %s, want %s", name, s.Database, s.Version, want)
 		}

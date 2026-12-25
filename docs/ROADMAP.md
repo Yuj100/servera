@@ -63,7 +63,6 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
   ([ADR 0072](adr/0072-internal-security-review.md))
-- ○ An external security review, and its findings fixed
 
 **Adoption**
 - ✅ One-command install, checked on Hetzner, DigitalOcean and Vultr
@@ -93,9 +92,16 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 - ✅ Contributors' pull requests reviewed and tested end to end ([CONTRIBUTING.md](../CONTRIBUTING.md))
 - ✅ Good first issues open for newcomers: twelve templates, and six guides (a Next.js, a Python and
   a Laravel deploy, moving from Heroku, off-site backup destinations, troubleshooting a deploy)
+- ○ Extensions, as a beta: apps that add to Servera through the API with only the permissions a person agreed
+  to ([#253](https://github.com/servera-build/servera/issues/253)); their API stays outside the promise below
+  until more than one extension has used it
 - ✅ GitHub Discussions for questions ([Discussions](https://github.com/servera-build/servera/discussions))
 - ✅ A regular release cadence: a release candidate every week until 1.0, then a minor release
   every month ([CONTRIBUTING.md](../CONTRIBUTING.md#releases))
+
+An external security review was on this list until 2026-12-25. People from outside have read the code and
+reported what they found, and those findings are fixed; a paid review stays welcome, and 1.0 does not wait for one.
+What it waits for instead: a week on one release candidate, with fixes only and no serious finding.
 
 From 1.0 on, the API (`/api/v1`), the CLI's commands and flags, `servera.ts` and the template format
 change only in ways that keep working, and anything to remove is deprecated for a release first.
@@ -118,7 +124,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
   with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved
   off the tunnel
-- ○ Your own computer as a server on Windows: the guide checked, then one click
+- ○ Your own computer as a server on Windows, in one click; ✅ by hand, with WSL2
+  ([guide](guides/your-own-computer.md#a-windows-pc-with-wsl2))
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),
@@ -126,6 +133,9 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
   ([guide](guides/databases.md#mongodb-versions))
 - ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
+- ○ After 1.0: a temporary link to show an app to somebody at once, without an account or a domain, through
+  Cloudflare's quick tunnels. It ends by itself and never takes the place of **Publish**: the address changes
+  each time, 200 requests at once, no server-sent events
 - ○ Certificates shared between servers; network and DNS logs
 
 ---
@@ -135,20 +145,23 @@ Wanted, not held to 1.0, and in none of the milestones below:
 One App Store app for every installation ([ADR 0075](adr/0075-iphone-app-and-push-relay.md)),
 in `servera-build/ios`.
 
+- 🚧 Android phones and tablets, in [servera-build/android](https://github.com/servera-build/android)
+- ○ Windows, in [servera-build/windows](https://github.com/servera-build/windows): the guide for porting the Mac
+  app is there, the app is not begun
 - ✅ Pairing by QR code from the dashboard, device tokens listed and revoked with sessions
   ([guide](guides/phones.md))
 - ✅ Push relay ([servera-build/push](https://github.com/servera-build/push)): notifications sealed for the phone with HPKE, push grants
   per phone and installation, each phone choosing its events ([ADR 0077](adr/0077-phone-notifications.md));
   running at `relay.servera.build` (v0.1.0-rc.23, TestFlight build 8), a notification checked from an
   installation to a real iPhone through Apple
-- 🚧 First version: projects, services, deploys and their logs, metrics, databases, variables and
+- ✅ First version: projects, services, deploys and their logs, metrics, databases, variables and
   settings as the dashboard shows them, with Face ID before destructive actions, on iPhone, iPad and
-  iPhone Duo, in beta on TestFlight, with a status widget, a Live Activity for a deploy started on
+  iPhone Duo, with a status widget, a Live Activity for a deploy started on
   the phone, and approving a CLI sign-in
-- 🚧 App Store release: a demo inside the app for review (no installation needed), the
+- ✅ App Store release: a demo inside the app for review (no installation needed), the
   screenshots and header art, and the [privacy policy](https://servera.build/privacy) and
-  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 was
-  submitted for review on 2026-12-17, with a video of pairing, notifications and a Live Activity
+  [support page](https://servera.build/support) (`www/`, served by Servera); version 1.0 is
+  [on the App Store](https://apps.apple.com/app/id6848118140) since 2026-12-24
 - 🚧 The Mac app: the same app's macOS target (macOS 26+), signed with Developer ID and notarized,
   pairing from **Connect an App** by link; the dashboard's screens and visual language on native
   Mac structure (1.1, 2026-12-18), Mac shortcuts, live updates and updates through Sparkle, with
@@ -213,7 +226,8 @@ in `servera-build/ios`.
 - ✅ Workspaces: switch, create, rename, delete, move projects between them, and an installation
   administrator apart from workspace owners ([guide](guides/workspaces.md),
   [ADR 0042](adr/0042-workspaces.md)); ✅ members and invitations by link or email
-  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ○ more than one installation administrator
+  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ✅ more than one installation administrator
+  ([ADR 0128](adr/0128-administrators-of-the-installation.md))
 - Desired-state store and scheduler (which node runs what): node capacity, placement rules,
   draining a node, moving services and volumes between nodes; ✅ moving the control plane itself
   ([ADR 0115](adr/0115-moving-the-home.md))
@@ -330,7 +344,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
   switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
-- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ○ the switch
+- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ✅ the switch ([ADR 0125](adr/0125-switching-from-dokploy.md))
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.
 
@@ -436,5 +450,5 @@ replicas) or back within minutes (without), and Postgres with a replica fails ov
 - ✅ Guides for the major languages and frameworks, and the "move from Railway" guide; ✅ docs site ([docs.servera.build](https://docs.servera.build))
 - ✅ README for the public: what it is, screenshots, install, upgrade, links
 - ✅ Responsible disclosure process ([SECURITY.md](../SECURITY.md)); ✅ internal security review
-  ([ADR 0072](adr/0072-internal-security-review.md)); ○ external security review
+  ([ADR 0072](adr/0072-internal-security-review.md)); an external review is welcome at any time and not held to 1.0
 - 🚧 Launch: public preview with release candidates; the first final release follows M12

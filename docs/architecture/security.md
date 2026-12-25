@@ -42,7 +42,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   `Origin` header, the public ones too (signing in and out, setup, accepting an invitation), so
   another site cannot sign a visitor in to its own account. Over HTTPS the cookie is `__Host-servera_session` (Secure, host-only, `Path=/`),
   so apps on sibling subdomains of the dashboard (`*.example.com` next to `app.example.com`) cannot
-  set or overwrite it; `SameSite` alone does not separate them, as they count as the same site. Sessions expire after 30 idle days and at the latest 90 days after sign-in;
+  set or overwrite it; `SameSite` alone does not separate them, as they count as the same site. The
+  cookies that bind a sign-in through an identity provider and one with a passkey to the browser that
+  began it carry the prefix too. Sessions expire after 30 idle days and at the latest 90 days after sign-in;
   expired ones are deleted daily.
 - Sign-in is rate-limited per client address (taken from `X-Forwarded-For` only when the request
   comes from the edge proxy) and failed attempts per account, so guessing from many addresses is
@@ -153,7 +155,8 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
 - BuildKit runs privileged (rootful). Rootless BuildKit or per-build sandboxes are planned for
   installations shared by mutually untrusting teams.
 - Installation administration (nodes, backups, GitHub, sign-in, upgrades) belongs to the
-  installation's administrators (`users.admin`, [ADR 0042](../adr/0042-workspaces.md)),
+  installation's administrators (`users.admin`, [ADR 0042](../adr/0042-workspaces.md),
+  [ADR 0128](../adr/0128-administrators-of-the-installation.md)),
   not to workspace owners.
 - Servera is designed for one organization per installation. Workspaces separate projects and roles,
   not hostile tenants on shared nodes.

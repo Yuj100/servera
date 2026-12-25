@@ -174,8 +174,9 @@ authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
 - **Groups**: pushed groups feed the same mapping as sign-in groups, applied as soon as the provider
   sends a change. An account that was there before gets its workspaces once its owner has signed in
   through the provider, unless its address was proven already.
-- The provider reaches the accounts of its **Email domains** (all, when it names none), never an
-  installation administrator's active state: an administrator is disabled in Servera.
+- The provider reaches the accounts of its **Email domains** (all, when it names none). An installation
+  administrator it deactivates is one no longer, also once activated again. The last administrator who can
+  sign in with a password or a passkey is not deactivated: the provider gets an error for them.
 - **New SCIM Token…** replaces the token; **Turn Off SCIM…** stops it. Accounts stay as they are.
 
 ## Providers only

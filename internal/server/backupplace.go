@@ -166,7 +166,10 @@ func (s *Server) leftCopies(ctx context.Context, place string) ([]string, error)
 func (s *Server) pruneLeftCopies(ctx context.Context, target offsite.Target) {
 	place := target.Place()
 	left, err := s.leftCopies(ctx, place)
-	if err != nil || len(left) == 0 {
+	if err != nil {
+		s.log.Error("prune copies left elsewhere", "err", err)
+	}
+	if len(left) == 0 {
 		return
 	}
 	st, err := offsite.Open(ctx, target)

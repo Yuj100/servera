@@ -5,7 +5,7 @@
 #     --panel-domain servera.example.com --apps-domain apps.example.com
 #
 # What it does (idempotent: running it again upgrades in place and keeps your data):
-#   1. checks the OS, architecture, memory, disk and that ports 80/443 are free
+#   1. checks the OS, architecture, memory, disk and that ports 80, 443 and 8080 are free
 #   2. installs Docker Engine from Docker's official apt repository and configures it
 #      (log rotation, live-restore so containers survive Docker restarts, address pools)
 #   3. hardens the host: firewall (SSH, 80, 443), unattended security upgrades, SSH with keys
@@ -462,6 +462,29 @@ if [ "$UPGRADE" -eq 0 ] && [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
       die "port $port is already in use; Servera's edge proxy needs ports 80 and 443"
     fi
   done
+fi
+
+# The control plane is published at 127.0.0.1:8080 of a first server, however that is reached: also
+# with --private and --tunnel. A server that joins has no control plane.
+# One whose control plane never started has an .env already, and the port is still not its own.
+if [ -z "$JOIN_URL" ] && { [ "$UPGRADE" -eq 0 ] ||
+  [[ $(docker inspect -f '{{.State.StartedAt}}' servera-server 2>/dev/null || true) = 0001-* ]]; }; then
+  # Only a listener that takes 127.0.0.1 too is in the way: not one on another address of this server.
+  # ss names the interface a listener is bound to after a %, an IPv4 address on an IPv6 socket (as Java
+  # listens) as [::ffff:127.0.0.1], and one for all addresses of both kinds as *; [::] takes IPv6 only.
+  taken=$(ss -ltnpH "sport = :8080" | awk '{
+    addr = $4; sub(/:8080$/, "", addr); sub(/%.*$/, "", addr)
+    if (addr == "127.0.0.1" || addr == "0.0.0.0" || addr == "*" || addr == "[::ffff:127.0.0.1]") print
+  }')
+  if [ -n "$taken" ]; then
+    holder=$(sed -nE 's/.*users:\(\("([^"]+)",pid=([0-9]+).*/\1 (process \2)/p' <<<"$taken")
+    holder=${holder%%$'\n'*} hint=""
+    # The distributions of WSL2 share one network, and ss sees the processes of its own only.
+    if [ -z "$holder" ] && [[ $(uname -r) == *[Mm]icrosoft* ]]; then
+      hint=". In WSL2 that can be a container of Docker Desktop or a program in another distribution, as they share their ports with this one"
+    fi
+    die "port 8080 is already in use${holder:+ by $holder}; Servera needs it on this machine for itself (127.0.0.1:8080, not from the internet). Stop what uses it or give that another port, then run the installer again$hint"
+  fi
 fi
 
 PUBLIC_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)

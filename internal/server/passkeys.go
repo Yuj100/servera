@@ -177,12 +177,7 @@ func passkeyBrowser(r *http.Request) string {
 	return c.Value
 }
 
-func passkeyCookieName(r *http.Request) string {
-	if isHTTPS(r) {
-		return "__Host-" + passkeyCookie
-	}
-	return passkeyCookie
-}
+func passkeyCookieName(r *http.Request) string { return hostCookie(r, passkeyCookie) }
 
 // ---- store -------------------------------------------------------------------------------------------------
 

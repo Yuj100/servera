@@ -333,12 +333,6 @@ func (s *Server) Run(ctx context.Context) error {
 	s.recoverMomentRestores(ctx)
 	go s.deployer.run(ctx)
 	go s.runScheduler(ctx)
-	go s.runAutoDeploy(ctx)
-	go s.runGitHooks(ctx)
-	go s.runCIWaiter(ctx)
-	go s.runDomainChecks(ctx)
-	go s.runDomainMoves(ctx)
-	go s.runFreeName(ctx)
 	go s.runTunnel(ctx)
 	go s.runHomeAddress(ctx)
 	s.recoverMigrations(ctx)
@@ -360,26 +354,10 @@ func (s *Server) Run(ctx context.Context) error {
 	s.loadReleaseFeed(ctx)
 	go s.runUpdateChecks(ctx)
 	go s.followUpgradePlan(ctx)
-	go s.runImageChecks(ctx)
-	go s.runAutoImageUpdates(ctx)
-	go s.runAutoUpgrades(ctx)
 	go s.runStandbyWatch(ctx)
 	go s.runTakeovers(ctx)
-	go s.runMonitors(ctx)
-	go s.runMetricsSampler(ctx)
 	go s.runLogWriter(ctx)
-	go s.rereadLogLevels(ctx)
-	go s.runPlatformMonitor(ctx)
-	go s.runNeeds(ctx)
-	go s.runApprovals(ctx)
-	go s.runPhoneSweep(ctx)
-	go s.runLiveActivities(ctx)
 	go s.runRecovery(ctx)
-	go s.runImageGCLoop(ctx)
-	go s.runVolumeGCLoop(ctx)
-	go s.runPreviews(ctx)
-	go s.runPageSaver(ctx)
-	go s.runSleep(ctx)
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -387,11 +365,14 @@ func (s *Server) Run(ctx context.Context) error {
 			s.fillCommitAuthors(ctx)
 		}
 	}()
-	go s.runHomeWatch(ctx)
-	go s.runEmptying(ctx)
-	go s.runBucketJanitor(ctx)
-	go s.runBucketMirror(ctx)
 	go s.serveStorageGateway(ctx)
+	apart(ctx, loopsApart,
+		s.runAutoDeploy, s.runGitHooks, s.runCIWaiter, s.runDomainChecks, s.runDomainMoves, s.runFreeName,
+		s.runImageChecks, s.runAutoImageUpdates, s.runAutoUpgrades, s.runMonitors, s.runMetricsSampler,
+		s.rereadLogLevels, s.runPlatformMonitor, s.runNeeds, s.runApprovals, s.runPhoneSweep,
+		s.runLiveActivities, s.runImageGCLoop, s.runVolumeGCLoop, s.runPreviews, s.runPageSaver, s.runSleep,
+		s.runHomeWatch, s.runEmptying, s.runBucketJanitor, s.runBucketMirror,
+	)
 	if s.cfg.ControlPlaneDBContainer != "" {
 		go s.runControlPlaneBackups(ctx)
 	}

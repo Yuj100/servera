@@ -299,7 +299,7 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
-			return s.mayConfigure(r, sv, was, *cfg)
+			return s.mayConfigure(r, sv, env.ID, was, *cfg)
 		}); err != nil {
 			s.fail(w, err)
 			return
@@ -409,7 +409,7 @@ func (s *Server) putBackDeployment(r *http.Request, sv Service, old Deployment) 
 				whole = wholeSections
 			}
 			putBackSettings(cfg, old.Settings, whole)
-			return s.mayConfigure(r, sv, was, *cfg)
+			return s.mayConfigure(r, sv, old.EnvironmentID, was, *cfg)
 		}); err != nil || !kept || sv.Kind != "app" {
 			return err
 		}

@@ -221,6 +221,18 @@ main+footer{box-sizing:border-box;min-height:var(--foot);padding:22px 0 0}
 .facts p{max-width:43em;margin:0 auto}
 .facts p+p{margin-top:.9em;color:var(--fg)}
 
+/* the apps: a phone that stands in the lower edge of the scene */
+.apps{height:min(100svh - 56px,1180px)}
+.apps::before{-webkit-mask:linear-gradient(transparent 32%,#000 60%,transparent);mask:linear-gradient(transparent 32%,#000 60%,transparent)}
+.apps .voice p{height:auto;margin-bottom:min(3svh,30px)}
+.get{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.get .btn{height:44px;padding:0 22px;font-size:16px}
+.voice .get a{text-decoration:none}
+.voice .get .btn-primary{color:var(--on-accent)}
+.held{min-height:0;overflow:hidden;padding-top:min(5svh,56px);-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.held img{display:block;box-sizing:border-box;width:min(86vw,400px);height:auto;margin:0 auto;padding:9px;border-radius:62px;background:var(--surface-3);box-shadow:0 0 0 1px var(--border)}
+@media (max-width:600px){.apps{height:calc(130vw + 350px)}}
+
 /* the answers in words, for a page without the script */
 .words{width:min(100% - 40px,720px);margin:0 auto;padding:clamp(56px,10vh,120px) 0 0}
 .words h2{font-size:clamp(28px,3vw,40px);line-height:1.1;font-weight:600;letter-spacing:-.03em}

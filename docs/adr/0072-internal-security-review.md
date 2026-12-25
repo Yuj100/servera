@@ -5,13 +5,13 @@
 
 ## Context
 
-1.0 asks for a security review and its findings fixed. Before an outside firm looks at Servera, the
+1.0 asked for a security review and its findings fixed. Before an outside firm looks at Servera, the
 code was reviewed internally along four lines: authentication and authorization, the dashboard and
 the edge, the agent and its node protocol, and outbound requests and secrets. Each finding was
 checked against the code, and the real ones were reproduced in a test that fails without its fix.
 
-This record keeps what was decided, so later changes do not undo it. The external review stays
-open on the [roadmap](../ROADMAP.md).
+This record keeps what was decided, so later changes do not undo it. An external review stays
+welcome; since 2026-12-25 1.0 no longer waits for one ([roadmap](../ROADMAP.md)).
 
 ## Decisions
 

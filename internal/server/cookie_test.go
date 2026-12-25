@@ -3,8 +3,15 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+// hostOnly says whether browsers take a cookie as one of the host's own: the __Host- prefix is only honoured
+// with Secure, Path=/ and no Domain.
+func hostOnly(c *http.Cookie) bool {
+	return strings.HasPrefix(c.Name, "__Host-") && c.Secure && c.Path == "/" && c.Domain == "" && c.HttpOnly
+}
 
 func TestSessionCookieName(t *testing.T) {
 	s := &Server{}
@@ -15,8 +22,7 @@ func TestSessionCookieName(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.setSessionCookie(w, behindEdge, "tok")
 	c := w.Result().Cookies()[0]
-	// The __Host- prefix is only honoured by browsers with Secure, Path=/ and no Domain.
-	if c.Name != "__Host-servera_session" || !c.Secure || c.Path != "/" || c.Domain != "" || !c.HttpOnly {
+	if c.Name != "__Host-servera_session" || !hostOnly(c) {
 		t.Errorf("HTTPS session cookie: %+v", c)
 	}
 

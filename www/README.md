@@ -52,7 +52,7 @@ picture of its map with one plug out and is made by hand.
 
 ## The home page
 
-Three scenes, each one moved by the reader's hand and none by scrolling:
+Three scenes, each one moved by the reader's hand and none by scrolling, and the apps before the last:
 
 1. **Go ahead. Break it.** A map of a small company: a shop, its Postgres and a standby, on three
    servers that hang by their cables. Servera itself runs on helsinki, the one with the mark: without
@@ -61,7 +61,9 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
 2. **You forgot the WHERE. Go back one second.** The clock and the seconds of that shop's database,
    around the one that emptied its orders. The strip is dragged, thrown, tapped or moved with the
    arrow keys, and the button in the headline goes back a second at a time.
-3. **Now plug in yours.** The same parts and a server that is not plugged in yet: copying the
+3. **Leave your desk.** The apps for iPhone, iPad and Mac: the App Store, the newest disk image, and the
+   first screen of a project. "Apps" in the menu of every page leads here (`/#apps`).
+4. **Now plug in yours.** The same parts and a server that is not plugged in yet: copying the
    line that installs Servera plugs it in.
 
 - **Every answer is true.** What the headline and the cards say comes from the guides:
@@ -93,6 +95,11 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
 - **The dashboard is shown once,** by the Backups page of a sample project: `public/product-*.webp`, for a
   wide window (1120 × 752) and a phone (390 × 640), light and dark, at twice that size. They are made by hand;
   take them again when that page changes, and say in `build.py` what they show.
+- **The phone is a real screen** of the app's demo: `public/app-dark.webp` and `app-light.webp`, 800 × 1740, from an
+  iPhone simulator with its clock at 9:41 (`xcrun simctl launch booted build.servera.app -demo YES -look dark
+  -at /projects/storefront`). Take them again when the app's map changes.
+- **Safari on an iPhone shows Apple's own banner** for the app on every page: the `apple-itunes-app` line in
+  `build.py`, with the same `STORE_ID` as the links.
 - With reduced motion nothing flies or swings, there are no visitors, and the words still change.
   Everything works by keyboard, and what happens is told to a screen reader in one sentence.
 

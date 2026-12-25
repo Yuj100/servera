@@ -17,7 +17,7 @@ import { useDialog } from '@/lib/dialog'
 import { useGitHubReturn } from '@/lib/githubReturn'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
-import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
+import { mayUse, registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useWorkspace } from '@/lib/workspace'
@@ -80,7 +80,7 @@ export function SourcesSection() {
   }, [])
 
   const install = useMutation({
-    mutationFn: api.githubInstallLink,
+    mutationFn: () => api.githubInstallLink('settings', workspace?.id),
     onSuccess: (l) => {
       if (github.data) rememberAccounts(github.data)
       window.location.assign(l.url)
@@ -131,7 +131,7 @@ export function SourcesSection() {
               onInstall={() => install.mutate()}
               approving={approve.isPending && approve.variables === s.name}
               onApprove={(account) => approve.mutate(account)}
-              onWorkspaces={workspaces.length > 1 ? () => setSharing((x) => ({ open: true, source: s, n: (x?.n ?? 0) + 1 })) : undefined}
+              onWorkspaces={workspaces.length > 1 || workspaces.some((w) => s.account && !mayUse(w.accounts, s.account)) ? () => setSharing((x) => ({ open: true, source: s, n: (x?.n ?? 0) + 1 })) : undefined}
               onChange={(registry) => setChanging((x) => ({ open: true, registry, n: (x?.n ?? 0) + 1 }))}
               onReplaceToken={renewing.show}
               onRemove={setAsking}

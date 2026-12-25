@@ -34,8 +34,10 @@ server again, as before.
 `moving` is its own status, not `waiting` or `queued`: the CI waiter releases waiting deployments,
 the deployer claims queued ones, and both would take a move before its data arrived. It is "in use"
 (its server cannot be removed during it) and shown as deploying; the database's check constraint
-allows it (migration 00066). While a service moves, a new deployment of it is refused: it would
-start on the old server without its data.
+allows it (migration 00066). While a service moves, a new deployment of it is refused, whichever
+way it is asked for (a commit, a redeploy, a rollback, a push, an upload): it would start on the old
+server without its data. For the same reason a move is refused while a deployment is under way. A
+push is deployed once the move is done.
 
 ### 2. The copy reports how far it got
 

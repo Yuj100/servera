@@ -11,6 +11,8 @@ Servera runs on one Ubuntu server to start with; more can be added later.
   more for chatty services. Builds keep a cache of up to 20 GB, less when the disk runs low
   ([build cache](builds.md#build-cache))
 - Ports 80 and 443 reachable from the internet, root access over SSH
+- Port 8080 free on the server itself: a first server uses it at `127.0.0.1`, and nothing has to reach
+  it from outside
 - A domain is optional: without one the installer gets [a free name](#no-domain-yet-a-free-name)
 
 ## Install
@@ -29,7 +31,7 @@ doing it. In a terminal it then shows one line per step; what the commands print
 
 To read the installer before it runs, download `install.sh` from a
 [release](https://github.com/servera-build/servera/releases), read it, then run it with the release
-to install: `sudo bash install.sh --version v0.1.0-rc.52`.
+to install: `sudo bash install.sh --version v0.1.0-rc.53`.
 
 ## What it changes on your server
 
@@ -97,7 +99,7 @@ Both can change later, from Settings → Domains ([Move to another domain](movin
 
 ## Other ways to install
 
-`SERVERA_VERSION=v0.1.0-rc.52` (in `sudo SERVERA_VERSION=v0.1.0-rc.52 bash`) installs that release
+`SERVERA_VERSION=v0.1.0-rc.53` (in `sudo SERVERA_VERSION=v0.1.0-rc.53 bash`) installs that release
 instead of the newest.
 
 The images are public on `ghcr.io`; `--registry-user` and `--registry-token` are only for a private
@@ -127,17 +129,17 @@ The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.en
 ### Servers without internet access or a public address
 
 - **Offline install:** on a machine with access, `docker save -o servera.tar
-  ghcr.io/servera-build/servera-server:v0.1.0-rc.52 ghcr.io/servera-build/servera-agent:v0.1.0-rc.52` plus the
+  ghcr.io/servera-build/servera-server:v0.1.0-rc.53 ghcr.io/servera-build/servera-agent:v0.1.0-rc.53` plus the
   edge image the release's `compose.yaml` names (`ghcr.io/servera-build/servera-edge:<edge version>`,
   [ADR 0063](../adr/0063-rate-limits-and-the-edge-image.md)), copy the file over, and run the installer
-  with `--version v0.1.0-rc.52 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
+  with `--version v0.1.0-rc.53 --images servera.tar`. Upgrades work the same way: `docker load -i …` then
   `upgrade.sh --version … --no-pull`.
 - **TLS:** `--tls acme` (default) gets Let's Encrypt certificates and needs the domains to point at
   the server from the internet. `--tls internal` issues certificates from Caddy's own CA, for a LAN or
   a lab where Let's Encrypt cannot reach the server (browsers ask to trust it once). `--tls none`
   serves plain HTTP, for setups where another proxy terminates TLS. `--email` is optional: Let's
   Encrypt no longer sends expiry warnings, and Servera renews certificates on its own.
-- **A Mac, a Windows PC or another Linux:** in an Ubuntu virtual machine
+- **A Mac, a Windows PC or another Linux:** in an Ubuntu virtual machine, on Windows with WSL2
   ([Servera on your own computer](your-own-computer.md)).
 - **A machine joining an installation from behind a router:** `--join … --no-public-address`
   ([Several servers](servers.md#a-machine-behind-a-router)).
@@ -223,6 +225,7 @@ virtual machine exactly as on a server: firewall, Docker, secrets, the stack wit
 then deploys an app and fetches it over HTTPS, runs the installer again, upgrades with `upgrade.sh`
 and reboots the machine to check that everything comes back on its own.
 `scripts/vm-private-install-test.sh` does the same for a private installation.
+`scripts/install-port-test.sh` (needs Docker) checks what the installer says about port 8080; CI runs it.
 
 ## Upgrading
 

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // The installation's two domains (ADR 0095): the dashboard's, and the one apps get their names
@@ -128,9 +129,13 @@ func (n domainNames) appBases() []string {
 	return out
 }
 
-// reserved says whether host is the storage gateway's name under an apps domain in play: no service
-// may hold it.
+// reserved says whether host is the storage gateway's name, under an apps domain in play or inside the
+// private networks (ADR 0127), or a wildcard over the latter: a service that held it would be sent the
+// requests of every app that uses a bucket.
 func (n domainNames) reserved(host string) bool {
+	if _, parent, _ := strings.Cut(protocol.StoragePrivateHost, "."); host == protocol.StoragePrivateHost || host == "*."+parent {
+		return true
+	}
 	for _, b := range n.appBases() {
 		if host == "s3."+b {
 			return true

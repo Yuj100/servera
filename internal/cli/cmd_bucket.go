@@ -23,6 +23,7 @@ type bucketInfo struct {
 	ServiceID       string `json:"serviceId"`
 	Bucket          string `json:"bucket"`
 	Endpoint        string `json:"endpoint"`
+	PrivateEndpoint string `json:"privateEndpoint,omitempty"`
 	Region          string `json:"region"`
 	URLStyle        string `json:"urlStyle"`
 	AccessKeyID     string `json:"accessKeyId,omitempty"`
@@ -176,7 +177,7 @@ func bucketCmd() *cobra.Command {
 				return printJSON(info)
 			}
 			fmt.Printf("%s %s at %s\n", green("✔ Created bucket"), bold(info.Bucket), info.Endpoint)
-			fmt.Println(dim("Use it from a service with ${{" + info.Service + ".BUCKET}}, ${{" + info.Service + ".ACCESS_KEY_ID}}, ${{" + info.Service + ".SECRET_ACCESS_KEY}}, ${{" + info.Service + ".ENDPOINT}} and ${{" + info.Service + ".REGION}}."))
+			fmt.Println(dim("Use it from a service with ${{" + info.Service + ".BUCKET}}, ${{" + info.Service + ".ACCESS_KEY_ID}}, ${{" + info.Service + ".SECRET_ACCESS_KEY}}, ${{" + info.Service + ".ENDPOINT}} and ${{" + info.Service + ".REGION}}. ${{" + info.Service + ".PRIVATE_ENDPOINT}} stays inside the private network: for a service that hands out no links signed with it."))
 			return nil
 		}}
 
@@ -279,7 +280,7 @@ func registerBucketTools(s *mcp.Server) {
 		projectIn
 		Name string `json:"name,omitempty" jsonschema:"Name of the bucket service on the canvas (default Bucket)"`
 	}
-	tool(s, "create-bucket", "Create an S3-compatible bucket. Each environment gets its own bucket and key; services reference them with ${{<name>.BUCKET}}, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT and REGION.", func(ctx context.Context, in createIn) (any, error) {
+	tool(s, "create-bucket", "Create an S3-compatible bucket. Each environment gets its own bucket and key; services reference them with ${{<name>.BUCKET}}, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT and REGION. PRIVATE_ENDPOINT is the endpoint inside the private network: for services that hand out no presigned links, which only open at ENDPOINT.", func(ctx context.Context, in createIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err

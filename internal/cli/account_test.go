@@ -6,6 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +51,76 @@ func TestStartLoginWithAnOlderServer(t *testing.T) {
 	}
 	if len(asked) != 2 || asked[1] != `{"client":"laptop"}` {
 		t.Fatalf("asked %q", asked)
+	}
+}
+
+// SERVERA_URL and SERVERA_TOKEN are for one run: what a command saves meanwhile leaves the saved sign-in
+// as it was, or the file without one.
+func TestTheEnvironmentsSignInIsNotSaved(t *testing.T) {
+	was := signIn{URL: "https://a.example", Token: "token-a"}
+	for name, saved := range map[string]signIn{"signed in elsewhere": was, "a CI runner": {}} {
+		t.Run(name, func(t *testing.T) {
+			installation(t, func(method, path string, body map[string]any) (int, string) {
+				if method == http.MethodPost && path == "/projects" {
+					return http.StatusCreated, `{"project":{"id":"p3","name":"new"},"environment":{"id":"e3","name":"production"}}`
+				}
+				return shop(method, path, body)
+			})
+			t.Chdir(t.TempDir())
+			if err := (&Config{saved: saved}).Save(); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range []struct {
+				args  string
+				links int
+			}{
+				{"link -p shop -e production", 1},
+				{"environment link production", 1},
+				{"service link api", 1},
+				{"unlink", 0},
+				{"init -n new", 1},
+			} {
+				if out, err := said(t, strings.Fields(c.args)...); err != nil {
+					t.Fatalf("%s: %v\n%s", c.args, err, out)
+				}
+				raw, err := os.ReadFile(configPath())
+				if err != nil {
+					t.Fatal(err)
+				}
+				var file struct {
+					URL, Token string
+					Links      map[string]Link
+				}
+				if err := json.Unmarshal(raw, &file); err != nil || file.URL != saved.URL || file.Token != saved.Token || len(file.Links) != c.links {
+					t.Errorf("%s: %v, the file holds %s", c.args, err, raw)
+				}
+			}
+		})
+	}
+}
+
+// Signing in saves what it signed in to, and signing out ends that, whatever the shell has.
+func TestSigningInAndOutIsSaved(t *testing.T) {
+	saved, asked := answering(t, map[string]string{"GET /me": `{"user":{"email":"a@example.com"}}`, "GET /tokens/current": `{"id":"7"}`, "DELETE /tokens/7": ""})
+	other, askedOther := answering(t, nil)
+	t.Setenv("SERVERA_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("SERVERA_URL", other.URL)
+	t.Setenv("SERVERA_TOKEN", "from-the-shell")
+	if _, err := said(t, "login", saved.URL, "--token", "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := LoadConfig(); err != nil || cfg.saved != (signIn{URL: saved.URL, Token: "mine"}) || cfg.Token != "from-the-shell" {
+		t.Errorf("signed in: %+v, %v", cfg, err)
+	}
+	*asked = nil
+	out, err := said(t, "logout")
+	if err != nil || !strings.Contains(out, "the token revoked") || !strings.Contains(out, "SERVERA_TOKEN is set in this shell") {
+		t.Errorf("logout: %v\n%s", err, out)
+	}
+	if got := strings.Join(*asked, ", "); got != "GET /tokens/current, DELETE /tokens/7" || len(*askedOther) != 0 {
+		t.Errorf("asked %s, and the other installation %q", got, *askedOther)
+	}
+	if cfg, err := LoadConfig(); err != nil || cfg.saved.Token != "" {
+		t.Errorf("signed out: %+v, %v", cfg, err)
 	}
 }

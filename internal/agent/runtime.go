@@ -392,7 +392,7 @@ func (r *Runtime) recreateNetwork(ctx context.Context, name, subnet string, cur 
 	}
 	var errs []error
 	for _, m := range members {
-		if err := r.connect(ctx, name, m.id, m.aliases); err != nil {
+		if err := r.connect(ctx, name, m.id, m.aliases, netip.Addr{}); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -426,13 +426,21 @@ func (r *Runtime) joinSystem(ctx context.Context, ds protocol.DesiredState, cont
 		for _, n := range ds.Networks {
 			// Docker keeps the names a container joined with, so the edge joins again when they are others:
 			// a private installation's buckets are at it, a published one's at Cloudflare (ADR 0113).
+			// It keeps its address there: an app may hold on to the one it looked up (nginx, the JVM, Bun).
+			var addr netip.Addr
 			if ep := joined[n.Name]; ep != nil && !sameNames(ep.Aliases, aliases) {
 				if _, err := r.docker.NetworkDisconnect(ctx, n.Name, client.NetworkDisconnectOptions{Container: sc}); err != nil {
 					errs = append(errs, fmt.Errorf("give %s its names in %s: %w", sc, n.Name, err))
 					continue
 				}
+				addr = ep.IPAddress
 			}
-			if err := r.connect(ctx, n.Name, sc, aliases); err != nil {
+			err := r.connect(ctx, n.Name, sc, aliases, addr)
+			if err != nil && addr.IsValid() {
+				r.log.Warn("could not keep an address; joining with a new one", "container", sc, "network", n.Name, "address", addr, "err", err)
+				err = r.connect(ctx, n.Name, sc, aliases, netip.Addr{})
+			}
+			if err != nil {
 				errs = append(errs, fmt.Errorf("connect %s to %s: %w", sc, n.Name, err))
 			}
 		}
@@ -450,8 +458,12 @@ func sameNames(have, want []string) bool {
 
 var shortID = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
-func (r *Runtime) connect(ctx context.Context, networkName, containerName string, aliases []string) error {
+// connect joins a container to a network, at addr when one is given.
+func (r *Runtime) connect(ctx context.Context, networkName, containerName string, aliases []string, addr netip.Addr) error {
 	ep := &network.EndpointSettings{Aliases: aliases}
+	if addr.IsValid() {
+		ep.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: addr}
+	}
 	for _, sc := range r.systemContainers {
 		if sc == containerName {
 			// System containers keep their default route on their own network; environment

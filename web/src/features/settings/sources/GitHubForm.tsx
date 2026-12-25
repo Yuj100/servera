@@ -7,6 +7,7 @@ import { Field, Input } from '@/components/ui/Input'
 import { PickList, Tick } from '@/components/ui/PickList'
 import { api, errorMessage } from '@/lib/api'
 import type { GitHubStatus } from '@/lib/types'
+import { useWorkspace } from '@/lib/workspace'
 import { isPrivate, postManifest, rememberAccounts } from './github'
 
 /**
@@ -14,10 +15,11 @@ import { isPrivate, postManifest, rememberAccounts } from './github'
  * from what this form says, and then asks which repositories it may read.
  */
 export function GitHubForm({ status, onBack }: { status: GitHubStatus; onBack: () => void }) {
+  const { current: workspace } = useWorkspace()
   const [org, setOrg] = useState('')
   const [shared, setShared] = useState(false)
   const create = useMutation({
-    mutationFn: () => api.githubManifest(org.trim() || undefined, 'settings', shared),
+    mutationFn: () => api.githubManifest(org.trim() || undefined, 'settings', shared, workspace?.id),
     meta: { silent: true }, // shown in the form
     onSuccess: (m) => {
       rememberAccounts(status)

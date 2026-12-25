@@ -1,0 +1,122 @@
+package cli
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// configured is an installation with these services on its canvas. As the real one, it makes a database
+// with its volume, and refuses a second volume.
+func configured(t *testing.T, services string, volumes map[string]string) *[]string {
+	t.Helper()
+	made := 0
+	return installation(t, func(method, path string, body map[string]any) (int, string) {
+		id, isVolume := strings.CutSuffix(strings.TrimPrefix(path, "/services/"), "/volumes")
+		switch {
+		case strings.HasSuffix(path, "/canvas"):
+			return http.StatusOK, `{"services":[` + services + `]}`
+		case path == "/templates":
+			return http.StatusOK, `[{"key":"postgres","mountPath":"/var/lib/postgresql"},{"key":"valkey","mountPath":"/data"},{"key":"redis","mountPath":"/data"}]`
+		case strings.HasSuffix(path, "/tcp-proxies") && method == http.MethodGet:
+			return http.StatusOK, `[]`
+		case method == http.MethodPost && path == "/projects/p1/services":
+			made++
+			id := fmt.Sprintf("new%d", made)
+			if body["template"] != nil {
+				volumes[id] = "the template's"
+			}
+			return http.StatusCreated, fmt.Sprintf(`{"id":%q,"name":%q}`, id, body["name"])
+		case method == http.MethodPost && isVolume:
+			if volumes[id] != "" {
+				return http.StatusConflict, `{"error":"the service already has a volume"}`
+			}
+			volumes[id] = fmt.Sprint(body["mountPath"])
+			return http.StatusCreated, `{}`
+		case method == http.MethodGet && strings.HasSuffix(path, "/deployments"):
+			if strings.HasPrefix(path, "/services/new") {
+				return http.StatusOK, `[]`
+			}
+			return http.StatusOK, `[{"id":"d1","status":"active"}]`
+		}
+		return shop(method, path, body)
+	})
+}
+
+func configFile(t *testing.T, text string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "servera.json")
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// The guide's own example makes everything in it, in an empty project and at the first attempt.
+func TestTheGuidesConfigApplies(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/guides/config-as-code.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, example, _ := strings.Cut(string(guide), "The file looks like this:\n\n```json\n")
+	example, _, _ = strings.Cut(example, "```")
+	volumes := map[string]string{}
+	sent := configured(t, "", volumes)
+	out, err := said(t, "config", "apply", "-y", "-f", configFile(t, example))
+	if err != nil || strings.Contains(out, "add-volume") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, id := range []string{"new1", "new2"} { // Postgres and api
+		if !strings.Contains(strings.Join(*sent, ", "), "POST /services/"+id+"/deployments") {
+			t.Errorf("%s was not deployed: %q", id, *sent)
+		}
+	}
+}
+
+// A pulled Redis names its template "redis", which add -d takes for Valkey.
+func TestConfigMakesTheDatabaseItNames(t *testing.T) {
+	for file, want := range map[string]string{"redis": "redis", "valkey": "valkey", "postgresql": "postgres"} {
+		if got := fileTemplate(file); got != want {
+			t.Errorf("template %q makes %q, not %q", file, got, want)
+		}
+	}
+}
+
+func TestConfigVolumes(t *testing.T) {
+	const web = `{"service":{"id":"s1","name":"web"},"config":{},"volumes":[%s]}`
+	at := func(paths ...string) string {
+		var vs []string
+		for _, p := range paths {
+			vs = append(vs, `{"mountPath":"`+p+`"}`)
+		}
+		return fmt.Sprintf(web, strings.Join(vs, ","))
+	}
+	for name, tc := range map[string]struct{ live, service, adds, refused string }{
+		"the first":               {at(), `"web": {"volumes": ["/data"]}`, "add-volume             /data", ""},
+		"the same twice":          {at(), `"web": {"volumes": ["/data", "/data"]}`, "add-volume             /data", ""},
+		"as it is":                {at("/data"), `"web": {"volumes": ["/data"]}`, "", ""},
+		"several, as they are":    {at("/data", "/files"), `"web": {"volumes": ["/files", "/data"]}`, "", ""},
+		"one with a new service":  {"", `"web": {"volumes": ["/data"]}`, "add-volume             /data", ""},
+		"a database's own":        {"", `"db": {"template": "postgresql", "volumes": ["/var/lib/postgresql"]}`, "", ""},
+		"a second":                {at("/data"), `"web": {"volumes": ["/data", "/files"]}`, "", "web: its volume is at /data, and apply neither moves it nor adds another: take /files out of its volumes"},
+		"another path":            {at("/data"), `"web": {"volumes": ["/files"]}`, "", "take /files out"},
+		"two at once":             {at(), `"web": {"volumes": ["/data", "/files"]}`, "", "web: apply gives a service one volume, and the file lists /data, /files: keep one of them"},
+		"a database's, elsewhere": {"", `"db": {"template": "redis", "volumes": ["/var/lib/redis"]}`, "", "db: its volume is at /data"},
+	} {
+		sent := configured(t, tc.live, map[string]string{})
+		// "a" comes first in the plan: it must not be made when what follows cannot be.
+		file := configFile(t, `{"project":"shop","services":{"a": {"variables": {"K": "v"}}, `+tc.service+`}}`)
+		out, err := said(t, "config", "plan", "-f", file)
+		if tc.refused == "" && (err != nil || !strings.Contains(out, tc.adds) || strings.Count(out, "add-volume") != strings.Count(tc.adds, "add-volume")) ||
+			tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)) {
+			t.Errorf("%s: plan: %v\n%s", name, err, out)
+		}
+		out, err = said(t, "config", "apply", "-y", "-f", file)
+		if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused) || len(*sent) != 0) {
+			t.Errorf("%s: apply: %v, sent %q\n%s", name, err, *sent, out)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 # 0073. Groups, SCIM and SAML
 
-- **Status:** Accepted
+- **Status:** Accepted; an administrator can be deactivated through SCIM since [0128](0128-administrators-of-the-installation.md)
 - **Date:** 2026-12-16
 
 ## Context
@@ -50,7 +50,8 @@ things before they put a team on Servera, and 1.0 asks for them:
    window and for Servera's audience; the person is the NameID, with the address from the e-mail
    attribute. Unsolicited (IdP-initiated) sign-ins are refused: they cannot be bound to a browser.
 10. The trip is bound to the browser as OpenID's is, with a state cookie; the identity provider
-   posts back from another site, so over HTTPS that cookie is `SameSite=None; Secure`.
+   posts back from another site, so over HTTPS that cookie is `SameSite=None; Secure`
+   (and `__Host-`, as every cookie that signs somebody in).
 
 Everything else follows ADR 0065 and ADR 0072: a provider session lasts a day, an account with
 two-step sign-in or an administrator's is connected only by its owner, and provider settings are

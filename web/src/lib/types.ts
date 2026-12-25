@@ -16,6 +16,7 @@ export type Role = Member['role']
 
 /** A member of a workspace (ADR 0043). */
 export type Member = Schemas['Member']
+export type InstallationPerson = Schemas['InstallationPerson']
 
 /** A pending invitation to a workspace. */
 export type Invite = Schemas['Invite']
@@ -286,6 +287,7 @@ export type Migration = Schemas['Migration']
 
 export type MigrationEnv = Schemas['MigrationEnv']
 
+export type MigrationCommand = Schemas['MigrationCommand']
 export type MigrationCopy = Schemas['MigrationCopy']
 
 export type Cutover = Schemas['Cutover']

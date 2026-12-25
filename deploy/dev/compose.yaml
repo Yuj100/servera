@@ -69,6 +69,18 @@ services:
     volumes:
       - servera-server-data:/var/lib/servera-server
 
+  # The home's door for the other servers (scripts/dev-node.sh), which reach the buckets through it (ADR 0127).
+  servera-home-door:
+    image: ${SERVERA_SERVER_IMAGE:-servera/server:dev}
+    container_name: servera-home-door
+    command: ["door"]
+    restart: unless-stopped
+    depends_on: [servera-server]
+    network_mode: host
+    healthcheck: { disable: true }
+    volumes:
+      - servera-server-data:/var/lib/servera-server
+
   servera-agent:
     build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: agent }
     image: ${SERVERA_AGENT_IMAGE:-servera/agent:dev}

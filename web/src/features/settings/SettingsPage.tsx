@@ -10,6 +10,7 @@ import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { useIsAdmin } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
 import { AccountSection } from './AccountSection'
+import { AdministratorsSection } from './AdministratorsSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
 import { DomainsSection } from './DomainsSection'
@@ -21,7 +22,7 @@ import { UpdatesSection } from './UpdatesSection'
 import { WorkspaceSection } from './WorkspaceSection'
 
 /** The panes that are pages of another; the others are in the side list. */
-const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', 'sign-in': 'people', activity: 'people' }
+const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', administrators: 'people', 'sign-in': 'people', activity: 'people' }
 
 /** The panes a person can use: the installation's are its administrator's (ADR 0042). */
 function useVisiblePanes(): SettingsPane[] {
@@ -37,6 +38,7 @@ function useVisiblePanes(): SettingsPane[] {
     domains: isAdmin,
     sources: isAdmin || deploys,
     people: !!current,
+    administrators: isAdmin,
     'sign-in': isAdmin,
     activity: manages,
     updates: isAdmin,
@@ -109,6 +111,8 @@ function PaneBody({ pane }: { pane: SettingsPane }) {
           </Groups>
         )
       )
+    case 'administrators':
+      return <AdministratorsSection />
     case 'sign-in':
       return <SignInSection />
     case 'activity':

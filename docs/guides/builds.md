@@ -98,6 +98,8 @@ cd /opt/servera && docker compose up -d servera-buildkit
 `docker exec servera-buildkit buildctl prune` empties it; the next build of every service is then a
 full one. That is the quickest way to make room when a deployment ends with "The server's disk is full".
 
+A build that finds the builder stopped starts it first, and its log says so.
+
 ## On a build server
 
 A build can need far more processor and memory than the app it makes. A build server takes that off the

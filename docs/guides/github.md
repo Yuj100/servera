@@ -27,9 +27,11 @@ with every account until you **Approve** it in Settings → Sources. Accounts ad
 app's own account and the accounts it was installed on before are approved. A workspace given an
 account by name may use it either way.
 
-With more than one workspace, **Workspaces…** in an account's ⋯ menu says which workspaces may use
-it: their members list, build and preview only those accounts' private repositories. The token in
-`SERVERA_GITHUB_TOKEN` is one more line of the list. See [Workspaces](workspaces.md#github).
+The first workspace uses every account, and an account you connect while you are in another
+workspace is given to that one. With more than one workspace, **Workspaces…** in an account's ⋯ menu
+says which workspaces may use it: their members list, build and preview only those accounts' private
+repositories. The token in `SERVERA_GITHUB_TOKEN` is one more line of the list. See
+[Workspaces](workspaces.md#github).
 
 ## What the app can do
 

@@ -374,31 +374,34 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 // scimSetActive turns an account on or off. Off ends its sessions; its tokens stop working with it
-// (ADR 0073). An administrator's account is left to Servera.
+// (ADR 0073). An administrator is one no longer once deactivated, and the last one who can sign in without a
+// provider stays (ADR 0128).
 func (s *Server) scimSetActive(ctx context.Context, p SignInProvider, uid uuid.UUID, active bool) error {
 	u, err := s.store.UserByID(ctx, uid)
 	if err != nil {
 		return err
 	}
-	if u.Admin && !active {
-		return errors.New("an administrator of the installation is deactivated in Servera, not through SCIM")
-	}
 	if u.Disabled == !active {
 		return nil
 	}
+	data := map[string]string{"provider": p.Name}
 	if active {
-		_, err = s.store.db.Exec(ctx, `UPDATE users SET disabled_at=NULL, updated_at=now() WHERE id=$1`, uid)
-	} else {
-		_, err = s.store.db.Exec(ctx, `UPDATE users SET disabled_at=now(), updated_at=now() WHERE id=$1`, uid)
-		if err == nil {
-			err = s.store.deleteOtherSessions(ctx, uid, nil)
+		if _, err := s.store.db.Exec(ctx, `UPDATE users SET disabled_at=NULL, updated_at=now() WHERE id=$1`, uid); err != nil {
+			return err
 		}
+		s.store.Audit(ctx, nil, nil, "system", "scim.user.activate", "user", &uid, data)
+		return nil
 	}
-	action := "scim.user.activate"
-	if !active {
-		action = "scim.user.deactivate"
+	wasAdmin, err := s.store.endAdministrator(ctx, uid, s.passkeyHosts(), true)
+	if err != nil {
+		return err
 	}
-	s.store.Audit(ctx, nil, nil, "system", action, "user", &uid, map[string]string{"provider": p.Name})
+	err = s.store.deleteOtherSessions(ctx, uid, nil)
+	s.store.Audit(ctx, nil, nil, "system", "scim.user.deactivate", "user", &uid, data)
+	if wasAdmin {
+		s.store.Audit(ctx, nil, nil, "system", "signin.administrator.remove", "user", &uid, data)
+		s.administratorsChanged(ctx, p.Name+" deactivated "+firstNonEmpty(u.Name, u.Email)+", who is no longer an administrator of this installation.")
+	}
 	return err
 }
 

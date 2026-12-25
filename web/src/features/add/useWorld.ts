@@ -196,11 +196,11 @@ export function useWorld({
     openAgents: () => leave('agents'),
     openSources: () => leave('sources'),
     connectGitHub: async (organization) => {
-      const { url, manifest } = await api.githubManifest(organization, 'new')
+      const { url, manifest } = await api.githubManifest(organization, 'new', undefined, workspaceId)
       await travel(() => sendManifest(url, manifest))
     },
     installGitHub: async () => {
-      const { url } = await api.githubInstallLink('new')
+      const { url } = await api.githubInstallLink('new', workspaceId)
       await travel(() => window.location.assign(url))
     },
     connectServer: async (kind, address, token) => {

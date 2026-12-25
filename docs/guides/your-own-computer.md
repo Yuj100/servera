@@ -9,7 +9,7 @@ distribution is Ubuntu 24.04 or 26.04, and in a virtual machine otherwise.
 | Mac, without any server | **Use This Mac** in Servera for Mac, see below | Apple Silicon |
 | Mac, as a server of an installation | One click in Servera for Mac, see below | Apple Silicon, against a development installation |
 | Mac (Apple Silicon or Intel) | An Ubuntu VM with [Lima](https://lima-vm.io) or [Multipass](https://canonical.com/multipass) | Lima on Apple Silicon, see below |
-| Windows 10/11 | An Ubuntu VM with Multipass or Hyper-V | Not yet |
+| Windows 11 or 10 | Ubuntu in WSL2, see [below](#a-windows-pc-with-wsl2) | Windows 11 Home |
 | Linux, Ubuntu 24.04 or 26.04 | Directly, as on a server ([installation](installation.md)) | Yes (it is the server platform) |
 | Other Linux distributions | An Ubuntu VM (Multipass, or your distribution's virtualization) | Not yet |
 
@@ -245,6 +245,111 @@ Measured on an Apple Silicon Mac (v0.1.0-rc.30): the VM was ready in about two m
 installer took 62 seconds; Servera used about 0.8 GB of memory and 4.4 GB of disk before any app;
 the Excalidraw template was live 5 seconds after it was added; after the VM was stopped and
 started again (as when the Mac restarts), its app answered 9 seconds after the VM was up.
+
+## A Windows PC, with WSL2
+
+WSL2 is part of Windows, the Home edition too, and runs Ubuntu in a small virtual machine. These steps
+make the PC a whole Servera of its own. To add it to an installation you have, see [the PC as a
+server](#the-pc-as-a-server-of-an-installation).
+
+Ports 80, 443 and 8080 of the PC have to be free. Docker Desktop can stay, but not a container of it
+that is published at one of them.
+
+Type the commands in PowerShell. If the PC has no WSL yet, first run `wsl --install --no-distribution` in
+a PowerShell opened as administrator and restart Windows. If yours does not know `--name`, run
+`wsl --update`.
+
+1. Install an Ubuntu for Servera alone. The size is the most it may take of your disk; it starts at 1.3 GB
+   and grows as it is used.
+
+   ```powershell
+   wsl --install Ubuntu-24.04 --name Servera --vhd-size 100GB --no-launch
+   ```
+
+2. Keep Windows' files and programs out of it. By default WSL opens all of drive C: in there.
+
+   ```powershell
+   wsl -d Servera -u root -- sh -c "printf '[boot]\nsystemd=true\n\n[automount]\nenabled=false\n\n[interop]\nenabled=false\nappendWindowsPath=false\n' > /etc/wsl.conf"
+   wsl --terminate Servera
+   ```
+
+3. Install Servera inside it. `*.localhost` names need no DNS:
+
+   ```powershell
+   wsl -d Servera -u root -- bash -c "curl -fsSL https://get.servera.build | bash -s -- --panel-domain servera.localhost --apps-domain servera.localhost --tls none --no-firewall --yes"
+   ```
+
+   `--no-firewall` belongs there: the firewall would hold for your other distributions and Docker Desktop
+   too, as they all share one network.
+
+4. Keep it running. Ubuntu stops about 15 seconds after the last program that uses it, and Servera with
+   it. This task holds it open without a window, each time you sign in to Windows, and needs no
+   administrator:
+
+   ```powershell
+   $action = New-ScheduledTaskAction -Execute conhost.exe -Argument '--headless wsl.exe -d Servera --exec sleep infinity'
+   $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
+   Register-ScheduledTask -TaskName Servera -Action $action -Trigger $trigger -Settings $settings
+   Start-ScheduledTask -TaskName Servera
+   ```
+
+5. Open the link that step 3 printed, `http://servera.localhost/setup#token=…`, and create your account.
+   Apps are at `http://<service>-<project>.servera.localhost`.
+
+To stop it, start it again, and remove it:
+
+```powershell
+wsl -d Servera -u root -- systemctl poweroff   # stops it, databases closed properly
+Start-ScheduledTask -TaskName Servera          # starts it again
+```
+
+```powershell
+Unregister-ScheduledTask -TaskName Servera -Confirm:$false
+wsl --unregister Servera                       # deletes every project and its data, and does not ask
+```
+
+What it set up in the network that WSL's distributions share goes away with the next restart of Windows.
+
+What to know:
+
+- **It runs while you are signed in and the PC is awake.** After a restart of Windows it starts when you
+  sign in, not before.
+- **`wsl --shutdown` stops it too.** Start it again with the command above.
+- **Only this PC opens it.** Other devices in your network do not reach the dashboard or the apps. For
+  that, see [Reaching it from the internet](#reaching-it-from-the-internet).
+- **Your apps are not kept from the rest of the PC's network,** as they are on a Mac. They reach what your
+  other distributions and Docker Desktop publish for everyone, such as a database started with
+  `-p 5432:5432`. Start it with `-p 127.0.0.1:5432:5432` and they do not. Nothing in Servera keeps them from
+  your home network either, so do not open an app to the internet that you do not trust.
+- **The disk is drive C:.** Servera sees the size from step 1, not what is free on the PC, so keep an eye on
+  that yourself. To make it larger, stop it, run `wsl --shutdown` (which stops Docker Desktop and your other
+  distributions as well), then `wsl --manage Servera --resize 150GB`.
+- **Memory** is for all distributions together: half of the PC's, unless you set another limit in
+  [`.wslconfig`](https://learn.microsoft.com/windows/wsl/wsl-config#wslconfig).
+
+Measured on a laptop with Windows 11 Home and 16 GB of memory, with Docker Desktop beside it (WSL 2.7.3,
+v0.1.0-rc.53): Ubuntu was there in 27 seconds and the installer took 72; the Excalidraw template was live 10
+seconds after it was added; with it and a PostgreSQL, 4.7 GB of disk and 1.3 GB of memory were in use;
+stopped and started again, its app answered after 5 to 7 seconds. Not checked yet: Windows 10, a PC that
+had no WSL before, a restart of the whole PC, and what the apps do after it slept.
+
+### The PC as a server of an installation
+
+Like any [machine behind a router](servers.md#a-machine-behind-a-router), the PC can run a part of an
+installation that has a public server. Nothing has to be free on it: it uses none of the ports 80, 443 and
+8080.
+
+Do the steps above, with this in place of step 3: in the dashboard, open **Servers → Add Server**, choose
+**Computer**, press **Add** and copy the command. Run it in the Ubuntu, with `--no-firewall --yes` added at
+its end:
+
+```powershell
+wsl -d Servera -u root -- bash -c "<the command> --no-firewall --yes"
+```
+
+An app you move to it answers at its domain through the public server, and reaches databases on the other
+servers by their private names.
 
 ## Reaching it from the internet
 

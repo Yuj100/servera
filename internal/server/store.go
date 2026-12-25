@@ -510,7 +510,11 @@ func (s *Store) CreateOwner(ctx context.Context, email, name, hash string) (*Use
 		if _, err := tx.Exec(ctx, `INSERT INTO workspaces (id,name,slug) VALUES ($1,$2,$3)`, ws.ID, ws.Name, ws.Slug); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'owner')`, ws.ID, u.ID)
+		if _, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'owner')`, ws.ID, u.ID); err != nil {
+			return err
+		}
+		// What is connected later is for the one workspace there is, until its administrator says otherwise.
+		_, err := tx.Exec(ctx, `INSERT INTO github_access (workspace_id,account) VALUES ($1,$2)`, ws.ID, githubAll)
 		return err
 	})
 	if err != nil {
@@ -2406,7 +2410,9 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 		AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(coalesce(p.previews->'seeds', '[]'::jsonb)) sd
 			WHERE p.deleted_at IS NULL AND sd->>'backupId' = b.id::text)
 		AND (
-			b.created_at < now() - make_interval(days => coalesce((si.config->'backup'->>'retentionDays')::int, 14))
+			-- Whatever was saved, one service's setting never ends the query for all: one that is no number of
+			-- days is the default.
+			b.created_at < now() - make_interval(days => coalesce(nullif(least(greatest((si.config->'backup'->>'retentionDays')::numeric, 0), $1), 0)::int, 14))
 			-- More than one a day (hourly, every 6 hours): all of the last 48 hours stay, then the
 			-- newest of each day (UTC).
 			OR (b.status = 'succeeded' AND b.created_at < now() - interval '48 hours' AND EXISTS (
@@ -2419,7 +2425,7 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
 				AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.status = 'succeeded' AND n.created_at > b.created_at
 				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
-					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
+					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`, model.MaxRetentionDays)
 	if err != nil {
 		return nil, err
 	}

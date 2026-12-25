@@ -518,6 +518,8 @@ type githubManifestRequest struct {
 	// Public lets other accounts install the app: more than one organization, or people.
 	Public   bool   `json:"public,omitempty" description:"Let other accounts (organizations, people) install the app. A workspace uses an account's repositories only once the installation's administrator allows it."`
 	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to: new (the page that adds a project) or settings."`
+	// Workspace may use the account that is connected, whatever else it may use.
+	Workspace uuid.UUID `json:"workspace,omitempty" description:"The workspace that is to use the account connected on this trip."`
 }
 
 type githubManifestResponse struct {
@@ -560,7 +562,7 @@ var githubAppPermissions = map[string]string{
 func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 	var in githubManifestRequest
 	_ = json.NewDecoder(r.Body).Decode(&in)
-	state := s.github.newFlow(in.ReturnTo)
+	state := s.github.newFlow(in.ReturnTo, in.Workspace)
 
 	// The browser comes back to where it is: a private installation's own address opens nowhere yet.
 	base, here := s.publicURL(), s.requestURL(r)
@@ -647,7 +649,7 @@ func (s *Server) githubManifestCallback(w http.ResponseWriter, r *http.Request) 
 	s.audit(r, nil, "github.app.create", "settings", nil, map[string]string{"slug": app.Slug, "owner": app.Owner})
 	// Continue straight to installing the app on the owner's account. GitHub hands the state back
 	// to the setup URL, so the browser returns to where the flow started.
-	next := s.github.newFlow(flow.returnTo)
+	next := s.github.newFlow(flow.returnTo, flow.workspace)
 	http.Redirect(w, r, "https://github.com/apps/"+url.PathEscape(app.Slug)+"/installations/new?state="+next, http.StatusFound)
 }
 
@@ -663,10 +665,32 @@ func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) {
 		for _, in := range insts {
 			if in.ID == id {
 				_ = s.approveGitHubAccount(r.Context(), in.Account)
+				s.giveConnected(r, flow.workspace, in.Account)
 			}
 		}
 	}
 	http.Redirect(w, r, githubReturn(flow.returnTo, "installed"), http.StatusFound)
+}
+
+// giveConnected lets the workspace a trip to GitHub started from use the account it connected: who connects
+// GitHub to deploy a repository finds that repository when they are back.
+func (s *Server) giveConnected(r *http.Request, workspace uuid.UUID, login string) {
+	if workspace == uuid.Nil {
+		return
+	}
+	g, err := s.githubAccess(r.Context(), workspace)
+	if err == nil && g.account(login) {
+		return
+	}
+	account := strings.ToLower(login)
+	if err == nil {
+		err = s.store.grantGit(r.Context(), workspace, account)
+	}
+	if err != nil {
+		s.log.Warn("give a workspace the GitHub account connected from it", "workspace", workspace, "account", account, "err", err)
+		return
+	}
+	s.audit(r, nil, "workspace.github", "workspace", &workspace, map[string]any{"added": account})
 }
 
 // githubInstallLink is where the administrator installs the app on another account: the trip
@@ -679,11 +703,13 @@ func (s *Server) githubInstallLink(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("no GitHub App is connected")})
 		return
 	}
-	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow(in.ReturnTo)})
+	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow(in.ReturnTo, in.Workspace)})
 }
 
 type githubInstallLinkRequest struct {
 	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to: new (the page that adds a project) or settings."`
+	// Workspace may use the account that is connected, whatever else it may use.
+	Workspace uuid.UUID `json:"workspace,omitempty" description:"The workspace that is to use the account connected on this trip."`
 }
 
 type githubInstallLinkResponse struct {
@@ -777,14 +803,16 @@ func (s *Server) githubAccess(ctx context.Context, workspace uuid.UUID) (githubG
 	return g, nil
 }
 
-// githubFlow is one browser trip through GitHub: when it started and where it comes back to.
+// githubFlow is one browser trip through GitHub: when it started, where it comes back to, and the workspace
+// it started from, if any.
 type githubFlow struct {
-	at       time.Time
-	returnTo string
+	at        time.Time
+	returnTo  string
+	workspace uuid.UUID
 }
 
 // newFlow starts a trip through GitHub and returns its state, which GitHub hands back.
-func (c *ghClient) newFlow(returnTo string) string {
+func (c *ghClient) newFlow(returnTo string, workspace uuid.UUID) string {
 	state := hex.EncodeToString(randomBytes(16))
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -793,7 +821,7 @@ func (c *ghClient) newFlow(returnTo string) string {
 			delete(c.states, k)
 		}
 	}
-	c.states[state] = githubFlow{at: time.Now(), returnTo: returnTo}
+	c.states[state] = githubFlow{at: time.Now(), returnTo: returnTo, workspace: workspace}
 	return state
 }
 
@@ -1228,8 +1256,9 @@ func (s *Server) deployOnPushWhere(ctx context.Context, match func(repo string) 
 		}
 		d := Deployment{ServiceID: in.ServiceID, EnvironmentID: in.EnvironmentID, Trigger: "push", Config: in.Config,
 			Source: DeploymentSource{Repo: in.Config.Source.Repo, Branch: branch, Commit: commit, AuthorLogin: authorLogin}}
-		if err := s.createPushDeployment(ctx, &d); errors.Is(err, errStalePush) {
-			continue
+		var held conflictError
+		if err := s.createPushDeployment(ctx, &d); errors.Is(err, errStalePush) || errors.As(err, &held) {
+			continue // one whose data is on its way takes the commit after that (checkForNewCommit)
 		} else if err != nil {
 			return n, err
 		}

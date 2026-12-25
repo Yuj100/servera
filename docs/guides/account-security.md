@@ -153,17 +153,20 @@ docker exec servera-server servera-server account reset-two-step you@example.com
 
 # Forgot the password: a new random one is printed once, passkeys removed; change it after signing in.
 docker exec servera-server servera-server account reset-password you@example.com
+
+# No administrator can sign in, or the only one left: another account becomes one.
+docker exec servera-server servera-server account make-admin you@example.com
 ```
 
 The second one also gives a password to an account that never had one: an administrator who signs in only
 through an identity provider needs it to update Servera or to change its address. Where the account's
 [address was changed](#your-email-address), both name the one it has now: run the command again with that.
 
-Both remove every passkey of the account: one that somebody else added, or has on a stolen device, would
+The first two remove every passkey of the account: one that somebody else added, or has on a stolen device, would
 outlive the new password. Add yours again after signing in. A stolen device alone needs neither command
 while you know your password ([Passkeys](#passkeys)).
 
-Both are in the Activity Log. There is no reset by email: an installation has no mail server it can
+All three are in the Activity Log. There is no reset by email: an installation has no mail server it can
 count on.
 
 ## When a copy of the server's secrets got lost

@@ -23,6 +23,9 @@ func Open(ctx context.Context, url string, timeout time.Duration) (*pgxpool.Pool
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 	cfg.MaxConns = 20
+	// Each connection costs PostgreSQL several megabytes: what a busy moment opened is not kept for long.
+	// The control plane's loops wake apart (server.apart), so a few connections do for all of them.
+	cfg.MaxConnIdleTime = 2 * time.Minute
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

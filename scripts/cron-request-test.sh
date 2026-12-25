@@ -134,7 +134,7 @@ configure "$JOB" "{\"url\":\"$AT/echo\",\"method\":\"PUT\"}"
 # 6, on the way: a redeploy of what runs sends the request as it is saved now.
 api POST "/deployments/$DEP/redeploy" >/dev/null
 for _ in $(seq 1 60); do
-  api GET "/services/$JOB/deployments?environment=$ENV&limit=1" | json 'd[0]["id"] != "'"$DEP"'" and d[0]["status"] == "active"' | grep -q True && break
+  [ "$(api GET "/services/$JOB/deployments?environment=$ENV&limit=1" | json 'd[0]["id"] != "'"$DEP"'" and d[0]["status"] == "active"')" = True ] && break
   sleep 1
 done
 run "$JOB" succeeded

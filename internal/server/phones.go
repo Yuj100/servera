@@ -46,6 +46,7 @@ var platformEventCatalog = []EventInfo{
 	{EventNodeDiskFailing, "Servers", "Disk failing", "critical", "A server's disk reports that it is failing"},
 	{EventNodeDiskHealthy, "Servers", "Disk healthy", "info", "A server's disk reports healthy again"},
 	{EventControlPlaneBkp, "Servers", "Servera's own backup failed", "critical", "The daily copy of its projects and settings was not made"},
+	{EventAdministrators, "Servers", "Administrators changed", "warning", "Somebody became an administrator of the installation, or is one no longer"},
 }
 
 func phoneCatalog() []EventInfo { return append(slices.Clone(eventCatalog), platformEventCatalog...) }

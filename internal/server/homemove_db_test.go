@@ -314,7 +314,11 @@ func TestAMoveWhoseOldServerComesBackLate(t *testing.T) {
 	}
 
 	// The old server was made the home again: its term is higher, and yet nothing arrived.
-	s.cfg.BootstrapNodeName = "small"
+	for _, n := range [][2]string{{"big", "was big"}, {"small", "big"}} { // the end of a move reads the setting in the background
+		if _, err := st.db.Exec(ctx, `UPDATE nodes SET name=$2 WHERE name=$1`, n[0], n[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	set(homeSetting{Term: 2, MovedAt: &moved})
 	record(long)
 	hold(false)

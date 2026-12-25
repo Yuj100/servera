@@ -442,7 +442,7 @@ func TestImportDokploy(t *testing.T) {
 		t.Errorf("the key was kept: %v", err)
 	}
 	at := "?environment=" + res.Environments[0].ID.String()
-	for _, tc := range [][2]string{{http.MethodPost, "/copy"}, {http.MethodGet, "/cutover"}, {http.MethodPost, "/cutover"}, {http.MethodPost, "/move-back"}} {
+	for _, tc := range [][2]string{{http.MethodPost, "/copy"}, {http.MethodPost, "/move-back"}} {
 		if code := call(mine, tc[0], move+tc[1]+at, "{}", nil); code != http.StatusConflict {
 			t.Errorf("%s: %d, want it refused", tc[1], code)
 		}

@@ -44,13 +44,14 @@ const (
 	EventNodeDiskFailing  = "node.disk_failing"
 	EventNodeDiskHealthy  = "node.disk_healthy"
 	EventControlPlaneBkp  = "platform.backup_failed"
+	EventAdministrators   = "platform.administrators"
 	settingSMTP           = "smtp" // sealed smtpSettings JSON
 	telegramAPIDefault    = "https://api.telegram.org"
 	platformCheckInterval = time.Minute
 )
 
 var platformEvents = []string{EventNodeOffline, EventNodeOnline, EventNodeDiskLow, EventNodeDiskOK, EventNodeMemoryHigh, EventNodeMemoryOK,
-	EventNodeRAIDDegraded, EventNodeRAIDOK, EventNodeDiskFailing, EventNodeDiskHealthy, EventControlPlaneBkp}
+	EventNodeRAIDDegraded, EventNodeRAIDOK, EventNodeDiskFailing, EventNodeDiskHealthy, EventControlPlaneBkp, EventAdministrators}
 
 func channelEvents() []string { return append(append([]string(nil), platformEvents...), allEvents...) }
 

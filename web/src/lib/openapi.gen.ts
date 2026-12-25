@@ -2127,7 +2127,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The project's move from Railway; null for a project that was not imported from there. */
+        /** @description The project's move from Railway or Dokploy; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -2146,7 +2146,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. */
+        /** @description Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place. While a switch waits it is the switch's: that requires an instance admin, and copies everything, without serviceIds. */
         post: operations["postMigrationCommand"];
         delete?: never;
         options?: never;
@@ -2181,7 +2181,7 @@ export interface paths {
         /** @description Also requires an instance admin. */
         get: operations["getCutoverPlan"];
         put?: never;
-        /** @description Also requires an instance admin. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
+        /** @description Also requires an instance admin. A switch from Dokploy that copies waits for the command of …/migration/command, and stops nothing before it runs. Include the reviewed hashes for domains whose Cloudflare records will be switched. */
         post: operations["postCutover"];
         delete?: never;
         options?: never;
@@ -2214,7 +2214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Also requires an instance admin. */
+        /** @description Also requires an instance admin. Ends a switch from Dokploy that still waits for its command or copies, and answers 202 too while one that failed is being put back. */
         post: operations["postMoveBack"];
         delete?: never;
         options?: never;
@@ -3577,6 +3577,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The installation's administrators, and who else has an account. */
+        get: operations["getAdministrators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/administrators/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Makes somebody with an account an administrator of the installation. Requires a dashboard session and its account's password, or a paired app that confirmed it (POST /me/confirm). */
+        put: operations["addAdministrator"];
+        post?: never;
+        /** @description Takes the role from an administrator; their account and workspaces stay. Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). 409 when no other administrator could sign in with a password or a passkey. */
+        delete: operations["removeAdministrator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/backup-target": {
         parameters: {
             query?: never;
@@ -4799,6 +4834,12 @@ export interface components {
         ActivityResponse: {
             entries: components["schemas"]["ActivityEntry"][];
         };
+        AddAdministratorRequest: {
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            code?: string;
+            /** @description The caller's own. A paired app confirms it with POST /me/confirm instead. */
+            password?: string;
+        };
         AddPasskeyRequest: {
             /** @description The browser and system it is made with: its name, where what keeps it is not known. */
             browser?: string;
@@ -4811,6 +4852,11 @@ export interface components {
              * @description When omitted, Servera selects a server for the standby.
              */
             nodeId?: string;
+        };
+        AdministratorsResponse: {
+            administrators: components["schemas"]["InstallationPerson"][];
+            /** @description Everybody else with an active account: who can be made an administrator. */
+            people: components["schemas"]["InstallationPerson"][];
         };
         ApiError: {
             code?: string;
@@ -5083,6 +5129,7 @@ export interface components {
             pause?: boolean;
             pitr?: boolean;
             pitrDays?: number;
+            /** @description Days scheduled backups are kept. 0 = 14. */
             retentionDays?: number;
             schedule?: string;
         };
@@ -5158,6 +5205,8 @@ export interface components {
             /** @description The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again. */
             gone?: boolean;
             objects?: number;
+            /** @description The endpoint for the installation's own services: it leads there only inside their private networks (ADR 0127). */
+            privateEndpoint: string;
             region: string;
             /** @description Available to project members and admins. */
             secretAccessKey?: string;
@@ -5867,7 +5916,7 @@ export interface components {
         CronRunsResponse: {
             /**
              * Format: date-time
-             * @description When the deployed schedule next runs it. Absent without one, and for a request in a preview, which is sent only by hand.
+             * @description When the deployed schedule next runs it. Absent without one, for one that never comes due, and for a request in a preview, which is sent only by hand.
              */
             nextRunAt?: string;
             runs: components["schemas"]["CronRun"][];
@@ -5888,10 +5937,16 @@ export interface components {
         };
         CurrentTokenResponse: components["schemas"]["CurrentSessionResponse"] | components["schemas"]["CurrentAPITokenResponse"];
         Cutover: {
+            /** @description A person cancelled it. Set while everything is put back, and cleared if not all of it was. */
+            cancelled?: boolean;
+            /** @description All the data from Dokploy was here before the switch began. */
+            copied?: boolean;
             domains: components["schemas"]["CutoverDomain"][];
             error?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** @description The apps of the environment on Dokploy that are no part of the move and go on running there. */
+            others?: string[];
             pause: boolean;
             /** Format: date-time */
             startedAt: string;
@@ -5912,10 +5967,15 @@ export interface components {
         CutoverPlan: {
             apps: string[];
             blocker?: string;
+            copied: boolean;
             databases: string[];
             domains: components["schemas"]["CutoverPlanDomain"][];
             environment: string;
+            /** @description The apps that ran on every server of Dokploy's Swarm when they were imported. Dokploy cannot stop those, so a switch that pauses the apps is refused until that is changed there. */
+            global?: string[];
             hasToken: boolean;
+            /** @enum {string} */
+            source: "railway" | "dokploy";
         };
         CutoverPlanDomain: {
             /** Format: uuid */
@@ -5937,6 +5997,7 @@ export interface components {
                 [key: string]: string;
             };
             pause?: boolean;
+            skipCopy?: boolean;
             token?: string;
         };
         CutoverStep: {
@@ -6758,6 +6819,11 @@ export interface components {
         GithubInstallLinkRequest: {
             /** @description The page to return to: new (the page that adds a project) or settings. */
             returnTo?: string;
+            /**
+             * Format: uuid
+             * @description The workspace that is to use the account connected on this trip.
+             */
+            workspace?: string;
         };
         GithubInstallLinkResponse: {
             url: string;
@@ -6778,6 +6844,11 @@ export interface components {
             public?: boolean;
             /** @description The page to return to: new (the page that adds a project) or settings. */
             returnTo?: string;
+            /**
+             * Format: uuid
+             * @description The workspace that is to use the account connected on this trip.
+             */
+            workspace?: string;
         };
         GithubManifestResponse: {
             manifest: components["schemas"]["GithubAppManifest"];
@@ -7108,6 +7179,17 @@ export interface components {
             volumeMount?: string;
             warnings: string[];
         };
+        InstallationPerson: {
+            avatar?: string;
+            /** @description Deactivated by the identity provider: they cannot sign in. */
+            disabled?: boolean;
+            email: string;
+            name: string;
+            /** @description No other administrator is active and can sign in with a password or a passkey: the role cannot be taken from them. */
+            needed?: boolean;
+            /** Format: uuid */
+            userId: string;
+        };
         Invitation: {
             /** @description Whether an account exists for the invited address. */
             account: boolean;
@@ -7368,6 +7450,11 @@ export interface components {
             command: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description What tells it from one made later: expiresAt moves on once it runs.
+             */
+            madeAt: string;
         };
         MigrationCommandRequest: {
             /** @description The services whose data is copied; all of them when empty. */
@@ -7410,6 +7497,8 @@ export interface components {
             container?: string;
             /** @enum {string} */
             engine?: "postgres" | "mysql" | "mongo" | "redis";
+            /** @description It ran on every server of Dokploy's Swarm when it was imported. */
+            global?: boolean;
             /** @enum {string} */
             kind: "app" | "database";
             name: string;
@@ -18962,6 +19051,94 @@ export interface operations {
             header?: never;
             path: {
                 serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAdministrators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdministratorsResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddAdministratorRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userID: string;
             };
             cookie?: never;
         };

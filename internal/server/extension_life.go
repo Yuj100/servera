@@ -129,6 +129,29 @@ func (s *Server) extensionValues(ctx context.Context, e *extension) (map[string]
 	return out, err
 }
 
+func previousSettingsAAD(id uuid.UUID) []byte { return append(id[:], 'p') }
+
+// filledIn are extensionValues with what a person had filled in for the version before, where the one that
+// runs has no such setting: another version may have it again.
+func (s *Server) filledIn(ctx context.Context, e *extension) (map[string]string, error) {
+	have, err := s.extensionValues(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	var enc []byte
+	if err := s.store.db.QueryRow(ctx, `SELECT previous_settings_enc FROM extensions WHERE id=$1`, e.ID).Scan(&enc); err != nil {
+		return nil, mapErr(err)
+	}
+	if len(enc) == 0 {
+		return have, nil
+	}
+	raw, err := s.store.box.Open(enc, previousSettingsAAD(e.ID))
+	if err != nil {
+		return nil, fmt.Errorf("read the settings of the version before: %w", err)
+	}
+	return have, json.Unmarshal(raw, &have) // adds to them
+}
+
 // settingsRefused says what is wrong with single settings, by their names.
 type settingsRefused struct {
 	apiError
@@ -462,9 +485,18 @@ func (s *Store) createExtension(ctx context.Context, v extensionVersion, project
 }
 
 // setVersion writes the version an extension runs from now on, and the one that Go Back leads to. What the
-// new one may not do any more, its lines and variables, goes.
-func (s *Store) setVersion(ctx context.Context, id uuid.UUID, v extensionVersion, previous *extensionVersion) error {
+// new one may not do any more, its lines and variables, goes. filled is what a person had filled in that the
+// new one does not ask for.
+func (s *Store) setVersion(ctx context.Context, id uuid.UUID, v extensionVersion, previous *extensionVersion, filled map[string]string) error {
 	var before any
+	var values []byte
+	if len(filled) > 0 {
+		raw, err := json.Marshal(filled)
+		if err != nil {
+			return err
+		}
+		values = s.box.Seal(raw, previousSettingsAAD(id))
+	}
 	if previous != nil {
 		raw, err := json.Marshal(previous)
 		if err != nil {
@@ -472,8 +504,8 @@ func (s *Store) setVersion(ctx context.Context, id uuid.UUID, v extensionVersion
 		}
 		before = raw
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE extensions SET (`+versionColumns+`) = ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14), previous=$15 WHERE id=$16`,
-		append(v.values(), before, id)...); err != nil {
+	if _, err := s.db.Exec(ctx, `UPDATE extensions SET (`+versionColumns+`) = ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14), previous=$15, previous_settings_enc=$16 WHERE id=$17`,
+		append(v.values(), before, values, id)...); err != nil {
 		return mapErr(err)
 	}
 	return s.dropUnasked(ctx, id, v.VariableNames, v.Permissions)
@@ -706,7 +738,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{fmt.Errorf("%s is at its newest version", e.Name)})
 		return
 	}
-	have, err := s.extensionValues(r.Context(), &e)
+	have, err := s.filledIn(r.Context(), &e)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -760,7 +792,7 @@ func (s *Server) backExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{fmt.Errorf("the version before does not install here any more: %w", err)})
 		return
 	}
-	have, err := s.extensionValues(r.Context(), &e)
+	have, err := s.filledIn(r.Context(), &e)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -774,12 +806,13 @@ func (s *Server) backExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.offerAgain(r.Context(), &e, before)
 	s.audit(r, nil, "extension.back", "extension", &e.ID, map[string]any{"name": before.Name, "from": e.Version, "version": before.Version, "image": before.Image})
 	s.answerExtension(w, r, e.ID, http.StatusOK)
 }
 
 // runVersion makes another version of an extension the one that runs, on the volume it has. keep keeps the
-// present one for Go Back, and with it the settings that only that one has.
+// present one for Go Back, and with it what was filled in for settings that only that one has.
 func (s *Server) runVersion(r *http.Request, e *extension, f *extfile.File, v extensionVersion, values map[string]string, keep bool, trigger string) error {
 	if e.ProjectID == nil || e.EnvironmentID == nil || e.ServiceID == nil {
 		return conflictError{fmt.Errorf("the app of %s is gone: remove it, then install it again", e.Name)}
@@ -835,9 +868,7 @@ func (s *Server) runVersion(r *http.Request, e *extension, f *extfile.File, v ex
 		}
 		remove := []string{}
 		for name := range have {
-			_, stays := set[name]
-			kept := keep && slices.ContainsFunc(was.Settings, func(st extfile.Setting) bool { return st.Name == name })
-			if !stays && !kept {
+			if _, stays := set[name]; !stays {
 				remove = append(remove, name)
 			}
 		}
@@ -848,11 +879,17 @@ func (s *Server) runVersion(r *http.Request, e *extension, f *extfile.File, v ex
 			return err
 		}
 		var before *extensionVersion
+		filled := map[string]string{}
 		if keep {
 			now := e.versionOf(inst.Config.Deploy.StartCommand)
 			before = &now
+			for _, st := range was.Settings {
+				if v, ok := have[st.Name]; ok && !slices.ContainsFunc(f.Settings, func(n extfile.Setting) bool { return n.Name == st.Name }) {
+					filled[st.Name] = v
+				}
+			}
 		}
-		if err := s.store.setVersion(ctx, e.ID, v, before); err != nil {
+		if err := s.store.setVersion(ctx, e.ID, v, before, filled); err != nil {
 			return err
 		}
 		if err := s.store.UpdateProject(ctx, *e.ProjectID, v.Name, v.About); err != nil {
@@ -902,6 +939,23 @@ func (s *Server) extensionUpdate(e *extension) *ExtensionUpdate {
 		return &ExtensionUpdate{Version: u.(foundUpdate).Version}
 	}
 	return nil
+}
+
+// offerAgain offers the version that somebody went back from at once, and then looks what is there now: the
+// version before may be from another address.
+func (s *Server) offerAgain(ctx context.Context, from *extension, to extensionVersion) {
+	if to.Reviewed { // the list says it
+		return
+	}
+	if from.Source == to.Source {
+		s.extensionUpdates.Store(from.ID, foundUpdate{to.Consent, ExtensionUpdate{Version: from.Version}})
+	}
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		if e, err := s.store.Extension(ctx, from.ID); err == nil {
+			s.lookForUpdate(ctx, &e)
+		}
+	}()
 }
 
 const extensionChecksEvery = 6 * time.Hour
@@ -964,6 +1018,10 @@ func (s *Server) lookForUpdate(ctx context.Context, e *extension) {
 	o, err := s.offerExtension(ctx, e.Source, e)
 	if err != nil {
 		s.log.Info("look for a newer version of an extension", "extension", e.Name, "err", err)
+		return
+	}
+	// That took a while, and somebody may have updated it or gone back.
+	if now, err := s.store.Extension(ctx, e.ID); err != nil || now.Consent != e.Consent {
 		return
 	}
 	if len(o.preview.Changes) == 0 {

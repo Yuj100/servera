@@ -58,6 +58,7 @@ var sealedColumns = []sealedColumn{
 		env, err := uuid.Parse(at)
 		return extensionVariableAAD(id, env, key), err
 	}},
+	{"extensions", "previous_settings_enc", "id", "''", boundTo(previousSettingsAAD)},
 	{"migrations", "token_enc", "id", "''", boundTo(tokenAAD)},
 	{"users", "totp_secret_enc", "id", "''", boundTo(totpAAD)},
 	{"users", "totp_pending_enc", "id", "''", boundTo(totpAAD)},
@@ -234,6 +235,10 @@ func (r SecretsRotation) in(ctx context.Context, tx pgx.Tx, dataDir string, res 
 		return fmt.Errorf("%d values were sealed anew, and %d are there", n, again)
 	}
 	res.Values = n
+	// A removed extension can be put back, but not with what only the old key opens.
+	if _, err := tx.Exec(ctx, `UPDATE deletions SET extension = extension - 'previous_settings_enc' WHERE extension ? 'previous_settings_enc'`); err != nil {
+		return err
+	}
 	if r.SignOut {
 		if err := signOutEveryone(ctx, tx, res); err != nil {
 			return err

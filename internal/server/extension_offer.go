@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/extfile"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // What a person is asked before an extension is installed or updated (ADR 0129): the file and the image as
@@ -298,6 +300,13 @@ func (s *Server) describeOffer(o *extensionOffer) {
 	if c := ownCommand(f); c != "" {
 		o.preview.Notes = append(o.preview.Notes, "It starts its image with a command of its own: "+c)
 	}
+	if set := setsVariables(f); len(set) > 0 {
+		var said []string
+		for _, name := range slices.Sorted(maps.Keys(set)) {
+			said = append(said, name+"="+words.Cut(set[name], variableNoted))
+		}
+		o.preview.Notes = append(o.preview.Notes, "It sets "+strings.Join(said, ", "))
+	}
 	if f.Service.User != "" {
 		o.preview.Notes = append(o.preview.Notes, "It runs as the user "+f.Service.User+" in its container.")
 	}
@@ -334,7 +343,7 @@ func (o *extensionOffer) agree(now *extension) {
 
 // compareOffer adds what an update changes, and the settings that are filled in already.
 func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *extension) error {
-	have, err := s.extensionValues(ctx, now)
+	have, err := s.filledIn(ctx, now)
 	if err != nil {
 		return err
 	}
@@ -392,6 +401,13 @@ func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *exten
 	change("Keeps its data in", dataDirectory(was), dataDirectory(o.file))
 	change("Starts with", ownCommand(was), ownCommand(o.file))
 	change("Runs as the user", was.Service.User, o.file.Service.User)
+	before, after := setsVariables(was), setsVariables(o.file)
+	both := maps.Clone(before)
+	maps.Copy(both, after)
+	for _, name := range slices.Sorted(maps.Keys(both)) {
+		from, to := whereTheyDiffer(before[name], after[name])
+		change("Variable "+name, from, to)
+	}
 	if len(out) == 0 && now.Compose != o.content || !sameUnseen(was, o.file) {
 		change("Its file", "", "Changed in what is not shown here")
 	}
@@ -407,14 +423,54 @@ func ownCommand(f *extfile.File) string {
 	return strings.TrimPrefix(f.Service.StartCommand, "exec ")
 }
 
-// sameUnseen says whether two versions of a file are the same in what compareOffer has no line for: the
-// variables that nobody fills in, how a setting is read, limits and how it stops.
+// settingInside is a setting in a variable's value (extfile.File.Service).
+var settingInside = regexp.MustCompile(`\$\{\{([A-Za-z0-9_]+)\}\}`)
+
+// variableNoted is how much of a value the page says.
+const variableNoted = 60
+
+// setsVariables are the variables a file gives a value of its own, as they are shown. One that only takes a
+// setting is not among them.
+func setsVariables(f *extfile.File) map[string]string {
+	out := map[string]string{}
+	for name, v := range f.Service.Variables {
+		if v != "" && settingInside.FindString(v) == v {
+			continue
+		}
+		v = settingInside.ReplaceAllString(v, "$${$1}")
+		if extfile.Plain(v) {
+			out[name] = compose.ShellJoin([]string{v})
+		} else {
+			out[name] = strconv.QuoteToASCII(v) // lines, and what nobody would see
+		}
+	}
+	return out
+}
+
+// whereTheyDiffer cuts two long values so that what is different between them can be seen.
+func whereTheyDiffer(a, b string) (string, string) {
+	const most = 3 * variableNoted
+	if a == b || words.Cut(a, most) != words.Cut(b, most) {
+		return words.Cut(a, most), words.Cut(b, most)
+	}
+	ra, rb := []rune(a), []rune(b)
+	i := 0
+	for i < min(len(ra), len(rb)) && ra[i] == rb[i] {
+		i++
+	}
+	from := max(i-variableNoted/2, 0)
+	return words.Cut("…"+string(ra[from:]), most), words.Cut("…"+string(rb[from:]), most)
+}
+
+// sameUnseen says whether two versions of a file are the same in what compareOffer has no line for: which
+// variable takes which setting and how that is read, limits and how it stops.
 func sameUnseen(a, b *extfile.File) bool {
 	unseen := func(f, other *extfile.File) []any {
-		fixed, settings := map[string]string{}, []extfile.Setting{}
+		takes, settings := map[string]string{}, []extfile.Setting{}
 		for k, v := range f.Service.Variables {
-			if !strings.Contains(v, "${{") {
-				fixed[k] = v
+			m := settingInside.FindStringSubmatch(v)
+			if m != nil && m[0] == v && m[1] != k && slices.ContainsFunc(other.Settings, func(o extfile.Setting) bool { return o.Name == m[1] }) {
+				takes[k] = m[1]
 			}
 		}
 		for _, st := range f.Settings { // one that comes or goes has its line
@@ -423,7 +479,7 @@ func sameUnseen(a, b *extfile.File) bool {
 			}
 		}
 		sv := f.Service
-		return []any{f.About, fixed, settings, sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
+		return []any{f.About, takes, settings, sv.WorkingDir, sv.HealthcheckPath, sv.Restart, sv.DrainSeconds, sv.ShmSizeMB, sv.CPUs, sv.MemoryMB}
 	}
 	return reflect.DeepEqual(unseen(a, b), unseen(b, a))
 }

@@ -164,7 +164,8 @@ page says so.
 **Consent** is a hash over the page, the file's bytes, the image's digest and the command it starts with; for an update
 also over what is installed. Nobody can have agreed to anything else: installing reads file and image again, and what
 a registry says of the image must have the hash it was asked for by. The page names a command and a user of the file's
-own. An update says what is different, and also when something is that it has no line for.
+own, and the variables it gives a value, cut after 60 letters. An update says what is different, each such variable
+by its name, and also when something is that it has no line for.
 
 **Its project** is in a workspace that nobody is a member of. Administrators read it as viewers, for logs and
 deployments, and no list has it. What is changed there, deleted or moved is refused, for administrators too: that is
@@ -183,7 +184,9 @@ whose agent does not know the name yet is given no extension. An extension calls
 the name there before it starts the container; the routes of apps follow once their containers run.
 
 **An update** keeps the version before with all that was agreed to, and Go Back runs it again, on the data as it is
-then. Lines and variables that the version that runs may not have are taken back. When a new version does not
+then. What a person had filled in for settings that the new version does not ask for is kept with it, encrypted, and
+comes back; a later version that asks for one again gets it too. The version somebody went back from is offered again
+at once. Lines and variables that the version that runs may not have are taken back. When a new version does not
 start, the one before runs on, and the extension says so ("2.0.0 did not start") until it is updated or put back.
 
 **Removing**: with nothing left in other apps it goes at once. Otherwise `/next` says `leaving`, and it goes with

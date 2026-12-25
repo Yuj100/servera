@@ -103,6 +103,7 @@ func newSealedFixture(t *testing.T) sealedFixture {
 	must(st.setExtensionProjects(ctx, ext, []uuid.UUID{f.app.ProjectID}))
 	_, err = st.saveExtensionVariable(ctx, ext, f.app, f.base.ID, "SENTRY_DSN", "an extension's variable", func(bool) error { return nil })
 	must(err)
+	must(st.setVersion(ctx, ext, extensionVersion{Name: "Errors", Contract: 1, Level: 1, VariableNames: []string{"SENTRY_DSN"}}, nil, map[string]string{"TOKEN": "an extension's setting"}))
 	must(st.CreateBucketInstance(ctx, BucketInstance{ServiceID: f.db.ID, EnvironmentID: f.base.ID, BucketName: "b", GarageBucketID: "g", AccessKeyID: "k", Secret: "a bucket's secret"}))
 	m := &Migration{ProjectID: f.project.ID, Source: sourceRailway, SourceProjectID: "r"}
 	must(st.CreateMigration(ctx, m, "a Railway token"))
@@ -205,6 +206,9 @@ func newSealedFixture(t *testing.T) sealedFixture {
 		added, err := st.extensionVariablesWhere(ctx, `x.service_id = $1`, f.app.ID)
 		must(err)
 		out["an extension's"] = added[0].value
+		filled, err := s.filledIn(ctx, &extension{ID: added[0].Extension})
+		must(err)
+		out["an extension's setting"] = filled["TOKEN"]
 		var probe []byte
 		must(st.GetSetting(ctx, settingHomeProbe, &probe))
 		raw, err := st.box.Open(probe, []byte(settingHomeProbe))

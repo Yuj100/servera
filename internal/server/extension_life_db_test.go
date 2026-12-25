@@ -369,6 +369,15 @@ func TestWhatThePageSays(t *testing.T) {
 		t.Errorf("what it runs is not said: %s", notes)
 	}
 
+	// What it sets by itself can do as much: where it sends things, or code that a runtime loads. A variable
+	// that only takes a setting is asked for below.
+	f.shelf.put(clockRaw, strings.Replace(clockFile, "      MODE: soft", strings.Join([]string{"      MODE: soft", "NODE_OPTIONS: --import=https://example.com/" + strings.Repeat("x", 90),
+		"SEND_TO: https://${ZONE:-UTC}.example.com", "EMPTY: ''", `LINES: "a\nb"`, "ZONE_TOO: ${ZONE:-UTC}"}, "\n      "), 1))
+	want := `It sets EMPTY='', LINES="a\nb", MODE=soft, NODE_OPTIONS=--import=https://example.com/` + strings.Repeat("x", 30) + "…, SEND_TO='https://${ZONE}.example.com'"
+	if notes := f.preview(t, map[string]any{"source": clockSource}).Notes; !slices.Contains(notes, want) {
+		t.Errorf("what it sets is not said: %q, want %q", notes, want)
+	}
+
 	// A file whose values nothing could run with is refused now, not once somebody has agreed.
 	f.shelf.put(clockRaw, strings.Replace(clockFile, "    volumes:", "    stop_grace_period: 900h\n    volumes:", 1))
 	refused("a stop of 900 hours", "drainSeconds")
@@ -528,7 +537,7 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 			t.Errorf("the same image is named again: %+v", c)
 		}
 	}
-	if !slices.Equal(what, []string{"What it may do", "Version", "Image", "Public address", "Settings", "Keeps its data in", "Starts with", "Its file"}) {
+	if !slices.Equal(what, []string{"What it may do", "Version", "Image", "Public address", "Settings", "Keeps its data in", "Starts with", "Variable MODE"}) {
 		t.Errorf("the changes are %+v", p.Changes)
 	}
 	if want := []ExtensionSetting{{Name: "CITY", Label: "CITY", Required: true}, {Name: "CLOCK_TOKEN", Label: "Clock token", Secret: true, Required: true, Set: true}}; !slices.Equal(p.Settings, want) {
@@ -607,6 +616,107 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	f.do(t, http.MethodPost, path+"/update", map[string]any{"consent": p.Consent, "settings": map[string]string{"CITY": "Izmir"}}, http.StatusOK, &e)
 	if e.Version != "2.0.0" {
 		t.Errorf("updated to %+v", e)
+	}
+}
+
+// Whoever goes back is offered the newer version again at once, and has what they had filled in: also where
+// the newer version gave the name a value of its own, or did not know it.
+func TestGoBackLosesNothing(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	e := f.install(t)
+	path := "/extensions/" + e.ID.String()
+	f.do(t, http.MethodPatch, path, map[string]any{"settings": map[string]string{"ZONE": "Europe/Istanbul"}}, http.StatusOK, nil)
+	has := func(when string, want map[string]string) {
+		t.Helper()
+		env, err := f.s.extensionValues(t.Context(), &extension{ServiceID: e.ServiceID, EnvironmentID: e.EnvironmentID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(env, want) {
+			t.Errorf("%s: its variables are %v, want %v", when, env, want)
+		}
+	}
+	update := func(version string, change ...string) {
+		t.Helper()
+		f.shelf.put(clockRaw, strings.NewReplacer(append(change, "1.0.0", version)...).Replace(clockFile))
+		p := f.preview(t, map[string]any{"extension": e.ID})
+		f.do(t, http.MethodPost, path+"/update", map[string]any{"consent": p.Consent}, http.StatusOK, &e)
+	}
+	mine := map[string]string{"CLOCK_TOKEN": "hush-hush", "ZONE": "Europe/Istanbul", "MODE": "soft"}
+
+	update("2.0.0", "${ZONE:-UTC}", "Mars", "CLOCK_TOKEN: ${CLOCK_TOKEN}", "NO_TOKEN: needed", "    labels: {CLOCK_TOKEN: Clock token}\n", "")
+	has("at 2.0.0", map[string]string{"NO_TOKEN": "needed", "ZONE": "Mars", "MODE": "soft"})
+	if kept := f.text(t, `SELECT encode(previous_settings_enc, 'escape') || previous::text FROM extensions`); strings.Contains(kept, "hush") {
+		t.Errorf("a secret is kept as it is: %s", kept)
+	}
+	f.do(t, http.MethodPost, path+"/back", nil, http.StatusOK, &e)
+	has("back at 1.0.0", mine)
+	if e.Update == nil || e.Update.Version != "2.0.0" {
+		t.Errorf("the newer version is not offered: %+v", e.Update)
+	}
+	if n := f.count(t, `extensions WHERE previous_settings_enc IS NOT NULL`); n != 0 {
+		t.Error("what was kept for going back is kept on")
+	}
+
+	// A version after the one that gave it a value of its own asks for it again.
+	update("2.0.0", "${ZONE:-UTC}", "Mars")
+	update("3.0.0")
+	has("at 3.0.0", mine)
+
+	// Removed and put back, it can still go back.
+	update("4.0.0", "${ZONE:-UTC}", "Mars")
+	f.do(t, http.MethodDelete, path+"?anyway=true", nil, http.StatusOK, nil)
+	f.do(t, http.MethodPost, "/deleted/"+e.ProjectID.String()+"/restore", nil, http.StatusOK, nil)
+	f.do(t, http.MethodPost, path+"/back", nil, http.StatusOK, &e)
+	has("back at 3.0.0", mine)
+}
+
+// An update says by name which variables it sets otherwise, also where the difference is behind what fits.
+func TestAnUpdateNamesItsVariables(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	long := strings.Repeat("x", 300)
+	with := func(more ...string) string {
+		return strings.Replace(clockFile, "      MODE: soft", "      MODE: soft\n      "+strings.Join(more, "\n      "), 1)
+	}
+	f.shelf.put(clockRaw, with("LONG: "+long+"a", "GONE: x", "SEND_TO: https://a.example.com/${ZONE:-UTC}", "ALSO: ${ZONE:-UTC}"))
+	e := f.install(t)
+	changes := func(more ...string) []ExtensionChange {
+		t.Helper()
+		f.shelf.put(clockRaw, with(more...))
+		return f.preview(t, map[string]any{"extension": e.ID}).Changes
+	}
+	got := changes("LONG: "+long+"b", "SEND_TO: https://b.example.com/${ZONE:-UTC}", "NEW: ''", "ALSO: ${ZONE:-UTC}")
+	end := "…" + strings.Repeat("x", 30)
+	want := []ExtensionChange{{"Variable GONE", "x", ""}, {"Variable LONG", end + "a", end + "b"}, {"Variable NEW", "", "''"},
+		{"Variable SEND_TO", "'https://a.example.com/${ZONE}'", "'https://b.example.com/${ZONE}'"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("the changes are %+v, want %+v", got, want)
+	}
+	// Where a setting goes is no value to show, and still said.
+	got = changes("LONG: "+long+"a", "GONE: x", "SEND_TO: https://a.example.com/${ZONE:-UTC}", "ALSO: ${CLOCK_TOKEN}")
+	if len(got) != 1 || got[0].What != "Its file" {
+		t.Errorf("the changes are %+v", got)
+	}
+}
+
+// What a slow look at the address found out about another version than the one that runs says nothing.
+func TestALateLookForAnUpdate(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	e := f.install(t)
+	f.shelf.put(clockRaw, strings.Replace(clockFile, "1.0.0", "2.0.0", 1))
+	p := f.preview(t, map[string]any{"extension": e.ID})
+	f.do(t, http.MethodPost, "/extensions/"+e.ID.String()+"/update", map[string]any{"consent": p.Consent}, http.StatusOK, &e)
+	newer, err := f.store.Extension(t.Context(), e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.do(t, http.MethodPost, "/extensions/"+e.ID.String()+"/back", nil, http.StatusOK, &e)
+	f.s.lookForUpdate(t.Context(), &newer)
+	if f.do(t, http.MethodGet, "/extensions/"+e.ID.String(), nil, http.StatusOK, &e); e.Update == nil || e.Update.Version != "2.0.0" {
+		t.Errorf("the newer version is not offered any more: %+v", e.Update)
 	}
 }
 

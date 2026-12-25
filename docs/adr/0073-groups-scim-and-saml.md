@@ -1,6 +1,6 @@
 # 0073. Groups, SCIM and SAML
 
-- **Status:** Accepted
+- **Status:** Accepted; an administrator can be deactivated through SCIM since [0128](0128-administrators-of-the-installation.md)
 - **Date:** 2026-12-16
 
 ## Context

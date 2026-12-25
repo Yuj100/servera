@@ -7,6 +7,7 @@ import { ExtensionsPane } from '@/features/extensions/ExtensionsPane'
 import { SETTINGS_NAMES, type SettingsPane } from '@/lib/places'
 import { useWorkspace } from '@/lib/workspace'
 import { AccountSection } from './AccountSection'
+import { AdministratorsSection } from './AdministratorsSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
 import { DomainsSection } from './DomainsSection'
@@ -74,6 +75,8 @@ function PaneBody({ pane }: { pane: SettingsPane }) {
           </Groups>
         )
       )
+    case 'administrators':
+      return <AdministratorsSection />
     case 'sign-in':
       return <SignInSection />
     case 'activity':

@@ -13886,6 +13886,109 @@
         "x-servera-access": "member"
       }
     },
+    "/settings/administrators": {
+      "get": {
+        "description": "The installation's administrators, and who else has an account.",
+        "operationId": "getAdministrators",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdministratorsResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/administrators/{userID}": {
+      "put": {
+        "description": "Makes somebody with an account an administrator of the installation. Requires a dashboard session and its account's password, or a paired app that confirmed it (POST /me/confirm).",
+        "operationId": "addAdministrator",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAdministratorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Takes the role from an administrator; their account and workspaces stay. Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). 409 when no other administrator could sign in with a password or a passkey.",
+        "operationId": "removeAdministrator",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/backup-target": {
       "get": {
         "description": "Shows the off-site backup target with its secrets redacted.",
@@ -17643,6 +17746,19 @@
         ],
         "type": "object"
       },
+      "AddAdministratorRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "description": "The caller's own. A paired app confirms it with POST /me/confirm instead.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AddPasskeyRequest": {
         "properties": {
           "browser": {
@@ -17666,6 +17782,28 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AdministratorsResponse": {
+        "properties": {
+          "administrators": {
+            "items": {
+              "$ref": "#/components/schemas/InstallationPerson"
+            },
+            "type": "array"
+          },
+          "people": {
+            "description": "Everybody else with an active account: who can be made an administrator.",
+            "items": {
+              "$ref": "#/components/schemas/InstallationPerson"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "administrators",
+          "people"
+        ],
         "type": "object"
       },
       "ApiError": {
@@ -26185,6 +26323,37 @@
         "required": [
           "source",
           "consent"
+        ],
+        "type": "object"
+      },
+      "InstallationPerson": {
+        "properties": {
+          "avatar": {
+            "type": "string"
+          },
+          "disabled": {
+            "description": "Deactivated by the identity provider: they cannot sign in.",
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needed": {
+            "description": "No other administrator is active and can sign in with a password or a passkey: the role cannot be taken from them.",
+            "type": "boolean"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email"
         ],
         "type": "object"
       },

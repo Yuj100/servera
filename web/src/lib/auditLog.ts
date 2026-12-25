@@ -250,6 +250,9 @@ const SAYS: Record<string, Says> = {
   'github.app.create': 'connected the GitHub App',
   'github.app.disconnect': 'disconnected the GitHub App',
   'github.account.approve': (d) => `let ${text(d.account)} use the GitHub App`,
+  'signin.administrator.add': (_, e) => `made ${e.person || 'someone'} an administrator of the installation`,
+  'signin.administrator.remove': (_, e) =>
+    e.targetId && e.targetId === e.actor.id ? 'stopped being an administrator of the installation' : `removed ${e.person || 'someone'} as an administrator of the installation`,
   'signin.policy': (d) => (d.providersOnly ? 'left passwords to administrators' : 'let everyone use a password'),
   'signin.provider.save': (d) => (d.new ? `added ${text(d.name)} for signing in` : `changed how people sign in with ${text(d.name)}`),
   'signin.provider.delete': (d) => (text(d.name) ? `removed ${text(d.name)} from signing in` : 'removed a way to sign in'),

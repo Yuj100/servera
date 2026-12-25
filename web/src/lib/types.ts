@@ -16,6 +16,7 @@ export type Role = Member['role']
 
 /** A member of a workspace (ADR 0043). */
 export type Member = Schemas['Member']
+export type InstallationPerson = Schemas['InstallationPerson']
 
 /** A pending invitation to a workspace. */
 export type Invite = Schemas['Invite']

@@ -23,6 +23,7 @@ export const keys = {
   /** Who opens the sign-in page. Not `me`, for the same reason as `invitationAccount`. */
   signedIn: ['sign-in', 'me'] as const,
   signInSettings: ['sign-in', 'settings'] as const,
+  administrators: ['administrators'] as const,
   version: ['system', 'version'] as const,
   upgrade: ['system', 'upgrade'] as const,
   cloudflare: ['settings', 'cloudflare'] as const,
@@ -167,6 +168,8 @@ export const keys = {
 export const setupQuery = queryOptions({ queryKey: keys.setup, queryFn: api.getSetup, staleTime: 60_000 })
 /** The running version and the newest release; the server looks every 6 hours. */
 export const versionQuery = queryOptions({ queryKey: keys.version, queryFn: api.version, staleTime: 60 * 60_000 })
+
+export const administratorsQuery = queryOptions({ queryKey: keys.administrators, queryFn: api.administrators })
 
 export const meQuery = queryOptions({ queryKey: keys.me, queryFn: api.me, staleTime: 5 * 60_000, retry: false })
 

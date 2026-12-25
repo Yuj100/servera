@@ -335,7 +335,7 @@ Servera's own has eight, in this order. The first is open.
 | **Domains** | The installation's domain, addresses for new services, Cloudflare |
 | **Sources** | One list of Git accounts, Git servers and container registries, with one **Add** |
 | **Extensions** | The installed ones, the reviewed ones that are not, and **Install from an Address…**; each opens the page it sends |
-| **People** | Members and invitations, the workspace's name and picture; **Sign-In** › and **Activity Log** › |
+| **People** | Members and invitations, the workspace's name and picture; **Administrators** ›, **Sign-In** › and **Activity Log** › |
 | **Updates** | The version, what is new, when it may update itself |
 
 An extension's page is data that Servera draws ([ADR 0129](../adr/0129-extensions.md)), with the parts of

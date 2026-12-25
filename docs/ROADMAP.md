@@ -124,7 +124,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
   with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved
   off the tunnel
-- ○ Your own computer as a server on Windows: the guide checked, then one click
+- ○ Your own computer as a server on Windows, in one click; ✅ by hand, with WSL2
+  ([guide](guides/your-own-computer.md#a-windows-pc-with-wsl2))
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),
@@ -225,7 +226,8 @@ in `servera-build/ios`.
 - ✅ Workspaces: switch, create, rename, delete, move projects between them, and an installation
   administrator apart from workspace owners ([guide](guides/workspaces.md),
   [ADR 0042](adr/0042-workspaces.md)); ✅ members and invitations by link or email
-  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ○ more than one installation administrator
+  ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ✅ more than one installation administrator
+  ([ADR 0128](adr/0128-administrators-of-the-installation.md))
 - Desired-state store and scheduler (which node runs what): node capacity, placement rules,
   draining a node, moving services and volumes between nodes; ✅ moving the control plane itself
   ([ADR 0115](adr/0115-moving-the-home.md))

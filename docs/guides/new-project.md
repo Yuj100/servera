@@ -73,3 +73,5 @@ Most templates make their first admin when they start, with a generated password
   and WordPress.
 - **Nobody can sign in yet**: HedgeDoc, ntfy, Outline, Vaultwarden and Vikunja start closed. The list
   says how to make the first account.
+
+OpenClaw has a generated token, and each new browser is also approved once from its terminal.

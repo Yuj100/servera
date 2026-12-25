@@ -93,6 +93,7 @@ Platform alerts are checked every minute and announced once when they start and 
 | `node.raid_degraded` / `node.raid_ok` | a software RAID array runs with fewer disks than it has (a disk failed or is being rebuilt) | every disk is back and in sync ([Disks](disks.md)) |
 | `node.disk_failing` / `node.disk_healthy` | a disk's SMART check fails or shows warning signs (reallocated or pending sectors, NVMe media errors or critical warnings, 90% of rated wear) | the next check is clean |
 | `platform.backup_failed` | the daily backup of Servera's own database failed | (next success) |
+| `platform.administrators` | somebody became an [administrator](workspaces.md#administrators) of the installation, or is one no longer; announced at once | (nothing to end) |
 | `extension.notice` | an extension put a line into [the list of what needs you](needs.md), at most 5 a day for each extension | (nothing is sent) |
 
 Alerts that are open are in [the list of what needs you](needs.md). Their state is stored, so a restart

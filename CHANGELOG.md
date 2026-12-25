@@ -17,12 +17,27 @@ How to write an entry:
 
 ### Added
 
+- **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
+  generated token from the first minute, and lets a browser in once you approve it
+  ([guide](docs/guides/template-sign-in.md)).
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+- **A guide for a deploy that does not go live.** It goes from the sentence the failed deployment shows to
+  what mends it ([guide](docs/guides/troubleshooting.md)).
+- **Servera on a Windows PC:** a guide for WSL2, checked on Windows 11 Home. The PC becomes a whole Servera of its
+  own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
+- **More than one administrator:** *Settings → People → Administrators* lists who administers the installation,
+  and adds and removes administrators ([guide](docs/guides/workspaces.md#administrators)). Adding somebody takes
+  your password. One administrator who can sign in without an identity provider always remains. On the server,
+  `servera-server account make-admin <email>` does it for somebody with an account.
+- **A new alert: *Administrators changed*.** Channels and phones that are told of the servers are told when
+  somebody becomes an administrator, or is one no longer.
 
 ### Changed
 
 - **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
   wakes all at once, so its database keeps 7 connections open instead of 17.
+- **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in
+  without a provider. They are no longer an administrator then, and activating them again does not make them one.
 
 ## v0.1.0-rc.53 (2026-12-24)
 

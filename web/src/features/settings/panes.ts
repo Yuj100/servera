@@ -6,7 +6,7 @@ import { useIsAdmin } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
 
 /** The panes that are pages of another; the others are in the side list. */
-export const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', 'sign-in': 'people', activity: 'people' }
+export const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', administrators: 'people', 'sign-in': 'people', activity: 'people' }
 
 /** The panes a person can use: the installation's are its administrator's (ADR 0042). */
 export function useVisiblePanes(): SettingsPane[] {
@@ -23,6 +23,7 @@ export function useVisiblePanes(): SettingsPane[] {
     sources: isAdmin || deploys,
     extensions: isAdmin,
     people: !!current,
+    administrators: isAdmin,
     'sign-in': isAdmin,
     activity: manages,
     updates: isAdmin,

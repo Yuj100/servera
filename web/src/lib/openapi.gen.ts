@@ -3748,6 +3748,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The installation's administrators, and who else has an account. */
+        get: operations["getAdministrators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/administrators/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Makes somebody with an account an administrator of the installation. Requires a dashboard session and its account's password, or a paired app that confirmed it (POST /me/confirm). */
+        put: operations["addAdministrator"];
+        post?: never;
+        /** @description Takes the role from an administrator; their account and workspaces stay. Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). 409 when no other administrator could sign in with a password or a passkey. */
+        delete: operations["removeAdministrator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/backup-target": {
         parameters: {
             query?: never;
@@ -4970,6 +5005,12 @@ export interface components {
         ActivityResponse: {
             entries: components["schemas"]["ActivityEntry"][];
         };
+        AddAdministratorRequest: {
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            code?: string;
+            /** @description The caller's own. A paired app confirms it with POST /me/confirm instead. */
+            password?: string;
+        };
         AddPasskeyRequest: {
             /** @description The browser and system it is made with: its name, where what keeps it is not known. */
             browser?: string;
@@ -4982,6 +5023,11 @@ export interface components {
              * @description When omitted, Servera selects a server for the standby.
              */
             nodeId?: string;
+        };
+        AdministratorsResponse: {
+            administrators: components["schemas"]["InstallationPerson"][];
+            /** @description Everybody else with an active account: who can be made an administrator. */
+            people: components["schemas"]["InstallationPerson"][];
         };
         ApiError: {
             code?: string;
@@ -7583,6 +7629,17 @@ export interface components {
                 [key: string]: string;
             };
             source: string;
+        };
+        InstallationPerson: {
+            avatar?: string;
+            /** @description Deactivated by the identity provider: they cannot sign in. */
+            disabled?: boolean;
+            email: string;
+            name: string;
+            /** @description No other administrator is active and can sign in with a password or a passkey: the role cannot be taken from them. */
+            needed?: boolean;
+            /** Format: uuid */
+            userId: string;
         };
         Invitation: {
             /** @description Whether an account exists for the invited address. */
@@ -19934,6 +19991,94 @@ export interface operations {
             header?: never;
             path: {
                 serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAdministrators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdministratorsResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddAdministratorRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userID: string;
             };
             cookie?: never;
         };

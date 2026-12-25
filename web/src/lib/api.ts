@@ -1,6 +1,15 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import {
+  VIEW_LEVEL,
+  type CatalogExtension,
+  type Extension,
+  type ExtensionPress,
+  type ExtensionPreview,
+  type ExtensionView,
+  type PressOrder,
+} from './extensions'
 import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
@@ -199,7 +208,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
   }
   opts.answered?.(res.headers)
   if (!isSilence(res.status)) answered()
-  if (res.status === 204) return undefined as T
+  if (res.status === 204 || res.status === 304) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
   if (text) {
@@ -227,6 +236,26 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
 }
 
 const env = (environmentId: UUID) => ({ environment: environmentId })
+
+/** The pages of extensions as they were last read, by path: one that did not change is not sent again. */
+const pagesRead = new Map<string, { tag: string; view: ExtensionView }>()
+
+async function extensionPage(id: string, page: string): Promise<ExtensionView> {
+  const path = `/extensions/${id}/pages/${encodeURIComponent(page)}`
+  const last = pagesRead.get(path)
+  let tag: string | null = null
+  const view = await request<ExtensionView | undefined>('GET', path, {
+    query: { level: VIEW_LEVEL },
+    headers: last && { 'If-None-Match': last.tag },
+    answered: (h) => (tag = h.get('ETag')),
+  })
+  if (!view) return last!.view
+  pagesRead.delete(path)
+  if (tag) pagesRead.set(path, { tag, view })
+  // The one that was read longest ago makes room.
+  if (pagesRead.size > 50) pagesRead.delete(pagesRead.keys().next().value!)
+  return view
+}
 
 /** Names the state of a service's settings they were read in. */
 const SETTINGS_HEADER = 'X-Servera-Settings'
@@ -323,6 +352,26 @@ export const api = {
   /** Removes at once what goes by itself in time (built images, volumes past their way back), on every server. */
   imageGC: () => request<Schemas['ImageGCOutcome'][]>('POST', '/system/image-gc'),
   volumeGC: () => request<Schemas['VolumeGCOutcome'][]>('POST', '/system/volume-gc'),
+
+  // extensions (ADR 0129)
+  extensions: () => request<Extension[]>('GET', '/extensions'),
+  extensionCatalog: () => request<CatalogExtension[]>('GET', '/extensions/catalog'),
+  extension: (id: string) => request<Extension>('GET', `/extensions/${id}`),
+  /** What installing from an address, or updating what is installed, would bring. */
+  previewExtension: (of: { source: string } | { extension: string }) => request<ExtensionPreview>('POST', '/extensions/preview', { body: of }),
+  installExtension: (input: { source: string; consent: string; projects: string[]; settings: Record<string, string> }) =>
+    request<Extension>('POST', '/extensions', { body: input }),
+  changeExtension: (id: string, input: { projects?: string[]; settings?: Record<string, string> }) =>
+    request<Extension>('PATCH', `/extensions/${id}`, { body: input }),
+  updateExtension: (id: string, input: { consent: string; settings: Record<string, string> }) =>
+    request<Extension>('POST', `/extensions/${id}/update`, { body: input }),
+  extensionBack: (id: string) => request<Extension>('POST', `/extensions/${id}/back`),
+  /** Asks it to take back what it made; `anyway` does not wait for that. */
+  removeExtension: (id: string, anyway: boolean) => request<void>('DELETE', `/extensions/${id}`, { query: { anyway: anyway || undefined } }),
+  extensionPage,
+  pressExtension: (id: string, order: PressOrder) => request<ExtensionPress>('POST', `/extensions/${id}/presses`, { body: order }),
+  /** Answered when something happened to it, or after 25 seconds. */
+  extensionPress: (id: string, press: string) => request<ExtensionPress>('GET', `/extensions/${id}/presses/${press}`, { query: { wait: 25 } }),
 
   // the one list of what needs a person (ADR 0101)
   needs: () => request<Schemas['NeedsList']>('GET', '/needs'),

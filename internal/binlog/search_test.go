@@ -161,3 +161,40 @@ func TestSearchStatements(t *testing.T) {
 		}
 	}
 }
+
+// A size that a file claims is no reason to make room for it.
+func TestSearchLongFormat(t *testing.T) {
+	log := append(slices.Clone(Magic), make([]byte, headerSize)...)
+	log[4+4] = formatDescription
+	binary.LittleEndian.PutUint32(log[4+9:], 1<<32-1)
+	if err := NewSearch(nil).File("binlog.000001", bytes.NewReader(log), 4); err == nil {
+		t.Error("a format description of 4 GB was read")
+	}
+}
+
+// Whatever a file holds, a search ends, and what it finds is inside the file.
+func FuzzSearch(f *testing.F) {
+	real, err := os.ReadFile("testdata/binlog.000007")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(real, int64(4))
+	f.Add(real[:len(real)/2], int64(400))
+	f.Add(written("DROP TABLE users", "ALTER TABLE users RENAME a", "/*!50000 DROP DATABASE shop */", "DELETE FROM `users"), int64(4))
+	f.Add(written("RENAME TABLE users TO a, a TO users", "TRUNCATE `us``ers`", "DROP TABLE /* a"), int64(4))
+	f.Fuzz(func(t *testing.T, log []byte, from int64) {
+		users := Table{"shop", "users"}
+		s := NewSearch([]Table{users, {"gone", "a"}})
+		if err := s.File("binlog.000001", bytes.NewReader(log), from); err != nil {
+			return
+		}
+		w, dropped := s.Dropped(users)
+		if dropped && (w.File != "binlog.000001" || w.Start < 0 || w.Start > int64(len(log))) {
+			t.Errorf("%+v in a file of %d", w, len(log))
+		}
+		if _, share := s.Deleted(users); share < 0 || share > 1 {
+			t.Errorf("a share of %v", share)
+		}
+		_, _ = Events(bytes.NewReader(log))
+	})
+}

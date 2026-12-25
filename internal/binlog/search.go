@@ -23,6 +23,7 @@ const (
 	mariadbLast       = 171
 
 	longestStatement = 4 << 20 // a DROP TABLE that names some ten thousand tables
+	longestFormat    = 4 << 10 // a format description has some hundred bytes: a version, and one for each type
 )
 
 // Table names a table, or with an empty Name a whole database.
@@ -193,7 +194,9 @@ func (s *Search) File(name string, r io.Reader, from int64) error {
 		var keep int64
 		switch {
 		case kind == formatDescription:
-			keep = size - headerSize
+			if keep = size - headerSize; keep > longestFormat {
+				return fmt.Errorf("format description at %d has a size of %d", pos, size)
+			}
 		case pos < from:
 		case kind == queryEvent:
 			keep = min(size-headerSize, longestStatement)

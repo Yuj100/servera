@@ -19,7 +19,7 @@ session="SET SESSION foreign_key_checks = 0, sql_mode = 'NO_AUTO_VALUE_ON_ZERO',
 args=("${tls[@]}" --connect-timeout=15 --default-character-set=utf8mb4)
 live() { MYSQL_PWD=$LIVE_PASSWORD "$MYSQL" "${args[@]}" -h "$LIVE_HOST" -u "$LIVE_USER" -N -B --binary-mode --max-allowed-packet=1G --init-command="$session" "$@"; }
 copy() { MYSQL_PWD=$COPY_PASSWORD "$MYSQL" "${args[@]}" -h "$COPY_HOST" -u "$COPY_USER" -N -B --binary-mode "$@"; }
-dump() {
+dump() { # [option]... -- <database> [table]...: a name may begin with a dash
   MYSQL_PWD=$COPY_PASSWORD "$MYSQLDUMP" "${tls[@]}" "${own[@]}" -h "$COPY_HOST" -u "$COPY_USER" --default-character-set=utf8mb4 --no-tablespaces --single-transaction --quick \
     --hex-blob --max-allowed-packet=1G --skip-add-locks --skip-disable-keys --skip-add-drop-table "$@"
 }
@@ -40,7 +40,11 @@ if [ -n "${REPORT:-}" ]; then
   echo "servera-done"
   exit 0
 fi
-live -e "DROP DATABASE IF EXISTS $SIDE"
+# What an earlier attempt left goes. The name alone does not say that it is one: it is empty, or has our table.
+foreign=$(live -e "SELECT 1 FROM dual WHERE NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = '$SIDE' AND table_name IN ('servera_made', 'servera_ended', 'servera_swapped'))
+  AND (EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = '$SIDE') OR EXISTS (SELECT 1 FROM information_schema.routines WHERE routine_schema = '$SIDE') OR EXISTS (SELECT 1 FROM information_schema.events WHERE event_schema = '$SIDE'))")
+[ -z "$foreign" ] || [ -n "${CLEAN:-}" ] || die "a database named $SIDE is there that Servera did not make: rename or remove it first"
+[ -n "$foreign" ] || live -e "DROP DATABASE IF EXISTS $SIDE"
 [ -z "${CLEAN:-}" ] || { echo "servera-done"; exit 0; }
 
 tables=() triggers=() views=()
@@ -55,7 +59,7 @@ value FILL >"$work/fill"
 live -e "CREATE DATABASE $SIDE"
 live -D "$SIDE" <"$work/make"
 if [ ${#tables[@]} -gt 0 ]; then
-  dump --no-create-info --skip-triggers "$DATABASE" "${tables[@]}" | live -D "$SIDE"
+  dump --no-create-info --skip-triggers -- "$DATABASE" "${tables[@]}" | live -D "$SIDE"
   copy -D "$DATABASE" <"$work/count" >"$work/there"
   live -D "$SIDE" <"$work/count" >"$work/here"
   # In the shell: the mysql image has no cmp and no diff.
@@ -79,8 +83,8 @@ belongs() { # <what> <arguments of the dump>
     echo "servera-note: $what could not all be made again: $(grep -v "already exists" "$work/error" | grep -m1 -i error | sed -E 's/^ERROR [0-9]+ \([0-9A-Z]+\)( at line [0-9]+)?: //')"
   fi
 }
-[ ${#triggers[@]} -eq 0 ] || belongs "the triggers" --no-create-info --triggers "$DATABASE" "${triggers[@]}"
-[ -z "${ROUTINES:-}" ] || belongs "the procedures, functions and events" --no-create-info --skip-triggers --routines --events "$DATABASE"
-[ ${#views[@]} -eq 0 ] || belongs "the views" --skip-triggers "$DATABASE" "${views[@]}"
+[ ${#triggers[@]} -eq 0 ] || belongs "the triggers" --no-create-info --triggers -- "$DATABASE" "${triggers[@]}"
+[ -z "${ROUTINES:-}" ] || belongs "the procedures, functions and events" --no-create-info --skip-triggers --routines --events -- "$DATABASE"
+[ ${#views[@]} -eq 0 ] || belongs "the views" --skip-triggers -- "$DATABASE" "${views[@]}"
 value AFTER | live --force 2>/dev/null || true
 echo "servera-done"

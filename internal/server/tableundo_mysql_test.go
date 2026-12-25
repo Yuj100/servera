@@ -47,7 +47,7 @@ func newMyPair(t *testing.T) *myPair {
 		f.template = "mariadb"
 	}
 	for _, h := range hosts {
-		for _, db := range strings.Fields(f.sql(t, h, "select schema_name from information_schema.schemata where schema_name not in ('mysql', 'sys', 'information_schema', 'performance_schema')")) {
+		for _, db := range f.databases(t, h) {
 			f.sql(t, h, "drop database if exists "+myIdent(db))
 		}
 	}
@@ -82,6 +82,13 @@ func (f *myPair) sql(t *testing.T, host, sql string) string {
 		t.Fatalf("%s\n%v %s", sql, err, errs)
 	}
 	return strings.TrimSpace(strings.ReplaceAll(out, "\r", ""))
+}
+
+// databases are those that are not the server's own.
+func (f *myPair) databases(t *testing.T, host string) []string {
+	t.Helper()
+	out := f.sql(t, host, "select schema_name from information_schema.schemata where schema_name not in ('mysql', 'sys', 'information_schema', 'performance_schema')")
+	return strings.FieldsFunc(out, func(r rune) bool { return r == '\n' })
 }
 
 func (f *myPair) answer(kind string, payload json.RawMessage) (any, error) {
@@ -207,7 +214,8 @@ func (f *myPair) answer(kind string, payload json.RawMessage) (any, error) {
 // backup takes the dump a recovery starts from.
 func (f *myPair) backup(t *testing.T) {
 	t.Helper()
-	out, errs, code, err := f.client("", nil, "bash", "-c", `own=; "$(command -v mysql || command -v mariadb)" --version | grep -qi mariadb || own=--set-gtid-purged=OFF; "$(command -v mysqldump || command -v mariadb-dump)" -h `+f.live+` -u root $own --single-transaction --routines --triggers --events --databases shop my-app 2>/dev/null; "$(command -v mysql || command -v mariadb)" -h `+f.live+` -u root --force -N -B -e "show binary log status; show master status" 2>/dev/null >&2; true`)
+	cmd := []string{"bash", "-c", `own=; "$(command -v mysql || command -v mariadb)" --version | grep -qi mariadb || own=--set-gtid-purged=OFF; "$(command -v mysqldump || command -v mariadb-dump)" -h ` + f.live + ` -u root $own --single-transaction --routines --triggers --events --databases -- "$@" 2>/dev/null; "$(command -v mysql || command -v mariadb)" -h ` + f.live + ` -u root --force -N -B -e "show binary log status; show master status" 2>/dev/null >&2; true`, "bash"}
+	out, errs, code, err := f.client("", nil, append(cmd, f.databases(t, f.live)...)...)
 	if err != nil || code != 0 {
 		t.Fatal(err, errs)
 	}
@@ -555,6 +563,94 @@ func TestUndoCutOffOnMySQL(t *testing.T) {
 		u.exec(t, `UPDATE data_losses SET back_state='running', back_started_at=now() WHERE id=$1`, l.ID)
 		u.s.bringBack(l, nil, nil, nil)
 		u.ended(l, c.state, c.detail)
+	}
+}
+
+// A database of somebody else that has the name of the one the tables are made in stays as it is.
+func TestUndoBesideAnotherOnMySQL(t *testing.T) {
+	u := newMyUndo(t, "")
+	l := u.lost("drop table users", "users")
+	for _, theirs := range []struct{ made, count string }{
+		{"create table servera_back_1.theirs (id int primary key)", "select count(*) from information_schema.tables where table_schema = 'servera_back_1' and table_name = 'theirs'"},
+		{"create procedure servera_back_1.theirs() select 1", "select count(*) from information_schema.routines where routine_schema = 'servera_back_1' and routine_name = 'theirs'"},
+	} {
+		u.sql(t, u.live, "create database servera_back_1; "+theirs.made)
+		u.bringBack(t, l, "do 1")
+		got, err := u.store.loss(t.Context(), l.ID)
+		if err != nil || got.BringBack.State != "failed" || !strings.Contains(got.BringBack.Detail, "a database named servera_back_1 is there that Servera did not make") || !strings.Contains(got.BringBack.Detail, "Nothing was changed") {
+			t.Errorf("%+v %v", got.BringBack, err)
+		}
+		if n := u.sql(t, u.live, theirs.count); n != "1" {
+			t.Errorf("%s: it is gone", theirs.made)
+		}
+		u.sql(t, u.live, "drop database servera_back_1")
+	}
+	u.bringBack(t, l, "")
+	u.ended(l, "done", "")
+	u.count("users", "500")
+}
+
+// Names that mean something to a shell, to SQL or to the clients are names like all others.
+func TestUndoOddNamesOnMySQL(t *testing.T) {
+	names := []string{"--all-databases", "-t", "--result-file=servera-odd", "it's", `a "b"`, "$(touch servera-odd)", "`touch servera-odd`", "x; drop table stays", `back\slash`, "100%_", " led", "*", "select"}
+	base := "--x '$(touch servera-odd)`"
+	if runtime.GOOS == "windows" {
+		names, base = []string{"-t", "it's"}, "--x"
+	}
+	if err := os.Remove("servera-odd"); err == nil {
+		t.Log("servera-odd was there")
+	}
+	var schema strings.Builder
+	fill := func(db string) {
+		for i, n := range names {
+			at := myIdent(db) + "." + myIdent(n)
+			fmt.Fprintf(&schema, "create table %s (id int primary key, %s varchar(40)); insert into %s select n, 'x' from ROWS where n < %d;\n", at, myIdent(n), at, 20+i)
+			fmt.Fprintf(&schema, "create trigger %s.%s before insert on %s for each row set new.id = new.id;\n", myIdent(db), myIdent("t"+n), at)
+			fmt.Fprintf(&schema, "create view %s.%s as select * from %s;\n", myIdent(db), myIdent(n+" v"), at)
+		}
+	}
+	fill("shop")
+	fmt.Fprintf(&schema, "create database %s;\n", myIdent(base))
+	fill(base)
+	u := newMyUndo(t, schema.String())
+	ctx := t.Context()
+
+	before, whole := u.shape(t, u.live, "shop"), u.shape(t, u.live, base)
+	var drop []string
+	for _, n := range names {
+		drop = append(drop, myIdent(n))
+	}
+	lost := slices.Sorted(slices.Values(names))
+	l := u.lost("drop table "+strings.Join(drop, ", "), lost...)
+	u.bringBack(t, l, "")
+	u.ended(l, "done", "")
+	if d := differ(before, u.shape(t, u.live, "shop")); d != "" {
+		t.Errorf("not as it was:\n%s", d)
+	}
+
+	u.see()
+	u.exec(t, `UPDATE data_losses SET happened_at = happened_at - interval '1 minute'`)
+	u.sql(t, u.live, "drop database "+myIdent(base))
+	all := u.see()
+	if len(all) != 2 || !all[0].Exact {
+		t.Fatalf("%+v", all)
+	}
+	for _, db := range u.databases(t, u.copy) {
+		u.sql(t, u.copy, "drop database "+myIdent(db))
+	}
+	if l = u.reopen(t, all[0]); l.Copy.State != "ready" {
+		t.Fatalf("the copy: %+v", l.Copy)
+	}
+	u.bringBack(t, l, "")
+	if l, _ = u.store.loss(ctx, l.ID); l.BringBack.State != "done" {
+		t.Errorf("%+v", l.BringBack)
+	}
+	if d := differ(whole, u.shape(t, u.live, base)); d != "" {
+		t.Errorf("the database is not as it was:\n%s", d)
+	}
+	if _, err := os.Stat("servera-odd"); err == nil {
+		t.Error("a name was run")
+		_ = os.Remove("servera-odd")
 	}
 }
 

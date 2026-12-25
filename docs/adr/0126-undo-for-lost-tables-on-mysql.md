@@ -46,6 +46,8 @@ holds, and that MySQL commits before and after every statement that changes a ta
    again whether they are empty. Triggers follow, and are named when one cannot be made. How far it came is
    written down in that schema by the `RENAME` and by the transaction themselves. When an attempt does not end
    well, that is read, and nothing is guessed from what the tables hold: the app may have made one again meanwhile.
+   What an attempt left is dropped only when the schema is empty or has the table this is written down in. Another
+   one with that name is somebody's, and stops the attempt.
 7. **A whole database comes back whole.** When nothing the copy has is left, as after `DROP DATABASE`, its views,
    procedures, functions and events come back too, and the database's own character set.
 

@@ -112,7 +112,8 @@ The buttons, commands and rules are the same. What differs:
   [turned on](backups.md#point-in-time-recovery-mysql-and-mariadb).
 - The tables are made and counted in a database of their own, `servera_back_1`, and take their place all at
   once. Tables that are there and empty are filled right after. If the server fails between the two, you are told
-  what is back and what is not, and **Bring Them Back…** does the rest.
+  what is back and what is not, and **Bring Them Back…** does the rest. A database of yours that has this name is
+  left alone, and nothing is brought back until you rename it.
 - Triggers are made after the tables are back. One that cannot be made is named, and so are rows that point to
   others that are gone.
 - An empty table with a trigger on `INSERT` is left alone: the trigger would run for every row.

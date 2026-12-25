@@ -25,7 +25,7 @@ function outline(s: Screen): string {
     out += line('', `## ${b.kind}`, b.title)
     if (b.kind === 'rows') {
       for (const r of b.rows) out += line('  ', dot(r.state), r.title, r.note && `~ ${r.note}`, r.value && `= ${r.value.text}`, way(r.way), button('[', r.press, ']'), menu(r.menu))
-      if (b.rows.length === 0) out += line('  ', `~ ${b.empty}`)
+      if (b.rows.length === 0 && b.empty) out += line('  ', `~ ${b.empty}`)
       if (b.add) out += line('  ', button('+ ', b.add, ''))
     } else if (b.kind === 'figures') {
       for (const f of b.items) out += line('  ', f.label, `= ${f.value.text}`)

@@ -42,7 +42,7 @@ type ViewBlock struct {
 
 	Rows  []ViewRow `json:"rows,omitempty"`
 	Add   *Button   `json:"add,omitempty" description:"The last row of the block: it adds one."`
-	Empty string    `json:"empty,omitempty" description:"Said when there are no rows."`
+	Empty string    `json:"empty,omitempty" description:"Said when there are no rows. Without it there is only the button that adds one."`
 
 	Items []ViewFigure `json:"items,omitempty"`
 
@@ -165,7 +165,7 @@ const gone = "Not there any more"
 func (c compiler) block(b *Block) ViewBlock {
 	out := ViewBlock{ID: b.ID, Kind: b.Kind, Title: b.Title, Empty: b.Empty, Unit: b.Unit, From: b.From, Step: b.Step, Series: b.Series, Lines: b.Lines}
 	out.Add = c.button(b.Add, b.ID, "")
-	if b.Kind == "rows" && len(b.Rows) == 0 && out.Empty == "" {
+	if b.Kind == "rows" && len(b.Rows) == 0 && out.Empty == "" && out.Add == nil { // what can be done there says enough
 		out.Empty = "Nothing here"
 	}
 	for i := range b.Rows {
@@ -394,7 +394,7 @@ func Outline(v *View) string {
 				}
 				line("  ", dot(r.State), r.Title, prefixed("~ ", r.Note), value, outPlace(r.Open), outButton("[", r.Press, "]"), outMenu(r.Menu))
 			}
-			if len(k.Rows) == 0 {
+			if len(k.Rows) == 0 && k.Empty != "" {
 				line("  ", "~ "+k.Empty)
 			}
 			if k.Add != nil {

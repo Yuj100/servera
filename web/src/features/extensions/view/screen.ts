@@ -112,7 +112,7 @@ function blockOf(b: ViewBlock): Block[] {
   const of = { id: b.id, title: b.title || undefined }
   switch (b.kind) {
     case 'rows':
-      return [{ ...of, kind: 'rows', rows: (b.rows ?? []).map(rowOf), add: b.add, empty: b.empty || 'Nothing here' }]
+      return [{ ...of, kind: 'rows', rows: (b.rows ?? []).map(rowOf), add: b.add, empty: b.empty || (b.add ? '' : 'Nothing here') }]
     case 'figures':
       return [{ ...of, kind: 'figures', items: b.items ?? [] }]
     case 'chart':

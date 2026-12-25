@@ -32,8 +32,9 @@ export const needTitle = (row: Need, now?: number): string => (row.at ? `${row.t
 export const needWhere = (row: Need, projectId?: string): string | undefined =>
   (projectId && row.projectId === projectId ? row.where?.split(' · ').slice(1).join(' · ') : row.where) || undefined
 
-/** Why, and what it is in, on one quiet line. */
-export const quietLine = (row: Need, projectId?: string): string => [row.detail?.replace(/\.$/, ''), needWhere(row, projectId)].filter(Boolean).join(' · ')
+/** Why, and what it is in, on one quiet line. Where that takes two, none ends with a dot. */
+export const quietLine = (row: Need, projectId?: string): string =>
+  [row.detail?.replace(/\.$/, ''), needWhere(row, projectId)].filter(Boolean).join(' · ').replaceAll(' · ', ' ·\u00a0')
 
 /** A row's place in this dashboard: the path of the address the server gives it. */
 export function needPath(row: Need): string {

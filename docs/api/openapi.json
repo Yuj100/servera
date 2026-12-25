@@ -24138,7 +24138,7 @@
             "description": "The last row of the block: it adds one."
           },
           "empty": {
-            "description": "Said when there are no rows.",
+            "description": "Said when there are no rows. Without it there is only the button that adds one.",
             "type": "string"
           },
           "from": {

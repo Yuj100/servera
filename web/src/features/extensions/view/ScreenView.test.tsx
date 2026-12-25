@@ -48,6 +48,14 @@ test.each(readdirSync(PAGES).filter((f) => f.endsWith('.view.json')))('draws eve
   expect(words(screen).filter((w) => w && !drawn.includes(w))).toEqual([])
 })
 
+test('leaves the action alone in a list that is empty and says nothing', () => {
+  const add = { action: 'add', label: 'Add Service', seen: '' }
+  const blocks = [{ id: 'a', kind: 'rows', add }, { id: 'b', kind: 'rows' }]
+  const drawn = page(screenOf({ page: 'home', title: 'Errors', blocks }))
+  expect(plain(drawn).split('\n').filter(Boolean)).toEqual(['Add Service', 'Nothing here'])
+  expect(drawn.match(/min-h-\[52px\]/g)).toHaveLength(2)
+})
+
 test('presses nothing while the extension does not answer', () => {
   const screen = screenOf(JSON.parse(readFileSync(new URL('error.e1.view.json', PAGES), 'utf8')) as ExtensionView)
   const off = (html: string) => html.match(/<button[^>]*disabled=""/g)?.length ?? 0

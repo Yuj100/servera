@@ -11,6 +11,7 @@ import type { Extension, ExtensionPreview } from '@/lib/extensions'
 import { keys } from '@/lib/queries'
 import { useFailure } from '@/lib/useFailure'
 import { previewQuery } from './preview'
+import { Notes } from './ItCan'
 import { SettingFields } from './SettingFields'
 import { changedPreview, changesOf, wrongSettings, type SettingDraft } from './settings'
 import { Standing } from './Standing'
@@ -94,6 +95,7 @@ function Changes({ extension: x, preview: p, onClose }: { extension: Extension; 
             ))}
           </dl>
         )}
+        {p.notes.length > 0 && <Notes notes={p.notes} />}
       </div>
       <SettingFields
         settings={asked}

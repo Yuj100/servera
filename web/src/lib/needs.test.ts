@@ -46,10 +46,10 @@ test('says when one thing happened, in the reader’s own time', () => {
 
 test('says why and where on one line', () => {
   const down = { ...row('a', 'broken', 'p1'), detail: 'It ran out of memory.', where: 'Storefront · staging' }
-  expect(quietLine(down)).toBe('It ran out of memory · Storefront · staging')
-  expect(quietLine(down, 'p1')).toBe('It ran out of memory · staging')
+  expect(quietLine(down)).toBe('It ran out of memory ·\u00a0Storefront ·\u00a0staging')
+  expect(quietLine(down, 'p1')).toBe('It ran out of memory ·\u00a0staging')
   expect(quietLine({ ...down, where: 'Storefront' }, 'p1')).toBe('It ran out of memory')
-  expect(quietLine({ ...down, detail: undefined }, 'p2')).toBe('Storefront · staging')
+  expect(quietLine({ ...down, detail: undefined }, 'p2')).toBe('Storefront ·\u00a0staging')
   expect(needWhere(down, 'p2')).toBe('Storefront · staging')
   expect(needWhere({ ...down, where: 'Storefront' }, 'p1')).toBeUndefined()
 })

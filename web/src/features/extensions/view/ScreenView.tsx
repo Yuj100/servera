@@ -174,7 +174,7 @@ function Rows({ block: b, ...shared }: { block: Extract<Block, { kind: 'rows' }>
         <RowView key={r.id} block={b.id} row={r} {...shared} />
       ))}
       <ShowMore left={b.rows.length - shown.length} onPress={() => setAll(true)} />
-      {b.rows.length === 0 && <EmptyRow>{b.empty}</EmptyRow>}
+      {b.rows.length === 0 && b.empty && <EmptyRow>{b.empty}</EmptyRow>}
       {add && (
         <ActionRow icon={adding ? <Spinner /> : <Plus />} disabled={adding || !extension.answers} danger={add.danger} onPress={() => onPress(add)}>
           <span className="min-w-0">

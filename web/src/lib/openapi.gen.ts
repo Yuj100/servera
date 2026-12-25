@@ -7031,7 +7031,7 @@ export interface components {
         ExtensionPageBlock: {
             /** @description The last row of the block: it adds one. */
             add?: components["schemas"]["ExtensionPageButton"];
-            /** @description Said when there are no rows. */
+            /** @description Said when there are no rows. Without it there is only the button that adds one. */
             empty?: string;
             /** Format: date-time */
             from?: string;

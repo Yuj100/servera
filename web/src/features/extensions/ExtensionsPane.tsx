@@ -52,7 +52,12 @@ export function ExtensionsPane() {
               <Row
                 key={x.id}
                 lead={<Dot tone={toneOf(x.tone)} className={x.busy ? 'animate-pulse-dot' : undefined} />}
-                title={x.name}
+                title={
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 truncate">{x.name}</span>
+                    {!x.standing.reviewed && <StandingMark reviewed={false} label className="size-4.5" />}
+                  </span>
+                }
                 value={wordOf(x)}
                 to={pageLink(x.id, 'home')}
               />

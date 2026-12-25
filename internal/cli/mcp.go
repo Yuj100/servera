@@ -1230,6 +1230,7 @@ func NewMCPServer() *mcp.Server {
 		}
 		out := map[string]any{"url": cl.URL}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, cl.URL+"/healthz", nil)
+		cl.sign(ctx, req.Header)
 		if resp, err := cl.HTTP.Do(req); err != nil {
 			out["controlPlane"] = "unreachable: " + err.Error()
 		} else {

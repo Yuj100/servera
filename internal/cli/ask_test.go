@@ -181,7 +181,8 @@ func TestAgentName(t *testing.T) {
 	}
 }
 
-// Every way to the server says which version calls: a request, an upload, and a shell's socket.
+// Every way to the server says which version calls: a request, an upload, a shell's socket, and the MCP
+// server's look at whether the installation is up.
 func TestTheServerLearnsTheVersion(t *testing.T) {
 	was := Version
 	defer func() { Version = was }()
@@ -196,8 +197,12 @@ func TestTheServerLearnsTheVersion(t *testing.T) {
 	_ = tg.client.Do(t.Context(), http.MethodGet, "/me", nil, nil)
 	_, _ = uploadArchive(t.Context(), tg, []byte("x"), "")
 	_, _ = dialExec(t.Context(), tg, url.Values{})
+	t.Setenv("SERVERA_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("SERVERA_URL", srv.URL)
+	t.Setenv("SERVERA_TOKEN", "t")
+	agentCall(t)("get-status", nil)
 	want := "servera-cli/v1.2.0 (" + runtime.GOOS + "/" + runtime.GOARCH + ")"
-	for _, what := range []string{"me", "uploads", "exec"} {
+	for _, what := range []string{"me", "uploads", "exec", "healthz"} {
 		if said[what] != want {
 			t.Errorf("%s: %q, want %q", what, said[what], want)
 		}

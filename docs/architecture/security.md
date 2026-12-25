@@ -136,7 +136,8 @@ See [ADR 0017](../adr/0017-object-storage.md); checked by `scripts/storage-test.
   rules keep environments apart ([ADR 0009](../adr/0009-networking.md), [ADR 0011](../adr/0011-multi-node.md)).
 - A server reaches on another only the ports that Servera uses between them, over the mesh and whatever the host's
   firewall says. A server that was broken into finds no SSH and no tool of yours there; checked by
-  `scripts/multinode-test.sh`.
+  `scripts/multinode-test.sh`. A build server that an extension added reaches less: Servera itself, and the ports at
+  which a server takes an image ([ADR 0133](../adr/0133-extensions-add-build-servers.md)).
 - The agent is the only component with the Docker socket, so it obeys only its own control plane: the
   control plane proves that it knows the node before the agent says anything, every message between
   them is sealed (X25519, AES-256-GCM), and the node's token is sent inside that

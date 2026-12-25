@@ -89,8 +89,8 @@ pages contain; Servera draws them.**
 
 ### Later, and why
 
-15. **`build-servers` waits for a narrower network.** Today every server of an installation reaches every port of
-    every other. A server that an extension ordered must reach only what a build needs. What the permission does is in
+15. **`build-servers` waited for a narrower network.** Every server of an installation reached every port of every
+    other. A server that an extension ordered reaches only what a build needs. What the permission does is in
     [ADR 0133](0133-extensions-add-build-servers.md).
 16. **The API for extensions is outside the promise of 1.0** until extensions by two authors have used it. The routes
     from which the apps read pages are inside it, since phones are updated when their owners like.

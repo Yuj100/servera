@@ -65,6 +65,8 @@ export interface World extends Rights {
   extensions: Array<{ id: string; name: string }>
   /** One of the servers builds for the others. */
   buildServer?: boolean
+  /** An extension adds some for the open project. */
+  addsBuildServers?: boolean
   workspaces: Workspace[]
   workspaceId?: string
   theme: ThemePreference

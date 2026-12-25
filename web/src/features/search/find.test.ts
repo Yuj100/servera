@@ -249,6 +249,8 @@ describe('settings', () => {
     const rows = (w: World) => find('build server', w).lines.filter((l) => l.href?.includes('build.buildServer')).length
     const set: World = { ...api, services: api.services.map((s) => ({ ...s, config: { ...s.config, build: { buildServer: true } } })) as World['services'] }
     expect([rows(api) > 0, rows({ ...api, buildServer: true }) > 0, rows(set) > 0]).toEqual([false, true, true])
+    // One that an extension adds is for the open project alone.
+    expect([rows({ ...api, addsBuildServers: true }) > 0, rows({ ...api, addsBuildServers: true, projectId: 'another' }) > 0]).toEqual([true, false])
   })
 
   test('has the extensions that are installed, and the page they are on', () => {

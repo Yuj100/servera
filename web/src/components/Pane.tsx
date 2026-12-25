@@ -165,6 +165,7 @@ export function Row({
  * 20 px of the rows' own, so the words line up. At its `end` is what can be done with the whole list.
  */
 export function ActionRow({
+  id,
   icon,
   children,
   onPress,
@@ -172,6 +173,7 @@ export function ActionRow({
   disabled,
   end,
 }: {
+  id?: string
   icon?: ReactNode
   children: ReactNode
   onPress: () => void
@@ -181,6 +183,7 @@ export function ActionRow({
 }) {
   const button = (
     <button
+      id={id}
       type="button"
       onClick={onPress}
       disabled={disabled}

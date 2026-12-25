@@ -125,19 +125,18 @@ Good to know:
   setting off. When there is none at all, **Build on Its Own Server** on the failed deployment does that and
   deploys.
 
+A service that is not built, from an image or a function, runs the same with the setting on.
+
 ### One that is there only while you build
 
 An [extension](extensions.md) can add a build server when a build waits, and let it go when nothing does
-([ADR 0133](../adr/0133-extensions-add-build-servers.md)). [Temporary Build
-Servers](https://github.com/servera-build/extension-temporary-build-servers) rents one at Hetzner or Amazon Lightsail and deletes it before it costs another hour.
+([ADR 0133](../adr/0133-extensions-add-build-servers.md)), for example by renting one at a provider by the hour.
 Choose the projects when you install it, and turn on **Build on a build server** for each service as above.
 
 - **The first build waits** until the server is there, a few minutes. Its page says for whom it waits.
 - **It gets nothing but builds** of the projects you chose, and is not in **Servers**: the extension's page shows it.
 - **When none can be added** the deployment fails with the extension's reason, such as a token that is not accepted.
 - **Servera has to have a public address**, so that the new server can reach it.
-
-A service that is not built, from an image or a function, runs the same with the setting on.
 
 ## Symlinks
 

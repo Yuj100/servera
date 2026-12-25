@@ -122,8 +122,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
   ([guide](guides/servers.md#moving-servera-to-another-server), [ADR
   0115](adr/0115-moving-the-home.md))
 - ✅ Build servers: built on one server, run on another ([guide](guides/builds.md#on-a-build-server), [ADR
-  0120](adr/0120-build-servers.md)); ○ added by an extension only while something builds, after servers reach less of
-  each other ([ADR 0133](adr/0133-extensions-add-build-servers.md))
+  0120](adr/0120-build-servers.md)); ✅ added by an extension only while something builds ([ADR
+  0133](adr/0133-extensions-add-build-servers.md)); ○ the extension that does it, at Hetzner and Amazon Lightsail
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
   with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved
   off the tunnel

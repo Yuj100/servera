@@ -8,6 +8,8 @@
 #   3b. node 1 itself reaches no port of node 2 but Servera's own
 #   4. Postgres moves to node 2 with its volume; its data survives (checksummed transfer)
 #   5. draining node 2 moves its stateless services back to node 1
+#   6. as a build server of an extension, node 2 reaches no container of node 1, and of its ports only
+#      Servera's own door and those that take an image
 set -euo pipefail
 
 URL=${SERVERA_URL:-http://servera.localhost}
@@ -26,7 +28,13 @@ delete_created() {
       -H "Origin: $URL" -d "{\"confirmName\":\"${p#*|}\"}" || true
   done
 }
-trap 'delete_created; rm -f "$JAR"' EXIT
+sql() { docker exec servera-db psql -U servera -d servera -Atc "$1"; }
+EXTENSION=$(python3 -c 'import uuid; print(uuid.uuid4())')
+ordinary() { # node 2 is a server like any other again; deleting the extension would take it along
+  sql "update nodes set extension_id=null, extension_key='' where extension_id='$EXTENSION'" >/dev/null \
+    && sql "delete from extensions where id='$EXTENSION'" >/dev/null || true
+}
+trap 'ordinary; delete_created; rm -f "$JAR"' EXIT
 
 api() {
   local method=$1 path=$2 body=${3:-}
@@ -174,5 +182,28 @@ echo "  moved: $(echo "$R" | json 'd["moved"]')  needs a volume move: $(echo "$R
 wait_active "$WEB" "$ENV"
 [ "$(node_of "$WEB" "$ENV")" = "local" ] && ok "whoami moved back to node 1" || fail "whoami still on node 2"
 api PATCH "/nodes/$N2" '{"schedulable":true}' >/dev/null
+
+step "6. A build server that an extension added reaches less"
+WIP=$(docker inspect "$(container_of "$WEB" node1)" -f '{{range $k,$v := .NetworkSettings.Networks}}{{$v.IPAddress}}{{end}}')
+I1=$(api GET /nodes | json "[n['meshIndex'] for n in d if n['name']=='local'][0]")
+for port in 51900 52000; do
+  docker run -d --rm --name "servera-test-listen-$port" --network host postgres:18-alpine nc -lk -p "$port" -e echo hello >/dev/null
+done
+# What node 2 reaches of the service, of a port for volumes and of one for images.
+from2() {
+  dexec node2 run --rm --network host postgres:18-alpine sh -c "wget -q -O - -T 3 http://$WIP/ 2>/dev/null | grep -q Hostname && echo service
+    for p in 51900 52000; do [ \"\$(nc -w 3 10.127.0.$I1 \$p </dev/null 2>/dev/null)\" = hello ] && echo \$p; done; true" | xargs
+}
+until_from2() { for _ in $(seq 1 20); do GOT=$(from2); [ "$GOT" = "$1" ] && return; sleep 2; done; return 1; }
+AS_BEFORE=no; until_from2 "service 51900 52000" && AS_BEFORE=yes
+BEFORE=$GOT
+sql "insert into extensions (id, name, contract, level) values ('$EXTENSION', 'multinode $EXTENSION', 1, 1)" >/dev/null
+sql "update nodes set extension_id='$EXTENSION', extension_key='test' where id='$N2'" >/dev/null
+LESS=no; until_from2 "52000" && LESS=yes # every server hears of it with the next push
+docker rm -f servera-test-listen-51900 servera-test-listen-52000 >/dev/null
+[ $AS_BEFORE = yes ] || fail "as any server node 2 reaches: '$BEFORE'"
+[ $LESS = yes ] || fail "as a build server of an extension node 2 reaches: '$GOT'"
+ordinary
+ok "node 2 hands over an image, and reaches neither whoami nor what volumes are moved through"
 
 printf '\n\033[1;32mMulti-node test passed.\033[0m\n'

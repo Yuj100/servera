@@ -1,6 +1,6 @@
 # 0133. An extension can add build servers
 
-- **Status:** Proposed. It ships after servers reach less of each other, see point 8
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Related:** [0129 Extensions](0129-extensions.md) (its point 15), [0120 Build servers](0120-build-servers.md)
 
@@ -32,9 +32,11 @@ Servera is the same for all of them: to know that a build waits, and to add a se
 7. **Removing the extension waits for its servers.** **Remove Anyway** lists those that are left and disconnects
    them; they stay at the provider, and that is what the list is for. An update to a version without the permission is
    refused while there are any.
-8. **It is not merged before servers reach less of each other.** Until then every server of an installation reaches
-   every port of every other. One that an extension ordered must reach only Servera and, for the image, the server that the
-   service runs on.
+8. **It reaches less than any other server.** Servers reach only Servera's own ports of each other
+   ([ADR 0011](0011-multi-node.md)), and this waited for that. One that an extension ordered reaches fewer still: the
+   home's door, and the ports at which a server takes an image. It reaches no container, also none with a domain, and no
+   other server like it. Each server keeps to this itself, by a list of their addresses that it gets with the mesh, so one
+   that is not updated yet is closed to them only as far as to any other.
 9. **Not on an installation without a public address.** A server that nobody sits at has to reach Servera from the
    internet, by an address that is known before it exists. The install page says so.
 10. **Settings can be in groups.** One extension can rent at several providers, and nobody has an account at each. Keys
@@ -56,4 +58,5 @@ Servera is the same for all of them: to know that a build waits, and to add a se
   in Servera's words.
 - What waits, what was refused and what is building is in memory, as for every build server. After a restart the
   extension is told to look at everything again.
-- The first one is [Temporary Build Servers](https://github.com/servera-build/extension-temporary-build-servers).
+- The first extension that uses it rents servers at Hetzner and Amazon Lightsail. It has its own repository, and is
+  reviewed and listed like any other.

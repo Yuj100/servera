@@ -103,7 +103,8 @@ those that did not change too. What changes within a third of a second is told t
 `variables`, `builds` (one waits or waits no more, or one of its build servers changed) and `settings` (its projects or permissions changed). A press is
 `{id, page, action, block, row, input:{…}, by:{id, name}, at}`, handed out once. `by.id` is made for this
 extension and means nothing elsewhere. With `leaving: true` it cleans up what it has elsewhere, takes its own
-things back and calls `POST /left`; 409 `not-leaving` when nobody asked it to.
+things back and calls `POST /left`; 409 `not-leaving` when nobody asked it to, and 409 `servers` while it has build
+servers here.
 
 **A press ends** with `done` or `failed`; `failed` says why, in `say` or by field in `errors`. `say` and each error are
 one line of at most 160 letters, `open` is one of its pages. `pages` are stored together with the end, or nothing is.

@@ -116,7 +116,7 @@ function things(w: World) {
     }
     for (const s of p.preview ?? []) {
       const live = open ? w.services.find((x) => x.service.id === s.id) : undefined
-      const kind = kindOf(s, w.buildServer, live)
+      const kind = kindOf(s, w.buildServer || (open && w.addsBuildServers), live)
       const name = live?.service.name ?? s.name
       const last = seen(w, 'service', s.id)
       const words = wordsFor(kind, s.repo)

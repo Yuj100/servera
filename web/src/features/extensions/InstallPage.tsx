@@ -17,7 +17,7 @@ import type { ExtensionPreview } from '@/lib/extensions'
 import { still } from '@/lib/motion'
 import { keys, useIsAdmin } from '@/lib/queries'
 import { useFailure } from '@/lib/useFailure'
-import { BuildServerFields } from './BuildServers'
+import { BuildServerRows } from './BuildServers'
 import { ItCan } from './ItCan'
 import { previewQuery } from './preview'
 import { useProjectChoices, type Choice } from './projects'
@@ -125,9 +125,7 @@ function Agree({ source, preview: p }: { source: string; preview: ExtensionPrevi
         )}
         {p.buildServers && servers && (
           <Group title="Build Servers">
-            <div className="px-5 py-4">
-              <BuildServerFields draft={servers} onChange={setServers} />
-            </div>
+            <BuildServerRows draft={servers} onChange={setServers} />
           </Group>
         )}
         {alone.length > 0 && (

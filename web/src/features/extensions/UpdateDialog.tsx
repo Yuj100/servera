@@ -62,7 +62,7 @@ function Changes({ extension: x, preview: p, onClose }: { extension: Extension; 
   })
   const wrong = wrongSettings(update.error)
   // What it was told before stays.
-  const asked = [...p.settings, ...filledGroups(p.settings).flatMap((g) => settingsIn(p.settings, g))].filter((s) => s.required && !s.set && !s.value)
+  const asked = [...p.settings, ...filledGroups(p.settings).flatMap((g) => settingsIn(p.settings, g).map((s) => ({ ...s, label: `${g}: ${s.label}` })))].filter((s) => s.required && !s.set && !s.value)
   return (
     <Form className="flex flex-col gap-5" onSend={() => update.mutate()}>
       <div className="flex flex-col items-start gap-4">

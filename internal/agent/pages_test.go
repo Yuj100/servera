@@ -2,6 +2,8 @@ package agent
 
 import (
 	"fmt"
+	"hash/maphash"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -14,7 +16,25 @@ func pageLine(ts time.Time, ip, method, host, uri string, status int, contentTyp
 		ts.Unix(), ip, method, host, uri, status, contentType))
 }
 
+// apart gives the test a seed under which none of these share a bit: with one drawn at random two of them
+// do once in a few hundred runs, and count as one visitor.
+func apart(t *testing.T, prefixes ...string) {
+	before := pageSeed
+	t.Cleanup(func() { pageSeed = before })
+	for {
+		bits := map[uint64]bool{}
+		for _, p := range prefixes {
+			bits[maphash.Comparable(pageSeed, netip.MustParsePrefix(p))%pageBits] = true
+		}
+		if len(bits) == len(prefixes) {
+			return
+		}
+		pageSeed = maphash.MakeSeed()
+	}
+}
+
 func TestPagesPeopleOpen(t *testing.T) {
+	apart(t, "192.0.2.1/32", "192.0.2.2/32", "192.0.2.3/32", "192.0.2.4/32", "2001:db8:1::/48", "2001:db8:2::/48")
 	a := NewAccessLog("", nil)
 	a.SetRoutes([]protocol.Route{{Host: "shop.example.com", ServiceID: "svc", EnvironmentID: "env"}, {Host: "*.example.org", ServiceID: "other", EnvironmentID: "env"}})
 	now := time.Now()
@@ -66,6 +86,7 @@ func TestPagesPeopleOpen(t *testing.T) {
 }
 
 func TestPageCountOverADay(t *testing.T) {
+	apart(t, "192.0.2.1/32", "192.0.2.2/32", "192.0.2.3/32")
 	start := time.Date(2026, 12, 22, 10, 30, 0, 0, time.UTC)
 	c := &pageCount{}
 	for h := range 30 { // two visitors every hour, for thirty hours

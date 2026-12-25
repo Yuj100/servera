@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Servera API",
-    "description": "The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access.",
+    "description": "The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access. New fields and new values can appear in any release: a client must accept those it does not know. docs/guides/api-tokens.md says what stays stable.",
     "version": "v1"
   },
   "servers": [

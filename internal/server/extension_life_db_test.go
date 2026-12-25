@@ -676,8 +676,22 @@ func TestInstallWithoutAnAddress(t *testing.T) {
 	if p := f.preview(t, map[string]any{"source": clockSource}); !strings.Contains(strings.Join(p.Notes, " "), "public address") {
 		t.Errorf("notes %v", p.Notes)
 	}
-	if e := f.install(t); e.PublicURL != "" {
+	f.s.cfg.BaseDomain = "" // nothing to make one of
+	e := f.install(t)
+	if e.PublicURL != "" || f.count(t, `domains WHERE service_id=$1`, *e.ServiceID) != 0 {
 		t.Errorf("its address is %s", e.PublicURL)
+	}
+	// Published later, it gets the one that was agreed to.
+	f.s.doorNow.Store(&doorSetting{})
+	f.s.cfg.BaseDomain = "apps.example.com"
+	row, err := f.store.Extension(t.Context(), e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.addressLate(t.Context(), &row)
+	f.s.addressLate(t.Context(), &row)
+	if at := f.s.extensionPublicURL(t.Context(), &row); !strings.HasSuffix(at, ".apps.example.com") || f.count(t, `domains WHERE service_id=$1`, *e.ServiceID) != 1 {
+		t.Errorf("published, and its address is %q", at)
 	}
 }
 
@@ -769,7 +783,10 @@ func TestAnExtensionsToken(t *testing.T) {
 	if n := f.count(t, `extension_tokens`); n != 1 {
 		t.Errorf("%d tokens are kept, and one deployment had its last", n)
 	}
-	for _, path := range []string{fmt.Sprintf("/services/%s/variables?environment=%s", *e.ServiceID, *e.EnvironmentID), "/extensions/" + e.ID.String()} {
+	last := f.text(t, `SELECT deployment_id::text FROM extension_tokens`)
+	for _, path := range []string{fmt.Sprintf("/services/%s/variables?environment=%s", *e.ServiceID, *e.EnvironmentID), "/extensions/" + e.ID.String(),
+		"/deployments/" + last, "/deployments/" + last + "/logs", fmt.Sprintf("/services/%s/deployments?environment=%s", *e.ServiceID, *e.EnvironmentID),
+		fmt.Sprintf("/services/%s?environment=%s", *e.ServiceID, *e.EnvironmentID), "/projects/" + e.ProjectID.String()} {
 		if a := f.call(t, f.session, http.MethodGet, path, ""); a.code == http.StatusBadRequest || strings.Contains(a.body, "srvx_") || strings.Contains(a.body, "SERVERA_EXTENSION") {
 			t.Errorf("%s shows it: %s", path, a.body)
 		}

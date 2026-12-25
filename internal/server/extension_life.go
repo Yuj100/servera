@@ -920,6 +920,7 @@ func (s *Server) tendExtensions(ctx context.Context) {
 			case look && !e.Development && !e.Reviewed:
 				s.lookForUpdate(ctx, e)
 			}
+			s.addressLate(ctx, &all[i])
 		}
 		if look && err == nil {
 			looked = time.Now()
@@ -930,6 +931,28 @@ func (s *Server) tendExtensions(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// addressLate gives an extension the public address that was agreed to once the installation has a domain to
+// make it of: it may have been installed before that.
+func (s *Server) addressLate(ctx context.Context, e *extension) {
+	if e.Development || e.State != "installed" || e.PublicPort == nil || e.ServiceID == nil || e.EnvironmentID == nil || s.baseDomain() == "" {
+		return
+	}
+	if have, err := s.store.ListDomains(ctx, *e.ServiceID, *e.EnvironmentID); err != nil || len(have) > 0 {
+		return
+	}
+	if err := s.store.atomically(ctx, func(ctx context.Context) error {
+		if err := s.store.holdExtension(ctx, e); err != nil {
+			return err
+		}
+		return s.addressExtension(ctx, Service{ID: *e.ServiceID}, *e.EnvironmentID, true)
+	}); err != nil {
+		s.log.Warn("give an extension its public address", "extension", e.Name, "err", err)
+		return
+	}
+	s.extensionChanged(ctx, e.ID, topicSettings)
+	s.extensionGoes(ctx, e.ID, "extension.state")
 }
 
 func (s *Server) lookForUpdate(ctx context.Context, e *extension) {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -133,6 +135,28 @@ func TestExtensionsPrivateName(t *testing.T) {
 	}
 	check("removed", first, "")
 	check("removed", nodes[1], "")
+
+	// An installation without extensions is told word for word what it was told before there were any: the
+	// upgrade makes no container again and takes the edge out of no network.
+	for _, n := range nodes[:2] {
+		check("without any", n, "")
+		said := func(features ...string) string {
+			s.hub.mu.Lock()
+			s.hub.agents[n.ID].features = features
+			s.hub.mu.Unlock()
+			ds, err := s.desiredState(ctx, n.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ds.Revision = 0 // the time
+			raw, _ := json.Marshal(ds)
+			return string(raw)
+		}
+		before, after := said(), said(protocol.FeatureExtensionName)
+		if before != after || strings.Contains(after, "extensions") || strings.Contains(after, "dgeAliases") || strings.Contains(after, "insideOf") {
+			t.Errorf("%s is told something else:\n%s\n%s", n.Name, before, after)
+		}
+	}
 }
 
 // No app can be given the name, or a wildcard over it: it would be sent the tokens of extensions.

@@ -27,8 +27,9 @@ Its name is `x-servera.name`. Refused: `build`, `ports`, a second service, direc
 
 `SERVERA_EXTENSION_URL` is where, `SERVERA_EXTENSION_TOKEN` (`srvx_…`) goes along as a bearer token. Installed, the
 address is `http://api.extensions.servera.internal/v1`, which only such a container reaches. In development it is
-`https://<dashboard>/api/ext/v1`. Errors are `{"error":{"code","message"}}` as in the rest of the API, for a page
-with `path` too. Unknown keys in an answer are to be ignored.
+`https://<dashboard>/api/ext/v1`. Errors are `{"error":{"code","message"}}`, for a page
+with `path` too: `not-found` (404, also for everything of a project it was not given), `invalid` (422), `limit` (429),
+`leaving` (409, once it is being removed), and those named below. Unknown keys in an answer are to be ignored.
 
 | Route | Permission | |
 | --- | --- | --- |
@@ -44,6 +45,23 @@ with `path` too. Unknown keys in an answer are to be ignored.
 | `GET /variables` | `own-variables` | `[{service, environment, name, live}]`: its own, and whether the running deployment has it |
 | `PUT /variables/{service}/{environment}/{name}` | `own-variables` | `{value}`. 409 with the reason: `taken`, `database`, `not-yours` |
 | `DELETE /variables/{service}/{environment}/{name}` | `own-variables` | 204 |
+
+**Services.** `state` is `none`, `online`, `scheduled`, `idle`, `asleep`, `down`, `stopped` or `unknown`. `message` is
+the first line; addresses of people are taken out of it and of `by`. 50 deployments come without a `limit`, at
+most 200.
+
+**Logs.** The cursor follows the order in which lines arrive, so one that a server sends late is not missed; it can
+be older than a line of the page before. Within a page lines are by time. 500 come without a `limit`, at most 1000 or
+4 MB, and `wait` is at most 50. An answer may have no lines and a new cursor: always go on with the newest. Values of
+secrets read `${NAME}`, by the name of the variable; those shorter than 6 letters are not replaced. Where a secret
+could be put together from the text and a field, `fields` is `null` and the text has all of the line.
+
+**Needs.** The key and `page` are written like the id of a page; `page` is `home` when it is left out, `title` has at
+most 80 letters and `detail` 160. The same key again changes the line and is not announced.
+
+**Variables.** A value is taken literally: `${{…}}` in it is plain text. `not-yours` is a name that is not in the
+manifest, or one that no extension sets: `PORT`, `SERVERA_*`, `RAILWAY_*`, and those a shell or a runtime takes code
+from, such as `NODE_OPTIONS`. A service gets a variable with its next deployment.
 
 **`/next`** answers at once when something waits, and otherwise after `wait` seconds, at most 50. An unknown `after`
 is answered with every topic it may hear. Topics are `services` (a service, its state or a deployment changed),

@@ -140,13 +140,13 @@ session and removes every passkey and token.
 
 ## In the Servera app
 
-The iPhone and Mac apps show the same settings under **Settings → You**. Changing the
-password or setting up two-step sign-in first asks for your password, and a code when two-step
-sign-in is on; the app may then change them for ten minutes. The same goes for backups and sign-in
-providers ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)). **Sign Out Everywhere Else**
-in the app signs out every browser; a single app is signed out as [its guide](phones.md#sign-an-app-out)
-says. An account that signs in only through an identity provider has no password to confirm, and uses
-the dashboard.
+The iPhone and Mac apps show the same settings under **Settings → You**. What needs a confirmation takes a
+passkey here too, in a sheet with a page of your dashboard, or your password and a code; the app may then change
+such settings for ten minutes ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)). The same goes
+for backups and sign-in providers. Changing the password and turning two-step sign-in off take the password.
+**Sign Out Everywhere Else** in the app signs out every browser; a single app is signed out as
+[its guide](phones.md#sign-an-app-out) says. An account that signs in only through an identity provider
+has nothing to confirm with, and uses the dashboard.
 
 ## Locked out
 

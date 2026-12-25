@@ -198,7 +198,7 @@ func (s *Server) offerExtension(ctx context.Context, source string, now *extensi
 	if _, err := s.extensionService(uuid.Nil, o.file, o.version); err != nil {
 		return nil, err // said now, and not when somebody has agreed
 	}
-	s.describeOffer(o)
+	s.describeOffer(o, now)
 	if a.forks && !o.version.Reviewed {
 		// Whoever forks a repository can show a commit of theirs under its name.
 		o.preview.Notes = append(o.preview.Notes, "The address names a single commit. GitHub also shows commits of forks there, so it may be by somebody else than "+a.from+".")
@@ -221,7 +221,7 @@ func (s *Server) offerFile(ctx context.Context, content string) (*extensionOffer
 	if _, err := s.extensionService(uuid.Nil, o.file, o.version); err != nil {
 		return nil, err
 	}
-	s.describeOffer(o)
+	s.describeOffer(o, nil)
 	o.agree(nil)
 	return o, nil
 }
@@ -287,8 +287,9 @@ func (s *Server) findImage(ctx context.Context, o *extensionOffer) error {
 	return nil
 }
 
-// describeOffer writes the page for a new installation.
-func (s *Server) describeOffer(o *extensionOffer) {
+// describeOffer writes the page for a new installation. For an update of now it leaves out what
+// compareOffer says where it is different.
+func (s *Server) describeOffer(o *extensionOffer, now *extension) {
 	f, v := o.file, o.version
 	o.preview = ExtensionPreview{Name: v.Name, About: v.About, Version: v.Version, Standing: ExtensionStanding{Reviewed: v.Reviewed, From: o.address.from},
 		Image: v.Image, Grants: extensionGrants(v.Permissions), Projects: holdsForProjects(v.Permissions), Settings: []ExtensionSetting{},
@@ -296,19 +297,21 @@ func (s *Server) describeOffer(o *extensionOffer) {
 	for _, st := range f.Settings {
 		o.preview.Settings = append(o.preview.Settings, ExtensionSetting{Name: st.Name, Label: st.Label, Value: st.Default, Secret: st.Secret, Required: st.Required})
 	}
-	// With these a known image can do anything, so its name says little.
-	if c := ownCommand(f); c != "" {
-		o.preview.Notes = append(o.preview.Notes, "It starts its image with a command of its own: "+c)
-	}
-	if set := setsVariables(f); len(set) > 0 {
-		var said []string
-		for _, name := range slices.Sorted(maps.Keys(set)) {
-			said = append(said, name+"="+words.Cut(set[name], variableNoted))
+	if now == nil {
+		// With these a known image can do anything, so its name says little.
+		if c := ownCommand(f); c != "" {
+			o.preview.Notes = append(o.preview.Notes, "It starts its image with a command of its own: "+c)
 		}
-		o.preview.Notes = append(o.preview.Notes, "It sets "+strings.Join(said, ", "))
-	}
-	if f.Service.User != "" {
-		o.preview.Notes = append(o.preview.Notes, "It runs as the user "+f.Service.User+" in its container.")
+		if set := setsVariables(f); len(set) > 0 {
+			var said []string
+			for _, name := range slices.Sorted(maps.Keys(set)) {
+				said = append(said, name+"="+words.Cut(set[name], variableNoted))
+			}
+			o.preview.Notes = append(o.preview.Notes, "It sets "+strings.Join(said, ", "))
+		}
+		if f.Service.User != "" {
+			o.preview.Notes = append(o.preview.Notes, "It runs as the user "+f.Service.User+" in its container.")
+		}
 	}
 	if o.preview.Public && s.private() {
 		o.preview.Notes = append(o.preview.Notes, "It wants a public address, and this installation has none: what others would send to it does not arrive until Servera has one.")

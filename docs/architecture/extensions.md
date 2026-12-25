@@ -178,10 +178,12 @@ one that ended ends with it.
 leads to a listener of its own in the control plane (`SERVERA_EXTENSIONS_LISTEN`, `:8082`, not published), and from
 another server to the home's door on the mesh, as the buckets' name does
 ([ADR 0127](../adr/0127-a-private-address-for-buckets.md)). Whoever sends that name from elsewhere finds nothing. A server
-whose agent does not know the name yet is given no extension.
+whose agent does not know the name yet is given no extension. An extension calls the moment it runs, so an agent leads
+the name there before it starts the container; the routes of apps follow once their containers run.
 
 **An update** keeps the version before with all that was agreed to, and Go Back runs it again, on the data as it is
-then. Lines and variables that the version that runs may not have are taken back.
+then. Lines and variables that the version that runs may not have are taken back. When a new version does not
+start, the one before runs on, and the extension says so ("2.0.0 did not start") until it is updated or put back.
 
 **Removing**: with nothing left in other apps it goes at once. Otherwise `/next` says `leaving`, and it goes with
 `POST /left`, or a minute later when nothing is left. Its project waits in Recently Deleted for administrators, and

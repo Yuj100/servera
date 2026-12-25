@@ -453,6 +453,9 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 			go a.followControlPlane(ctx, ds.ControlPlane, ds.Revision, a.cancelSession)
 		}
 		actx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		if eerr := a.edge.Ahead(actx, ds.Routes); eerr != nil {
+			a.log.Warn("lead to Servera before an extension starts", "err", eerr)
+		}
 		err := a.runtime.Apply(actx, *ds)
 		if ds.Mesh != nil {
 			if merr := a.runtime.applyMesh(actx, a.cfg.AgentImage, a.meshPrivate, *ds.Mesh, ds.Networks); merr != nil {

@@ -75,6 +75,9 @@ func TestExtensionState(t *testing.T) {
 	}{
 		{"it answers", extension{}, ago(time.Second), true, extensionRunning{liveAt: ago(time.Hour)}, "success Running"},
 		{"an update is on its way, the old one answers", extension{}, ago(time.Second), true, extensionRunning{liveAt: ago(time.Hour), coming: true}, "success Running"},
+		{"an update did not start, the old one answers", extension{Version: "2.0.0"}, ago(time.Second), true, extensionRunning{liveAt: ago(time.Hour), failed: true}, "warning 2.0.0 did not start"},
+		{"and the old one is on its way back", extension{Version: "1.0.0"}, ago(time.Second), true, extensionRunning{failed: true, coming: true}, "warning 1.0.0 did not start"},
+		{"the first did not start", extension{Version: "1.0.0"}, nil, false, extensionRunning{failed: true}, "danger Down"},
 		{"its first deployment", extension{}, nil, false, extensionRunning{coming: true}, "warning, busy Starting"},
 		{"just live, not heard from yet", extension{}, nil, false, extensionRunning{liveAt: ago(time.Minute)}, "warning, busy Starting"},
 		{"live and silent", extension{}, ago(5 * time.Minute), false, extensionRunning{liveAt: ago(time.Hour)}, "warning Last heard from 5 min ago"},

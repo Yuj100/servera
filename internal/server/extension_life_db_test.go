@@ -555,6 +555,28 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 		t.Errorf("%d deployments of the update", n)
 	}
 
+	// It does not start: the version before runs on and answers, and nobody is told that all is well.
+	f.exec(t, `UPDATE deployments SET status='active' WHERE service_id=$1 AND trigger<>$2`, *e.ServiceID, triggerImageUpdate)
+	changes := f.s.live.subscribe()
+	defer f.s.live.unsubscribe(changes)
+	var update Deployment
+	f.one(t, &update.ID, `SELECT id FROM deployments WHERE service_id=$1 AND trigger=$2`, *e.ServiceID, triggerImageUpdate)
+	update.ServiceID, update.EnvironmentID = *e.ServiceID, *e.EnvironmentID
+	f.exec(t, `UPDATE deployments SET status='failed' WHERE id=$1`, update.ID)
+	f.exec(t, `UPDATE deployments SET status='removed' WHERE service_id=$1 AND status='active'`, *e.ServiceID)
+	f.exec(t, `INSERT INTO deployments (id, service_id, environment_id, node_id, status, trigger, config)
+		SELECT gen_random_uuid(), service_id, environment_id, node_id, 'active', 'restore', config FROM deployments WHERE service_id=$1 AND status='removed'`, *e.ServiceID)
+	f.exec(t, `UPDATE extensions SET heard_at=now() WHERE id=$1`, e.ID)
+	f.s.emitDeployment(update, EventDeploymentFailed, "the container crashed")
+	soon(t, "open screens hear it", func() bool { return heardFrom(t, changes).Action == "extension.state" })
+	if v := now(); v.Label != "2.0.0 did not start" || v.Tone != "warning" || !v.CanGoBack {
+		t.Errorf("after an update that failed: %+v", v)
+	}
+	f.exec(t, `UPDATE deployments SET trigger='move' WHERE id=$1`, update.ID)
+	if v := now(); v.Label != "Running" {
+		t.Errorf("after a move that failed: %+v", v)
+	}
+
 	f.exec(t, `INSERT INTO extension_needs (extension_id, project_id, key, rank, title) VALUES ($1,$2,'k','broken','t')`, e.ID, f.project.ID)
 	f.do(t, http.MethodPost, path+"/back", nil, http.StatusOK, &e)
 	look()

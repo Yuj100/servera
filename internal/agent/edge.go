@@ -253,7 +253,11 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}
 			ups = []obj{{"dial": wake}}
 		}
-		if len(ups) == 0 && !r.Unavailable || r.Inside && len(e.Inside) == 0 {
+		inside := e.Inside
+		if len(r.InsideOf) > 0 {
+			inside = r.InsideOf
+		}
+		if len(ups) == 0 && !r.Unavailable || r.Inside && len(inside) == 0 {
 			continue
 		}
 		handlers := []obj{}
@@ -340,7 +344,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			"terminal": true,
 		}
 		if r.Inside {
-			route["match"] = []obj{insideMatch(r.Host, e.Inside)}
+			route["match"] = []obj{insideMatch(r.Host, inside)}
 		}
 		if opts.guard {
 			handle := route["handle"].([]obj)

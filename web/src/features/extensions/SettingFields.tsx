@@ -62,7 +62,7 @@ export function FieldRow({ id, label, wants: wanted, error, narrow, children }: 
         <span className={cn('block w-full', narrow ? 'sm:w-24' : 'sm:w-80')}>{children(problem)}</span>
       </Row>
       {problem && (
-        <p role="alert" className="px-5 pb-3 text-caption break-words text-danger sm:ml-auto sm:w-85 sm:pl-0">
+        <p role="alert" className={cn('px-5 pb-3 text-caption break-words text-danger sm:ml-auto sm:w-85 sm:pl-0', narrow && 'sm:text-right')}>
           {problem}
         </p>
       )}

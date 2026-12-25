@@ -31,7 +31,7 @@ delete_created() {
 sql() { docker exec servera-db psql -U servera -d servera -Atc "$1"; }
 EXTENSION=$(python3 -c 'import uuid; print(uuid.uuid4())')
 ordinary() { # node 2 is a server like any other again; deleting the extension would take it along
-  sql "update nodes set extension_id=null, extension_key='' where extension_id='$EXTENSION'" >/dev/null \
+  sql "update nodes set extension_id=null, extension_key=null where extension_id='$EXTENSION'" >/dev/null \
     && sql "delete from extensions where id='$EXTENSION'" >/dev/null || true
 }
 trap 'ordinary; delete_created; rm -f "$JAR"' EXIT

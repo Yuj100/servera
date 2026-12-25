@@ -1,6 +1,6 @@
 # Servera templates
 
-92 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+93 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
 dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
 
 - [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
@@ -69,6 +69,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Odoo](https://servera.build/templates/odoo/) (`odoo`, Business): Open-source business apps (CRM, sales, invoicing, inventory, projects, website) in one suite, on Postgres.
 - [Open Notebook](https://servera.build/templates/open-notebook/) (`open-notebook`, AI): A research notebook in the style of NotebookLM that summarizes your sources, chats with them and makes podcasts of them, on the model providers you choose.
 - [Open WebUI](https://servera.build/templates/open-webui/) (`open-webui`, AI): Chat with AI models that Ollama runs on your server's CPU, where small models suit best.
+- [OpenClaw](https://servera.build/templates/openclaw/) (`openclaw`, AI): A personal AI assistant that works for you from its web page and your chat apps, on the model provider you choose; needs about 2 GB of memory.
 - [OpenList](https://servera.build/templates/openlist/) (`openlist`, Productivity): A file list and WebDAV server over your cloud drives (S3, Google Drive, OneDrive and many more); it can mount a Servera bucket as one of them.
 - [Outline](https://servera.build/templates/outline/) (`outline`, Productivity): Team wiki and knowledge base with real-time collaborative editing, signing in through your OpenID Connect provider or emailed links, on Postgres and Redis; files live in a bucket on the control plane's disk.
 - [Paperless-ngx](https://servera.build/templates/paperless-ngx/) (`paperless-ngx`, Productivity): Scan, OCR, tag and search your paper documents, on Postgres and Redis.

@@ -28,7 +28,7 @@ It tells you when something breaks.
 - **Let an agent loose.** Claude Code, Cursor and others [deploy here over MCP](docs/guides/agents.md), and have to ask you:
   deleting a database [waits for a person's yes](docs/guides/ask-first.md).
 - **Pull the plug.** The [standby](docs/guides/high-availability.md) takes over: 37 seconds, the median of 189 takeovers in a
-  [72-hour test](docs/guides/high-availability.md#measured). Three servers, and a beta: you turn it on.
+  [72-hour test](docs/guides/high-availability.md#measured). It needs three servers, and you turn it on.
 
 It runs apps from Git, an image, a folder, a Compose file or a [template](https://servera.build/templates/),
 and Postgres, MySQL, MariaDB, Redis, MongoDB, buckets, functions and cron jobs.

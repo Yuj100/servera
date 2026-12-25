@@ -34,6 +34,9 @@ How to write an entry:
 
 ### Changed
 
+- **Automatic takeover of a PostgreSQL database is out of beta.** Its last test, 12 hours of power cuts and
+  network cuts on three servers, ended with 28 takeovers, 37 seconds in the median, and no confirmed write
+  lost ([measured](docs/guides/high-availability.md#measured)). It stays off until you turn it on.
 - **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
   wakes all at once, so its database keeps 7 connections open instead of 17.
 - **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in

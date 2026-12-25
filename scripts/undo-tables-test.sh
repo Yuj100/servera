@@ -85,6 +85,7 @@ cleanup() {
 trap cleanup EXIT
 
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
+NODE=$(api GET /nodes | json '[n["id"] for n in d if n["name"]=="local"][0]') # beside this script, which asks Docker
 RES=$(api POST /projects "{\"name\":\"$NAME\"}")
 P=$(echo "$RES" | json 'd["project"]["id"]')
 ENV=$(echo "$RES" | json 'd["environment"]["id"]')
@@ -109,7 +110,7 @@ api POST "/projects/$P/webhooks" '{"url":"http://undo-test-hook:8080/","events":
 step "Eight databases, each with writes that never stop"
 CASES="schema database truncate delete reset many agent calm"
 for name in $CASES; do
-  DB[$name]=$(api POST "/projects/$P/services" "{\"name\":\"$name\",\"template\":\"postgres\",\"deploy\":true}" | json 'd["id"]')
+  DB[$name]=$(api POST "/projects/$P/services" "{\"name\":\"$name\",\"template\":\"postgres\",\"nodeId\":\"$NODE\",\"deploy\":true}" | json 'd["id"]')
 done
 for name in $CASES; do wait_active "${DB[$name]}"; done
 for name in $CASES; do

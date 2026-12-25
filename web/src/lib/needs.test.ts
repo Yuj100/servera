@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
+import { expect, test, vi } from 'vitest'
+import { needPath, needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
 import type { Need, NeedFact, NeedsList } from './types'
 
 const row = (id: string, rank: Need['rank'], projectId?: string) => ({ id, rank, projectId, title: id }) as Need
@@ -52,4 +52,11 @@ test('says why and where on one line', () => {
   expect(quietLine({ ...down, detail: undefined }, 'p2')).toBe('Storefront · staging')
   expect(needWhere(down, 'p2')).toBe('Storefront · staging')
   expect(needWhere({ ...down, where: 'Storefront' }, 'p1')).toBeUndefined()
+})
+
+test('opens the page of an extension that wrote a row, wherever Servera is reached at', () => {
+  const at = (url: string) => needPath({ ...row('Errors: 1 new error', 'waiting'), action: { place: 'extension', label: 'Open', url } } as unknown as Need)
+  vi.stubGlobal('window', { location: { origin: 'https://servera.example.com' } })
+  expect(at('https://servera.example.com/settings/extensions/x1/error.e1')).toBe('/settings/extensions/x1/error.e1')
+  vi.unstubAllGlobals()
 })

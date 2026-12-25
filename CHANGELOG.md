@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+- With several workspaces on one installation, a private image stays with the workspace that can pull it.
+  Another workspace needs credentials of its own for the registry.
+  [Guide](docs/guides/images.md#private-registries).
+
 ### Added
 
 - **Lost tables on MySQL and MariaDB.** When tables disappear from a MySQL or MariaDB database, or are emptied,

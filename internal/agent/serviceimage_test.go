@@ -28,6 +28,7 @@ type fakeImages struct {
 	names    map[string]string   // full name → ID
 	registry map[string]string   // what a pull brings
 	holds    map[string][]string // the images of an index, by its ID
+	refusal  map[string]string   // what the registry says to who has not signed in
 	classic  bool                // the store whose IDs are not the registry's digests
 	noList   bool
 	created  []string // the image of each container
@@ -92,6 +93,11 @@ func (f *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ref += "@" + tag
 		} else if tag != "" {
 			ref += ":" + tag
+		}
+		if msg := f.refusal[fullName(ref)]; msg != "" && r.Header.Get("X-Registry-Auth") == "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": msg})
+			return
 		}
 		id, ok := f.registry[fullName(ref)]
 		if !ok {
@@ -271,6 +277,57 @@ func TestImagesAServiceMayRun(t *testing.T) {
 				if model.NamedImage(img) != img {
 					t.Errorf("Docker was given %q, which it can read as an ID", img)
 				}
+			}
+		})
+	}
+}
+
+// Docker keeps one copy of an image for all workspaces: one that the registry gives only to who signs in
+// runs for the workspaces that can, and for one that ran that image before.
+func TestCopyAnotherWorkspaceBrought(t *testing.T) {
+	const (
+		tag     = "example.com/private/api:1"
+		denied  = "pull access denied for example.com/private/api, repository does not exist or may require 'docker login': denied"
+		limited = "toomanyrequests: You have reached your pull rate limit"
+		down    = "Get \"https://example.com/v2/\": dial tcp 192.0.2.1:443: connect: no route to host"
+	)
+	backoff := pullBackoff
+	pullBackoff = nil
+	t.Cleanup(func() { pullBackoff = backoff })
+	digest := "sha256:71" + strings.Repeat("0", 62)
+	pinned := "example.com/private/api@" + digest
+	known := &protocol.ImageCopies{Known: []string{"sha256:other", digest}}
+	for _, c := range []struct {
+		name, ref, says, auth string
+		copies                *protocol.ImageCopies
+		runs                  bool
+	}{
+		{name: "one workspace", ref: tag, says: denied, runs: true},
+		{name: "one workspace, a digest", ref: pinned, says: denied, runs: true},
+		{name: "refused", ref: tag, says: denied, copies: &protocol.ImageCopies{}},
+		{name: "refused, a digest", ref: pinned, says: denied, copies: &protocol.ImageCopies{}},
+		{name: "refused, whoever else signs in", ref: tag, says: denied, copies: &protocol.ImageCopies{Unasked: true}},
+		{name: "refused, another digest known", ref: tag, says: denied, copies: &protocol.ImageCopies{Known: []string{"sha256:other"}}},
+		{name: "signed in", ref: tag, says: denied, auth: "x", copies: &protocol.ImageCopies{}, runs: true},
+		{name: "signed in, a digest", ref: pinned, says: denied, auth: "x", copies: &protocol.ImageCopies{}, runs: true},
+		{name: "ran before", ref: tag, says: denied, copies: known, runs: true},
+		{name: "ran before, a digest", ref: pinned, says: denied, copies: known, runs: true},
+		{name: "a limit, nobody signs in", ref: tag, says: limited, copies: &protocol.ImageCopies{Unasked: true}, runs: true},
+		{name: "a limit, another signs in", ref: tag, says: limited, copies: &protocol.ImageCopies{}},
+		{name: "out of reach, nobody signs in", ref: pinned, says: down, copies: &protocol.ImageCopies{Unasked: true}, runs: true},
+		{name: "out of reach, another signs in", ref: pinned, says: down, copies: &protocol.ImageCopies{}},
+		{name: "a failure nobody knows", ref: tag, says: "something else", copies: &protocol.ImageCopies{Unasked: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, r := newFakeImages(t)
+			f.names[tag], f.registry[tag], f.registry[pinned] = digest, digest, digest
+			f.refusal = map[string]string{tag: c.says, pinned: c.says}
+			_, err := r.InspectImage(t.Context(), protocol.InspectImageRequest{Image: c.ref, ServiceID: svcB, Pull: true, PullAuth: c.auth, Copies: c.copies}, func(string, string) {})
+			if (err == nil) != c.runs {
+				t.Errorf("runs: %v (%v), want %v", err == nil, err, c.runs)
+			}
+			if err != nil && f.names[tag] != digest {
+				t.Error("the other workspace's copy is gone")
 			}
 		})
 	}

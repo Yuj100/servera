@@ -1369,6 +1369,18 @@ type InspectImageRequest struct {
 	// Pull pulls the tag even when the node has an image of that name: the deployment takes the
 	// newest image the tag names (ADR 0029). Without it, an image already present is used.
 	Pull bool `json:"pull,omitempty"`
+	// Copies says which copies of the image already on the server the service may run without the
+	// registry handing it over. Nil: any (one workspace, or an older control plane).
+	Copies *ImageCopies `json:"copies,omitempty"`
+}
+
+// ImageCopies is what a workspace may run of the images other workspaces brought to a server (ADR 0050).
+type ImageCopies struct {
+	// Known are the digests of the image's repository that the workspace has run before.
+	Known []string `json:"known,omitempty"`
+	// Unasked allows a copy when the registry cannot be asked (it is down, or limits pulls): no other
+	// workspace signs in to it.
+	Unasked bool `json:"unasked,omitempty"`
 }
 
 type InspectImageResult struct {

@@ -13,14 +13,18 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
-## Unreleased
+## v0.1.0-rc.54 (2026-12-25)
 
 ### Added
 
 - **Extensions, as a beta.** An extension is a small app that adds a page of its own to Servera and does only what you let it: see
   your services, read their logs without the secrets, tell you in **Needs You**, or add variables of its own. *Settings → Extensions*
-  installs one from its address, and before that says what it may do, what it runs and whether we have read its code. An
+  installs one from a list or an address, and before that says what it may do, what it runs and whether we have read its code. An
   update says what is different, and *Go Back* takes the version before ([guide](docs/guides/extensions.md)).
+- **Two extensions of our own to begin with,** both reviewed and in the list. [Errors](https://github.com/servera-build/extension-errors)
+  shows which errors in your logs are new since the last deploy, with the first trace of each.
+  [Tripwire](https://github.com/servera-build/extension-tripwire) puts a fake key into your services and tells you when a
+  thief tries it.
 - **Write an extension of your own,** in any language: a Compose file and a program that calls Servera
   ([guide](docs/guides/extensions.md#write-one), [example](examples/extension)). What it can call may still change while this is a beta.
 - **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
@@ -58,6 +62,11 @@ How to write an entry:
   could change its files after a move, or after a backup was restored into a new volume, but make no new one (`Permission denied`).
   A volume that was moved before stays as it is, also after a deploy: [one command](docs/guides/volumes.md#permission-denied-after-a-move)
   on its server mends it.
+
+### Upgrade notes
+
+- Nothing to do. Upgrade all servers: one whose agent is still v0.1.0-rc.51 or older cannot restore a volume backup
+  made by this version.
 
 ## v0.1.0-rc.53 (2026-12-24)
 

@@ -81,7 +81,15 @@ func (s *Server) recordVariables(ctx context.Context, dep Deployment) error {
 		if err != nil {
 			return err
 		}
-		return s.store.SetDeploymentVariables(ctx, dep.ID, variablesFingerprint(vars, dep.ServiceID), snapshotOf(vars, dep.ServiceID))
+		added, err := s.store.extensionVariables(ctx, dep.EnvironmentID)
+		if err != nil {
+			return err
+		}
+		snap := snapshotOf(vars, dep.ServiceID)
+		for _, v := range added[dep.ServiceID] {
+			snap.Extensions = append(snap.Extensions, v.Key)
+		}
+		return s.store.SetDeploymentVariables(ctx, dep.ID, snap.fingerprint(), snap)
 	})
 }
 

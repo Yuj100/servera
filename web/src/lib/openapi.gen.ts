@@ -7914,14 +7914,18 @@ export interface components {
             deploymentId?: string;
             /** Format: uuid */
             environmentId?: string;
+            /** Format: uuid */
+            extensionId?: string;
             label: string;
             /** Format: uuid */
             nodeId?: string;
+            /** @description The page of the extension. */
+            page?: string;
             /**
              * @description The screen the button opens.
              * @enum {string}
              */
-            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings" | "approval";
+            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings" | "approval" | "extension";
             /** Format: uuid */
             projectId?: string;
             section?: string;
@@ -9539,6 +9543,15 @@ export interface components {
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
         };
+        ServiceExtensionVariable: {
+            /** @description The extension's name. */
+            extension: string;
+            /** Format: uuid */
+            extensionId: string;
+            key: string;
+            /** @description Whether the running deployment has it already. */
+            live: boolean;
+        };
         ServiceMark: {
             icon: string;
             kind: string;
@@ -9592,6 +9605,8 @@ export interface components {
             serviceId: string;
         };
         ServiceVariables: {
+            /** @description Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one. */
+            extensions: components["schemas"]["ServiceExtensionVariable"][];
             /** @description The port the running deployment is asked on, where none is set. */
             port?: number;
             /** @description Names of the variables Servera provides. */

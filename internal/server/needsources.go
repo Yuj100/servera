@@ -160,7 +160,7 @@ func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
 	}
 	snap := &needsSnapshot{at: sc.now, services: map[uuid.UUID][2]int{}, traffic: map[uuid.UUID]protocol.HTTPSummary{}, backups: map[uuid.UUID]projectBackups{}}
 	for _, source := range []func(context.Context, *needScope, *needsSnapshot) error{
-		s.approvalNeeds, s.serviceNeeds, s.lossNeeds, s.secretNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.bucketNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
+		s.approvalNeeds, s.serviceNeeds, s.lossNeeds, s.secretNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.bucketNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.extensionNeeds, s.accountNeeds,
 	} {
 		if err := source(ctx, sc, snap); err != nil {
 			return nil, err

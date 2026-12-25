@@ -102,6 +102,8 @@ const SAYS: Record<string, Says> = {
   'database.takeover.off': 'turned off automatic takeover for {t}',
   'database.update_image': (d) => `updated {t} to ${text(d.image)}`,
 
+  'extension.variables': (d) => (d.removed ? `took ${text(d.key)} of ${text(d.extension)} out of {t}` : `gave {t} ${text(d.key)} for ${text(d.extension)}`),
+
   'project.create': 'created {project}',
   'project.update': (d) => (d.name == null ? 'changed the description of {t}' : d.description == null ? `renamed a project to ${text(d.name)}` : 'changed {project}'),
   'project.delete': 'deleted {project}',

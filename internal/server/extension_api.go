@@ -44,7 +44,8 @@ type extensionRoute struct {
 }
 
 // extensionRoutes are all of them: a permission has its own in a slice beside its code.
-var extensionRoutes = slices.Concat(coreExtensionRoutes)
+var extensionRoutes = slices.Concat(coreExtensionRoutes, extensionServicesRoutes, extensionLogsRoutes, extensionNeedsRoutes,
+	extensionVariablesRoutes)
 
 const (
 	aboutItself = "it is about the extension itself"

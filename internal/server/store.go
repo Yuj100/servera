@@ -2177,6 +2177,9 @@ type VariablesSnapshot struct {
 	// Sealed names the service's own variables that were sealed (ADR 0051), so discarding a
 	// removal brings a sealed variable back sealed. Absent in snapshots made before.
 	Sealed []string `json:"sealed,omitempty"`
+	// Extensions names the variables that extensions added (ADR 0129): not the service's own, and
+	// no difference to what is deployed. What hides secrets in its lines has to know them.
+	Extensions []string `json:"extensions,omitempty"`
 }
 
 func varsSnapshotAAD(id uuid.UUID) []byte { return append(id[:], "vars"...) }

@@ -46,6 +46,7 @@ var platformEventCatalog = []EventInfo{
 	{EventNodeDiskFailing, "Servers", "Disk failing", "critical", "A server's disk reports that it is failing"},
 	{EventNodeDiskHealthy, "Servers", "Disk healthy", "info", "A server's disk reports healthy again"},
 	{EventControlPlaneBkp, "Servers", "Servera's own backup failed", "critical", "The daily copy of its projects and settings was not made"},
+	{EventExtensionNotice, "Extensions", "Something needs you", "warning", "An extension put a line into What Needs You, at most 5 a day for each"},
 }
 
 func phoneCatalog() []EventInfo { return append(slices.Clone(eventCatalog), platformEventCatalog...) }
@@ -182,6 +183,10 @@ type phonePayload struct {
 	Node         string     `json:"node,omitempty"`
 	// Approval is the question a tap opens (ADR 0108); an app that does not know it opens the service.
 	Approval *uuid.UUID `json:"approval,omitempty"`
+	// Extension and Page are what a tap opens for an extension's line; an app that does not know them opens
+	// the list of what needs you.
+	Extension *uuid.UUID `json:"extension,omitempty"`
+	Page      string     `json:"page,omitempty"`
 }
 
 func sealForPhone(publicKey []byte, plaintext []byte) ([]byte, error) {
@@ -208,6 +213,8 @@ func phoneTitle(ev *Event) string {
 		label = "Held back"
 	}
 	switch {
+	case ev.Extension != nil:
+		return fmt.Sprint(ev.Extension["name"])
 	case ev.Service != nil:
 		return label + " · " + ev.Service.Name
 	case ev.Node != nil && ev.Node["name"] != nil:
@@ -223,8 +230,7 @@ func (s *Server) phonePayload(ctx context.Context, ev *Event) (phonePayload, str
 	if err != nil {
 		return phonePayload{}, "", err
 	}
-	info, _ := eventInfo(ev.Type)
-	p := phonePayload{V: 1, Type: ev.Type, Severity: info.Severity, Title: phoneTitle(ev), Body: words.Cut(ev.Message, 600),
+	p := phonePayload{V: 1, Type: ev.Type, Severity: ev.severity(), Title: phoneTitle(ev), Body: words.Cut(ev.Message, 600),
 		Time: ev.Timestamp, Installation: install}
 	thread := "platform"
 	if ev.Project != nil {
@@ -239,6 +245,11 @@ func (s *Server) phonePayload(ctx context.Context, ev *Event) (phonePayload, str
 	}
 	if ev.Node != nil && ev.Node["id"] != nil {
 		p.Node = fmt.Sprint(ev.Node["id"])
+	}
+	if id, ok := ev.Extension["id"].(uuid.UUID); ok {
+		p.Extension, p.Page = &id, fmt.Sprint(ev.Extension["page"])
+		p.Body = words.Cut(strings.TrimPrefix(ev.Message, p.Title+": "), 600) // its name is the title
+		thread = "x-" + id.String()
 	}
 	return p, thread, nil
 }

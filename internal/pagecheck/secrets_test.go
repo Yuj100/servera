@@ -154,3 +154,29 @@ func TestVeil(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// What leaves Servera is hidden more strictly than what stays: every environment a line may come from,
+// short passwords, and the fields of a secret that is JSON.
+func TestCover(t *testing.T) {
+	c := NewCover(
+		Environment{Vars: map[string]string{"OLD_TOKEN": "first-value", "PASSWORD": "zebra9", "PIN_SECRET": "12345", "NAME": "hello-world",
+			"ACCOUNT": `{"type":"service_account","private_key":"-----BEGIN KEY-----\nabcdefghijklmnopqrstuvwxyz0123456789\n-----END KEY-----","client_id":"plain"}`}},
+		Environment{Vars: map[string]string{"OLD_TOKEN": "second-value", "WORD": "sesame"}, Sealed: []string{"WORD"}})
+	for text, want := range map[string]string{
+		"first-value second-value":        "${OLD_TOKEN} ${OLD_TOKEN}",
+		"zebra9 sesame 12345 hello-world": "${PASSWORD} ${WORD} 12345 hello-world",
+		"postgres://app:whatever@db/app":  "postgres://••••@db/app",
+		"service_account plain":           "service_account plain",
+		"nothing here":                    "nothing here",
+	} {
+		if got := c.Hide(text); got != want {
+			t.Errorf("%q became %q, not %q", text, got, want)
+		}
+	}
+	if got := c.Hide("-----BEGIN KEY-----\nabcdefghijklmnopqrstuvwxyz0123456789"); strings.Contains(got, "abcdefghij") {
+		t.Errorf("a key, line by line: %q", got)
+	}
+	if !c.Holds("x zebra9") || c.Holds(c.Hide("x zebra9")) {
+		t.Error("Holds")
+	}
+}

@@ -290,6 +290,10 @@ var (
 // PageID says whether a page may have this name.
 func PageID(id string) bool { return pageID.MatchString(id) }
 
+// Words checks a text of an extension that is shown outside of its pages, by the same rules: plain, on one
+// line, at most so many letters.
+func Words(at, s string, most int, needed bool) error { return said(at, s, most, needed) }
+
 func strict(b []byte, to any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()

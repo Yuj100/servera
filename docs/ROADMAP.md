@@ -124,7 +124,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; ✅ servers
   with a public address in a tunnel installation; ○ a tunnel installation at its own domain moved
   off the tunnel
-- ○ Your own computer as a server on Windows: the guide checked, then one click
+- ○ Your own computer as a server on Windows, in one click; ✅ by hand, with WSL2
+  ([guide](guides/your-own-computer.md#a-windows-pc-with-wsl2))
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
 - ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),

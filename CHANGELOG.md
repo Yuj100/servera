@@ -28,6 +28,8 @@ How to write an entry:
 
 - **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
   wakes all at once, so its database keeps 7 connections open instead of 17.
+- **Servera on a Windows PC:** a guide for WSL2, checked on Windows 11 Home. The PC becomes a whole Servera of its
+  own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
 
 ## v0.1.0-rc.53 (2026-12-24)
 

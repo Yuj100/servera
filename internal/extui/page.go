@@ -762,6 +762,10 @@ func unwanted(r rune) bool {
 	return unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069' || r == '\u200e' || r == '\u200f' || r == '\ufeff' || r == '\u2028' || r == '\u2029'
 }
 
+// Words checks a text of an extension that is shown outside of its pages, by the same rules: plain, on one
+// line, at most so many letters.
+func Words(at, s string, most int, needed bool) error { return said(at, s, most, needed) }
+
 func said(at, s string, most int, needed bool) error {
 	switch {
 	case needed && strings.TrimSpace(s) == "":

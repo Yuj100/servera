@@ -26199,11 +26199,19 @@
             "format": "uuid",
             "type": "string"
           },
+          "extensionId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
           "nodeId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "page": {
+            "description": "The page of the extension.",
             "type": "string"
           },
           "place": {
@@ -26217,7 +26225,8 @@
               "server",
               "servers",
               "settings",
-              "approval"
+              "approval",
+              "extension"
             ],
             "type": "string"
           },
@@ -31712,6 +31721,32 @@
         ],
         "type": "object"
       },
+      "ServiceExtensionVariable": {
+        "properties": {
+          "extension": {
+            "description": "The extension's name.",
+            "type": "string"
+          },
+          "extensionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "live": {
+            "description": "Whether the running deployment has it already.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "extension",
+          "extensionId",
+          "live"
+        ],
+        "type": "object"
+      },
       "ServiceMark": {
         "properties": {
           "icon": {
@@ -31874,6 +31909,13 @@
       },
       "ServiceVariables": {
         "properties": {
+          "extensions": {
+            "description": "Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one.",
+            "items": {
+              "$ref": "#/components/schemas/ServiceExtensionVariable"
+            },
+            "type": "array"
+          },
           "port": {
             "description": "The port the running deployment is asked on, where none is set.",
             "type": "integer"
@@ -31925,7 +31967,8 @@
           "sealed",
           "warnings",
           "provided",
-          "public"
+          "public",
+          "extensions"
         ],
         "type": "object"
       },

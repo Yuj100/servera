@@ -46,7 +46,7 @@ const (
 // NeedAction is where a row ends, and what its button says.
 type NeedAction struct {
 	Label string `json:"label"`
-	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings,approval" description:"The screen the button opens."`
+	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings,approval,extension" description:"The screen the button opens."`
 	// Tab, Section and Target name the part of that screen: a service's tab and the item in it, or a
 	// section of Settings.
 	Tab           string     `json:"tab,omitempty"`
@@ -57,7 +57,10 @@ type NeedAction struct {
 	ServiceID     *uuid.UUID `json:"serviceId,omitempty"`
 	DeploymentID  *uuid.UUID `json:"deploymentId,omitempty"`
 	NodeID        *uuid.UUID `json:"nodeId,omitempty"`
-	URL           string     `json:"url" description:"The same place in the dashboard."`
+	// ExtensionID and Page: place extension (ADR 0129). An app that does not know it opens url.
+	ExtensionID *uuid.UUID `json:"extensionId,omitempty"`
+	Page        string     `json:"page,omitempty" description:"The page of the extension."`
+	URL         string     `json:"url" description:"The same place in the dashboard."`
 }
 
 // Need is one row: one sentence, since when, and the button that leads to where it ends.
@@ -530,6 +533,8 @@ func (s *Server) needURL(a NeedAction) string {
 		return base + "/settings/" + a.Section
 	case "approval":
 		return base + "/approve/" + a.Target
+	case "extension":
+		return s.extensionURL(*a.ExtensionID, a.Page)
 	}
 	if a.ProjectID == nil {
 		return base + "/"

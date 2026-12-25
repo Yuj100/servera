@@ -198,7 +198,7 @@ func (s *Server) keepSpareImage(dep Deployment) {
 	}
 	var kept []uuid.UUID
 	for _, h := range holders {
-		if n, err := s.store.GetNode(ctx, h); err == nil && !n.BuildServer {
+		if n, err := s.store.GetNode(ctx, h); err == nil && !n.BuildServer && n.Extension == nil {
 			kept = append(kept, h)
 		}
 	}

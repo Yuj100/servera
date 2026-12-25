@@ -340,7 +340,7 @@ func holdsForProjects(permissions []string) bool {
 // rest; for an update, what it starts from is.
 func (o *extensionOffer) agree(now *extension) {
 	p := o.preview
-	p.Consent, p.Changes, p.Settings = "", nil, nil
+	p.Consent, p.Changes, p.Settings, p.BuildServers = "", nil, nil, nil
 	page := struct {
 		Page     ExtensionPreview
 		Settings []extfile.Setting
@@ -360,7 +360,7 @@ func (o *extensionOffer) agree(now *extension) {
 
 // compareOffer adds what an update changes, and the settings that are filled in already.
 func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *extension) error {
-	have, err := s.filledIn(ctx, now)
+	have, err := s.filledIn(ctx, now, o.file)
 	if err != nil {
 		return err
 	}
@@ -386,6 +386,9 @@ func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *exten
 		return slices.DeleteFunc(slices.Clone(b), func(x string) bool { return slices.Contains(a, x) })
 	}
 	change("What it may do", titles(added(to.Permissions, now.Permissions)), titles(added(now.Permissions, to.Permissions)))
+	if l := o.preview.BuildServers; l != nil && !slices.Contains(now.Permissions, mayBuildServers) {
+		change("Build servers it may add", "", fmt.Sprintf("%d at a time, %d an hour", l.Most, l.Hourly))
+	}
 	change("Variables it may add", strings.Join(now.VariableNames, ", "), strings.Join(to.VariableNames, ", "))
 	change("Standing", standingWords(now.Reviewed), standingWords(to.Reviewed))
 	change("From", extensionOrigin(now.Source), o.address.from)

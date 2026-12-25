@@ -60,8 +60,18 @@ func (s *Store) ownExtension(ctx context.Context, service uuid.UUID) (*extension
 
 // removeExtension forgets an extension: its tokens, pages, lines and variables go with its row. Its project
 // is deleted as any other, and what was agreed to waits with it in the deletion.
-func (s *Store) removeExtension(ctx context.Context, e *extension, d *deletion) error {
-	return s.atomically(ctx, func(ctx context.Context) error {
+func (s *Store) removeExtension(ctx context.Context, e *extension, d *deletion, anyway bool) (servers []Node, err error) {
+	err = s.atomically(ctx, func(ctx context.Context) error {
+		// Held, so that it adds no build server that would be forgotten with it.
+		if err := s.db.QueryRow(ctx, `SELECT id FROM extensions WHERE id=$1 FOR UPDATE`, e.ID).Scan(new(uuid.UUID)); err != nil {
+			return mapErr(err)
+		}
+		if servers, err = s.nodesWhere(ctx, `extension_id=$1`, e.ID); err != nil {
+			return err
+		}
+		if len(servers) > 0 && !anyway {
+			return conflictError{fmt.Errorf("%s has just added a build server: remove it again", e.Name)}
+		}
 		if e.ProjectID != nil {
 			if err := s.SoftDeleteProject(ctx, *e.ProjectID, d); err != nil {
 				return err
@@ -77,6 +87,7 @@ func (s *Store) removeExtension(ctx context.Context, e *extension, d *deletion) 
 		}
 		return err
 	})
+	return servers, err
 }
 
 // reviveExtension installs again what removeExtension wrote into a deletion, for the projects that are still

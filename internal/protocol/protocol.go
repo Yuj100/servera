@@ -302,6 +302,9 @@ type Mesh struct {
 	// PublicTargets are ip:port of local workloads with public routes; peer nodes' edges
 	// may reach them.
 	PublicTargets []string `json:"publicTargets"`
+	// Ordered are the indexes of the build servers that extensions added (ADR 0133). They reach the home's
+	// door and hand over an image, and nothing else here.
+	Ordered []int `json:"ordered,omitempty"`
 }
 
 type MeshPeer struct {

@@ -56,16 +56,39 @@ func TestAnotherServerReachesOnlyServerasPorts(t *testing.T) {
 -A SERVERA-MESH-IN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 -A SERVERA-MESH-IN ! -s 10.127.0.0/16 -j DROP
 -A SERVERA-MESH-IN -p icmp -j ACCEPT
--A SERVERA-MESH-IN -p tcp -m tcp --dport 7600 -j ACCEPT
 -A SERVERA-MESH-IN -p tcp -m tcp --dport 51880 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 52000:52255 -j ACCEPT
+-A SERVERA-MESH-IN -p tcp -m tcp --dport 7600 -j ACCEPT
 -A SERVERA-MESH-IN -p tcp -m tcp --dport 51881 -j ACCEPT
 -A SERVERA-MESH-IN -p tcp -m tcp --dport 51900:52155 -j ACCEPT
--A SERVERA-MESH-IN -p tcp -m tcp --dport 52000:52255 -j ACCEPT
 -A SERVERA-MESH-IN -j DROP
 COMMIT
 `
-	if got := meshInputRestore(); got != want {
+	if got := meshInputRestore(protocol.Mesh{}); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A build server that an extension added (ADR 0133) reaches the home's door and hands over its image. The rest
+// of a server's ports, and every container, are closed to it.
+func TestAnOrderedServerReachesLess(t *testing.T) {
+	m := protocol.Mesh{Ordered: []int{7}, PublicTargets: []string{"10.129.1.5:3000"}}
+	in := meshInputRestore(m)
+	after := func(rule, drop string) bool { return strings.Index(in, rule) > strings.Index(in, drop) }
+	const drop = "-s 10.127.0.7/32 -j DROP"
+	if !strings.Contains(in, drop) || after("--dport 51880 ", drop) || after("--dport 52000:52255 ", drop) ||
+		!after("--dport 7600 ", drop) || !after("--dport 51881 ", drop) || !after("--dport 51900:52155 ", drop) {
+		t.Error(in)
+	}
+	var got []string
+	for _, r := range meshFilterRules(m, "10.200.1.0/24") {
+		got = append(got, strings.Join(r, " "))
+	}
+	closed := slices.Index(got, "-i "+MeshInterface+" -s 10.127.0.7/32 -j DROP")
+	open := slices.Index(got, "-i "+MeshInterface+" -s "+MeshRange+" -d 10.129.1.5 -p tcp --dport 3000 -j ACCEPT")
+	relay := slices.Index(got, "-i "+MeshInterface+" -o "+MeshInterface+" -s "+MeshRange+" -d "+MeshRange+" -j ACCEPT")
+	if closed < relay || closed > open || relay < 0 {
+		t.Errorf("passing on %d, closed %d, the app %d: %v", relay, closed, open, got)
 	}
 }
 

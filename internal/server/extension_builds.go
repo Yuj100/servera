@@ -107,11 +107,12 @@ func (s *Server) extensionBuilders(ctx context.Context, project uuid.UUID) ([]ex
 	return helpers, nodes, err
 }
 
-// wait notes a deployment that no server there is now can build, but one that is added may.
-func (b *buildServers) wait(dep Deployment) {
+// wait notes a deployment that no server there is now can build, but one that is added may. It keeps its turn
+// on those that are coming already.
+func (b *buildServers) wait(dep Deployment, coming []uuid.UUID) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.waitLocked(dep.ID, buildWait{since: dep.CreatedAt})
+	b.waitLocked(dep.ID, buildWait{dep.CreatedAt, coming})
 }
 
 func (b *buildServers) waiting() []uuid.UUID {
@@ -352,9 +353,14 @@ func (s *Server) putExtensionServer(w http.ResponseWriter, r *http.Request, e *e
 func (s *Store) saveExtensionServer(ctx context.Context, extension uuid.UUID, key, arch string, tokenHash []byte) (n Node, added bool, err error) {
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		var state string // held, so that two calls do not both find room for the last one
+		var allowed bool // an update may have taken it away since the call began
 		var may ExtensionBuildServers
-		if err := tx.QueryRow(ctx, `SELECT state, build_servers, build_servers_hourly FROM extensions WHERE id=$1 FOR UPDATE`, extension).Scan(&state, &may.Most, &may.Hourly); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT state, $2 = ANY(permissions), build_servers, build_servers_hourly FROM extensions WHERE id=$1 FOR UPDATE`,
+			extension, mayBuildServers).Scan(&state, &allowed, &may.Most, &may.Hourly); err != nil {
 			return mapErr(err)
+		}
+		if !allowed {
+			return notPermitted(mayBuildServers)
 		}
 		n, err = scanNode(tx.QueryRow(ctx, `UPDATE nodes SET token_hash=CASE WHEN last_seen_at IS NULL THEN $3 ELSE token_hash END
 			WHERE extension_id=$1 AND extension_key=$2 RETURNING `+nodeCols, extension, key, tokenHash))
@@ -460,12 +466,12 @@ func (s *Server) extensionServersGone(ctx context.Context, nodes []Node) {
 // extensionServersLeft names the build servers an extension still has, for whoever removes it.
 func (s *Store) extensionServersLeft(ctx context.Context, id uuid.UUID) ([]string, error) {
 	nodes, err := s.nodesWhere(ctx, `extension_id=$1`, id)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
+	return serversLeft(nodes), err
+}
+
+func serversLeft(nodes []Node) (out []string) {
 	for _, n := range nodes {
 		out = append(out, fmt.Sprintf("The build server %s, which may cost money where it was ordered until it is deleted there", cmp.Or(n.Name, n.ExtensionKey)))
 	}
-	return out, nil
+	return out
 }

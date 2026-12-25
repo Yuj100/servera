@@ -272,7 +272,7 @@ func MeshApply(r io.Reader) error {
 	}
 	// What arrives over the mesh for this server itself is decided here alone, before the host's own
 	// firewall. The chain is filled in one step, so it is never half there.
-	if _, err := runIn(meshInputRestore(), ipt+"-restore", "-w", "--noflush"); err != nil {
+	if _, err := runIn(meshInputRestore(m), ipt+"-restore", "-w", "--noflush"); err != nil {
 		return err
 	}
 	if err := ensureFirst(run, ipt, "filter", "INPUT", []string{"-i", MeshInterface, "-j", meshInputChain}); err != nil {
@@ -294,22 +294,25 @@ func MeshApply(r io.Reader) error {
 // meshInputRestore is the SERVERA-MESH-IN chain as iptables-restore reads it: what another server reaches on
 // this one's own addresses. Those are the ports Servera's servers use between each other, and no others: SSH,
 // or whatever else listens on this server, is not for a server that somebody broke into. A container of another
-// server keeps its own address across the mesh and gets nothing.
-func meshInputRestore() string {
+// server keeps its own address across the mesh and gets nothing. A build server that an extension added gets less
+// than the others.
+func meshInputRestore(m protocol.Mesh) string {
 	rules := []string{
 		"-m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
 		"! -s " + MeshRange + " -j DROP",
 		"-p icmp -j ACCEPT",
 	}
-	for _, ports := range []string{
-		strconv.Itoa(takeover.Port),
-		strconv.Itoa(protocol.HomeDoorPort),
-		strconv.Itoa(protocol.HomeReceiverPort),
-		fmt.Sprintf("%d:%d", protocol.VolumeReceivePort, protocol.VolumeReceivePort+protocol.TransferPorts-1),
-		fmt.Sprintf("%d:%d", protocol.ImageReceivePort, protocol.ImageReceivePort+protocol.TransferPorts-1),
-	} {
-		rules = append(rules, "-p tcp -m tcp --dport "+ports+" -j ACCEPT")
+	open := func(ports ...string) {
+		for _, p := range ports {
+			rules = append(rules, "-p tcp -m tcp --dport "+p+" -j ACCEPT")
+		}
 	}
+	open(strconv.Itoa(protocol.HomeDoorPort), fmt.Sprintf("%d:%d", protocol.ImageReceivePort, protocol.ImageReceivePort+protocol.TransferPorts-1))
+	for _, i := range m.Ordered {
+		rules = append(rules, "-s "+meshAddress(i)+" -j DROP")
+	}
+	open(strconv.Itoa(takeover.Port), strconv.Itoa(protocol.HomeReceiverPort),
+		fmt.Sprintf("%d:%d", protocol.VolumeReceivePort, protocol.VolumeReceivePort+protocol.TransferPorts-1))
 	rules = append(rules, "-j DROP")
 	out := "*filter\n:" + meshInputChain + " - [0:0]\n"
 	for _, r := range rules {
@@ -317,6 +320,9 @@ func meshInputRestore() string {
 	}
 	return out + "COMMIT\n"
 }
+
+// meshAddress is the address on the mesh of the node with index n, as iptables writes it.
+func meshAddress(n int) string { return fmt.Sprintf("10.127.0.%d/32", n) }
 
 // nodeEnvRange holds the subnets of the environments on the node with mesh index n:
 // 10.(128+n).k.0/24.
@@ -419,6 +425,9 @@ func meshFilterRules(m protocol.Mesh, systemSubnet string) [][]string {
 		rules = append(rules, []string{"-d", MeshRange, "!", "-s", systemSubnet, "-j", "DROP"})
 	}
 	rules = append(rules, []string{"-o", MeshInterface, "-j", "ACCEPT"})
+	for _, i := range m.Ordered { // no container here is for them, those with a domain included
+		rules = append(rules, []string{"-i", MeshInterface, "-s", meshAddress(i), "-j", "DROP"})
+	}
 	for _, e := range m.EnvRules {
 		for _, ps := range e.PeerSubnets {
 			rules = append(rules, []string{"-i", MeshInterface, "-s", ps, "-d", e.LocalSubnet, "-j", "ACCEPT"})

@@ -133,8 +133,9 @@ func (s *Server) extensionValues(ctx context.Context, e *extension) (map[string]
 func previousSettingsAAD(id uuid.UUID) []byte { return append(id[:], 'p') }
 
 // filledIn are extensionValues with what a person had filled in for the version before, where the one that
-// runs has no such setting: another version may have it again.
-func (s *Server) filledIn(ctx context.Context, e *extension) (map[string]string, error) {
+// runs has no such setting: another version may have it again. Not of a group in f, the file they are for, that a
+// person took out meanwhile: it would come back in part.
+func (s *Server) filledIn(ctx context.Context, e *extension, f *extfile.File) (map[string]string, error) {
 	have, err := s.extensionValues(ctx, e)
 	if err != nil {
 		return nil, err
@@ -150,7 +151,31 @@ func (s *Server) filledIn(ctx context.Context, e *extension) (map[string]string,
 	if err != nil {
 		return nil, fmt.Errorf("read the settings of the version before: %w", err)
 	}
-	return have, json.Unmarshal(raw, &have) // adds to them
+	kept := map[string]string{}
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		return nil, err
+	}
+	for _, st := range f.Settings {
+		if st.Group != "" && tookOut(f, st.Group, have) {
+			delete(kept, st.Name)
+		}
+	}
+	maps.Copy(have, kept)
+	return have, nil
+}
+
+// tookOut says whether the version that runs has settings of a group, and none of them is filled in.
+func tookOut(f *extfile.File, group string, have map[string]string) bool {
+	there := false
+	for _, st := range f.Settings {
+		if v, ok := have[st.Name]; ok && st.Group == group {
+			if v != "" {
+				return false
+			}
+			there = true
+		}
+	}
+	return there
 }
 
 // settingsRefused says what is wrong with single settings, by their names.
@@ -779,7 +804,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{fmt.Errorf("%s is at its newest version", e.Name)})
 		return
 	}
-	have, err := s.filledIn(r.Context(), &e)
+	have, err := s.filledIn(r.Context(), &e, o.file)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -833,7 +858,7 @@ func (s *Server) backExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{fmt.Errorf("the version before does not install here any more: %w", err)})
 		return
 	}
-	have, err := s.filledIn(r.Context(), &e)
+	have, err := s.filledIn(r.Context(), &e, f)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1135,13 +1160,15 @@ func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
 	if e.ProjectID != nil {
 		d = s.newDeletion(r, deletedProject, *e.ProjectID, e.Name, *e.ProjectID)
 	}
-	servers, err := s.store.nodesWhere(r.Context(), `extension_id=$1`, e.ID)
-	if err == nil {
-		err = s.store.removeExtension(r.Context(), &e, d)
-	}
+	servers, err := s.store.removeExtension(r.Context(), &e, d, r.URL.Query().Get("anyway") == "true")
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	for _, l := range serversLeft(servers) { // one of them may have come since
+		if !slices.Contains(left, l) {
+			left = append(left, l)
+		}
 	}
 	s.audit(r, nil, "extension.remove", "extension", &e.ID, map[string]any{"name": e.Name, "left": left})
 	s.extensionServersGone(context.WithoutCancel(r.Context()), servers)
@@ -1151,7 +1178,7 @@ func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
 
 // dropExtension removes an extension that went by itself.
 func (s *Server) dropExtension(ctx context.Context, e *extension, d *deletion) error {
-	if err := s.store.removeExtension(ctx, e, d); err != nil {
+	if _, err := s.store.removeExtension(ctx, e, d, false); err != nil {
 		return err
 	}
 	s.store.Audit(ctx, nil, nil, "system", "extension.remove", "extension", &e.ID, map[string]any{"name": e.Name})

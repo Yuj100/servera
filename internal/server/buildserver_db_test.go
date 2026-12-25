@@ -430,6 +430,26 @@ func TestBuildServerOldestFirst(t *testing.T) {
 	}
 }
 
+// Builds that wait for a server that is coming keep their turn on it, whichever looks first.
+func TestBuildServerOldestFirstOnANewOne(t *testing.T) {
+	var b buildServers
+	x := uuid.New()
+	dep := func(age int) Deployment { return Deployment{ID: uuid.New(), CreatedAt: time.Unix(int64(1000-age), 0)} }
+	b.wait(dep(9), nil) // for another processor: it holds no place here
+	first, second, third := dep(3), dep(2), dep(1)
+	for _, d := range []Deployment{third, first, second} {
+		b.wait(d, []uuid.UUID{x})
+	}
+	if _, ok := b.take(third, []uuid.UUID{x}, 2); ok {
+		t.Error("the youngest goes first")
+	}
+	for _, d := range []Deployment{second, first} {
+		if _, ok := b.take(d, []uuid.UUID{x}, 2); !ok {
+			t.Error("one of the two oldest does not get its place")
+		}
+	}
+}
+
 // Deleted or cancelled while it waits, it is not sent anywhere.
 func TestDeletedWhileItWaitsForABuildServer(t *testing.T) {
 	f := newBuildServerFixture(t)

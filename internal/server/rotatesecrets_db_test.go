@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/servera-build/servera/internal/extfile"
 	"github.com/servera-build/servera/internal/home"
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/model"
@@ -206,7 +207,7 @@ func newSealedFixture(t *testing.T) sealedFixture {
 		added, err := st.extensionVariablesWhere(ctx, `x.service_id = $1`, f.app.ID)
 		must(err)
 		out["an extension's"] = added[0].value
-		filled, err := s.filledIn(ctx, &extension{ID: added[0].Extension})
+		filled, err := s.filledIn(ctx, &extension{ID: added[0].Extension}, &extfile.File{})
 		must(err)
 		out["an extension's setting"] = filled["TOKEN"]
 		var probe []byte

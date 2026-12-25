@@ -26,4 +26,16 @@ func TestSettingGroups(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	for name, c := range map[string]struct {
+		have map[string]string
+		out  bool
+	}{
+		"filled in":           {map[string]string{"A_ID": "me"}, false},
+		"taken out":           {map[string]string{"A_ID": ""}, true},
+		"not in this version": {map[string]string{"B_KEY": "x"}, false}, // its values from before come back
+	} {
+		if tookOut(f, "A", c.have) != c.out {
+			t.Error(name)
+		}
+	}
 }

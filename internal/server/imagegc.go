@@ -79,7 +79,7 @@ func (s *Server) collectImages(ctx context.Context) []ImageGCOutcome {
 		return nil
 	}
 	var out []ImageGCOutcome
-	for _, id := range s.hub.OnlineNodes() {
+	for _, id := range s.hub.connected() {
 		if !s.hub.hasFeature(id, protocol.FeatureImageGC) {
 			continue
 		}

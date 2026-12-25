@@ -692,6 +692,13 @@ func (h *Hub) OnlineNodes() []uuid.UUID {
 	return out
 }
 
+// connected are OnlineNodes and the build servers of extensions.
+func (h *Hub) connected() []uuid.UUID {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return slices.Collect(maps.Keys(h.agents))
+}
+
 // NodeStatus returns the last reported status of a node.
 // ConnectedFor is how long a node's agent has been connected; 0 when it is not.
 func (h *Hub) ConnectedFor(nodeID uuid.UUID) time.Duration {
@@ -931,9 +938,7 @@ func (h *Hub) serves(serviceID, envID uuid.UUID) bool {
 // shared cluster snapshot once.
 func (h *Hub) PushAll(ctx context.Context) {
 	h.srv.kickTunnel() // a domain may have come or gone (ADR 0086)
-	h.mu.RLock()
-	nodes := slices.Collect(maps.Keys(h.agents))
-	h.mu.RUnlock()
+	nodes := h.connected()
 	if len(nodes) == 0 {
 		return
 	}

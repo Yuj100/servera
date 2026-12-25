@@ -212,6 +212,7 @@ func (d *deployer) buildServer(ctx context.Context, dep Deployment, project, hom
 	s := d.srv
 	says := d.saysWhile(ctx, dep)
 	waits := false // and the extensions were told
+	deadline := time.Now().Add(placementWait)
 	defer func() {
 		s.builders.leave(dep.ID)
 		if waits {
@@ -222,10 +223,10 @@ func (d *deployer) buildServer(ctx context.Context, dep Deployment, project, hom
 		says(detail)
 		if !waits {
 			waits = true
+			deadline = time.Now().Add(placementWait) // whoever is told has the whole time
 			s.extensionsSeeing(ctx, project, topicBuilds)
 		}
 	}
-	deadline := time.Now().Add(placementWait)
 	came := false // an extension added a server meanwhile
 	for {
 		p, err := s.buildServersFor(ctx, project, home, dep.Config.Build.Builder == model.BuilderStatic)
@@ -240,13 +241,13 @@ func (d *deployer) buildServer(ctx context.Context, dep Deployment, project, hom
 			switch {
 			case p.starting != "":
 				deadline = time.Now().Add(placementWait) // it has a time of its own (extensionServerStarts)
-				s.builders.wait(dep)
+				s.builders.wait(dep, p.coming)
 				wait(waitingForBuildServerOf + p.starting)
-			case bringsBack(dep) || !over && !refused && !late:
-				s.builders.wait(dep)
+			case !refused && (bringsBack(dep) || !over && !late):
+				s.builders.wait(dep, nil)
 				wait(waitingForBuildServerOf + p.helpers[0].Name)
 			case p.away && !over: // one of their own may come back
-				s.builders.wait(dep)
+				s.builders.wait(dep, nil)
 				wait(waitingForServer)
 			case refused:
 				return Node{}, errors.New(why)
@@ -259,6 +260,10 @@ func (d *deployer) buildServer(ctx context.Context, dep Deployment, project, hom
 			return Node{}, errors.New(p.why)
 		case len(p.servers) == 0:
 			s.builders.leave(dep.ID)
+			if waits { // an extension hears of it again once there is a server to build it for
+				waits = false
+				s.extensionsSeeing(ctx, project, topicBuilds)
+			}
 			says(waitingForServer)
 		case s.held(): // the home is about to move: it waits on there
 			says(waitingForBuildServer)
@@ -331,6 +336,7 @@ type buildPlaces struct {
 	// starting, and of the one whose server never came.
 	helpers        []extensionHelper
 	starting, late string
+	coming         []uuid.UUID // the servers that are starting
 }
 
 // buildServersFor are the build servers that can build for home now, what a project builds.
@@ -363,7 +369,7 @@ func (s *Server) buildServersFor(ctx context.Context, project, home uuid.UUID, s
 			others = true
 		case n.Extension != nil && !s.canBuildFor(n, to, static): // the extension's business, and no reason to give a person
 			if i := slices.IndexFunc(helpers, func(h extensionHelper) bool { return h.ID == *n.Extension }); time.Since(n.CreatedAt) < extensionServerStarts {
-				p.starting = helpers[i].Name
+				p.starting, p.coming = helpers[i].Name, append(p.coming, n.ID)
 			} else if n.LastSeenAt == nil {
 				p.late = helpers[i].Name
 			}

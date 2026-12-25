@@ -359,7 +359,7 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 	defer cancel()
 
 	// Servers: each follows the dashboard on its own, from an agent that knows how.
-	if nodes, err := s.store.ListNodes(ctx); err == nil {
+	if nodes, err := s.store.ListMeshNodes(ctx); err == nil { // those of extensions too: retiring waits for them
 		var behind []string
 		total := 0
 		for _, n := range nodes {

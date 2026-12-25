@@ -2656,7 +2656,7 @@ func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) er
 // SetNodeBuildServer makes a server a build server (ADR 0120), closed to new services, or an ordinary one
 // again. One that was none keeps what it had: an administrator may have closed it for another reason.
 func (s *Store) SetNodeBuildServer(ctx context.Context, id uuid.UUID, v bool) error {
-	_, err := s.db.Exec(ctx, `UPDATE nodes SET build_server=$2, schedulable=NOT $2 AND (schedulable OR build_server), updated_at=now() WHERE id=$1`, id, v)
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET build_server=$2, schedulable=NOT $2 AND extension_id IS NULL AND (schedulable OR build_server), updated_at=now() WHERE id=$1`, id, v)
 	return err
 }
 

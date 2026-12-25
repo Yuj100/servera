@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // extensionBuildsFixture is buildServerFixture without a build server of its own, and with an extension that
@@ -152,6 +153,12 @@ func TestExtensionAddsABuildServer(t *testing.T) {
 	if s := f.servers(t)[0]; s.State != "retired" {
 		t.Errorf("%+v", s)
 	}
+	if n, err := f.store.GetNode(t.Context(), n.ID); err != nil || n.Schedulable {
+		t.Errorf("services may be placed on a retired one (%v)", err)
+	}
+	if _, err := f.s.chosenNode(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), n.ID); err == nil {
+		t.Error("a new service can be put on it by its id")
+	}
 	if _, ok := f.s.builders.take(Deployment{ID: ids.New()}, []uuid.UUID{n.ID}, 2); ok {
 		t.Error("a retired one gets a build")
 	}
@@ -190,6 +197,22 @@ func TestExtensionBuildServerLimits(t *testing.T) {
 	if left, err := f.store.extensionLeaves(t.Context(), f.ext); err != nil || len(left) != 1 || !strings.HasPrefix(left[0], "The build server build-") {
 		t.Errorf("what is left: %v (%v)", left, err)
 	}
+	said := httptest.NewRecorder()
+	e, err := f.store.Extension(t.Context(), f.ext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.extensionSaysLeft(said, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/left", nil), &e)
+	if said.Code != http.StatusConflict || !strings.Contains(said.Body.String(), `"servers"`) {
+		t.Errorf("it left with a server: %d %s", said.Code, said.Body)
+	}
+	if _, err := f.store.removeExtension(t.Context(), &e, nil, false); err == nil {
+		t.Error("removed with a server that nobody was told of")
+	}
+	f.exec(t, `UPDATE extensions SET state='installed', permissions='{}'`)
+	if body := add("d", http.StatusForbidden); !strings.Contains(body, `"permission"`) {
+		t.Errorf("without the permission: %s", body)
+	}
 	for _, body := range []string{`{}`, `{"arch":"riscv"}`} {
 		f.as(t, f.ext, http.MethodPut, "/build-servers/x", body, http.StatusUnprocessableEntity, nil)
 	}
@@ -211,6 +234,30 @@ func TestExtensionAddsNoBuildServer(t *testing.T) {
 	f.as(t, f.ext, http.MethodPut, "/builds/"+dep.ID.String()+"/refusal", `{"why":"the provider has none free"}`, http.StatusNoContent, nil)
 	<-done
 	failed(dep, "Cloud adds no build server: the provider has none free")
+
+	// Nor does one that brings an app back wait for somebody who said no.
+	dep = f.deploy(t)
+	dep.Trigger = "failover"
+	done = f.begin(t, dep)
+	f.says(t, dep, "Waiting for a build server from Cloud")
+	f.as(t, f.ext, http.MethodPut, "/builds/"+dep.ID.String()+"/refusal", `{"why":"no"}`, http.StatusNoContent, nil)
+	<-done
+	failed(dep, "Cloud adds no build server: no")
+
+	// While the server it runs on is away there is nothing to add one for. Then it is asked anew.
+	dep = f.deploy(t)
+	done = f.begin(t, dep)
+	f.says(t, dep, "Waiting for a build server from Cloud")
+	f.away(f.home)
+	f.says(t, dep, waitingForServer)
+	if b := f.waiting(t, f.ext); len(b) != 0 {
+		t.Errorf("%+v", b)
+	}
+	f.join(t, f.home, "home")
+	f.says(t, dep, "Waiting for a build server from Cloud")
+	f.as(t, f.ext, http.MethodPut, "/builds/"+dep.ID.String()+"/refusal", `{"why":"still none"}`, http.StatusNoContent, nil)
+	<-done
+	failed(dep, "Cloud adds no build server: still none")
 
 	// With a second one there is still somebody to wait for.
 	second := f.extension(t, "Other", f.project.ID)
@@ -254,6 +301,61 @@ func TestExtensionAddsNoBuildServer(t *testing.T) {
 	if now := f.run(t, f.deploy(t)); !strings.HasPrefix(now.StatusDetail, "there is no build server") {
 		t.Error(now.StatusDetail)
 	}
+}
+
+// It is told where Servera is and who is on the private network, and every other server that it is one of those
+// that reach less.
+func TestExtensionBuildServerOnTheNetwork(t *testing.T) {
+	f := newExtensionBuildsFixture(t)
+	for _, key := range []string{"one", "two"} {
+		f.as(t, f.ext, http.MethodPut, "/build-servers/"+key, `{"arch":"amd64"}`, http.StatusCreated, nil)
+	}
+	one, two := f.joins(t, "one"), f.joins(t, "two")
+	f.exec(t, `UPDATE nodes SET wg_public_key='key-'||id WHERE wg_public_key=''`)
+	index := func(id uuid.UUID) int {
+		n, err := f.store.GetNode(t.Context(), id)
+		if err != nil || n.MeshIndex == nil {
+			t.Fatalf("%+v (%v)", n, err)
+		}
+		return *n.MeshIndex
+	}
+	home, err := f.s.desiredState(t.Context(), f.home)
+	if err != nil || home.Mesh == nil || !slices.Equal(home.Mesh.Ordered, []int{index(one.ID), index(two.ID)}) {
+		t.Errorf("%+v (%v)", home.Mesh, err)
+	}
+	f.s.hub.mu.Lock()
+	f.s.hub.agents[one.ID].features = append(f.s.hub.agents[one.ID].features, protocol.FeatureServerURL)
+	f.s.hub.mu.Unlock()
+	if err := f.store.SetNodeConnectHost(t.Context(), one.ID, "10.127.0.1"); err != nil { // through the home's door
+		t.Fatal(err)
+	}
+	ds, err := f.s.desiredState(t.Context(), one.ID)
+	if err != nil || ds.ControlPlane == nil || len(ds.Routes) != 0 {
+		t.Errorf("%+v (%v)", ds, err)
+	}
+	if ds.Mesh == nil || slices.ContainsFunc(ds.Mesh.Peers, func(p protocol.MeshPeer) bool { return p.Index == index(two.ID) }) {
+		t.Errorf("two of them see each other: %+v", ds.Mesh)
+	}
+}
+
+// An update that adds the permission says how many there can be, and that another person changes them
+// meanwhile is no other page.
+func TestExtensionUpdateAddsBuildServers(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	e := f.install(t)
+	f.shelf.put(clockRaw, strings.Replace(strings.Replace(clockFile, "own-variables]", "own-variables, build-servers]", 1), "1.0.0", "2.0.0", 1))
+	p := f.preview(t, map[string]any{"extension": e.ID})
+	if !slices.Contains(p.Changes, ExtensionChange{What: "Build servers it may add", To: "2 at a time, 2 an hour"}) {
+		t.Errorf("%+v", p.Changes)
+	}
+	path := "/extensions/" + e.ID.String()
+	f.do(t, http.MethodPost, path+"/update", map[string]any{"consent": p.Consent}, http.StatusOK, nil)
+
+	f.shelf.put(clockRaw, strings.Replace(strings.Replace(clockFile, "own-variables]", "own-variables, build-servers]", 1), "1.0.0", "3.0.0", 1))
+	p = f.preview(t, map[string]any{"extension": e.ID})
+	f.do(t, http.MethodPatch, path, map[string]any{"buildServers": map[string]int{"most": 5, "hourly": 5}}, http.StatusOK, nil)
+	f.do(t, http.MethodPost, path+"/update", map[string]any{"consent": p.Consent}, http.StatusOK, nil)
 }
 
 // The numbers are agreed to at installing, changed later, and gone with the permission.

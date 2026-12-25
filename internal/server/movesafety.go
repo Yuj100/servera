@@ -238,7 +238,7 @@ func (s *Server) watchMove(sv Service, envID uuid.UUID, vol Volume, source, targ
 // administrator took out of placement stays out of it for everyone else (ADR 0042).
 func (s *Server) chosenNode(r *http.Request, id uuid.UUID) (Node, error) {
 	n, err := s.store.GetNode(r.Context(), id)
-	if err != nil {
+	if err != nil || n.Extension != nil {
 		return n, validationError{errors.New("no such server")}
 	}
 	if !n.Schedulable && !s.isInstanceAdmin(r) {

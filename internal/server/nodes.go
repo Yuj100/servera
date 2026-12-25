@@ -450,6 +450,9 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target, err := s.store.GetNode(r.Context(), in.NodeID)
+	if err == nil && target.Extension != nil {
+		err = ErrNotFound
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

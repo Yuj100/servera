@@ -320,15 +320,6 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		return ds, err
 	}
 
-	// A build server of an extension (ADR 0133) gets the private network and nothing else: no routes, whose
-	// certificates it would order, and nothing of anybody's services.
-	if self.Extension != nil {
-		if self.MeshIndex != nil {
-			ds.Mesh, err = s.meshOf(ctx, self)
-		}
-		return ds, err
-	}
-
 	// After the home moved, every server passes the dashboard and the buckets on to it, and is told
 	// where on the mesh it is: names may lead to any of them, and the old one may be switched off
 	// (ADR 0115).
@@ -336,6 +327,16 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	homeDoor := ""
 	if !isHome && self.MeshIndex != nil && s.home().Term > 0 {
 		homeDoor = s.homeDoor(ctx)
+	}
+	ds.ControlPlane = s.controlPlaneOf(ctx, self, names, isHome, homeDoor)
+
+	// A build server of an extension (ADR 0133) gets the way to Servera, the private network and nothing else:
+	// no routes, whose certificates it would order, and nothing of anybody's services.
+	if self.Extension != nil {
+		if self.MeshIndex != nil {
+			ds.Mesh, err = s.meshOf(ctx, self)
+		}
+		return ds, err
 	}
 	if slices.Contains(s.home().Former, nodeID) {
 		ds.HomeDoor = homeDoor
@@ -815,26 +816,6 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 		}
 	}
-	// A server that connects through a dashboard name is told the dashboard's address: after a move
-	// the new one, the old as its fallback; once the old names are retired, the new one alone, so it
-	// stops dialling a name given up (ADR 0095).
-	if (homeDoor != "" || self.ConnectHost != "" && meshHost(self.ConnectHost)) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) && !isHome {
-		if door := s.homeDoor(ctx); door != "" {
-			ds.ControlPlane = &protocol.ControlPlaneURL{URL: "ws://" + door + agentConnectPath}
-			if names.Panel != "" && s.door() == doorAddress {
-				ds.ControlPlane.Fallback = agentURLOf(names.Panel, s.outsideTLS)
-			}
-		}
-	} else if names.Moved && names.Panel != "" && self.ConnectHost != "" && (self.ConnectHost == names.Panel || self.ConnectHost == names.PrevPanel) &&
-		!s.isControlPlaneNode(ctx, nodeID) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
-		cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.outsideTLS)}
-		if names.PrevPanel != "" {
-			cp.Fallback = agentURLOf(names.PrevPanel, s.outsideTLS)
-		} else {
-			cp.Only = true
-		}
-		ds.ControlPlane = cp
-	}
 	panelUp, storageUp := "", ""
 	switch {
 	case s.cfg.PanelUpstream != "" && isHome:
@@ -977,6 +958,36 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	return ds, nil
 }
 
+// controlPlaneOf is the address a server that connects through a dashboard name is told: after a move the new
+// one, the old as its fallback; once the old names are retired, the new one alone, so it stops dialling a name
+// given up (ADR 0095). Nil where it goes on as it does.
+func (s *Server) controlPlaneOf(ctx context.Context, self Node, names domainNames, isHome bool, homeDoor string) *protocol.ControlPlaneURL {
+	if isHome || !s.hub.hasFeature(self.ID, protocol.FeatureServerURL) {
+		return nil
+	}
+	if homeDoor != "" || self.ConnectHost != "" && meshHost(self.ConnectHost) {
+		door := s.homeDoor(ctx)
+		if door == "" {
+			return nil
+		}
+		cp := &protocol.ControlPlaneURL{URL: "ws://" + door + agentConnectPath}
+		if names.Panel != "" && s.door() == doorAddress {
+			cp.Fallback = agentURLOf(names.Panel, s.outsideTLS)
+		}
+		return cp
+	}
+	if !names.Moved || names.Panel == "" || self.ConnectHost == "" || self.ConnectHost != names.Panel && self.ConnectHost != names.PrevPanel {
+		return nil
+	}
+	cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.outsideTLS)}
+	if names.PrevPanel != "" {
+		cp.Fallback = agentURLOf(names.PrevPanel, s.outsideTLS)
+	} else {
+		cp.Only = true
+	}
+	return cp
+}
+
 // meshOf is the private network as a server on it sees it: itself and its peers.
 func (s *Server) meshOf(ctx context.Context, self Node) (*protocol.Mesh, error) {
 	mesh := &protocol.Mesh{
@@ -1000,6 +1011,12 @@ func (s *Server) meshOf(ctx context.Context, self Node) (*protocol.Mesh, error) 
 		if n.ID == self.ID || n.MeshIndex == nil || n.WGPublicKey == "" || n.Status == "disabled" {
 			continue
 		}
+		if n.Extension != nil {
+			if self.Extension != nil {
+				continue // they have nothing to say to each other
+			}
+			mesh.Ordered = append(mesh.Ordered, *n.MeshIndex)
+		}
 		ranges := []string{fmt.Sprintf("10.127.0.%d/32", *n.MeshIndex), fmt.Sprintf("10.%d.0.0/16", 128+*n.MeshIndex)}
 		if !self.Public && !n.Public {
 			relayed = append(relayed, ranges...)
@@ -1018,6 +1035,7 @@ func (s *Server) meshOf(ctx context.Context, self Node) (*protocol.Mesh, error) 
 			}
 		}
 	}
+	slices.Sort(mesh.Ordered)
 	sort.Slice(mesh.Peers, func(i, j int) bool { return mesh.Peers[i].Index < mesh.Peers[j].Index })
 	return mesh, nil
 }

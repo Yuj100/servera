@@ -237,7 +237,7 @@ type extensionHandler struct {
 func (h extensionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e := r.Context().Value(extensionKey{}).(*extension)
 	if h.rt.Permission != "" && !e.may(h.rt.Permission) {
-		h.s.failExtension(w, &extensionError{Status: http.StatusForbidden, Code: "permission", Message: fmt.Sprintf("It was not given the permission %q", h.rt.Permission)})
+		h.s.failExtension(w, notPermitted(h.rt.Permission))
 		return
 	}
 	h.rt.Handler(h.s, w, r, e)
@@ -422,13 +422,24 @@ func (s *Server) extensionLeadEnded(ctx context.Context, l *extensionLine, insid
 	return true
 }
 
+func notPermitted(permission string) error {
+	return &extensionError{Status: http.StatusForbidden, Code: "permission", Message: fmt.Sprintf("It was not given the permission %q", permission)}
+}
+
 // POST /left: it has cleaned up, and nothing of it is needed any more.
 func (s *Server) extensionSaysLeft(w http.ResponseWriter, r *http.Request, e *extension) {
 	if e.State != "leaving" {
 		s.failExtension(w, &extensionError{Status: http.StatusConflict, Code: "not-leaving", Message: "Nobody asked it to leave"})
 		return
 	}
-	if err := s.extensionLeft(context.WithoutCancel(r.Context()), e); err != nil {
+	servers, err := s.store.extensionServersLeft(r.Context(), e.ID)
+	if err == nil && len(servers) > 0 {
+		err = &extensionError{Status: http.StatusConflict, Code: "servers", Message: "It still has build servers: delete them where they were ordered, and here"}
+	}
+	if err == nil {
+		err = s.extensionLeft(context.WithoutCancel(r.Context()), e)
+	}
+	if err != nil {
 		s.failExtension(w, err)
 		return
 	}

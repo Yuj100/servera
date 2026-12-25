@@ -54,11 +54,11 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
 **Reliability**
 - ✅ Upgrades from the previous release tested on every release (`scripts/upgrade-path-test.sh`);
   ○ from every earlier 1.x once 1.0 is out
-- ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
+- ✅ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
   on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
   database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); the protocol's
-  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again, on
-  v0.1.0-rc.52
+  model checked deeper, to its end (✅ 2026-12-24, in CI since); 12 hours under load again, on
+  v0.1.0-rc.52 (✅ 2026-12-25: 131 rounds, 28 takeovers, 446,926 commits checked, none lost)
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -272,7 +272,7 @@ in `servera-build/ios`.
 - One-click Postgres, MySQL, Redis, MongoDB with sensible defaults and volumes
 - ✅ Continuous WAL archiving and point-in-time recovery for Postgres; ✅ binlog-based for MySQL and
   MariaDB ([ADR 0036](adr/0036-mysql-point-in-time-recovery.md))
-- 🚧 A standby on another node with automatic takeover, for Postgres (M12.5)
+- ✅ A standby on another node with automatic takeover, for Postgres (M12.5)
 - Scheduled backups to S3-compatible storage / SFTP (Hetzner Storage Box), 3-2-1 policy, retention, encryption
 - ✅ One-click restore into the same or a new service; ✅ restore drills run automatically and alert on failure
 - ✅ Backups of app volumes, scheduled, off-site and restorable ([ADR 0035](adr/0035-volume-backups.md));
@@ -405,7 +405,7 @@ Adding servers should mean a lost server does not take the apps down, not only m
   the new server at once); ✅ recovery to times before a takeover from off-site copies, the standby's
   own archive filling what the lost node never shipped (`scripts/takeover-pitr-test.sh`); ✅ the
   standby following the database's image, settings and extensions, in PostgreSQL's order
-  (`scripts/standby-follow-test.sh`); 🚧 automatic takeover with three or more nodes, or two and a
+  (`scripts/standby-follow-test.sh`); ✅ automatic takeover with three or more nodes, or two and a
   witness ([ADR 0033](adr/0033-automatic-takeover.md)): ✅ the protocol and its register checked
   with TLA+ (`scripts/tla-check.sh`, in CI); ✅ the register, the guard and the command gate in Go,
   in a deterministic fault simulation (`internal/takeover`, in CI); ✅ the agents' voters on the
@@ -422,9 +422,9 @@ Adding servers should mean a lost server does not take the apps down, not only m
   faults only the simulation had met (`scripts/takeover-faults-test.sh`, passed 2026-12-24, three times
   in a row): a frozen database server (it does not act as the primary when it wakes), a link cut one
   way, a lossy and slow link; it found the register unusable from about 400 ms for a round trip and
-  commits held by a standby that crawls, both fixed; ✅ the deeper model check; ○ 12 hours under load on
-  the code with both fixes, then out of beta
-- ○ **Step 2b: highly available MySQL/MariaDB and MongoDB**, after Postgres leaves beta, each with
+  commits held by a standby that crawls, both fixed; ✅ the deeper model check; ✅ 12 hours under load on
+  the code with all the fixes (2026-12-25), and out of beta
+- ○ **Step 2b: highly available MySQL/MariaDB and MongoDB**, now that Postgres has left beta, each with
   its own ADR. MySQL and MariaDB: a semi-synchronous replica that never falls back to asynchronous
   on its own, the fallback decided through the takeover register as Postgres's is. MongoDB: a replica
   set spread over the nodes, with an arbiter on a witness and majority writes; its own election

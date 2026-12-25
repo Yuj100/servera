@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (2026-12-10); built as a beta (2026-12-10); tested on real servers
   (2026-12-10, section 5e), for 72 hours (2026-12-21) and under the simulation's faults (2026-12-24,
-  section 5f); still a beta until 12 more hours under load on the code of section 5g
+  section 5f), and for 12 more hours on the code of section 5g (2026-12-25, section 5h); out of beta
+  since, still turned on by a person
 - **Date:** 2026-12-10
 
 ## Context
@@ -444,6 +445,17 @@ database that cannot be written down as free stays stopped, and its guard tries 
 (`TestTakeoverFencesAtOnce`). The register kept both properties throughout: this was availability, not
 safety. The 12 hours start over on this code.
 
+### 5h. Twelve hours on the code with every fix
+
+The same test on v0.1.0-rc.52, 2026-12-24 to 2026-12-25: 131 rounds of 11 kinds of fault (power cuts,
+cuts of either database server and of the witness, restarts of the witness, the agents and the control
+plane), 28 takeovers in 37 s median and 43 s at most, 446,926 acknowledged commits checked and none
+lost. No round failed.
+
+With this, automatic takeover is no longer a beta. It stays off until a person turns it on: it needs a
+third server that votes. Whether a new standby turns it on by itself where three servers can vote is a
+decision of its own.
+
 ## How it is tested (before it is called done)
 
 1. The TLA+ models (section 5), in CI.
@@ -458,5 +470,5 @@ safety. The 12 hours start over on this code.
    power-offs through the provider's API, partitions through its firewall, and reboots. Done
    (section 5e) with two servers and a witness, power cuts by sysrq and a cut at boot, partitions
    by the servers' own iptables, and (section 5f) freezes, one-way cuts and slow links.
-5. **72 hours** under load with the nemesis on real servers, then a first release where automatic
-   takeover is a beta the person turns on, before it becomes the default.
+5. **72 hours** under load with the nemesis on real servers, and releases where automatic takeover was
+   a beta the person turned on. Done (sections 5e to 5h).

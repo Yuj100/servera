@@ -723,6 +723,7 @@ const (
 	// MySQL and MariaDB point-in-time recovery (ADR 0036).
 	RequestBinlogShip   = "binlog_ship"
 	RequestBinlogReplay = "binlog_replay"
+	RequestBinlogSearch = "binlog_search"
 	// RequestImageReceive and RequestImageSend copy a built image between nodes (ADR 0031).
 	RequestImageReceive = "image_receive"
 	RequestImageSend    = "image_send"
@@ -1687,6 +1688,41 @@ type BinlogReplayRequest struct {
 	Files     []BinlogRef    `json:"files"`    // from the dump's file on, in order
 	StartPos  int64          `json:"startPos"` // in the first file
 	Target    int64          `json:"target"`   // Unix seconds
+	// StopFile and StopPos are where to stop exactly, when that is known (ADR 0126): the last file and
+	// the start of the first transaction that is not replayed. An agent that does not know them stops at
+	// Target, which is before.
+	StopFile string `json:"stopFile,omitempty"`
+	StopPos  int64  `json:"stopPos,omitempty"`
+}
+
+// BinlogSearchRequest asks the copied binary log when tables went (ADR 0126).
+type BinlogSearchRequest struct {
+	Files    []BinlogRef   `json:"files"`    // in order
+	StartPos int64         `json:"startPos"` // in the first file
+	Tables   []BinlogTable `json:"tables"`
+}
+
+type BinlogTable struct {
+	Database string `json:"database"`
+	Name     string `json:"name"`
+}
+
+type BinlogSearchResult struct {
+	Tables []BinlogWent `json:"tables"` // one for each asked for, in their order
+	// Unreadable: a part of the log is compressed or encrypted.
+	Unreadable bool `json:"unreadable,omitempty"`
+}
+
+// BinlogWent is the transaction that took a table's rows; without a file nothing in the log did.
+type BinlogWent struct {
+	File string `json:"file,omitempty"`
+	Pos  int64  `json:"pos,omitempty"` // where it starts
+	At   int64  `json:"at,omitempty"`  // Unix seconds of its commit
+	// Share is how much of all that was deleted from the table it deleted, from 0 to 1; 0 when the
+	// table was dropped, truncated or replaced.
+	Share float64 `json:"share,omitempty"`
+	// Kept: nothing took it, and it was renamed or altered: it is there, under a name or a number of its own.
+	Kept bool `json:"kept,omitempty"`
 }
 
 type BinlogRef struct {

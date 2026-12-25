@@ -1405,7 +1405,7 @@ export interface paths {
         /** @description What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready. */
         get: operations["planBringBack"];
         put?: never;
-        /** @description Copies the tables from the copy into the live database. A table that has rows there is never touched; everything else happens in one transaction per database, counted before it commits. Runs in the background: read bringBack.state. Takes the admin role. */
+        /** @description Copies the tables from the copy into the live database. A table that has rows there is never touched. On Postgres everything else happens in one transaction per database, counted before it commits; on MySQL and MariaDB the tables are made and counted beside the database and take their place at once, and those that are there and empty are filled after them. Runs in the background: read bringBack.state. Takes the admin role. */
         post: operations["bringBackLoss"];
         delete?: never;
         options?: never;
@@ -2349,7 +2349,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107). */
+        /** @description Tables that disappeared from the project's Postgres, MySQL and MariaDB databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107). */
         get: operations["listLosses"];
         put?: never;
         post?: never;

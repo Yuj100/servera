@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -106,10 +107,17 @@ func (r *Runtime) ShipBinlogs(ctx context.Context, backupDir string, req protoco
 	return res, nil
 }
 
+// removeBinlogCopy makes room for a copy: one left by a run that never reported it is made again, and so is
+// one that an agent which was killed left half written.
+func removeBinlogCopy(backupDir, location string) {
+	target := filepath.Join(backupDir, filepath.Clean("/"+location))
+	_ = os.Remove(target)
+	_ = os.Remove(target + ".partial")
+}
+
 func (r *Runtime) shipBinlog(ctx context.Context, backupDir string, req protocol.BinlogShipRequest, dir, name string) (*protocol.BinlogFile, error) {
 	location := path.Join(req.ArchiveDir, name)
-	// A copy left by a run that never reported it is made again.
-	_ = os.Remove(filepath.Join(backupDir, filepath.Clean("/"+location)))
+	removeBinlogCopy(backupDir, location)
 	wr, err := writeBackupFile(backupDir, location, func(w io.Writer) error {
 		var stderr strings.Builder
 		code, err := r.execIn(ctx, req.Container, []string{"cat", path.Join(dir, name)}, nil, w, &stderr)
@@ -141,6 +149,46 @@ func (r *Runtime) shipBinlog(ctx context.Context, backupDir string, req protocol
 	return bf, nil
 }
 
+// searchBinlogs reads the copied files for when tables went (ADR 0126). The database is not asked.
+func searchBinlogs(ctx context.Context, backupDir string, req protocol.BinlogSearchRequest) (*protocol.BinlogSearchResult, error) {
+	tables := make([]binlog.Table, len(req.Tables))
+	for i, t := range req.Tables {
+		tables[i] = binlog.Table{Database: t.Database, Name: t.Name}
+	}
+	search := binlog.NewSearch(tables)
+	for i, ref := range req.Files {
+		from := int64(4)
+		if i == 0 {
+			from = req.StartPos
+		}
+		if err := func() error {
+			p, cleanup, err := localOrOffsite(ctx, backupDir, ref.Location, ref.SHA256, ref.Offsite)
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			return search.File(ref.Name, bufio.NewReaderSize(f, 1<<20), from)
+		}(); err != nil {
+			return nil, fmt.Errorf("%s: %w", ref.Name, err)
+		}
+	}
+	res := &protocol.BinlogSearchResult{Tables: make([]protocol.BinlogWent, len(tables)), Unreadable: search.Unreadable}
+	for i, t := range tables {
+		w, dropped := search.Dropped(t)
+		share := 0.0
+		if !dropped {
+			w, share = search.Deleted(t)
+		}
+		res.Tables[i] = protocol.BinlogWent{File: w.File, Pos: w.Start, At: int64(w.Time), Share: share, Kept: search.Kept(t)}
+	}
+	return res, nil
+}
+
 // ---- replay -------------------------------------------------------------------------------------
 
 // replayServerID is the restored database's server id while it applies the log: a replica skips
@@ -148,7 +196,7 @@ func (r *Runtime) shipBinlog(ctx context.Context, backupDir string, req protocol
 const replayServerID = 4242
 
 // ReplayBinlogs restores the dump into the new database, then applies the log from the dump's
-// position up to the first transaction committed after the target.
+// position up to the first transaction committed after the target, or to the position it is given.
 func (r *Runtime) ReplayBinlogs(ctx context.Context, backupDir string, req protocol.BinlogReplayRequest) (*protocol.BinlogReplayResult, error) {
 	if err := r.waitMySQL(ctx, req.Container); err != nil {
 		return nil, err
@@ -188,10 +236,20 @@ func (r *Runtime) ReplayBinlogs(ctx context.Context, backupDir string, req proto
 		if i == 0 {
 			from = req.StartPos
 		}
+		if req.StopFile == ref.Name {
+			stopPos = req.StopPos
+			break
+		}
+		if req.StopFile != "" {
+			continue
+		}
 		if pos, found := binlog.Stop(evs, from, uint32(req.Target)); found {
 			stopPos = pos
 			break
 		}
+	}
+	if req.StopFile != "" && use[len(use)-1].name != req.StopFile {
+		return nil, fmt.Errorf("%s, where the log has to be read to, is missing", req.StopFile)
 	}
 	lastFile := use[len(use)-1]
 	if stopPos == 0 {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/words"
 )
@@ -25,6 +26,7 @@ const (
 	copyDown   = 2 * time.Minute
 	copySpare  = 1 << 30   // what recovery writes for itself, and room to breathe
 	copyMemory = 256 << 20 // what a Postgres takes that nobody uses yet
+	copyMySQL  = 512 << 20 // … and a MySQL
 )
 
 // lossUntil is how long a loss can be opened again: while its time is inside the recovery window.
@@ -33,7 +35,69 @@ func (s *Server) lossUntil(ctx context.Context, l DataLoss) time.Time {
 	if err != nil {
 		return l.targetAt
 	}
-	return l.targetAt.Add(time.Duration(inst.Config.Defaults().Backup.PITRDays) * 24 * time.Hour)
+	backup := inst.Config.Defaults().Backup
+	if s.lossEngine(ctx, l) == "mysql" { // for as long as the dump is kept that the log is read into
+		from := l.targetAt
+		if id, _, _, err := s.mysqlBase(ctx, l.ServiceID, l.EnvironmentID, l.targetAt); err == nil {
+			if b, err := s.store.GetBackup(ctx, id); err == nil {
+				from = b.CreatedAt
+			}
+		}
+		return from.AddDate(0, 0, backup.RetentionDays)
+	}
+	return l.targetAt.Add(time.Duration(backup.PITRDays) * 24 * time.Hour)
+}
+
+// lossEngine is what the database speaks.
+func (s *Server) lossEngine(ctx context.Context, l DataLoss) string {
+	sv, err := s.store.GetService(ctx, l.ServiceID)
+	if err != nil {
+		return ""
+	}
+	return engineOf(sv.Template)
+}
+
+// copyBase is the size of the backup a copy starts from, or why there is none.
+func (s *Server) copyBase(ctx context.Context, l DataLoss) (size int64, problem string) {
+	off := "Point-in-time recovery has been turned off for " + l.Service + ", and with it what the tables could be opened from."
+	none := upperFirst(l.they()) + " cannot be opened again: " + l.Service + " had no "
+	unread := "The backups could not be read. Try again in a moment."
+	if s.lossEngine(ctx, l) == "mysql" {
+		rec := s.mysqlRecovery(ctx, l.ServiceID, l.EnvironmentID)
+		if !rec.Enabled {
+			return 0, off
+		}
+		id, _, _, err := s.mysqlBase(ctx, l.ServiceID, l.EnvironmentID, l.targetAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, none + "backup yet."
+		}
+		if err == nil && (rec.Earliest == nil || l.targetAt.Before(*rec.Earliest)) {
+			return 0, upperFirst(l.they()) + " cannot be opened again: a part of the binary log since the last backup is missing."
+		}
+		b, err2 := s.store.GetBackup(ctx, id)
+		if errors.Join(err, err2) != nil {
+			return 0, unread
+		}
+		return b.SizeBytes, ""
+	}
+	if inst, err := s.store.GetInstance(ctx, l.ServiceID, l.EnvironmentID); err == nil {
+		if sv, err := s.store.GetService(ctx, l.ServiceID); err == nil && !pitrOn(sv, inst.Config) {
+			return 0, off
+		}
+	}
+	base, err := s.baseFor(ctx, l.ServiceID, l.EnvironmentID, l.targetAt)
+	if errors.Is(err, errNoBase) {
+		problem := none + "base backup yet."
+		var others bool
+		if s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind <> 'base' AND status='succeeded' AND created_at < $3)`, l.ServiceID, l.EnvironmentID, l.targetAt).Scan(&others) == nil && others {
+			problem += " An older backup is under Backups."
+		}
+		return 0, problem
+	}
+	if err != nil {
+		return 0, unread
+	}
+	return base.SizeBytes, ""
 }
 
 // copyProblem says why a copy cannot be made right now, in a sentence; empty when it can. It is asked
@@ -42,22 +106,9 @@ func (s *Server) copyProblem(ctx context.Context, l DataLoss) string {
 	if time.Now().After(s.lossUntil(ctx, l)) {
 		return "It is longer ago than the database's recovery window reaches."
 	}
-	if inst, err := s.store.GetInstance(ctx, l.ServiceID, l.EnvironmentID); err == nil {
-		if sv, err := s.store.GetService(ctx, l.ServiceID); err == nil && !pitrOn(sv, inst.Config) {
-			return "Point-in-time recovery has been turned off for " + l.Service + ", and with it what the tables could be opened from."
-		}
-	}
-	base, err := s.baseFor(ctx, l.ServiceID, l.EnvironmentID, l.targetAt)
-	if errors.Is(err, errNoBase) {
-		problem := upperFirst(l.they()) + " cannot be opened again: " + l.Service + " had no base backup yet."
-		var others bool
-		if s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind <> 'base' AND status='succeeded' AND created_at < $3)`, l.ServiceID, l.EnvironmentID, l.targetAt).Scan(&others) == nil && others {
-			problem += " An older backup is under Backups."
-		}
+	size, problem := s.copyBase(ctx, l)
+	if problem != "" {
 		return problem
-	}
-	if err != nil {
-		return "The backups could not be read. Try again in a moment."
 	}
 	dep, err := s.store.ActiveDeployment(ctx, l.ServiceID, l.EnvironmentID)
 	if err != nil || dep.NodeID == nil {
@@ -77,7 +128,11 @@ func (s *Server) copyProblem(ctx context.Context, l DataLoss) string {
 	if ws, err := s.store.GetWALShipping(ctx, l.ServiceID, l.EnvironmentID); err == nil && ws != nil && ws.ArchiveBytes != nil {
 		need += *ws.ArchiveBytes
 	}
-	return s.noRoom(*dep.NodeID, server, "The copy", max(need, base.SizeBytes), copyMemory)
+	memory := int64(copyMemory)
+	if s.lossEngine(ctx, l) == "mysql" {
+		memory = copyMySQL
+	}
+	return s.noRoom(*dep.NodeID, server, "The copy", max(need, size), memory)
 }
 
 // noRoom says what a server lacks for something, or nothing.
@@ -167,7 +222,8 @@ func (s *Server) makeCopy(id uuid.UUID, name string) {
 			copied = &sv
 		}
 	}
-	if copied == nil || !s.wasDeployed(ctx, copied.ID, l.EnvironmentID) {
+	// MySQL runs before its data is complete: the dump and the log are read into it.
+	if copied == nil || !s.wasDeployed(ctx, copied.ID, l.EnvironmentID) || copied.RestoringTo != nil && engineOf(copied.Template) == "mysql" {
 		if copied != nil { // its data was not complete yet: once more from the beginning
 			name = copied.Name
 			s.discardCopy(ctx, *copied)
@@ -274,7 +330,7 @@ func (s *Server) copyIsUp(ctx context.Context, service, env uuid.UUID) (*dbTarge
 			switch d := deps[0]; d.Status {
 			case StatusActive:
 				down = time.Time{}
-				t := &dbTarget{sv: sv, env: Environment{ID: env, ProjectID: sv.ProjectID}, dep: d, engine: "postgres"}
+				t := &dbTarget{sv: sv, env: Environment{ID: env, ProjectID: sv.ProjectID}, dep: d, engine: engineOf(sv.Template)}
 				if d.NodeID != nil {
 					list, err := s.takeCensus(ctx, t)
 					if err == nil {
@@ -321,6 +377,9 @@ func absent(lost []lostTable, list tableCensus) []string {
 // more, and its password is the one its variables say, which a change since then left behind (roles are
 // from back then too). It answers with the last change that is in it.
 func (s *Server) settleCopy(ctx context.Context, t *dbTarget) *time.Time {
+	if t.engine == "mysql" { // its accounts are its own, made with it, and it keeps no log it was read from
+		return nil
+	}
 	res, err := s.dbExec(ctx, t, []string{"sh", "-c", settleScript}, nil, "", time.Minute)
 	if err == nil && res.ExitCode != 0 {
 		err = errors.New(psqlError(res.Stderr))

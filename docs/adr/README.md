@@ -130,6 +130,7 @@ record supersedes an earlier one.
 | [0123](0123-copying-data-from-dokploy.md) | Copying the data from Dokploy: one command that sends it here | Accepted |
 | [0124](0124-a-project-saved-as-a-template.md) | A project saved as a template | Accepted |
 | [0125](0125-switching-from-dokploy.md) | Switching from Dokploy: the cutover there is, with one command | Accepted |
+| [0126](0126-undo-for-lost-tables-on-mysql.md) | Undo for lost tables on MySQL and MariaDB | Accepted |
 | [0127](0127-a-private-address-for-buckets.md) | A private address for buckets | Accepted |
 | [0128](0128-administrators-of-the-installation.md) | Administrators of the installation | Accepted |
 | [0129](0129-extensions.md) | Extensions: apps with few rights, and screens that Servera draws | Accepted |

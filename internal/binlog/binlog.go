@@ -1,7 +1,7 @@
 // Package binlog reads what Servera needs from MySQL's and MariaDB's binary log files (ADR 0036):
-// the time span of a file and where a point-in-time recovery stops. Only the event headers are read
-// (format v4, the same in both servers since MySQL 5.0 and MariaDB 5.1); event bodies are left to the
-// database that replays them.
+// the time span of a file, where a point-in-time recovery stops, and when a table went (search.go).
+// For the first two only the event headers are read (format v4, the same in both servers since MySQL
+// 5.0 and MariaDB 5.1).
 package binlog
 
 import (
@@ -21,6 +21,7 @@ const headerSize = 19
 const (
 	gtidLog          = 33
 	anonymousGTIDLog = 34
+	taggedGTIDLog    = 42 // MySQL 8.3 and later, for a GTID with a tag
 	mariadbGTID      = 162
 )
 
@@ -105,13 +106,10 @@ func transactions(events []Event, from int64) []transaction {
 		if e.Start < from {
 			continue
 		}
-		switch e.Type {
-		case gtidLog, anonymousGTIDLog, mariadbGTID:
+		if startsTransaction(e.Type) {
 			out = append(out, transaction{start: e.Start, time: e.Time})
-		default:
-			if n := len(out); n > 0 && !outside[e.Type] && e.Time > out[n-1].time {
-				out[n-1].time = e.Time
-			}
+		} else if n := len(out); n > 0 && !outside[e.Type] && e.Time > out[n-1].time {
+			out[n-1].time = e.Time
 		}
 	}
 	return out

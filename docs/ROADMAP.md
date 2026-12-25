@@ -281,9 +281,10 @@ in `servera-build/ios`.
   ([ADR 0100](adr/0100-deleted-things-can-be-put-back.md), `scripts/put-back-test.sh`); automatic
   final backup before a database is deleted; only an admin can weaken a service's backups
 - ✅ Tables that SQL dropped or emptied are noticed, open again in a copy from right before, and go back
-  into the live Postgres database ([ADR 0107](adr/0107-undo-for-dropped-tables.md),
-  [guide](guides/lost-tables.md), `scripts/undo-tables-test.sh`); ○ with its buttons in the apps, beyond the
-  row in the list; ○ MySQL and MariaDB
+  into the live database, for Postgres ([ADR 0107](adr/0107-undo-for-dropped-tables.md),
+  `scripts/undo-tables-test.sh`) and MySQL and MariaDB
+  ([ADR 0126](adr/0126-undo-for-lost-tables-on-mysql.md), `scripts/undo-tables-mysql-test.sh`), [guide](guides/lost-tables.md);
+  ○ with its buttons in the apps, beyond the row in the list
 - ✅ Ask first: what would lose data or open it to strangers waits for a person's yes when an agent or a
   script asks for it ([ADR 0108](adr/0108-ask-first.md), [guide](guides/ask-first.md),
   `scripts/ask-first-test.sh`), answered in the dashboard; ○ answered in the apps

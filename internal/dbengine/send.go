@@ -112,7 +112,7 @@ accounts() {
   done <<<"$roles"$'\n'"$names"
   printf '%s\n' "${later[@]}"
 }
-{ "$MYSQLDUMP" -u root --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases "${dbs[@]}" | ` + mysqlModes + `; accounts || true; } | gzip -1
+{ "$MYSQLDUMP" -u root --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases -- "${dbs[@]}" | ` + mysqlModes + `; accounts || true; } | gzip -1
 q="` + MySQLCounts + `"
 { uq=$(ask "$q"); if [ -n "$uq" ] && [ "$uq" != NULL ]; then ask "$uq" | sed 's/^/count\t/'; fi
 } >&2 2>/dev/null || true

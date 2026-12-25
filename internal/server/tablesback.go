@@ -36,6 +36,7 @@ const (
 	backCreate = "create"
 	backFill   = "fill"
 	backSkip   = "skip"
+	backDone   = "done" // only in what is stored while MySQL is at work: its database is done
 
 	backLimit    = 6 * time.Hour
 	backPiece    = 96 << 10 // what one environment variable carries; Linux takes 128 KB
@@ -726,7 +727,7 @@ func (s *Server) backTargets(ctx context.Context, l DataLoss) (live, copied *dbT
 		if !s.hub.Online(*dep.NodeID) {
 			return nil, conflictError{fmt.Errorf("the server of %s does not answer at the moment", what)}
 		}
-		return &dbTarget{sv: sv, env: Environment{ID: l.EnvironmentID, ProjectID: l.ProjectID}, dep: dep, engine: "postgres"}, nil
+		return &dbTarget{sv: sv, env: Environment{ID: l.EnvironmentID, ProjectID: l.ProjectID}, dep: dep, engine: engineOf(sv.Template)}, nil
 	}
 	if live, err = at(l.ServiceID, l.Service); err != nil {
 		return nil, nil, err
@@ -749,6 +750,18 @@ func (s *Server) planBack(ctx context.Context, l DataLoss, live, copied *dbTarge
 		}
 	}
 	for _, name := range names {
+		if live.engine == "mysql" {
+			in, err := s.readMySQLBack(ctx, l, live, copied, name, !slices.ContainsFunc(now.DBs, func(d censusDB) bool { return d.Name == name }))
+			if err != nil {
+				return nil, err
+			}
+			tables, others, step := in.decide()
+			plan.Tables, plan.Others = append(plan.Tables, tables...), append(plan.Others, others...)
+			if step != nil {
+				plan.steps = append(plan.steps, *step)
+			}
+			continue
+		}
 		in := backInput{name: name, full: map[[2]string]bool{}, unfit: map[[2]string]string{}}
 		for _, t := range slices.Concat(l.lost, l.empty) {
 			if t.Database == name {
@@ -797,9 +810,30 @@ func (s *Server) planBack(ctx context.Context, l DataLoss, live, copied *dbTarge
 	if n, err := s.store.GetNode(ctx, node); err == nil {
 		server = n.Name
 	}
-	// The rows and their indexes, and the log that is written for them.
-	plan.Problem = s.noRoom(node, server, "Bringing them back", plan.Bytes*22/10+copySpare, 64<<20)
+	plan.Problem = s.noRoom(node, server, "Bringing them back", backRoom(plan.Tables, live.engine)+copySpare, 64<<20)
 	return plan, nil
+}
+
+// backRoom is what bringing tables back writes, and a tenth more. On Postgres that is the rows with their
+// indexes, and the log. The binary log of MySQL is copied beside it too, and a table that is filled is
+// written twice, first beside the live one.
+func backRoom(tables []BackTable, engine string) (bytes int64) {
+	for _, t := range tables {
+		times := int64(2)
+		if engine == "mysql" {
+			times = 3
+		}
+		switch t.Action {
+		case backSkip:
+			continue
+		case backFill:
+			if engine == "mysql" {
+				times *= 2
+			}
+		}
+		bytes += t.Bytes * times * 11 / 10
+	}
+	return bytes
 }
 
 // readLive reads what the live database has, and whether the tables of the lost ones' names are empty
@@ -957,9 +991,18 @@ func (s *Server) bringBack(l DataLoss, plan *BackPlan, live, copied *dbTarget) {
 		return
 	}
 	var notes []string
+	cutOff := func() { // what comes after the tables may not have been done
+		if s.lossEngine(ctx, l) == "mysql" {
+			notes = append(notes, "It was cut off after the tables were back: look whether their triggers and views are there.")
+		}
+	}
 	err = finish(ctx, func(context.Context) error {
 		if plan == nil {
-			return s.settleBack(ctx, l, errors.New("Servera was restarted in the middle"))
+			if err := s.settleBack(ctx, l, errors.New("Servera was restarted in the middle")); err != nil {
+				return err
+			}
+			cutOff()
+			return nil
 		}
 		for _, step := range plan.steps {
 			said, err := s.runBack(ctx, l, step, live, copied)
@@ -968,8 +1011,20 @@ func (s *Server) bringBack(l DataLoss, plan *BackPlan, live, copied *dbTarget) {
 			}
 			if err != nil {
 				s.log.Warn("lost tables could not be brought back", "service", l.Service, "database", step.database, "err", err)
-				return s.settleBack(ctx, l, err)
+				if err := s.settleBack(ctx, l, err); err != nil {
+					return err
+				}
+				cutOff()
+				return nil
 			}
+			if live.engine == "mysql" {
+				if err := s.stepDone(ctx, &l, step.database); err != nil {
+					return s.settleBack(ctx, l, err)
+				}
+			}
+		}
+		if live.engine == "mysql" {
+			s.cleanBack(ctx, l)
 		}
 		return nil
 	})
@@ -989,21 +1044,42 @@ const (
 // work, and may have committed: it is ended, what it left is removed, and the database is asked whether it
 // has the tables now. No error: it has them all.
 func (s *Server) settleBack(ctx context.Context, l DataLoss, cause error) error {
-	var last error
-	for asked := 0; asked < backAsksMost; {
-		var there, here tableCensus
-		live, copied, err := s.backTargets(ctx, l)
-		if err == nil {
-			_, err = s.backRun(ctx, l, live, nil, map[string]string{"CLEAN": "1"})
+	var there, here tableCensus
+	var said []string
+	mysql := s.lossEngine(ctx, l) == "mysql"
+	err := s.askBack(ctx, l, func(live, copied *dbTarget) (err error) {
+		if mysql { // the script wrote down how far it came
+			said, err = s.backRun(ctx, l, live, nil, map[string]string{"REPORT": "1"})
+			return err
 		}
-		if err == nil {
+		if _, err = s.backRun(ctx, l, live, nil, map[string]string{"CLEAN": "1"}); err == nil {
 			there, err = s.takeCensus(ctx, copied)
 		}
 		if err == nil {
 			here, err = s.takeCensus(ctx, live)
 		}
+		return err
+	})
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w, and what became of it could not be read: %w", cause, err)
+	case mysql:
+		s.cleanBack(ctx, l)
+		return whatIsBackMySQL(l.backTables, said, cause)
+	}
+	return whatIsBack(l.backTables, there, here, cause)
+}
+
+// askBack asks both databases until they answer.
+func (s *Server) askBack(ctx context.Context, l DataLoss, ask func(live, copied *dbTarget) error) error {
+	var last error
+	for asked := 0; asked < backAsksMost; {
+		live, copied, err := s.backTargets(ctx, l)
 		if err == nil {
-			return whatIsBack(l.backTables, there, here, cause)
+			err = ask(live, copied)
+		}
+		if err == nil {
+			return nil
 		}
 		last = err
 		if dep, err := s.store.ActiveDeployment(ctx, l.ServiceID, l.EnvironmentID); err != nil || dep.NodeID == nil || s.hub.Online(*dep.NodeID) {
@@ -1015,7 +1091,32 @@ func (s *Server) settleBack(ctx context.Context, l DataLoss, cause error) error 
 		case <-time.After(backAsksAgain):
 		}
 	}
-	return fmt.Errorf("%w, and what became of it could not be read: %w", cause, last)
+	return last
+}
+
+// cleanBack removes the schema in which MySQL's tables were made. The next attempt does so too.
+func (s *Server) cleanBack(ctx context.Context, l DataLoss) {
+	if err := s.askBack(ctx, l, func(live, _ *dbTarget) error {
+		_, err := s.backRun(ctx, l, live, nil, map[string]string{"CLEAN": "1"})
+		return err
+	}); err != nil {
+		s.log.Warn("lost tables: "+backBeside+" is left in the database", "service", l.Service, "err", err)
+	}
+}
+
+// stepDone stores that a database of MySQL is done, before the next one begins and the script forgets it.
+func (s *Server) stepDone(ctx context.Context, l *DataLoss, database string) error {
+	for i := range l.backTables {
+		if l.backTables[i].Database == database {
+			l.backTables[i].Action = backDone
+		}
+	}
+	doing, err := json.Marshal(l.backTables)
+	if err != nil {
+		return err
+	}
+	_, err = s.store.db.Exec(ctx, `UPDATE data_losses SET back_tables=$2 WHERE id=$1`, l.ID, doing)
+	return err
 }
 
 // whatIsBack says in which databases an attempt had committed, all of its tables or none; nil when in each.
@@ -1076,7 +1177,7 @@ func (s *Server) endBringBack(ctx context.Context, l DataLoss, state, detail str
 func (s *Server) runBack(ctx context.Context, l DataLoss, step backStep, live, copied *dbTarget) (notes []string, err error) {
 	env := map[string]string{"DATABASE": step.database, "CONTENTS": step.contents}
 	if step.whole {
-		env["WHOLE"] = "1"
+		env["WHOLE"], env["ROUTINES"] = "1", "1"
 	}
 	total := 0
 	for name, v := range step.values {
@@ -1103,8 +1204,14 @@ func (s *Server) backRun(ctx context.Context, l DataLoss, live, copied *dbTarget
 			return nil, err
 		}
 		env[side+"_HOST"], env[side+"_USER"], env[side+"_PASSWORD"] = t.sv.Slug+".servera.internal", cmp.Or(vars["POSTGRES_USER"], "postgres"), vars["POSTGRES_PASSWORD"]
+		if t.engine == "mysql" {
+			env[side+"_USER"], env[side+"_PASSWORD"] = "root", vars["MYSQL_ROOT_PASSWORD"]
+		}
 	}
 	env["BACK_SCRIPT"] = backScript
+	if live.engine == "mysql" {
+		env["BACK_SCRIPT"], env["SIDE"] = backScriptMySQL, backBeside
+	}
 	node := *live.dep.NodeID
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, live.sv.ID), live.dep.Image)
 	out := newTailBuffer(64 << 10)
@@ -1155,13 +1262,13 @@ func packValue(v string) (pieces []string) {
 	return append(pieces, all)
 }
 
-var backProblem = regexp.MustCompile(`(?m)(?:servera-error: |(?:ERROR|FATAL): +)(.+)$`)
+var backProblem = regexp.MustCompile(`(?m)(?:servera-error: |(?:ERROR|FATAL): +|ERROR \d+ \(\w+\)(?: at line \d+)?: )(.+)$`)
 
 // backError is what went wrong, from the output: the first error, without where in the script it was.
 func backError(out string) string {
 	if m := backProblem.FindStringSubmatch(out); m != nil {
 		msg := strings.TrimPrefix(m[1], "servera-error: ")
-		if strings.Contains(msg, "lock timeout") {
+		if strings.Contains(msg, "lock timeout") || strings.HasPrefix(msg, "Lock wait timeout") {
 			msg = "a table was in use for longer than 20 seconds"
 		}
 		return msg

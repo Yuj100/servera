@@ -801,6 +801,11 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data, err = a.runtime.ReplayBinlogs(ctx, a.cfg.DataDir+"/backups", p)
 		}
+	case protocol.RequestBinlogSearch:
+		var p protocol.BinlogSearchRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = searchBinlogs(ctx, a.cfg.DataDir+"/backups", p)
+		}
 	case protocol.RequestVolumeSend:
 		var p protocol.VolumeSendRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {

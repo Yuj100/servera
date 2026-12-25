@@ -82,6 +82,11 @@ describe('what bringing them back would do', () => {
       '2 tables are created again, with everything they held then. It is all or nothing. Their foreign keys to and from other tables come back too, and writes to those wait until it is done.',
     )
     expect(planWords({ ...plan([t('a', 'create')]), others: [{ kind: 'foreign key', name: 'a_b_fkey on public.a' }] }, 'postgres')).toContain('Its foreign keys')
+    // MySQL has no schemas, and cannot make tables and fill others in one go.
+    const my = { schema: '' }
+    expect(planWords(plan([t('a', 'create', my), t('b', 'fill', my)]), 'mysql')).toContain('Those that are gone come back first, all or none, and the empty ones are filled right after, and nothing else in mysql changes.')
+    expect(planWords(plan([t('a', 'create', my)]), 'mysql')).toContain('It is all or nothing')
+    expect(tableName(t('a', 'create', my), plan([t('a', 'create', my)]))).toBe('a')
     expect(planWords(plan([t('b', 'skip')], 'there is nothing to bring back'), 'postgres')).toBe('There is nothing to bring back.')
   })
   it('names a table by what tells it apart', () => {

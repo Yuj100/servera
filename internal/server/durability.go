@@ -696,7 +696,7 @@ func pastMoment(target, now time.Time) (time.Time, error) {
 	return target, nil
 }
 
-// pointInTimeRestore creates a new Postgres service in the same environment whose data is
+// pointInTimeRestore creates a new database service in the same environment whose data is
 // the source database as it was at target. The source is never modified.
 func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
 	return s.recoverBeside(ctx, src, envID, recoverTo{target: target, name: name, by: by})
@@ -720,7 +720,7 @@ func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID
 		return Service{}, validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
 	}
 	if src.Database.Engine == dbengine.MySQL {
-		return s.mysqlPointInTimeRestore(ctx, src, envID, target, name, by)
+		return s.mysqlPointInTimeRestore(ctx, src, envID, to)
 	}
 	target, err := pastMoment(target, time.Now())
 	if err != nil {

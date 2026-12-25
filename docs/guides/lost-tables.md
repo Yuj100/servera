@@ -3,8 +3,9 @@
 A `DROP SCHEMA` in the wrong window, a migration tool pointed at production, a `TRUNCATE`: Servera
 notices within about two minutes, says so once, and opens the tables again as they were right before.
 
-It works by itself for every Postgres database with
-[point-in-time recovery](backups.md#point-in-time-recovery-postgres), which is on unless you turned it
+It works by itself for every Postgres, MySQL and MariaDB database with point-in-time recovery
+([Postgres](backups.md#point-in-time-recovery-postgres),
+[MySQL and MariaDB](backups.md#point-in-time-recovery-mysql-and-mariadb)), which is on unless you turned it
 off. Nothing is installed in your database, and nothing is written to it.
 
 ## What you see
@@ -57,11 +58,12 @@ finished. It does not know who else was connected to the database.
 
 ## The time
 
-The second comes from the database's own write-ahead log: the copy goes up to the last commit before the
+The second comes from the database's own log (Postgres's write-ahead log, MySQL's binary log): the copy goes up to the last commit before the
 one that took the tables. Tables that a script drops within seconds of each other are opened together, as they
 were before the first of them; the copy says from which second on rows are not in it. When the log does not say
 the time, the copy goes up to the last look that still saw all of them, a minute or two earlier, and the time is
-given as "around".
+given as "around". On MySQL and MariaDB a log that cannot be read is tried again for five minutes first, so the
+notice can come that much later.
 
 ## What is no loss
 
@@ -83,8 +85,10 @@ given as "around".
 - a table with fewer than ten rows that was emptied and is still there
 - one table made anew with fewer rows, while the others stayed
 - tables that came and went between two looks, a minute apart
-- databases of [pull request previews](previews.md), without point-in-time recovery, and other engines than
-  Postgres
+- databases of [pull request previews](previews.md), without point-in-time recovery, and MongoDB, Redis and
+  Valkey
+- on MySQL and MariaDB: tables that are not InnoDB, and MySQL before 8.0; and with a binary log that is not in
+  `ROW` format, rows that one `DELETE` takes from several tables
 
 For all of these [point-in-time recovery](backups.md#restoring) works as before, with a time you choose. A
 database's first backup is taken in its first minutes; what was dropped before that cannot be opened again.
@@ -100,4 +104,27 @@ database's first backup is taken in its first minutes; what was dropped before t
 - That key is checked. If rows were written since then that it does not allow, it holds for new rows only, and
   you are told.
 
-The reasons: [ADR 0107](../adr/0107-undo-for-dropped-tables.md).
+## MySQL and MariaDB
+
+The buttons, commands and rules are the same. What differs:
+
+- A MariaDB database made before point-in-time recovery came has to have it
+  [turned on](backups.md#point-in-time-recovery-mysql-and-mariadb).
+- The tables are made and counted in a database of their own, `servera_back_1`, and take their place all at
+  once. Tables that are there and empty are filled right after. If the server fails between the two, you are told
+  what is back and what is not, and **Bring Them Back…** does the rest. A database of yours that has this name is
+  left alone, and nothing is brought back until you rename it.
+- Triggers are made after the tables are back. One that cannot be made is named, and so are rows that point to
+  others that are gone.
+- An empty table with a trigger on `INSERT` is left alone: the trigger would run for every row.
+- After a `DROP DATABASE` its views, procedures, functions and events come back too.
+- The copy can be made for as long as the daily backup from before the loss is kept (14 days unless you changed
+  it).
+- If you compress or encrypt the binary log, the time is given as "around", and tables whose rows were deleted are
+  not noticed.
+- A table that was renamed first and dropped then is opened under the name it had, as it was before the renaming.
+- `FLOAT` values come back with six digits, as from every dump of MySQL. The copy can have more, for rows
+  written since the last daily backup: look there before you delete it if the rest matters to you.
+
+The reasons: [ADR 0107](../adr/0107-undo-for-dropped-tables.md), and
+[ADR 0126](../adr/0126-undo-for-lost-tables-on-mysql.md) for MySQL and MariaDB.

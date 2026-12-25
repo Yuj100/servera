@@ -137,3 +137,47 @@ func TestConfigRefusesUnknownKeys(t *testing.T) {
 		}
 	}
 }
+
+// Left out, automatic deploys are on where a service gets its repository, and stay as they are afterwards.
+func TestConfigLeavesAutomaticDeploysAsTheyAre(t *testing.T) {
+	const off, on = `"repo":"acme/web","autoDeploy":false`, `"repo":"acme/web","autoDeploy":true`
+	live := func(source string) string {
+		return `{"service":{"id":"s1","name":"web"},"config":{"source":{` + source + `}}}`
+	}
+	for name, tc := range map[string]struct {
+		live, source string
+		sent         any // autoDeploy in the settings sent; "" when none are
+	}{
+		"a new service":              {"", `repo: "acme/web"`, true},
+		"a new service, off":         {"", `repo: "acme/web", autoDeploy: false`, false},
+		"switched off since":         {live(`"type":"repo",` + off), `repo: "acme/web"`, ""},
+		"switched off, a new branch": {live(`"type":"repo",` + off), `repo: "acme/web", branch: "next"`, nil},
+		"switched on by the file":    {live(`"type":"repo",` + off), `repo: "acme/web", autoDeploy: true`, true},
+		"on already":                 {live(`"type":"repo",` + on), `repo: "acme/web"`, ""},
+		"an image before":            {live(`"type":"image","image":"nginx:1.27","autoDeploy":false`), `repo: "acme/web"`, true},
+		"an upload before":           {live(`"type":"","autoDeploy":false`), `repo: "acme/web"`, true},
+		"an image before, off":       {live(`"type":"image","image":"nginx:1.27","autoDeploy":false`), `repo: "acme/web", autoDeploy: false`, false},
+		"an image":                   {live(`"type":"","autoDeploy":false`), `image: "nginx:1.27"`, nil},
+	} {
+		var got any = ""
+		installation(t, func(method, path string, body map[string]any) (int, string) {
+			switch {
+			case strings.HasSuffix(path, "/canvas"):
+				return http.StatusOK, `{"services":[` + tc.live + `]}`
+			case strings.HasSuffix(path, "/tcp-proxies"):
+				return http.StatusOK, `[]`
+			case path == "/projects/p1/services":
+				return http.StatusCreated, `{"id":"s1","name":"web"}`
+			case strings.HasSuffix(path, "/config") && method != http.MethodGet:
+				src, _ := body["source"].(map[string]any)
+				got = src["autoDeploy"]
+			}
+			return shop(method, path, body)
+		})
+		file := writeTS(t, map[string]string{"servera.ts": `import { defineConfig, service } from "servera/config";
+export default defineConfig({ project: "shop", services: [service("web", { source: { ` + tc.source + ` } })] });`})
+		if out, err := said(t, "config", "apply", "-y", "--no-deploy", "-f", file); err != nil || got != tc.sent {
+			t.Errorf("%s: sent %v, not %v, %v\n%s", name, got, tc.sent, err, out)
+		}
+	}
+}

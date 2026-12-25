@@ -110,7 +110,7 @@ function toDocService(s) {
     if (o.source.request && (o.source.image || o.source.repo)) throw new Error(`${s.name}: source has "request" beside ${o.source.image ? '"image"' : '"repo"'}; keep one`);
     if (o.source.image) config.source = { type: "image", image: o.source.image, autoUpdate: o.source.autoUpdate };
     else if (o.source.repo) {
-      config.source = { type: "repo", repo: o.source.repo, branch: o.source.branch, rootDir: o.source.rootDir, watchPaths: o.source.watchPaths, autoDeploy: o.source.autoDeploy !== false, waitForCI: o.source.waitForCI };
+      config.source = { type: "repo", repo: o.source.repo, branch: o.source.branch, rootDir: o.source.rootDir, watchPaths: o.source.watchPaths, autoDeploy: o.source.autoDeploy, waitForCI: o.source.waitForCI };
     } else if (o.source.request) config.source = { type: "http", request: o.source.request };
     else throw new Error(`${s.name}: source needs "repo", "image" or "request"`);
   }

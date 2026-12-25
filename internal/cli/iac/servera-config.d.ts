@@ -15,7 +15,7 @@ declare module "servera/config" {
     rootDir?: string;
     /** Only deploy when files matching these globs change. */
     watchPaths?: string[];
-    /** Deploy on every push (default true). */
+    /** Deploy on every push: on for a service that gets its repository; left out later, it stays as it is. */
     autoDeploy?: boolean;
     /** Deploy a push only once its commit's CI has passed. */
     waitForCI?: boolean;

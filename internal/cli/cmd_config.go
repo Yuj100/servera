@@ -350,7 +350,7 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 
 		// Configuration: the file is a merge patch over the live configuration.
 		if len(want.Config) > 0 {
-			patch := want.Config
+			patch := startsDeploying(cur.config, want.Config)
 			merged := normalize(mergePatch(normalize(cur.config), normalize(patch)))
 			var changed []string
 			diffKeys("", normalize(cur.config), merged, &changed)
@@ -471,6 +471,27 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 		}
 	}
 	return actions, errors.Join(never...)
+}
+
+// startsDeploying is the file's settings, with automatic deploys on where they give a service its repository
+// and do not say. The server turns them on only for a service it creates with one.
+func startsDeploying(live, file map[string]any) any {
+	src, ok := file["source"].(map[string]any)
+	if _, said := src["autoDeploy"]; !ok || said {
+		return file
+	}
+	was, _ := live["source"].(map[string]any)
+	is, _ := mergePatch(normalize(was), normalize(src)).(map[string]any)
+	if fromRepo(was) || !fromRepo(is) {
+		return file
+	}
+	return mergePatch(normalize(file), normalize(map[string]any{"source": map[string]any{"autoDeploy": true}}))
+}
+
+// fromRepo says whether a source follows a repository, as a function's can too (model.SourceConfig.FromRepo).
+func fromRepo(src map[string]any) bool {
+	repo, _ := src["repo"].(string)
+	return src["type"] == "repo" || src["type"] == "code" && repo != ""
 }
 
 // sourceDetail is what a plan says a new service comes from.

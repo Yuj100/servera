@@ -138,7 +138,7 @@ func TestGenerateServeraTSRoundTrip(t *testing.T) {
 	if out := os.Getenv("SERVERA_DUMP_TS"); out != "" { // for type-checking with tsc
 		_ = os.WriteFile(out, []byte(src), 0o644)
 	}
-	for _, want := range []string{`postgresService.ref("DATABASE_URL")`, `shared("LOG_LEVEL")`, `tcpProxy: true`, `"generated"`, `const classService = service("class"`} {
+	for _, want := range []string{`postgresService.ref("DATABASE_URL")`, `shared("LOG_LEVEL")`, `tcpProxy: true`, `"generated"`, `const classService = service("class"`, "autoDeploy: true"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("generated code lacks %s:\n%s", want, src)
 		}

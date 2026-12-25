@@ -163,6 +163,9 @@ The file looks like this:
 - **`config`** is a merge patch of the service settings (`servera variable`/dashboard fields: `source`,
   `build`, `deploy`, `networking`, `backup`); keys you leave out keep their current value.
   An empty value (`""` or `[]`) clears a setting, and changes nothing where none is set.
+  A service that gets its repository deploys on every push unless `autoDeploy` is `false`; afterwards
+  `autoDeploy` follows the same rule, so what was switched off in the dashboard stays off until the file says
+  `true`.
 - **`template`** creates a database from a template when the service does not exist yet.
 - **`variables`**, **`domains`**, **`tcpProxies`** are created or updated as listed.
 - **`volumes`** gives a service without a volume the one listed. A database from a template comes with its

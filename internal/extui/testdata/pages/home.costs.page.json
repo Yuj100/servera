@@ -1,0 +1,64 @@
+{
+ "blocks": [
+  {
+   "id": "sum",
+   "kind": "figures",
+   "items": [
+    {
+     "label": "This Month",
+     "value": {
+      "money": 22.5,
+      "currency": "EUR"
+     }
+    },
+    {
+     "label": "Memory in Use",
+     "value": {
+      "bytes": 6871947673
+     }
+    },
+    {
+     "label": "Idle",
+     "value": {
+      "percent": 48.2
+     }
+    },
+    {
+     "label": "Projects",
+     "value": {
+      "count": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": "projects",
+   "kind": "rows",
+   "title": "Projects",
+   "rows": [
+    {
+     "id": "p",
+     "title": {
+      "project": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1b01"
+     },
+     "value": {
+      "money": 9,
+      "currency": "EUR"
+     },
+     "opens": {
+      "project": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1b01"
+     }
+    },
+    {
+     "id": "rest",
+     "title": "Kept for Peaks",
+     "note": "Memory and processor that nothing used",
+     "value": {
+      "money": 11.5,
+      "currency": "EUR"
+     }
+    }
+   ]
+  }
+ ]
+}

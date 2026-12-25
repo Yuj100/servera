@@ -334,43 +334,118 @@ const GitName = ".git"
 // of its variable, and the password in any address. It hides more than Secrets looks for: every sealed
 // value, and all that a name calls secret. Hiding too much harms nobody.
 func Veil(env map[string]string, sealed []string) func(string) string {
+	c := &Cover{values: strings.NewReplacer(veiled([]Environment{{Vars: env, Sealed: sealed}}, 4, false)...)}
+	return c.Hide
+}
+
+// Environment is what a program was given, and the names in it that are secret whatever they look like.
+type Environment struct {
+	Vars   map[string]string
+	Sealed []string
+}
+
+// Cover hides the secrets of programs in what they print.
+type Cover struct{ values *strings.Replacer }
+
+// NewCover is Veil for text that leaves Servera: it takes every environment a line may come from, looks
+// into secrets that are JSON, since a program prints their fields one by one, and hides a password of six
+// letters too.
+func NewCover(envs ...Environment) *Cover {
+	return &Cover{strings.NewReplacer(veiled(envs, 6, true)...)}
+}
+
+// Hide writes the names in the place of the values.
+func (c *Cover) Hide(text string) string {
+	return inAddressRe.ReplaceAllString(c.values.Replace(text), "://••••@")
+}
+
+// Holds reports whether a value can be read in text.
+func (c *Cover) Holds(text string) bool { return c.values.Replace(text) != text }
+
+// veiled are the pairs of a value and the name that is shown for it. least is the shortest value that is
+// hidden; with leaving, the text leaves Servera.
+func veiled(envs []Environment, least int, leaving bool) []string {
 	type hidden struct{ value, name string }
 	var all []hidden
 	add := func(name string, parts ...string) {
 		for _, f := range forms(parts) {
-			if len(f) >= 4 {
+			if len(f) >= least {
 				all = append(all, hidden{string(f), "${" + name + "}"})
 			}
 		}
 	}
-	for name, value := range env {
-		value = strings.TrimSpace(value)
-		if slices.Contains(sealed, name) || len(value) >= 8 && veiledRe.MatchString(name) {
-			add(name, value)
-			if lines := strings.Fields(strings.ReplaceAll(value, `\n`, "\n")); len(lines) > 1 { // printed line by line
-				for _, l := range lines {
-					if len(l) >= 16 {
-						add(name, l)
+	for _, env := range envs {
+		for name, value := range env.Vars {
+			value = strings.TrimSpace(value)
+			secret := slices.Contains(env.Sealed, name) || len(value) >= 8 && veiledRe.MatchString(name) || leaving && secretEnd.MatchString(strings.ToUpper(name))
+			if secret {
+				add(name, value)
+				if lines := strings.Fields(strings.ReplaceAll(value, `\n`, "\n")); len(lines) > 1 { // printed line by line
+					for _, l := range lines {
+						if len(l) >= 16 {
+							add(name, l)
+						}
 					}
 				}
 			}
+			if leaving {
+				add(name, leaves(value, secret)...)
+			}
+			add(name, knownKey(name, value)...)
 		}
-		add(name, knownKey(name, value)...)
 	}
 	// The longest first, so that a secret inside another is not half hidden.
 	slices.SortFunc(all, func(a, b hidden) int {
 		return cmp.Or(cmp.Compare(len(b.value), len(a.value)), cmp.Compare(a.name, b.name), cmp.Compare(a.value, b.value))
 	})
 	pairs := make([]string, 0, 2*len(all))
-	for i, h := range all {
-		if i == 0 || h.value != all[i-1].value {
+	seen := map[string]bool{}
+	for _, h := range all {
+		if !seen[h.value] {
+			seen[h.value] = true
 			pairs = append(pairs, h.value, h.name)
 		}
 	}
-	values := strings.NewReplacer(pairs...)
-	return func(text string) string {
-		return inAddressRe.ReplaceAllString(values.Replace(text), "://••••@")
+	return pairs
+}
+
+// leaves are the secret values within one that is JSON, such as a service account: all that are no plain
+// words where the whole is secret, and otherwise those that a name in it calls secret.
+func leaves(value string, secret bool) []string {
+	if !strings.HasPrefix(value, "{") && !strings.HasPrefix(value, "[") {
+		return nil
 	}
+	var v any
+	if json.Unmarshal([]byte(value), &v) != nil {
+		return nil
+	}
+	var out []string
+	var walk func(name string, v any)
+	walk = func(name string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, x := range v {
+				walk(k, x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(name, x)
+			}
+		case string:
+			out = append(out, knownKey(name, v)...)
+			if !(secret && distinctive(v)) && !(len(v) >= 8 && veiledRe.MatchString(name)) && !secretEnd.MatchString(strings.ToUpper(name)) {
+				return
+			}
+			out = append(out, v)
+			for _, l := range strings.Fields(v) {
+				if len(l) >= 32 && l != v { // a private key, line by line
+					out = append(out, l)
+				}
+			}
+		}
+	}
+	walk("", v)
+	return out
 }
 
 var (

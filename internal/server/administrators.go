@@ -39,8 +39,7 @@ type administratorParams struct {
 
 type addAdministratorRequest struct {
 	administratorParams
-	Password string `json:"password,omitempty" description:"The caller's own. A paired app confirms it with POST /me/confirm instead."`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+	identityProof
 }
 
 var errLastAdministrator = conflictError{errors.New("an administrator who can sign in with a password or a passkey has to remain: make somebody else one first")}
@@ -174,10 +173,9 @@ func (s *Server) addAdministrator(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// It gives everything on every server: a browser that was left open is not enough (ADR 0128). A
-	// paired app has just confirmed the password (ADR 0079).
+	// It gives everything on every server: a browser that was left open is not enough (ADR 0128).
 	p := principal(r.Context())
-	if !p.device() && !s.confirmIdentity(w, r, p.UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	added, err := s.store.makeAdministrator(r.Context(), uid)

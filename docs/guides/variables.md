@@ -106,3 +106,19 @@ Railway's names for these (`RAILWAY_*`), so its apps keep working
 ([ADR 0068](../adr/0068-railway-names-for-imports-only.md)). They can be referenced like any other
 (`${{api.SERVERA_PRIVATE_DOMAIN}}`). The last row of the list, such as **2 shared, 10 from Servera**, opens
 when you press it and shows them, with the shared variables the service receives before them.
+
+## Variables of extensions
+
+An [extension](extensions.md) that may do so adds variables of its own to the apps of its projects, for example the address
+that errors are sent to. The service gets them with its next deployment. They are not a change that waits
+for one, so nothing asks you to deploy.
+
+- A name that the service or a shared variable has is never replaced. Set one of the same name yourself
+  and yours counts, from the next deployment on.
+- Databases and buckets never get any, and neither do pull-request previews when they copy an environment.
+- You see their names and which extension they are from, not their values. No reference reaches them, and a
+  `${{…}}` in one is plain text.
+- They go with the extension: each service is without them after its next deployment.
+
+In the API they are `extensions` in `GET /services/{id}/variables`; `live` says whether the running
+deployment has the value.

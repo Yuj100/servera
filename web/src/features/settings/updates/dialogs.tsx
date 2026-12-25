@@ -1,14 +1,12 @@
-import { useMutation } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { errorMessage } from '@/lib/api'
-import { noIdentity } from '@/lib/identity'
+import type { Proof } from '@/lib/identity'
 import type { Release, UpgradeInfo, VersionInfo } from '@/lib/types'
 import { lastUpgrade, plain } from '@/lib/upgrade'
-import { Identity } from '../Identity'
+import { Confirm, OtherWay } from '../Confirm'
+import { useConfirmed } from '../useConfirmed'
 import { Log } from './Log'
 import { NewsList } from './News'
 
@@ -17,24 +15,12 @@ interface Open {
   onOpenChange: (open: boolean) => void
 }
 
-/** A question the password answers: what will happen, then the password, then the act. */
-export function UpgradeQuestion({ title, description, label, run, open, onOpenChange }: Open & { title: string; description: ReactNode; label: string; run: (password: string, code: string) => Promise<void> }) {
-  const [id, setId] = useState(noIdentity)
-  const go = useMutation({
-    mutationFn: () => run(id.password, id.code),
-    meta: { silent: true }, // shown in the dialog
-    onSuccess: () => change(false),
-  })
-  const change = (o: boolean) => {
-    onOpenChange(o)
-    if (o) return
-    setId(noIdentity)
-    go.reset()
-  }
+/** A question that has to be confirmed: what will happen, then the act. */
+export function UpgradeQuestion({ title, description, label, run, open, onOpenChange }: Open & { title: string; description: ReactNode; label: string; run: (proof: Proof) => Promise<void> }) {
+  const step = useConfirmed({ run, onSuccess: () => onOpenChange(false) })
   return (
-    <ConfirmDialog open={open} onOpenChange={change} title={title} description={description} confirmLabel={label} loading={go.isPending} onConfirm={() => go.mutate()}>
-      <Identity value={id} onChange={setId} />
-      {go.error && <ErrorState message={errorMessage(go.error)} />}
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} title={title} description={description} confirmLabel={label} loading={step.isPending} onConfirm={() => step.go()} under={<OtherWay of={step.confirm} />}>
+      <Confirm of={step.confirm} />
     </ConfirmDialog>
   )
 }

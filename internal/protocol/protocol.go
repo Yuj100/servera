@@ -285,6 +285,9 @@ type Address struct {
 type Network struct {
 	Name   string `json:"name"`             // e.g. servera-env-<environment id>
 	Subnet string `json:"subnet,omitempty"` // routable /24 inside the node's mesh range
+	// EdgeAliases are names the edge answers to in this network alone, beside DesiredState.EdgeAliases
+	// (ADR 0129). Sent only to agents with FeatureExtensionName.
+	EdgeAliases []string `json:"edgeAliases,omitempty"`
 }
 
 // Mesh configures the node's WireGuard interface, routes and firewall.
@@ -551,6 +554,9 @@ type Route struct {
 	// Inside: only containers in this server's environment networks are served, never a visitor who
 	// comes in at the server's own address (ADR 0115).
 	Inside bool `json:"inside,omitempty"`
+	// InsideOf narrows Inside to these subnets, those of single environments (ADR 0129). Sent only to
+	// agents with FeatureExtensionName.
+	InsideOf []string `json:"insideOf,omitempty"`
 }
 
 // RateLimit is how many requests one client address may make in a sliding window (ADR 0063).
@@ -1581,6 +1587,14 @@ const FeatureStorageName = "storage-name"
 // StoragePrivateHost is where the apps on every server reach the buckets, at the edge inside their own
 // networks. A service's name has no dots, so none can take it (ADR 0127).
 const StoragePrivateHost = "s3.storage.servera.internal"
+
+// FeatureExtensionName: the agent's edge answers to Network.EdgeAliases, and keeps a Route to its InsideOf,
+// so extensions run there and reach Servera at ExtensionsPrivateHost (ADR 0129).
+const FeatureExtensionName = "extension-name"
+
+// ExtensionsPrivateHost is where an extension calls Servera, at the edge inside its own network and in no
+// other (ADR 0129).
+const ExtensionsPrivateHost = "api.extensions.servera.internal"
 
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880

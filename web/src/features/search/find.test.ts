@@ -75,6 +75,7 @@ const home: World = {
   role: 'owner',
   projects: [shop, analytics],
   servers: [{ id: 'n1', name: 'fsn1-a' }],
+  extensions: [{ id: 'x1', name: 'Tripwire' }],
   workspaces: [{ id: 'w1', name: 'Acme', slug: 'acme', role: 'owner' }],
   workspaceId: 'w1',
   theme: 'dark',
@@ -248,6 +249,11 @@ describe('settings', () => {
     const rows = (w: World) => find('build server', w).lines.filter((l) => l.href?.includes('build.buildServer')).length
     const set: World = { ...api, services: api.services.map((s) => ({ ...s, config: { ...s.config, build: { buildServer: true } } })) as World['services'] }
     expect([rows(api) > 0, rows({ ...api, buildServer: true }) > 0, rows(set) > 0]).toEqual([false, true, true])
+  })
+
+  test('has the extensions that are installed, and the page they are on', () => {
+    expect(find('tripwire', home).lines[0]).toMatchObject({ name: 'Tripwire', where: 'Extensions', href: '/settings/extensions/x1' })
+    expect(top('plugins', home)).toContain('Extensions · Settings')
   })
 
   test('are only offered to those who may open them', () => {

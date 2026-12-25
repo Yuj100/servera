@@ -15,11 +15,11 @@ import { Steps } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
-import { noIdentity } from '@/lib/identity'
 import { keys } from '@/lib/queries'
 import { sentence } from '@/lib/sentence'
 import type { DomainsState } from '@/lib/types'
-import { Identity } from '../Identity'
+import { Confirm, OtherWay } from '../Confirm'
+import { useConfirmed } from '../useConfirmed'
 import { asName, movesByItself, namesUnder, newNames, sharedDomain, standing, type NewName } from './move'
 
 /**
@@ -298,19 +298,17 @@ function CancelMove({ onCancelled }: { onCancelled: () => void }) {
   )
 }
 
-/** The move itself: what happens, and the password that lets it. */
+/** The move itself: what happens, and what confirms it. */
 function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
   const qc = useQueryClient()
   const m = d.move!
-  const [id, setId] = useState(noIdentity)
   const [told, setTold] = useState(false)
   const panelMoves = m.panel !== d.panel
   const url = (d.panelUrl.startsWith('http://') ? 'http://' : 'https://') + m.panel
   const tellFirst = panelMoves && d.signInProviders > 0
   const servers = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: panelMoves }).data?.length ?? 1
-  const commit = useMutation({
-    mutationFn: () => api.commitDomainMove(id.password, id.code, told),
-    meta: { silent: true }, // shown in the form
+  const commit = useConfirmed({
+    run: (proof) => api.commitDomainMove(proof, told),
     onSuccess: (st) => {
       // The dashboard lives at its new name now: go on there.
       if (panelMoves) return window.location.assign(`${url}/settings/domains`)
@@ -321,7 +319,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
   return (
     <Form
       className="flex flex-col gap-5"
-      onSend={() => commit.mutate()}
+      onSend={() => commit.go()}
     >
       {m.error && <ErrorState message={sentence(m.error)} />}
       <Steps>
@@ -348,9 +346,8 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
           </Wanted>
         </div>
       )}
-      <Identity value={id} onChange={setId} />
-      {commit.error && <ErrorState message={errorMessage(commit.error)} />}
-      <DialogFooter aside={<CancelMove onCancelled={onClose} />}>
+      <Confirm of={commit.confirm} />
+      <DialogFooter aside={<CancelMove onCancelled={onClose} />} under={<OtherWay of={commit.confirm} />}>
         <DialogCancel onClick={onClose}>Not Now</DialogCancel>
         <Button type="submit" variant="primary" loading={commit.isPending || (commit.isSuccess && panelMoves)}>
           Move

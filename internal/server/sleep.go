@@ -171,6 +171,7 @@ func (s *Server) sleepIdle(ctx context.Context, now time.Time) {
 		}
 		if ok, err := s.store.SetAsleep(ctx, c.ServiceID, c.EnvironmentID, true); err == nil && ok {
 			slept = true
+			s.extensionsSeeing(ctx, c.ProjectID, topicServices)
 			s.log.Info("asleep", "service", c.ServiceID, "environment", c.EnvironmentID, "idle", now.Sub(last).Round(time.Minute))
 		}
 	}
@@ -184,6 +185,7 @@ func (s *Server) wake(ctx context.Context, serviceID, envID uuid.UUID, why strin
 	if ok, err := s.store.SetAsleep(ctx, serviceID, envID, false); err == nil && ok {
 		s.log.Info("woke", "service", serviceID, "environment", envID, "by", why)
 		s.hub.PushAll(ctx)
+		s.extensionsSeeing(ctx, serviceID, topicServices)
 	}
 }
 

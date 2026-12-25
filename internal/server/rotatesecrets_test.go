@@ -15,6 +15,8 @@ import (
 // once the key is replaced.
 var sealers = map[string][]string{
 	"saveSealed":             {"settings"},
+	"saveExtensionVariable":  {"extension_variables.value_enc"},
+	"setVersion":             {"extensions.previous_settings_enc"},
 	"startHomeMove":          {"settings"},
 	"CreateEnvironment":      {"variables.value_enc"},
 	"CreateService":          {"variables.value_enc"},

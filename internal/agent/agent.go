@@ -264,7 +264,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome, protocol.FeatureUploads, protocol.FeatureStorageName},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome, protocol.FeatureUploads, protocol.FeatureStorageName, protocol.FeatureExtensionName},
 	}); err != nil {
 		return err
 	}
@@ -453,6 +453,9 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 			go a.followControlPlane(ctx, ds.ControlPlane, ds.Revision, a.cancelSession)
 		}
 		actx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		if eerr := a.edge.Ahead(actx, ds.Routes); eerr != nil {
+			a.log.Warn("lead to Servera before an extension starts", "err", eerr)
+		}
 		err := a.runtime.Apply(actx, *ds)
 		if ds.Mesh != nil {
 			if merr := a.runtime.applyMesh(actx, a.cfg.AgentImage, a.meshPrivate, *ds.Mesh, ds.Networks); merr != nil {

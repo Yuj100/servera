@@ -53,8 +53,11 @@ type passkeySite struct {
 // and port it came to. Those go on once it is published, or who has only a passkey made there is locked out.
 // Another name is not believed. Another port is, and gives nothing away: a browser sends the session
 // cookie of localhost to every port of it as well.
-func (s *Server) passkeySite(r *http.Request) passkeySite {
-	asked := passkeySiteOf("http://" + strings.ToLower(r.Host))
+func (s *Server) passkeySite(r *http.Request) passkeySite { return s.passkeySiteAt(r.Host) }
+
+// passkeySiteAt is passkeySite for a request that comes to this name and port.
+func (s *Server) passkeySiteAt(host string) passkeySite {
+	asked := passkeySiteOf("http://" + strings.ToLower(host))
 	if own := passkeySiteOf(s.publicURL()); !s.private() && (s.cfg.PublicURL != "" || !underLocalhost(own.Host)) && !(s.localToo() && underLocalhost(asked.Host)) {
 		return own
 	}
@@ -62,6 +65,17 @@ func (s *Server) passkeySite(r *http.Request) passkeySite {
 		return passkeySite{}
 	}
 	return asked
+}
+
+// passkeySiteHere is passkeySite for a browser that stands there. After a move the old name goes on answering a
+// page that was open, and there may be a bare IP: a browser gives no passkey of the dashboard's name to those.
+func (s *Server) passkeySiteHere(r *http.Request) passkeySite {
+	site := s.passkeySite(r)
+	scheme, _, _ := strings.Cut(site.Origin, "://")
+	if site.Host == "" || passkeySiteOf(scheme+"://"+r.Host) != site {
+		return passkeySite{}
+	}
+	return site
 }
 
 // passkeyHosts are the names whose passkeys work now, for what is asked without a browser there.
@@ -125,7 +139,7 @@ func (p passkeySite) party() (*webauthn.WebAuthn, error) {
 type passkeyCeremony struct {
 	session webauthn.SessionData
 	site    passkeySite
-	browser []byte // the hash of what binds it: the sign-in page's cookie, or the session that adds
+	browser []byte // the hash of what binds it: the sign-in page's cookie, the session that adds or confirms, or an app's request
 	expires time.Time
 }
 
@@ -304,10 +318,10 @@ func untaken(name string, taken []string) string {
 // errPasskeyCopied: its counter did not go up, so two devices may hold it.
 var errPasskeyCopied = errors.New("the passkey's counter went backwards")
 
-// passkeySession records the use of a passkey and starts the session it opens, together: a passkey
+// usePasskey records the use of a passkey and does what it opens, together: a passkey
 // removed meanwhile opens nothing. The count is written only where it is higher, so of two answers
 // with the same count one is refused.
-func (s *Store) passkeySession(ctx context.Context, p Passkey, used *webauthn.Credential, idHash []byte, expires time.Time, ua, ip string) error {
+func (s *Store) usePasskey(ctx context.Context, p Passkey, used *webauthn.Credential, opens func(pgx.Tx) error) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		var before int64
 		if err := tx.QueryRow(ctx, `SELECT sign_count FROM passkeys WHERE id=$1 FOR UPDATE`, p.ID).Scan(&before); err != nil {
@@ -320,9 +334,7 @@ func (s *Store) passkeySession(ctx context.Context, p Passkey, used *webauthn.Cr
 			p.ID, int64(used.Authenticator.SignCount), int16(used.Flags.ProtocolValue())); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO sessions (id_hash,user_id,expires_at,user_agent,ip,passkey_id) VALUES ($1,$2,$3,$4,$5,$6)`,
-			idHash, p.user, expires, ua, ip, p.ID)
-		return err
+		return opens(tx)
 	})
 }
 
@@ -419,8 +431,6 @@ type passkeyLoginRequest struct {
 	Credential json.RawMessage `json:"credential" description:"The browser's answer, as PublicKeyCredential.toJSON gives it."`
 }
 
-const passkeyRemoved = "this passkey was removed: sign in with your password"
-
 // passkeyLogged is what the Activity Log keeps of a passkey: the id tells two apart that had one name.
 func (s *Server) passkeyLogged(r *http.Request, k Passkey) map[string]string {
 	return map[string]string{"ip": s.clientIP(r), "passkey": k.Name, "passkeyId": k.ID.String()}
@@ -477,17 +487,62 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	answer, err := parsePasskeyAnswer(in.Credential, protocol.ParseCredentialRequestResponseBytes)
-	if err != nil {
-		s.fail(w, err)
+	use := passkeyUse{waits: &s.passkeyWaits, refused: http.StatusUnauthorized, closed: http.StatusForbidden,
+		late: "the sign-in expired: try again", instead: "sign in with your password", many: "too many failed sign-ins for this account; try again in 15 minutes",
+		provider: "this installation signs in through its identity provider: use the button above"}
+	if browser := passkeyBrowser(r); browser != "" {
+		use.browser = hashToken(browser)
+	}
+	tok, hash := newToken("")
+	use.opens = func(ctx context.Context, tx pgx.Tx, key Passkey) error {
+		_, err := tx.Exec(ctx, `INSERT INTO sessions (id_hash,user_id,expires_at,user_agent,ip,passkey_id) VALUES ($1,$2,$3,$4,$5,$6)`,
+			hash, key.user, time.Now().Add(sessionTTL), r.UserAgent(), ip, key.ID)
+		return err
+	}
+	u, key, ok := s.checkPasskey(w, r, in.Credential, use)
+	if !ok {
 		return
 	}
-	browser := passkeyBrowser(r)
-	cer, ok := s.passkeyWaits.take(answer.Response.CollectedClientData.Challenge, hashToken(browser))
+	s.store.Audit(r.Context(), nil, &u.ID, "user", "auth.login", "user", &u.ID, s.passkeyLogged(r, key))
+	s.setSessionCookie(w, r, tok)
+	writeJSON(w, http.StatusOK, u)
+}
+
+// passkeyUse is what an answer is for: signing in, or confirming a step (confirm.go). Both are checked the
+// same (checkPasskey), and each says a refusal in its own words.
+type passkeyUse struct {
+	waits   *passkeyCeremonies                           // its own challenges: one given for something else proves nothing here
+	browser []byte                                       // what the challenge has to be bound to; nil is refused
+	account uuid.UUID                                    // whose passkey it has to be; Nil for signing in, where the passkey says who it is
+	opens   func(context.Context, pgx.Tx, Passkey) error // done together with its use
+
+	refused, closed     int    // the statuses: of an answer that proves nothing, and of an account that may not use it
+	late, instead, many string // too old, what else to do, too many failures
+	provider            string // the installation signs in through its identity provider only
+}
+
+// checkPasskey checks a browser's answer and records its use. It writes the refusal itself.
+func (s *Server) checkPasskey(w http.ResponseWriter, r *http.Request, raw json.RawMessage, use passkeyUse) (*User, Passkey, bool) {
+	refuse := func(status int, msg string) (*User, Passkey, bool) {
+		writeError(w, status, msg)
+		return nil, Passkey{}, false
+	}
+	removed := func() (*User, Passkey, bool) {
+		writeJSON(w, use.refused, apiError{Error: "this passkey was removed: " + use.instead, Code: codePasskeyRemoved})
+		return nil, Passkey{}, false
+	}
+	fail := func(err error) (*User, Passkey, bool) {
+		s.fail(w, err)
+		return nil, Passkey{}, false
+	}
+	answer, err := parsePasskeyAnswer(raw, protocol.ParseCredentialRequestResponseBytes)
+	if err != nil {
+		return fail(err)
+	}
+	cer, ok := use.waits.take(answer.Response.CollectedClientData.Challenge, use.browser)
 	// The address may have moved since the challenge was given.
-	if !ok || browser == "" || cer.site != s.passkeySite(r) {
-		writeError(w, http.StatusUnauthorized, "the sign-in expired: try again")
-		return
+	if !ok || cer.site != s.passkeySite(r) {
+		return refuse(use.refused, use.late)
 	}
 	ctx := r.Context()
 	key, err := s.store.passkeyAt(ctx, cer.site.Host, answer.RawID)
@@ -496,71 +551,68 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		// what other programs made. Ours are made for an account's id.
 		if id, err := uuid.FromBytes(answer.Response.UserHandle); err == nil {
 			if _, err := s.store.UserByID(ctx, id); err == nil {
-				writeJSON(w, http.StatusUnauthorized, apiError{Error: passkeyRemoved, Code: codePasskeyRemoved})
-				return
+				return removed()
 			}
 		}
-		writeError(w, http.StatusUnauthorized, "this passkey is not one of this installation's")
-		return
+		return refuse(use.refused, "this passkey is not one of this installation's")
 	}
 	if err != nil {
-		s.fail(w, err)
-		return
+		return fail(err)
 	}
-	u, err := s.store.UserByID(ctx, key.user)
+	// Whoever confirms is known, and it is that account's failures that count.
+	uid := key.user
+	if use.account != uuid.Nil {
+		uid = use.account
+	}
+	u, err := s.store.UserByID(ctx, uid)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return fail(err)
 	}
 	account := strings.ToLower(u.Email)
 	if s.accountLimiter.full(account) {
-		writeError(w, http.StatusTooManyRequests, "too many failed sign-ins for this account; try again in 15 minutes")
-		return
+		return refuse(http.StatusTooManyRequests, use.many)
+	}
+	if key.user != u.ID {
+		s.accountLimiter.allow(account)
+		return refuse(use.refused, "this passkey is another account's: "+use.instead)
 	}
 	party, err := cer.site.party()
 	if err != nil {
-		s.fail(w, err)
-		return
+		return fail(err)
 	}
-	_, used, err := party.ValidatePasskeyLogin(func(_, _ []byte) (webauthn.User, error) {
-		return passkeyUser{u, []webauthn.Credential{key.credential}}, nil
-	}, cer.session, answer)
+	var used *webauthn.Credential
+	owner := passkeyUser{u, []webauthn.Credential{key.credential}}
+	if len(cer.session.UserID) > 0 { // the challenge was given to a known account
+		used, err = party.ValidateLogin(owner, cer.session, answer)
+	} else {
+		_, used, err = party.ValidatePasskeyLogin(func(_, _ []byte) (webauthn.User, error) { return owner, nil }, cer.session, answer)
+	}
 	if err != nil {
 		s.accountLimiter.allow(account)
-		msg := "the passkey was not accepted: sign in with your password"
 		if !answer.Response.AuthenticatorData.Flags.UserVerified() {
-			msg = unverifiedPasskey
+			return refuse(use.refused, unverifiedPasskey)
 		}
-		writeError(w, http.StatusUnauthorized, msg)
-		return
+		return refuse(use.refused, "the passkey was not accepted: "+use.instead)
 	}
 	// It is proven: from here on what is said is said to its owner, as after a right password.
 	if u.Disabled {
-		writeError(w, http.StatusForbidden, "this account is disabled; ask the installation's administrator")
-		return
+		return refuse(use.closed, "this account is disabled; ask the installation's administrator")
 	}
 	if !s.mayUsePassword(ctx, u) {
-		writeError(w, http.StatusForbidden, "this installation signs in through its identity provider: use the button above")
-		return
+		return refuse(use.closed, use.provider)
 	}
-	tok, hash := newToken("")
-	err = s.store.passkeySession(ctx, key, used, hash, time.Now().Add(sessionTTL), r.UserAgent(), ip)
+	err = s.store.usePasskey(ctx, key, used, func(tx pgx.Tx) error { return use.opens(ctx, tx, key) })
 	switch {
 	case errors.Is(err, errPasskeyCopied):
 		s.accountLimiter.allow(account)
 		s.store.Audit(ctx, nil, &u.ID, "user", "auth.passkey.refused", "user", &u.ID, s.passkeyLogged(r, key))
-		writeError(w, http.StatusUnauthorized, "this passkey may have been copied: sign in with your password, then remove it in Settings")
-		return
+		return refuse(use.refused, "this passkey may have been copied: "+use.instead+", then remove it in Settings")
 	case errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusUnauthorized, apiError{Error: passkeyRemoved, Code: codePasskeyRemoved})
-		return
+		return removed()
 	case err != nil:
-		s.fail(w, err)
-		return
+		return fail(err)
 	}
-	s.store.Audit(ctx, nil, &u.ID, "user", "auth.login", "user", &u.ID, s.passkeyLogged(r, key))
-	s.setSessionCookie(w, r, tok)
-	writeJSON(w, http.StatusOK, u)
+	return u, key, true
 }
 
 const unverifiedPasskey = "this device did not check that it is you: use one with a PIN, a fingerprint or a face"
@@ -650,11 +702,9 @@ func (s *Server) passkeyAdder(w http.ResponseWriter, r *http.Request) (*User, pa
 	return u, site, true
 }
 
-// passkeyConfirm is the password, and the code of an account with a second step, that adding and
-// removing a passkey ask for.
-type passkeyConfirm struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+// addPasskeyOptionsRequest takes no passkey: one that could add another would be hard to take back (ADR 0130).
+type addPasskeyOptionsRequest struct {
+	passwordProof
 }
 
 func (s *Server) passkeyAddOptions(w http.ResponseWriter, r *http.Request) {
@@ -662,7 +712,7 @@ func (s *Server) passkeyAddOptions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in passkeyConfirm
+	var in addPasskeyOptionsRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -676,7 +726,7 @@ func (s *Server) passkeyAddOptions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, errTooManyPasskeys.Error())
 		return
 	}
-	if !s.confirmIdentity(w, r, u.ID, in.Password, in.Code) {
+	if !s.confirmPassword(w, r, u, in.passwordProof) {
 		return
 	}
 	party, err := site.party()
@@ -810,7 +860,7 @@ func (s *Server) renamePasskey(w http.ResponseWriter, r *http.Request) {
 
 type removePasskeyRequest struct {
 	passkeyParams
-	passkeyConfirm
+	identityProof
 }
 
 // ForceRequestBody tells the API document's reflector that this DELETE has a body (ADR 0046).
@@ -837,7 +887,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, p.UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	if err := s.store.removePasskey(ctx, p.UserID, id, currentSessionHash(r)); err != nil {
@@ -861,7 +911,7 @@ var passkeyRoutes = []route{
 		Response:    accountPasskeys{}, Handler: (*Server).listPasskeys},
 	{Method: http.MethodPost, Path: "/account/passkeys/options", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session. Checks the password, and the second step, and gives the browser what it needs to make a passkey: it works once, for five minutes.",
-		Request:     passkeyConfirm{}, Response: passkeyOptions{}, Handler: (*Server).passkeyAddOptions},
+		Request:     addPasskeyOptionsRequest{}, Response: passkeyOptions{}, Handler: (*Server).passkeyAddOptions},
 	{Method: http.MethodPost, Path: "/account/passkeys", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Requires a dashboard session. Keeps the passkey the browser made.",
 		Request:     addPasskeyRequest{}, Response: Passkey{}, Status: http.StatusCreated, Handler: (*Server).addPasskey},
@@ -869,6 +919,6 @@ var passkeyRoutes = []route{
 		Description: "Requires a dashboard session or a paired app's token.",
 		Request:     renamePasskeyRequest{}, Response: Passkey{}, Handler: (*Server).renamePasskey},
 	{Method: http.MethodDelete, Path: "/account/passkeys/{passkeyID}", Access: accessSignedIn, NoAsk: personOnly,
-		Description: "Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it.",
+		Description: "Requires a dashboard session or a paired app's token, and that it is confirmed. Signs out the other browsers that signed in with it.",
 		Request:     removePasskeyRequest{}, Status: http.StatusNoContent, Handler: (*Server).removePasskey},
 }

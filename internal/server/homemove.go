@@ -104,9 +104,8 @@ type homeMoveTarget struct {
 }
 
 type startHomeMoveRequest struct {
-	NodeID   uuid.UUID `json:"nodeId"`
-	Password string    `json:"password,omitempty"`
-	Code     string    `json:"code,omitempty"`
+	identityProof
+	NodeID uuid.UUID `json:"nodeId"`
 }
 
 func (s *Server) homeMove(ctx context.Context) (homeMoveRecord, bool, error) {
@@ -260,7 +259,7 @@ func (s *Server) startHomeMove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	s.autoUp.Lock() // no update starts between the check and the record

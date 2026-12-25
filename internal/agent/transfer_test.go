@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -32,6 +33,13 @@ func TestVolumeTransfer(t *testing.T) {
 	must(os.WriteFile(filepath.Join(src, "pgdata", "base", "16384"), big, 0o600))
 	must(os.WriteFile(filepath.Join(src, "PG_VERSION"), []byte("18\n"), 0o644))
 	must(os.Symlink("pgdata/base", filepath.Join(src, "link")))
+	// The volume's own folder is its program's too: whose it is and what they may do in it.
+	must(os.Chmod(src, 0o771|os.ModeSticky))
+	group := os.Getgid()
+	if groups, _ := os.Getgroups(); len(groups) > 1 && os.Getuid() != 0 {
+		group = groups[len(groups)-1] // one that a new folder does not get by itself
+	}
+	must(os.Chown(src, -1, group))
 
 	addr := freeAddr(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -60,6 +68,9 @@ func TestVolumeTransfer(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(dst, "pgdata", "base", "16384")); st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode not preserved: %v", st.Mode())
+	}
+	if st, _ := os.Stat(dst); st.Mode()&(os.ModePerm|os.ModeSticky) != 0o771|os.ModeSticky || int(st.Sys().(*syscall.Stat_t).Gid) != group {
+		t.Fatalf("the volume's own folder: %v of group %d, want group %d", st.Mode(), st.Sys().(*syscall.Stat_t).Gid, group)
 	}
 }
 

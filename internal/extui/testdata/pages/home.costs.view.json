@@ -1,0 +1,61 @@
+{
+  "page": "home",
+  "title": "Costs",
+  "blocks": [
+    {
+      "id": "sum",
+      "kind": "figures",
+      "items": [
+        {
+          "label": "This Month",
+          "value": {
+            "text": "€22.50"
+          }
+        },
+        {
+          "label": "Memory in Use",
+          "value": {
+            "text": "6.4 GB"
+          }
+        },
+        {
+          "label": "Idle",
+          "value": {
+            "text": "48%"
+          }
+        },
+        {
+          "label": "Projects",
+          "value": {
+            "text": "4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "kind": "rows",
+      "title": "Projects",
+      "rows": [
+        {
+          "id": "p",
+          "title": "Shop",
+          "value": {
+            "text": "€9"
+          },
+          "open": {
+            "projectId": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1b01"
+          }
+        },
+        {
+          "id": "rest",
+          "title": "Kept for Peaks",
+          "note": "Memory and processor that nothing used",
+          "value": {
+            "text": "€11.50"
+          }
+        }
+      ]
+    }
+  ]
+}

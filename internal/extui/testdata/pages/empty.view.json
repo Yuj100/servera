@@ -1,0 +1,24 @@
+{
+  "page": "empty",
+  "title": "Past Incidents",
+  "under": "home",
+  "blocks": [
+    {
+      "id": "r",
+      "kind": "rows",
+      "title": "past incidents",
+      "empty": "Nothing here"
+    },
+    {
+      "id": "watched",
+      "kind": "rows",
+      "title": "Services",
+      "add": {
+        "action": "add",
+        "block": "watched",
+        "label": "Add Service",
+        "seen": "D9uW4N2v_wor"
+      }
+    }
+  ]
+}

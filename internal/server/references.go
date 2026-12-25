@@ -56,6 +56,11 @@ func (s *Server) listReferences(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	added, err := s.store.extensionVariables(r.Context(), envID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	shared := map[string]bool{}
 	own := map[string]map[string]bool{}
 	for _, v := range all {
@@ -90,6 +95,7 @@ func (s *Server) listReferences(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case own[sv.ID.String()][k]:
 				sc.Own = append(sc.Own, k)
+			case slices.ContainsFunc(added[sv.ID], func(v extensionVariable) bool { return v.Key == k }): // no reference reaches it
 			case !shared[k]: // a shared variable is not the service's: ${{shared.K}} reaches it
 				sc.Provided = append(sc.Provided, k)
 			}

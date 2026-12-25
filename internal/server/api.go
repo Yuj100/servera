@@ -48,7 +48,7 @@ type apiError struct {
 // The codes, named for what went wrong.
 const (
 	codeFinalBackupFailed = "final_backup_failed" // a delete stopped: a database's final backup failed
-	codeConfirmIdentity   = "confirm_identity"    // a paired app confirms the password (POST /me/confirm), then retries
+	codeConfirmIdentity   = "confirm_identity"    // a paired app confirms its account (POST /me/confirm), then retries
 )
 
 func writeError(w http.ResponseWriter, status int, msg string) {
@@ -240,6 +240,7 @@ func (s *Server) routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
 	r.Use(s.movedHost)
+	r.Use(refuseExtensions)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.db.Ping(r.Context()); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -289,6 +290,7 @@ func (s *Server) routes() http.Handler {
 		_, _ = w.Write(cliInstaller(s.cfg.Version, base))
 	})
 
+	r.Mount(extensionDoor, s.extensionRouter(false))
 	r.Route("/api/v1", func(r chi.Router) {
 		authenticated := r.With(s.requireAuth)
 		s.mountDeclared(r.With(compressed), authenticated.With(compressed))
@@ -491,6 +493,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	}
 	wss, err := s.store.UserWorkspaces(r.Context(), p.UserID)
 	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if u, err = s.shownTo(r, u); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1677,6 +1683,8 @@ type serviceVariables struct {
 	Public   []string `json:"public" nullable:"false" description:"Names somebody said are meant to be public (public-variables)."`
 	// Port is what "Automatic" came to: the image's own port, PORT, or 8080.
 	Port int `json:"port,omitempty" description:"The port the running deployment is asked on, where none is set."`
+	// Extensions are the variables that extensions added (ADR 0129): in none of the lists above.
+	Extensions []serviceExtensionVariable `json:"extensions" nullable:"false" description:"Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one."`
 }
 
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
@@ -1698,6 +1706,15 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 	resolved, warnings, hidden := resolve(sv.ID, nil)
 	if warnings == nil {
 		warnings = []string{}
+	}
+	added, err := s.extensionVariablesOf(r.Context(), sv, env.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, v := range added {
+		delete(resolved, v.Key)
+		delete(hidden, v.Key)
 	}
 	sealed := []string{}
 	for k := range hidden {
@@ -1734,7 +1751,7 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 			port = servicePort(0, ran)
 		}
 	}
-	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public, Port: port})
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public, Port: port, Extensions: added})
 }
 
 type patchVariablesRequest struct {

@@ -4,6 +4,8 @@
 - **Date:** 2026-12-18
 - **Amends:** [ADR 0072](0072-internal-security-review.md) (item 4),
   [ADR 0075](0075-iphone-app-and-push-relay.md) (pairing)
+- **Refined by:** [0130 A passkey confirms risky steps](0130-a-passkey-confirms-risky-steps.md): an app also
+  confirms with a passkey, in the browser, and its ten minutes also cover the requests that carry a password
 
 ## Context
 

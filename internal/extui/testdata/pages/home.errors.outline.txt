@@ -1,0 +1,22 @@
+# Errors
+(danger) | 1 new error | since the last deploy
+## rows | New
+  (danger) | Cannot read properties of undefined (reading 'total') | ~ api, 14 times | = 2026-12-25T13:40:00Z | -> page error.e1
+## chart | Errors
+  api | 6 values | 1 gap
+  worker | 6 values | 0 gaps
+## rows | Seen Before
+  (warning) | connect ECONNREFUSED redis:6379 | ~ worker, 96 times today | -> page error.e2
+  (neutral) | Request aborted, number 3 | ~ web, 3 times today | -> page error.e3
+  (neutral) | Request aborted, number 4 | ~ web, 4 times today | -> page error.e4
+  (neutral) | Request aborted, number 5 | ~ web, 5 times today | -> page error.e5
+  (neutral) | Request aborted, number 6 | ~ web, 6 times today | -> page error.e6
+  (neutral) | Request aborted, number 7 | ~ web, 7 times today | -> page error.e7
+  (neutral) | Request aborted, number 8 | ~ web, 8 times today | -> page error.e8
+  (neutral) | Request aborted, number 9 | ~ web, 9 times today | -> page error.e9
+  (neutral) | Request aborted, number 10 | ~ web, 10 times today | -> page error.e10
+  (neutral) | Request aborted, number 11 | ~ web, 11 times today | -> page error.e11
+  (neutral) | Request aborted, number 12 | ~ web, 12 times today | -> page error.e12
+  (neutral) | Request aborted, number 13 | ~ web, 13 times today | -> page error.e13
+  (neutral) | Request aborted, number 14 | ~ web, 14 times today | -> page error.e14
+  (neutral) | Request aborted, number 15 | ~ web, 15 times today | -> page error.e15

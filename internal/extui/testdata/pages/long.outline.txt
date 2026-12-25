@@ -1,0 +1,4 @@
+# Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer without a country | < list
+(warning, busy)
+## rows | The one block has a title of its own
+  (danger) | Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer without a country | ~ Cannot read properties of undefined (reading 'total') while the price of the third gift card in an order with two addresses was worked out for a customer with | = a rather long value that has to give way to the title | -> page home

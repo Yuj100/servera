@@ -4,7 +4,7 @@ import { useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 export interface Visit {
-  kind: 'project' | 'service' | 'volume' | 'server' | 'pane'
+  kind: 'project' | 'service' | 'volume' | 'server' | 'extension' | 'pane'
   id: string
   /** What a service or a volume is in. */
   project?: string
@@ -18,9 +18,10 @@ const MOST = 24
 
 /** What an address opens, if it is something one goes back to. */
 export function visitOf(path: string, search: { env?: string; service?: string; volume?: string } = {}): Visit | undefined {
-  const [, place, id] = path.split('/')
+  const [, place, id, under] = path.split('/')
   if (!id) return undefined
   if (place === 'servers') return { kind: 'server', id }
+  if (place === 'settings' && id === 'extensions' && under && under !== 'install') return { kind: 'extension', id: under }
   if (place === 'settings') return { kind: 'pane', id }
   if (place !== 'projects') return undefined
   const env = search.env ? { env: search.env } : {}

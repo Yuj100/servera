@@ -123,14 +123,12 @@ type UpgradeNode struct {
 }
 
 type startUpgradeRequest struct {
-	Version  string `json:"version"`
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+	identityProof
+	Version string `json:"version"`
 }
 
 type startNodeUpgradesRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+	identityProof
 }
 
 // GET /system/upgrade: whether the button can upgrade, and the upgrade's progress.
@@ -197,7 +195,7 @@ func (s *Server) upgradeAvailable(ctx context.Context, cp uuid.UUID, cpOnline bo
 	return true, ""
 }
 
-// POST /system/upgrade {"version", "password", "code"}: start the upgrade to the newest release.
+// POST /system/upgrade {"version", …}: start the upgrade to the newest release.
 func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
 		return
@@ -207,7 +205,7 @@ func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	cp, ok := s.controlPlaneNode(r.Context())
@@ -493,7 +491,7 @@ func (s *Server) followUpgradePlan(ctx context.Context) {
 	finish(planFailed, err.Error())
 }
 
-// POST /system/upgrade/nodes {"password", "code"}: upgrade the other servers' agents to this version, one
+// POST /system/upgrade/nodes: upgrade the other servers' agents to this version, one
 // at a time, stopping at the first that fails; one that is offline is passed over.
 func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
@@ -504,7 +502,7 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
+	if !s.confirmIdentity(w, r, in.identityProof) {
 		return
 	}
 	if !releaseCheckable(s.cfg.Version) {

@@ -101,8 +101,11 @@ func (s *Store) CreateInvite(ctx context.Context, workspaceID uuid.UUID, email, 
 			AND accepted_at IS NULL AND revoked_at IS NULL`, workspaceID, email); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workspace_invites (id,workspace_id,email,role,token_hash,mail_token_hash,invited_by,expires_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, workspaceID, email, role, tokenHash, mailTokenHash, by, time.Now().Add(inviteTTL))
+		tag, err := tx.Exec(ctx, `INSERT INTO workspace_invites (id,workspace_id,email,role,token_hash,mail_token_hash,invited_by,expires_at)
+			SELECT $1,w.id,$3,$4,$5,$6,$7,$8 FROM workspaces w WHERE w.id=$2 AND NOT w.system`, id, workspaceID, email, role, tokenHash, mailTokenHash, by, time.Now().Add(inviteTTL))
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
 		return err
 	})
 	if err != nil {

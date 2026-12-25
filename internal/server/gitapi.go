@@ -192,11 +192,9 @@ func (s *Server) deleteGitConnection(w http.ResponseWriter, r *http.Request) {
 // grantGit gives a workspace one more account or connection.
 func (s *Store) grantGit(ctx context.Context, workspaceID uuid.UUID, account string) error {
 	tag, err := s.db.Exec(ctx, `INSERT INTO github_access (workspace_id,account)
-		SELECT id,$2 FROM workspaces WHERE id=$1 AND deleted_at IS NULL ON CONFLICT DO NOTHING`, workspaceID, account)
+		SELECT id,$2 FROM workspaces WHERE id=$1 AND deleted_at IS NULL AND NOT system ON CONFLICT DO NOTHING`, workspaceID, account)
 	if err == nil && tag.RowsAffected() == 0 {
-		var exists bool
-		_ = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=$1 AND deleted_at IS NULL)`, workspaceID).Scan(&exists)
-		if !exists {
+		if exists, _ := s.workspaceForPeople(ctx, workspaceID); !exists {
 			return validationError{errors.New("a workspace named does not exist")}
 		}
 	}

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { api } from '@/lib/api'
+import { FIRST_PAGE } from '@/lib/extensions'
 import { SETTINGS_NAMES, settingsPane } from '@/lib/places'
 import { keys, useIsAdmin } from '@/lib/queries'
 import { Bar } from './Bar'
@@ -15,6 +16,18 @@ const PAGES: Record<string, string> = { '/new': 'New Project', '/import/compose'
 // Adding a project belongs to Projects, whatever its address.
 const placeOf = (path: string) => (path.startsWith('/servers') ? 'servers' : path.startsWith('/settings') ? 'settings' : 'projects')
 
+/** What an address under Settings → Extensions shows: a page of an extension, and whose it is. */
+function useExtensionTitle(path: string, isAdmin: boolean): Array<string | undefined> {
+  const [, area, pane, id, page = FIRST_PAGE] = path.split('/')
+  const under = area === 'settings' && pane === 'extensions' && !!id
+  const installing = id === 'install'
+  const enabled = under && !installing && isAdmin
+  const extension = useQuery({ queryKey: keys.extension(id ?? ''), queryFn: () => api.extension(id), enabled })
+  const view = useQuery({ queryKey: keys.extensionPage(id ?? '', page), queryFn: () => api.extensionPage(id, page), enabled: enabled && page !== FIRST_PAGE })
+  if (!under) return []
+  return installing ? ['Install'] : [page === FIRST_PAGE ? undefined : view.data?.title, extension.data?.name]
+}
+
 /** The bar outside a project: everything you have, the servers it runs on, and Settings. */
 export function HomeBar() {
   const isAdmin = useIsAdmin()
@@ -24,7 +37,8 @@ export function HomeBar() {
   const place = placeOf(going.startsWith('/projects/') ? shown : going)
   const [, area, rest] = shown.split('/')
   const server = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: area === 'servers' && !!rest }).data?.find((n) => n.id === rest)
-  usePageTitle(...(area === 'servers' ? [server?.name, 'Servers'] : area === 'settings' ? [SETTINGS_NAMES[settingsPane(rest)], 'Settings'] : [PAGES[shown] ?? 'Projects']))
+  const extension = useExtensionTitle(shown, isAdmin)
+  usePageTitle(...(area === 'servers' ? [server?.name, 'Servers'] : area === 'settings' ? [...extension, SETTINGS_NAMES[settingsPane(rest)], 'Settings'] : [PAGES[shown] ?? 'Projects']))
   return (
     <Bar
       label="Servera"

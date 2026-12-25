@@ -20,6 +20,7 @@ import (
 	"github.com/swaggest/openapi-go/openapi31"
 
 	"github.com/servera-build/servera/internal/compose"
+	"github.com/servera-build/servera/internal/extui"
 	"github.com/servera-build/servera/internal/plan"
 )
 
@@ -140,6 +141,10 @@ func openAPIDocument() ([]byte, error) {
 			// So does the planner: App, Database, Left, Variable, and Plan itself.
 			if t.PkgPath() == reflect.TypeOf(plan.Plan{}).PkgPath() && t.Name() != "Plan" {
 				return "Plan" + t.Name()
+			}
+			// What an extension's page is made of: View is ExtensionPage, ViewRow ExtensionPageRow.
+			if t.PkgPath() == reflect.TypeOf(extui.View{}).PkgPath() {
+				return "ExtensionPage" + strings.TrimPrefix(t.Name(), "View")
 			}
 			first, size := utf8.DecodeRuneInString(t.Name())
 			return string(unicode.ToUpper(first)) + t.Name()[size:]

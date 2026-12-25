@@ -4,6 +4,7 @@ import {
   createRouter,
   Outlet,
   redirect,
+  useLocation,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isApiError } from '@/lib/api'
@@ -16,6 +17,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { SignedInPage } from '@/features/auth/SignedInPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
+import { ConfirmPage } from '@/features/auth/ConfirmPage'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { ApprovePage } from '@/features/approve/ApprovePage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
@@ -113,6 +115,17 @@ const cliLoginRoute = createRoute({
   component: CliLoginPage,
 })
 
+// Where a paired app has a step confirmed with a passkey (ADR 0130). It needs no session: the browser that an app
+// opens is often signed out.
+const confirmRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/confirm',
+  component: function Confirm() {
+    const { hash } = useLocation()
+    return <ConfirmPage key={hash} request={hash} />
+  },
+})
+
 // What an API token asks a person first (ADR 0108): signed in like the CLI's page, outside the app shell.
 const approveRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -202,6 +215,26 @@ export const settingsRoute = createRoute({
     if (settingsPane(pane) !== pane) throw redirect({ to: '/settings/$pane', params: { pane: settingsPane(pane) }, search, replace: true })
   },
   component: lazyRouteComponent(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
+})
+
+/** What an extension asks for, before it is installed from the address of its file. */
+export const installExtensionRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/install',
+  validateSearch: (s: Record<string, unknown>): { source?: string } => ({ source: typeof s.source === 'string' ? s.source : undefined }),
+  component: lazyRouteComponent(() => import('@/features/extensions/InstallPage'), 'InstallPage'),
+})
+
+/** An extension's first page, and each other page it has sent. */
+export const extensionRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/$extensionId',
+  component: lazyRouteComponent(() => import('@/features/extensions/ExtensionPage'), 'ExtensionFirstPage'),
+})
+export const extensionPageRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/$extensionId/$page',
+  component: lazyRouteComponent(() => import('@/features/extensions/ExtensionPage'), 'ExtensionOtherPage'),
 })
 
 // Settings opens on its first pane; before the panes had addresses, an anchor named one.
@@ -413,6 +446,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   signedInRoute,
   cliLoginRoute,
+  confirmRoute,
   approveRoute,
   inviteRoute,
   appRoute.addChildren([
@@ -426,6 +460,9 @@ const routeTree = rootRoute.addChildren([
     serverRoute,
     settingsIndexRoute,
     settingsRoute,
+    installExtensionRoute,
+    extensionRoute,
+    extensionPageRoute,
     projectRoute,
     projectHealthRoute,
     projectLogsRoute,

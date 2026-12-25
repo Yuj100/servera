@@ -1,0 +1,23 @@
+{
+ "title": "Past Incidents",
+ "blocks": [
+  {
+   "id": "r",
+   "kind": "rows",
+   "title": "past incidents",
+   "rows": []
+  },
+  {
+   "id": "watched",
+   "kind": "rows",
+   "title": "Services",
+   "add": "add",
+   "rows": []
+  }
+ ],
+ "actions": {
+  "add": {
+   "label": "Add Service"
+  }
+ }
+}

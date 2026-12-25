@@ -148,6 +148,8 @@ type clusterSnapshot struct {
 	takeovers   *takeoverPlan
 	// railway are the projects with Railway compatibility on (ADR 0068).
 	railway map[uuid.UUID]bool
+	// extensions are the environments that hold an extension (ADR 0129).
+	extensions map[uuid.UUID]bool
 }
 
 func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, error) {
@@ -242,6 +244,10 @@ func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, err
 	if err != nil {
 		return nil, err
 	}
+	extensions, err := s.store.extensionEnvironments(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if takeovers != nil {
 		for k := range takeovers.byDB {
 			haPrimaries[k] = true
@@ -260,6 +266,7 @@ func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, err
 		pooled:       pooled,
 		asleep:       asleep,
 		railway:      railway,
+		extensions:   extensions,
 	}, nil
 }
 
@@ -879,6 +886,15 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	}
 	if s.storageEnabled() && s.storageInside() {
 		ds.EdgeAliases = append(ds.EdgeAliases, s.storageHost())
+	}
+	if s.hub.hasFeature(nodeID, protocol.FeatureExtensionName) {
+		route, err := s.routeExtensions(ctx, self, isHome, networks, snap.extensions)
+		if err != nil {
+			return ds, err
+		}
+		if route != nil {
+			ds.Routes = append(ds.Routes, *route)
+		}
 	}
 
 	// Mesh.

@@ -1,0 +1,119 @@
+{
+ "state": {
+  "is": "waiting",
+  "text": "1 incident open"
+ },
+ "main": "announce",
+ "blocks": [
+  {
+   "id": "parts",
+   "kind": "rows",
+   "title": "On the Page",
+   "rows": [
+    {
+     "id": "web",
+     "title": {
+      "service": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01"
+     },
+     "state": "fine",
+     "value": {
+      "uptime": 99.98
+     },
+     "menu": [
+      "rename",
+      "hide"
+     ]
+    },
+    {
+     "id": "pay",
+     "title": "Checkout",
+     "state": "working",
+     "note": "Answers in 2.4 s, usually 0.3 s",
+     "value": {
+      "uptime": 99.999
+     },
+     "press": "check"
+    }
+   ]
+  },
+  {
+   "id": "more",
+   "kind": "rows",
+   "rows": [
+    {
+     "id": "site",
+     "title": "Public Page",
+     "opens": {
+      "link": "https://status.example.com"
+     }
+    },
+    {
+     "id": "past",
+     "title": "Past Incidents",
+     "value": {
+      "count": 1204
+     },
+     "opens": {
+      "page": "past"
+     }
+    }
+   ]
+  }
+ ],
+ "actions": {
+  "announce": {
+   "label": "New Incident",
+   "submit": "Publish",
+   "fields": [
+    {
+     "id": "title",
+     "kind": "text",
+     "label": "What Is Wrong",
+     "max": 80,
+     "required": true
+    },
+    {
+     "id": "text",
+     "kind": "lines",
+     "label": "Message",
+     "max": 1000,
+     "value": "We are looking into it."
+    },
+    {
+     "id": "minutes",
+     "kind": "number",
+     "label": "Minutes Until the Next Update",
+     "least": 5,
+     "most": 240,
+     "value": 30
+    },
+    {
+     "id": "tell",
+     "kind": "switch",
+     "label": "Tell Subscribers",
+     "value": true
+    }
+   ]
+  },
+  "check": {
+   "label": "Check Now"
+  },
+  "rename": {
+   "label": "Rename",
+   "submit": "Save",
+   "fields": [
+    {
+     "id": "name",
+     "kind": "text",
+     "label": "Name",
+     "required": true
+    }
+   ]
+  },
+  "hide": {
+   "label": "Hide",
+   "danger": true,
+   "confirm": "Its history leaves the public page."
+  }
+ }
+}

@@ -325,7 +325,7 @@ What has to do with build servers shows in a service's settings and in Search on
 ### Settings
 
 Settings have one form at every distance, a list of words on the left and the chosen pane beside it.
-Servera's own has seven, in this order. The first is open.
+Servera's own has eight, in this order. The first is open.
 
 | Pane | Holds |
 |---|---|
@@ -334,8 +334,14 @@ Servera's own has seven, in this order. The first is open.
 | **Backups** | The copy elsewhere, the recovery kit, Servera's own backup |
 | **Domains** | The installation's domain, addresses for new services, Cloudflare |
 | **Sources** | One list of Git accounts, Git servers and container registries, with one **Add** |
+| **Extensions** | The installed ones, the reviewed ones that are not, and **Install from an Address…**; each opens the page it sends |
 | **People** | Members and invitations, the workspace's name and picture; **Administrators** ›, **Sign-In** › and **Activity Log** › |
 | **Updates** | The version, what is new, when it may update itself |
+
+An extension's page is data that Servera draws ([ADR 0129](../adr/0129-extensions.md)), with the parts of
+every other page. Its standing is the one thing here that explains itself: a blue seal and "Reviewed by
+Servera", or an amber sign and "Not reviewed", stand under its name with an (i), and a tooltip says what they
+mean on hover, focus and tap. On its other pages and in its dialogs the seal or the sign stands beside its name.
 
 A person without administrator rights sees the panes they can use. A project's settings have the same
 form, with two panes: **General** (name, icon, workspace, then the groups **Environments** with the

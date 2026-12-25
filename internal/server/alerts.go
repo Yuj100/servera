@@ -107,8 +107,21 @@ type Event struct {
 	Backup      map[string]any `json:"backup,omitempty"`
 	Monitor     map[string]any `json:"monitor,omitempty"`
 	Node        map[string]any `json:"node,omitempty"`
+	Extension   map[string]any `json:"extension,omitempty"`
 
 	projectID uuid.UUID
+	// ofExtension: about the app of an extension, whose project nobody can choose. It passes every choice of
+	// projects.
+	ofExtension bool
+}
+
+// severity is that of its kind, except where an extension says that something is broken.
+func (ev *Event) severity() string {
+	if ev.Extension["rank"] == needBroken {
+		return "critical"
+	}
+	info, _ := eventInfo(ev.Type)
+	return info.Severity
 }
 
 type eventRef struct {
@@ -130,7 +143,11 @@ func (s *Server) newServiceEvent(ctx context.Context, typ string, serviceID, env
 	if err != nil {
 		return nil, err
 	}
-	return &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), projectID: p.ID,
+	people, err := s.store.workspaceForPeople(ctx, p.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), projectID: p.ID, ofExtension: !people,
 		URL:     fmt.Sprintf("%s/projects/%s?env=%s&service=%s", s.publicURL(), p.ID, env.ID, sv.ID),
 		Project: &eventRef{p.ID, p.Name}, Environment: &eventRef{env.ID, env.Name}, Service: &eventRef{sv.ID, sv.Name}}, nil
 }
@@ -142,6 +159,11 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 		defer cancel()
 		if sv, err := s.store.GetService(ctx, dep.ServiceID); err == nil {
 			s.publishChange(ctx, &sv.ProjectID, nil, "deployment", typ, &dep.ID)
+		}
+		if typ == EventDeploymentSucceeded {
+			s.extensionVariablesLive(ctx, dep)
+		} else if own, err := s.store.ownExtension(ctx, dep.ServiceID); typ == EventDeploymentFailed && err == nil && own != nil {
+			s.publishExtension(own.ID, "extension.state")
 		}
 		ev, err := s.newServiceEvent(ctx, typ, dep.ServiceID, dep.EnvironmentID)
 		if err != nil {
@@ -464,8 +486,7 @@ func (s *Server) heard(ctx context.Context, ev *Event) (bool, error) {
 
 // chatText is an event in a chat: a dot in the color of how bad it is, what happened, and where to see it.
 func chatText(ev *Event) string {
-	info, _ := eventInfo(ev.Type)
-	text := map[string]string{"critical": "🔴 ", "warning": "🟡 ", "info": "🟢 "}[info.Severity] + ev.Message
+	text := map[string]string{"critical": "🔴 ", "warning": "🟡 ", "info": "🟢 "}[ev.severity()] + ev.Message
 	if ev.URL != "" {
 		text += "\n" + ev.URL
 	}
@@ -477,11 +498,18 @@ func chatText(ev *Event) string {
 func webhookBody(format string, ev *Event) []byte {
 	var v any = ev
 	text := chatText(ev)
+	if ev.Extension != nil && format == "slack" { // its words are no link and call nobody
+		text = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
+	}
 	switch format {
 	case "slack":
 		v = map[string]any{"text": text}
 	case "discord":
-		v = map[string]any{"content": words.Cut(text, 2000)}
+		said := map[string]any{"content": words.Cut(text, 2000)}
+		if ev.Extension != nil {
+			said["allowed_mentions"] = map[string]any{"parse": []string{}}
+		}
+		v = said
 	}
 	raw, _ := json.Marshal(v)
 	return raw

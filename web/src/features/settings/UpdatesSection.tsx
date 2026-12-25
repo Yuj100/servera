@@ -124,7 +124,7 @@ export function UpdatesSection() {
           title={`Update to ${plain(v.latest.version)}?`}
           description={scopeOf(others, u.runningDeploys)}
           label="Update"
-          run={(password, code) => api.startUpgrade(v.latest!.version, password, code).then(follow)}
+          run={(proof) => api.startUpgrade(v.latest!.version, proof).then(follow)}
         />
       )}
       <UpgradeQuestion
@@ -132,7 +132,7 @@ export function UpdatesSection() {
         title={at.is === 'behind' && at.servers.length === 1 ? `Update ${at.servers[0].name} to ${plain(v.current)}?` : `Update the servers to ${plain(v.current)}?`}
         description="Apps keep running."
         label="Update"
-        run={(password, code) => api.upgradeNodes(password, code).then(follow)}
+        run={(proof) => api.upgradeNodes(proof).then(follow)}
       />
       <NewsDialog {...dialog('news')} version={at.is === 'failed' ? at.to : v.current} releases={at.is === 'failed' ? behind : v.installed ? [v.installed] : []} />
       <TerminalDialog {...dialog('terminal')} v={v} own={at.is !== 'behind'} others={others} />

@@ -21,7 +21,31 @@ How to write an entry:
   Servera now notices within about two minutes, as it does for Postgres. **Open Them Again** makes a copy from
   right before, and **Bring Them Back…** copies them into the live database. It works by itself where
   point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
-  [Guide](docs/guides/lost-tables.md)
+  [Guide](docs/guides/lost-tables.md). Thanks to @omersrnone.
+
+### Fixed
+
+- Restoring a MySQL or MariaDB database to a moment could fail with "file exists" when it began in the second in
+  which the minute's copy of the binary log was made. The two wait for each other now.
+- A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
+  point-in-time recovery stopped there. The file is copied again now.
+- Turning on point-in-time recovery for a MariaDB older than 10.6 kept it from starting, because it does not know
+  one of the options. It gets one that every version knows.
+
+## v0.1.0-rc.54 (2026-12-25)
+
+### Added
+
+- **Extensions, as a beta.** An extension is a small app that adds a page of its own to Servera and does only what you let it: see
+  your services, read their logs without the secrets, tell you in **Needs You**, or add variables of its own. *Settings → Extensions*
+  installs one from a list or an address, and before that says what it may do, what it runs and whether we have read its code. An
+  update says what is different, and *Go Back* takes the version before ([guide](docs/guides/extensions.md)).
+- **Two extensions of our own to begin with,** both reviewed and in the list. [Errors](https://github.com/servera-build/extension-errors)
+  shows which errors in your logs are new since the last deploy, with the first trace of each.
+  [Tripwire](https://github.com/servera-build/extension-tripwire) puts a fake key into your services and tells you when a
+  thief tries it.
+- **Write an extension of your own,** in any language: a Compose file and a program that calls Servera
+  ([guide](docs/guides/extensions.md#write-one), [example](examples/extension)). What it can call may still change while this is a beta.
 - **OpenClaw template.** A personal AI assistant in one step, on the model provider you choose. It asks for a
   generated token from the first minute, and lets a browser in once you approve it
   ([guide](docs/guides/template-sign-in.md)).
@@ -32,13 +56,20 @@ How to write an entry:
   own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
 - **More than one administrator:** *Settings → People → Administrators* lists who administers the installation,
   and adds and removes administrators ([guide](docs/guides/workspaces.md#administrators)). Adding somebody takes
-  your password. One administrator who can sign in without an identity provider always remains. On the server,
+  your password or a passkey. One administrator who can sign in without an identity provider always remains. On the server,
   `servera-server account make-admin <email>` does it for somebody with an account.
+- **A passkey confirms, too.** Updating Servera, moving its address, adding an administrator and every other step that
+  asked for your password and code now asks for your passkey instead, if you have one; *Use Password Instead* is
+  below. Changing your password or email address, adding a passkey and turning two-step sign-in off still
+  take the password ([guide](docs/guides/account-security.md#passkeys)).
 - **A new alert: *Administrators changed*.** Channels and phones that are told of the servers are told when
   somebody becomes an administrator, or is one no longer.
 
 ### Changed
 
+- **Automatic takeover of a PostgreSQL database is out of beta.** Its last test, 12 hours of power cuts and
+  network cuts on three servers, ended with 28 takeovers, 37 seconds in the median, and no confirmed write
+  lost ([measured](docs/guides/high-availability.md#measured)). It stays off until you turn it on.
 - **Servera itself takes less memory:** about 45 MB less on a small installation. Its background work no longer
   wakes all at once, so its database keeps 7 connections open instead of 17.
 - **An identity provider can deactivate an administrator through SCIM**, as long as another one can sign in
@@ -46,12 +77,15 @@ How to write an entry:
 
 ### Fixed
 
-- Restoring a MySQL or MariaDB database to a moment could fail with "file exists" when it began in the second in
-  which the minute's copy of the binary log was made. The two wait for each other now.
-- A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
-  point-in-time recovery stopped there. The file is copied again now.
-- Turning on point-in-time recovery for a MariaDB older than 10.6 kept it from starting, because it does not know
-  one of the options. It gets one that every version knows.
+- **A volume that moves to another server keeps its folder's owner,** and so do its backups. An app that does not run as root
+  could change its files after a move, or after a backup was restored into a new volume, but make no new one (`Permission denied`).
+  A volume that was moved before stays as it is, also after a deploy: [one command](docs/guides/volumes.md#permission-denied-after-a-move)
+  on its server mends it.
+
+### Upgrade notes
+
+- Nothing to do. Upgrade all servers: one whose agent is still v0.1.0-rc.51 or older cannot restore a volume backup
+  made by this version.
 
 ## v0.1.0-rc.53 (2026-12-24)
 

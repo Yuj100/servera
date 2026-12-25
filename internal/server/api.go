@@ -797,6 +797,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the project name to confirm deletion")
 		return
 	}
+	r = unhurried(r)
 	envs, err := s.store.ListEnvironments(r.Context(), p.ID)
 	if err != nil {
 		s.fail(w, err)
@@ -819,6 +820,13 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	go s.reconcileBuckets(context.Background()) // revoke its buckets' keys now
 	s.hub.PushAll(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// unhurried is a request that is carried out though nobody waits for its answer any more. The final
+// backups of a deletion can take longer than an app or a proxy in front of the panel waits: the deletion
+// that was confirmed goes on, instead of ending at a backup that was cut off.
+func unhurried(r *http.Request) *http.Request {
+	return r.WithContext(context.WithoutCancel(r.Context()))
 }
 
 // finalBackups backs up every database of a project that runs in one of these environments. It stops at
@@ -1502,6 +1510,7 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the service name to confirm deletion")
 		return
 	}
+	r = unhurried(r)
 	audit := map[string]string{"name": sv.Name}
 	if engineOf(sv.Template) != "" && sv.StandbyOf == nil { // a standby is a copy: no final backup
 		envs, _ := s.store.ListEnvironments(r.Context(), sv.ProjectID)

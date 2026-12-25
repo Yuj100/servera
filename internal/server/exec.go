@@ -343,6 +343,7 @@ func (s *Server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the environment name to confirm deletion")
 		return
 	}
+	r = unhurried(r)
 	envs, _ := s.store.ListEnvironments(r.Context(), p.ID)
 	if len(envs) <= 1 {
 		writeError(w, http.StatusConflict, "a project needs at least one environment; delete the project instead")

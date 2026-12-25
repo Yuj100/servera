@@ -13,6 +13,14 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Fixed
+
+- Deleting a project, an environment or a database with a lot of data works again from the iPhone and Mac
+  apps and behind a proxy such as Cloudflare. Its last backup took longer than they wait for an answer, and
+  the deletion ended there. It now goes on by itself.
+
 ## v0.1.0-rc.55 (2026-12-25)
 
 ### Security

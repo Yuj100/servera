@@ -112,7 +112,7 @@ a client tells apart by more than the status, and it does not change; branch on 
 |---|---|---|
 | `needs_approval` | 409 | A person has to allow it first. `approval` says what is asked: `{"id", "what", "facts", "expiresAt", "url"}`. Nothing was done; the same call passes once after the yes. |
 | `approval_refused` | 403 | A person refused it a moment ago. |
-| `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |
+| `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. The answer to a delete comes after these backups; when you stop waiting for it, the deletion still goes on. |
 | `confirm_identity` | 403 | A paired app has to confirm its account first. An API token never gets this one. |
 | `passkey_removed` | 401, 422 | The passkey that was used is no longer on the account: 401 at sign-in, 422 when it was to confirm a step. |
 | `row_changed` | 409 | A row in the data browser is not what it was when it was read. Nothing was written. |

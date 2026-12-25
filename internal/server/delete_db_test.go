@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -40,13 +42,13 @@ func TestDeleteFinalBackupFailed(t *testing.T) {
 				}
 				path, confirmName = "/api/v1/projects/"+f.project.ID.String()+"/environments/"+env.ID.String(), env.Name
 			}
-			request := func(body map[string]any) *httptest.ResponseRecorder {
+			request := func(ctx context.Context, body map[string]any, read func()) *httptest.ResponseRecorder {
 				t.Helper()
 				encoded, err := json.Marshal(body)
 				if err != nil {
 					t.Fatalf("encode delete request: %v", err)
 				}
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, path, bytes.NewReader(encoded))
+				req := httptest.NewRequestWithContext(ctx, http.MethodDelete, path, noticedBody{bytes.NewReader(encoded), read})
 				req.Header.Set("Authorization", "Bearer "+token)
 				req.Header.Set("Content-Type", "application/json")
 				rec := httptest.NewRecorder()
@@ -54,7 +56,7 @@ func TestDeleteFinalBackupFailed(t *testing.T) {
 				return rec
 			}
 
-			rec := request(map[string]any{"confirmName": confirmName})
+			rec := request(t.Context(), map[string]any{"confirmName": confirmName}, func() {})
 			if got := rec.Code; got != http.StatusConflict {
 				t.Fatalf("delete returned status %d, want %d: %s", got, http.StatusConflict, rec.Body.String())
 			}
@@ -75,11 +77,26 @@ func TestDeleteFinalBackupFailed(t *testing.T) {
 				t.Errorf("environment missing after failed delete: %v", err)
 			}
 
-			if rec := request(map[string]any{"confirmName": confirmName, "skipFinalBackup": true}); rec.Code != http.StatusNoContent {
+			// Whoever asked is gone before the backups begin: the deletion they confirmed goes on.
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+			if rec := request(ctx, map[string]any{"confirmName": confirmName, "skipFinalBackup": true}, leave); rec.Code != http.StatusNoContent {
 				t.Errorf("delete without a backup returned status %d: %s", rec.Code, rec.Body.String())
 			}
 		})
 	}
+}
+
+// noticedBody does something once the body was read.
+type noticedBody struct {
+	io.Reader
+	read func()
+}
+
+func (b noticedBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	b.read()
+	return n, err
 }
 
 // Deleting without the backup that fails still backs up the other databases, and never a standby.

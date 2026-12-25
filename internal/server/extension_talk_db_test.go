@@ -398,3 +398,82 @@ func TestExtensionVariableTooOften(t *testing.T) {
 		t.Errorf("taking it back: %d", rec.Code)
 	}
 }
+
+// A variable of an extension stays with its service, and goes nowhere else: not into a template, nor among
+// what people set when an older deployment is put back.
+func TestExtensionVariablesGoNowhereElse(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx, st := t.Context(), f.s.store
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const value = "https://key@errors.example.com/1"
+	path := "/variables/" + f.service.ID.String() + "/" + f.env.ID.String() + "/SENTRY_DSN"
+	if rec := f.as(t, f.ext, "PUT", path, map[string]string{"value": value}, nil); rec.Code != 204 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	env, _, err := f.s.ResolvedEnv(ctx, f.project.ID, f.env.ID, f.service.ID, nil)
+	check(err)
+	check(st.SetDeploymentEnv(ctx, f.old.ID, env))
+	check(f.s.recordVariables(ctx, f.old))
+
+	if code, raw := f.call(t, "GET", "/projects/"+f.project.ID.String()+"/template?environment="+f.env.ID.String(), nil); code != 200 || strings.Contains(raw, "SENTRY_DSN") || strings.Contains(raw, "errors.example.com") {
+		t.Errorf("a template: %d %s", code, raw)
+	}
+	if code, raw := f.call(t, "PATCH", "/services/"+f.service.ID.String(), map[string]string{"name": "shop front"}); code != 200 {
+		t.Fatalf("rename: %d %s", code, raw)
+	}
+	if env, _, err = f.s.ResolvedEnv(ctx, f.project.ID, f.env.ID, f.service.ID, nil); err != nil || env["SENTRY_DSN"] != value {
+		t.Errorf("under another name: %q %v", env["SENTRY_DSN"], err)
+	}
+	f.as(t, f.ext, "DELETE", path, nil, nil)
+	if code, raw := f.call(t, "POST", "/deployments/"+f.old.ID.String()+"/redeploy?rollback=true", nil); code != 201 {
+		t.Fatalf("roll back: %d %s", code, raw)
+	}
+	if env, _, err = f.s.ResolvedEnv(ctx, f.project.ID, f.env.ID, f.service.ID, nil); err != nil || env["SENTRY_DSN"] != "" {
+		t.Errorf("a rollback brought it back: %q %v", env["SENTRY_DSN"], err)
+	}
+	var n int
+	check(st.db.QueryRow(ctx, `SELECT count(*) FROM variables WHERE key = 'SENTRY_DSN'`).Scan(&n))
+	if n != 0 {
+		t.Error("it is among the variables people set")
+	}
+}
+
+// What changes the state of a service without a deployment is told too: that it sleeps or woke, and that
+// its server is lost or back.
+func TestExtensionHearsOfEveryState(t *testing.T) {
+	f := newExtensionFixture(t)
+	ctx := t.Context()
+	f.s.platform = newPlatformMonitor()
+	here := f.next(t, "", 0).Cursor
+	told := func(what string, want bool) {
+		t.Helper()
+		a := f.next(t, here, 0)
+		if here = a.Cursor; slices.Contains(a.Changed, topicServices) != want {
+			t.Errorf("%s: told of %v", what, a.Changed)
+		}
+	}
+	f.exec(t, `UPDATE service_instances SET asleep_at=now() WHERE service_id=$1`, f.service.ID)
+	f.s.wake(ctx, f.service.ID, f.env.ID, "test")
+	told("it woke", true)
+	node, err := f.store.CreateNode(ctx, "attic", []byte("x"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE nodes SET status='online' WHERE id=$1`, node.ID)
+	f.s.checkPlatform(ctx)
+	told("a server that is away for a moment", false)
+	f.s.platform.offlineSeen[node.ID] = time.Now().Add(-lostAfter)
+	f.s.checkPlatform(ctx)
+	told("a server is lost", true)
+	f.s.checkPlatform(ctx)
+	told("it still is", false)
+	delete(f.s.platform.offlineSeen, node.ID)
+	f.s.checkPlatform(ctx)
+	told("it is back", true)
+}

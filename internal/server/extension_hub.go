@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -289,21 +291,33 @@ func (s *Server) extensionChanged(_ context.Context, id uuid.UUID, topic string)
 // extensionWakes lets the /next that waits answer now: the extension is to leave.
 func (s *Server) extensionWakes(id uuid.UUID) { s.extensionChanged(context.Background(), id, "") }
 
-// extensionsSeeing tells the extensions that were given a project to look again at a topic.
-func (s *Server) extensionsSeeing(ctx context.Context, project uuid.UUID, topic string) {
+// extensionsSeeing tells the extensions that were given a project, or the one of a service, to look again at
+// a topic.
+func (s *Server) extensionsSeeing(ctx context.Context, of uuid.UUID, topic string) {
 	s.extensions.mu.Lock()
 	nobody := len(s.extensions.lines) == 0
 	s.extensions.mu.Unlock()
 	if nobody { // whoever begins to ask is told everything
 		return
 	}
-	seeing, err := s.store.extensionsWhere(ctx, `id IN (SELECT extension_id FROM extension_projects WHERE project_id = $1)`, project)
+	seeing, err := s.store.extensionsWhere(ctx, `id IN (SELECT extension_id FROM extension_projects
+		WHERE project_id = $1 OR project_id = (SELECT project_id FROM services WHERE id = $1))`, of)
 	if err != nil {
 		s.log.Warn("tell the extensions of a change", "err", err)
 		return
 	}
 	for _, id := range seeing {
 		s.extensionChanged(ctx, id, topic)
+	}
+}
+
+// extensionsLook tells every extension to look at its services again: a server is lost, or is back.
+func (s *Server) extensionsLook() {
+	s.extensions.mu.Lock()
+	lines := slices.Collect(maps.Values(s.extensions.lines))
+	s.extensions.mu.Unlock()
+	for _, l := range lines {
+		l.change(topicServices)
 	}
 }
 

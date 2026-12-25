@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/smtp"
@@ -337,8 +338,9 @@ type platformMonitor struct {
 	memoryHigh  map[uuid.UUID]int // consecutive checks above 95%
 	memoryOK    map[uuid.UUID]int
 	offlineSeen map[uuid.UUID]time.Time
-	storageAway time.Time       // since when the storage of the buckets does not answer; zero while it does
-	bucketsGone map[string]bool // the buckets it no longer has, by its own ids
+	lostTold    map[uuid.UUID]bool // the servers that were lost when extensions were told last; only checkPlatform touches it
+	storageAway time.Time          // since when the storage of the buckets does not answer; zero while it does
+	bucketsGone map[string]bool    // the buckets it no longer has, by its own ids
 }
 
 func newPlatformMonitor() *platformMonitor {
@@ -473,6 +475,10 @@ func (s *Server) checkPlatform(ctx context.Context) {
 		if c.Storage != nil {
 			s.checkStorage(ctx, n, c.Storage)
 		}
+	}
+	if lost := s.lostNodes(); !maps.Equal(lost, pm.lostTold) {
+		pm.lostTold = lost
+		s.extensionsLook()
 	}
 }
 

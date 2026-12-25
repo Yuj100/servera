@@ -1,7 +1,7 @@
 // The places of the dashboard (docs/design/experience.md, "The places"), and where the addresses of
 // earlier versions lead: links in old notifications, bookmarks and guides keep working.
 
-export const SETTINGS_PANES = ['you', 'notifications', 'backups', 'domains', 'sources', 'people', 'updates', 'agents', 'sign-in', 'activity'] as const
+export const SETTINGS_PANES = ['you', 'notifications', 'backups', 'domains', 'sources', 'people', 'updates', 'agents', 'administrators', 'sign-in', 'activity'] as const
 export type SettingsPane = (typeof SETTINGS_PANES)[number]
 
 /** What a pane is called: in the list, as a page's title, in the browser's tab. */
@@ -14,6 +14,7 @@ export const SETTINGS_NAMES: Record<SettingsPane, string> = {
   people: 'People',
   updates: 'Updates',
   agents: 'Agents and Tokens',
+  administrators: 'Administrators',
   'sign-in': 'Sign-In',
   activity: 'Activity Log',
 }

@@ -96,6 +96,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Workspace', 'name and picture rename logo icon', { needs: 'admin' }),
     e('Delete Workspace…', 'remove workspace', { needs: 'owner' }),
   ],
+  administrators: [e('Administrators', 'admins superuser root installation servers'), e('Add Administrator…', 'make admin promote')],
   'sign-in': [
     e('Sign-In', 'login authentication security'),
     e('Add Provider', 'identity providers sso single sign on oidc saml openid google okta entra azure microsoft keycloak'),

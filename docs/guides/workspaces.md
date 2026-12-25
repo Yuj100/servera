@@ -96,8 +96,24 @@ workspace, with **+** or while it is the one you are in, is given to that worksp
 
 Servers, and the installation's settings (updates, backup destinations, GitHub, Cloudflare,
 notifications), belong to the installation, not to a workspace. They are managed by the
-installation's **administrator**: the person who set Servera up. Owning a workspace does not make
-anyone the administrator.
+installation's **administrators**: the person who set Servera up, and whom they add. Owning a workspace
+does not make anyone an administrator.
+
+### Administrators
+
+**Settings → People → Administrators** lists them, for administrators. **Add Administrator…** takes one of
+the people who have an account, and your password. From that moment they can do everything on every server
+of this installation, and add and remove administrators themselves. Somebody without an account is
+[invited](#members-and-invitations) to a workspace first; an invitation never makes an administrator.
+
+**Remove as Administrator…**, in a person's ⋯ menu, takes effect with their next request. Their account,
+their workspaces and their roles there stay. One administrator who can sign in with a password or a
+[passkey](account-security.md#passkeys) always remains: an identity provider that fails must not lock
+everybody out.
+
+Both are in the Activity Log and announced as [*Administrators changed*](alerts.md#platform-alerts). An API
+token can do neither ([ADR 0128](../adr/0128-administrators-of-the-installation.md)). When no administrator
+is left who can help, [a command on the server](account-security.md#locked-out) makes one.
 
 Project slugs are unique across the installation, as generated domains are made of them: a second
 project called `api`, in any workspace, gets the slug `api-2`. Names under the installation's own

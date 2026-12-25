@@ -237,7 +237,7 @@ func TestSCIM(t *testing.T) {
 	if _, _, err := store.APITokenScope(ctx, hashToken(tok)); err == nil {
 		t.Fatal("a disabled account's token still works")
 	}
-	// An administrator is deactivated in Servera only.
+	// The last administrator who can sign in without the provider stays.
 	if code, _ := call(token, http.MethodDelete, "/Users/"+admin.ID.String(), nil); code != http.StatusForbidden {
 		t.Fatalf("an administrator deactivated through SCIM: %d", code)
 	}

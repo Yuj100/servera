@@ -270,6 +270,9 @@ export const api = {
   logout: () => request<void>('POST', '/auth/logout'),
   // Sign-in through an identity provider (ADR 0065).
   signInOptions: () => request<Schemas['SignInOptions']>('GET', '/auth/providers'),
+  administrators: () => request<Schemas['AdministratorsResponse']>('GET', '/settings/administrators'),
+  addAdministrator: (userId: UUID, input: Schemas['AddAdministratorRequest']) => request<void>('PUT', `/settings/administrators/${userId}`, { body: input }),
+  removeAdministrator: (userId: UUID) => request<void>('DELETE', `/settings/administrators/${userId}`),
   signInSettings: () => request<Schemas['SignInSettings']>('GET', '/settings/sign-in'),
   putSignInPolicy: (providersOnly: boolean) =>
     request<Schemas['SignInPolicy']>('PUT', '/settings/sign-in/policy', { body: { providersOnly } }),

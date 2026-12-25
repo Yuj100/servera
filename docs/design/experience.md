@@ -334,7 +334,7 @@ Servera's own has seven, in this order. The first is open.
 | **Backups** | The copy elsewhere, the recovery kit, Servera's own backup |
 | **Domains** | The installation's domain, addresses for new services, Cloudflare |
 | **Sources** | One list of Git accounts, Git servers and container registries, with one **Add** |
-| **People** | Members and invitations, the workspace's name and picture; **Sign-In** › and **Activity Log** › |
+| **People** | Members and invitations, the workspace's name and picture; **Administrators** ›, **Sign-In** › and **Activity Log** › |
 | **Updates** | The version, what is new, when it may update itself |
 
 A person without administrator rights sees the panes they can use. A project's settings have the same

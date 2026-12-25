@@ -282,6 +282,14 @@ func (s *Store) saveExtensionVariable(ctx context.Context, extension uuid.UUID, 
 		if state != "installed" {
 			return variableRefused{"leaving", "The extension is being removed"}
 		}
+		// Asked again now that it is held: a project that was taken away meanwhile took its variables along.
+		var sees bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+seenByExtension+` WHERE sv.id = $2 AND en.id = $3 AND sv.deleted_at IS NULL)`, extension, sv.ID, env).Scan(&sees); err != nil {
+			return err
+		}
+		if !sees {
+			return ErrNotFound
+		}
 		var set bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM variables WHERE environment_id = $1 AND (service_id IS NULL OR service_id = $2) AND key = $3)`, env, sv.ID, key).Scan(&set); err != nil {
 			return err

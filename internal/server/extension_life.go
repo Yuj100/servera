@@ -468,10 +468,15 @@ func (s *Store) setVersion(ctx context.Context, id uuid.UUID, v extensionVersion
 		append(v.values(), before, id)...); err != nil {
 		return mapErr(err)
 	}
-	if _, err := s.db.Exec(ctx, `DELETE FROM extension_variables WHERE extension_id=$1 AND key <> ALL($2)`, id, append([]string{}, v.VariableNames...)); err != nil {
+	return s.dropUnasked(ctx, id, v.VariableNames, v.Permissions)
+}
+
+// dropUnasked removes the variables and lines of an extension that its file does not ask for any more.
+func (s *Store) dropUnasked(ctx context.Context, id uuid.UUID, variables, permissions []string) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM extension_variables WHERE extension_id=$1 AND key <> ALL($2)`, id, append([]string{}, variables...)); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(ctx, `DELETE FROM extension_needs WHERE extension_id=$1 AND NOT $2`, id, slices.Contains(v.Permissions, mayNeeds))
+	_, err := s.db.Exec(ctx, `DELETE FROM extension_needs WHERE extension_id=$1 AND NOT $2`, id, slices.Contains(permissions, mayNeeds))
 	return err
 }
 

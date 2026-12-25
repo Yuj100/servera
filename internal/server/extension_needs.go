@@ -74,11 +74,7 @@ func (s *Server) putExtensionNeed(w http.ResponseWriter, r *http.Request, e *ext
 		s.failExtension(w, validationError{err})
 		return
 	}
-	if in.Project != nil && !e.sees(*in.Project) {
-		s.failExtension(w, ErrNotFound)
-		return
-	}
-	announce, err := s.store.saveExtensionNeed(r.Context(), e.ID, key, in)
+	changed, announce, err := s.store.saveExtensionNeed(r.Context(), e.ID, key, in)
 	switch {
 	case errors.Is(err, errTooManyNeeds):
 		s.tooMany(w, time.Minute, "An extension has at most %d lines: take one back first", extensionNeeds)
@@ -90,7 +86,9 @@ func (s *Server) putExtensionNeed(w http.ResponseWriter, r *http.Request, e *ext
 		s.failExtension(w, err)
 		return
 	}
-	s.live.publish(liveChange{Kind: "extension", Action: "extension.needs", Target: &e.ID}) // runNeeds looks again
+	if changed {
+		s.live.publish(liveChange{Kind: "extension", Action: "extension.needs", Target: &e.ID}) // runNeeds looks again
+	}
 	if announce {
 		s.announceExtensionNeed(e, key, in)
 	}
@@ -102,8 +100,9 @@ var (
 	errExtensionLeaving = errors.New("the extension is being removed")
 )
 
-// saveExtensionNeed writes a line, and says whether it is new and may be announced.
-func (s *Store) saveExtensionNeed(ctx context.Context, extension uuid.UUID, key string, n extensionNeedLine) (announce bool, err error) {
+// saveExtensionNeed writes a line, and says whether it is another than before, and whether it is new and may
+// be announced.
+func (s *Store) saveExtensionNeed(ctx context.Context, extension uuid.UUID, key string, n extensionNeedLine) (changed, announce bool, err error) {
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		var state string // held, so that two calls do not both count to two
 		if err := tx.QueryRow(ctx, `SELECT state FROM extensions WHERE id = $1 FOR UPDATE`, extension).Scan(&state); err != nil {
@@ -112,9 +111,28 @@ func (s *Store) saveExtensionNeed(ctx context.Context, extension uuid.UUID, key 
 		if state != "installed" {
 			return errExtensionLeaving
 		}
-		tag, err := tx.Exec(ctx, `UPDATE extension_needs SET rank = $3, title = $4, detail = $5, page = $6, project_id = $7 WHERE extension_id = $1 AND key = $2`,
-			extension, key, n.Rank, n.Title, n.Detail, n.Page, n.Project)
-		if err != nil || tag.RowsAffected() > 0 {
+		if n.Project != nil {
+			var sees bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM extension_projects ep JOIN projects p ON p.id = ep.project_id AND p.deleted_at IS NULL
+				WHERE ep.extension_id = $1 AND p.id = $2)`, extension, n.Project).Scan(&sees); err != nil {
+				return err
+			}
+			if !sees {
+				return ErrNotFound
+			}
+		}
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT (rank, title, detail, page, project_id) IS NOT DISTINCT FROM ($3::text, $4::text, $5::text, $6::text, $7::uuid)
+			FROM extension_needs WHERE extension_id = $1 AND key = $2`, extension, key, n.Rank, n.Title, n.Detail, n.Page, n.Project).Scan(&same)
+		if changed = !same; err == nil {
+			if same {
+				return nil
+			}
+			_, err = tx.Exec(ctx, `UPDATE extension_needs SET rank = $3, title = $4, detail = $5, page = $6, project_id = $7 WHERE extension_id = $1 AND key = $2`,
+				extension, key, n.Rank, n.Title, n.Detail, n.Page, n.Project)
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		var lines, said int
@@ -138,7 +156,7 @@ func (s *Store) saveExtensionNeed(ctx context.Context, extension uuid.UUID, key 
 		_, err = tx.Exec(ctx, `INSERT INTO extension_notified (extension_id) VALUES ($1)`, extension)
 		return err
 	})
-	return announce && err == nil, err
+	return changed && err == nil, announce && err == nil, err
 }
 
 func (s *Server) announceExtensionNeed(e *extension, key string, n extensionNeedLine) {
@@ -196,9 +214,12 @@ func (s *Server) extensionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		row := Need{ID: "extension:" + id.String() + ":" + key + ":" + strconv.FormatInt(since.Unix(), 10), // one that came back is another
 			Rank: n.Rank, Title: n.Title, Detail: n.Detail, Where: name, Since: since, adminOnly: true, Snoozable: n.Rank == needWaiting, Action: opens(id, n.Page)}
 		if n.Project != nil {
-			if p, there := sc.projects[*n.Project]; there {
-				row.ProjectID, row.Where = &p.ID, name+" · "+p.Name
+			p, there := sc.projects[*n.Project]
+			if !there { // deleted: it comes back with the project
+				n.Project = nil
+				return nil
 			}
+			row.ProjectID, row.Where = &p.ID, name+" · "+p.Name
 		}
 		n.Project = nil
 		snap.rows = append(snap.rows, row)

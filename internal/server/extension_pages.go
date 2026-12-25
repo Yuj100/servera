@@ -694,11 +694,11 @@ func (s *Store) saveDevelopment(ctx context.Context, e *extension, by uuid.UUID)
 	if err != nil {
 		return id, err
 	}
-	for _, sql := range []string{`DELETE FROM extension_tokens WHERE extension_id=$1`, `DELETE FROM extension_projects WHERE extension_id=$1`} {
-		if _, err := s.db.Exec(ctx, sql, id); err != nil {
-			return id, err
-		}
+	if _, err := s.db.Exec(ctx, `DELETE FROM extension_tokens WHERE extension_id=$1`, id); err != nil {
+		return id, err
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO extension_projects (extension_id, project_id) SELECT $1, unnest($2::uuid[])`, id, e.Projects)
-	return id, err
+	if err := s.dropUnasked(ctx, id, e.VariableNames, e.Permissions); err != nil {
+		return id, err
+	}
+	return id, s.setExtensionProjects(ctx, id, e.Projects)
 }

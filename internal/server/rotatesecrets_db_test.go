@@ -100,6 +100,7 @@ func newSealedFixture(t *testing.T) sealedFixture {
 	ext := ids.New()
 	_, err = st.db.Exec(ctx, `INSERT INTO extensions (id, name, contract, level) VALUES ($1, 'Errors', 1, 1)`, ext)
 	must(err)
+	must(st.setExtensionProjects(ctx, ext, []uuid.UUID{f.app.ProjectID}))
 	_, err = st.saveExtensionVariable(ctx, ext, f.app, f.base.ID, "SENTRY_DSN", "an extension's variable", func(bool) error { return nil })
 	must(err)
 	must(st.CreateBucketInstance(ctx, BucketInstance{ServiceID: f.db.ID, EnvironmentID: f.base.ID, BucketName: "b", GarageBucketID: "g", AccessKeyID: "k", Secret: "a bucket's secret"}))

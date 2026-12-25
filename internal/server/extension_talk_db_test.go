@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -133,4 +135,111 @@ func TestExtensionCallsAreCheap(t *testing.T) {
 		t.Errorf("%d lines", len(page.Lines))
 	}
 	queries("the same logs again", 10, "/logs?after=start", &page)
+}
+
+// What an extension has in a project goes with the project, also when it is written at that moment.
+func TestExtensionLosesAProject(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx, st := t.Context(), f.s.store
+	count := func(table string) (n int) {
+		t.Helper()
+		if err := st.db.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE extension_id = $1`, f.ext).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	fine := func(bool) error { return nil }
+	give := func() {
+		t.Helper()
+		if err := st.setExtensionProjects(ctx, f.ext, []uuid.UUID{f.project.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.saveExtensionVariable(ctx, f.ext, f.service, f.env.ID, "SENTRY_DSN", "v", fine); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := st.saveExtensionNeed(ctx, f.ext, "a", extensionNeedLine{Rank: needBroken, Title: "x", Page: "home", Project: &f.project.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	give()
+	if err := st.setExtensionProjects(ctx, f.ext, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v, n := count("extension_variables"), count("extension_needs"); v+n != 0 {
+		t.Errorf("%d variables and %d lines are left", v, n)
+	}
+	// Two calls that were let in before it was taken away.
+	if _, err := st.saveExtensionVariable(ctx, f.ext, f.service, f.env.ID, "SENTRY_DSN", "v", fine); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a variable: %v", err)
+	}
+	if _, _, err := st.saveExtensionNeed(ctx, f.ext, "a", extensionNeedLine{Rank: needBroken, Title: "x", Page: "home", Project: &f.project.ID}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a line: %v", err)
+	}
+	if v, n := count("extension_variables"), count("extension_needs"); v+n != 0 {
+		t.Errorf("%d variables and %d lines came after", v, n)
+	}
+	// In development the file is what is agreed to: a new one without the project, the name or the permission.
+	f.exec(t, `UPDATE extensions SET development = true WHERE id = $1`, f.ext)
+	for what, file := range map[string]extension{
+		"project": {VariableNames: []string{"SENTRY_DSN"}, Permissions: permissionOrder},
+		"name":    {Permissions: []string{mayServices}, Projects: []uuid.UUID{f.project.ID}},
+	} {
+		give()
+		file.Name, file.Contract, file.Level = "Errors", 1, 1
+		if err := st.atomically(ctx, func(ctx context.Context) error {
+			_, err := st.saveDevelopment(ctx, &file, f.owner.ID)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if v, n := count("extension_variables"), count("extension_needs"); v+n != 0 {
+			t.Errorf("a file without the %s: %d variables and %d lines are left", what, v, n)
+		}
+	}
+}
+
+// A project in Recently Deleted does not exist for an extension, and is as it was when it is restored.
+func TestExtensionAndADeletedProject(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	line := map[string]any{"rank": "broken", "title": "Checkout fails", "project": f.project.ID}
+	put := func() int { t.Helper(); return f.as(t, f.ext, "PUT", "/needs/a", line, nil).Code }
+	if code := put(); code != 204 || len(f.needs(t, true)) != 1 {
+		t.Fatalf("a line: %d", code)
+	}
+	f.exec(t, `UPDATE projects SET deleted_at = now() WHERE id = $1`, f.project.ID)
+	if rows := f.needs(t, true); len(rows) != 0 {
+		t.Errorf("while its project is deleted: %+v", rows)
+	}
+	if code := put(); code != 404 {
+		t.Errorf("a line about a deleted project: %d", code)
+	}
+	f.exec(t, `UPDATE projects SET deleted_at = NULL WHERE id = $1`, f.project.ID)
+	if rows := f.needs(t, true); len(rows) != 1 {
+		t.Errorf("after it was restored: %+v", rows)
+	}
+}
+
+// The same line again wakes nobody.
+func TestExtensionNeedAgain(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	changes := f.s.live.subscribe()
+	defer f.s.live.unsubscribe(changes)
+	for i, title := range []string{"One", "One", "Two", "Two"} {
+		f.as(t, f.ext, "PUT", "/needs/a", map[string]any{"rank": "waiting", "title": title, "project": f.project.ID}, nil)
+		told := false
+		for more := true; more; {
+			select {
+			case c := <-changes:
+				told = told || c.Action == "extension.needs"
+			default:
+				more = false
+			}
+		}
+		if told != (i%2 == 0) {
+			t.Errorf("%d, %s: told %v", i, title, told)
+		}
+	}
 }

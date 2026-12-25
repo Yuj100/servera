@@ -360,7 +360,7 @@ servera mcp install                # register it with Claude Code (or --agent cu
 `servera --help` lists the commands by what they are about. Commands of Railway's CLI that have another
 name here (`servera delete`, `servera deploy -t`, `servera service logs`) work without being listed.
 
-Every listing command takes `--json`: its values are the API's and do not change, while a table says
+Every listing command takes `--json`, for scripts ([what stays the same](#what-is-stable)); a table says
 things in the dashboard's words. Commands that destroy something ask for confirmation in a
 terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
 
@@ -390,6 +390,20 @@ remote command's exit code.
 `--json` does not change the exit code: the JSON is printed first, so a script gets both. One command
 is different: `servera functions invoke --json` ends with `0` whatever the function answered, because
 the answer's HTTP status is in the JSON. Without `--json`, a status of 400 or more ends with `1`.
+
+## What is stable
+
+What a script may rely on, from one version to the next:
+
+- The names of commands and flags, and the `SERVERA_*` variables in this guide.
+- The keys that `--json` prints. New ones may appear: ignore those you do not know. A listing may have
+  fewer fields than the API; `servera api GET …` gives all of them.
+- With `servera up --json` the result is the last JSON value. New keys and new kinds of lines may appear
+  before it: skip those you do not know.
+- Exit code `0` is success and any other is a failure. There may be more codes than `1` one day, so
+  compare with `0`.
+
+Text for people may change at any time: tables, messages, and all that goes to stderr.
 
 ## Testing
 

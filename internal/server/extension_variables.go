@@ -203,7 +203,9 @@ func (s *Server) putExtensionVariable(w http.ResponseWriter, r *http.Request, e 
 		s.failExtension(w, validationError{errors.New("The value is larger than 64 KiB")})
 		return
 	}
-	refuse := func(code, why string) { s.failExtension(w, &extensionError{Status: http.StatusConflict, Code: code, Message: why}) }
+	refuse := func(code, why string) {
+		s.failExtension(w, &extensionError{Status: http.StatusConflict, Code: code, Message: why})
+	}
 	switch {
 	case system:
 		refuse(variableNotYours, "This service belongs to an extension")

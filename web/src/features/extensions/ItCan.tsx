@@ -30,7 +30,7 @@ export function ItCan({ preview: p }: { preview: Pick<ExtensionPreview, 'grants'
         {p.public && <Row lead={<Globe className="size-5" aria-hidden />} title="Be reached from the internet" whole note="It gets an address of its own." />}
         {p.links.length > 0 && <Row lead={<Link2 className="size-5" aria-hidden />} title="Show links to other sites" whole note={<span className="wrap-anywhere">{listed(p.links)}</span>} />}
       </Group>
-      <div className="mt-3 flex flex-col gap-1 px-1 text-caption text-pretty text-fg-muted">
+      <div className="mt-3 flex flex-col gap-1 px-1 text-caption text-pretty wrap-anywhere text-fg-muted">
         {p.notes.map((n) => (
           <p key={n}>{n}</p>
         ))}

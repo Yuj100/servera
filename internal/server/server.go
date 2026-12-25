@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/netguard"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/secretbox"
@@ -47,6 +48,10 @@ type Config struct {
 	// StorageGatewayUpstream is how the edge reaches it.
 	StorageGatewayListen   string
 	StorageGatewayUpstream string
+	// ExtensionsListen serves what extensions call (extension_door.go), and ExtensionsUpstream is how the
+	// edge reaches it. It is a door of its own, so that no request that comes in from outside gets there.
+	ExtensionsListen   string
+	ExtensionsUpstream string
 	// SetupToken must accompany the owner account's creation on a fresh installation, so the
 	// first visitor of a new server cannot claim it. Empty: one is generated at start and
 	// written to DataDir/setup-token while no user exists.
@@ -137,9 +142,12 @@ type Server struct {
 	log            *slog.Logger
 	store          *Store
 	hub            *Hub
-	live           liveFeed // changes the dashboard follows (livechanges.go)
-	telling        sync.Map // people whose phones are being told of a question (approvals.go)
+	live           liveFeed     // changes the dashboard follows (livechanges.go)
+	extensions     extensionHub // what waits for the extensions (extension_hub.go)
+	telling        sync.Map     // people whose phones are being told of a question (approvals.go)
 	logFeed        logFeed
+	logCovers      logCovers     // what hides secrets in the lines extensions read (extension_logs.go)
+	logLives       []logLife     // set once, at the start
 	logNotify      logNotifier   // optional override (e.g. Postgres LISTEN/NOTIFY); defaults to &s.logFeed
 	logFallback    time.Duration // optional fallback interval for runtimeLogs; defaults to runtimeLogFallbackInterval
 	logFlush       time.Duration // optional flush interval for runLogWriter; defaults to runtimeLogFlushInterval
@@ -197,16 +205,24 @@ type Server struct {
 	passkeyWaits   passkeyCeremonies
 	passkeyAdds    passkeyCeremonies
 	passkeyLimiter *limiter
-	proxies        *trustedProxies
-	setupToken     string
+	// passkeyConfirms are the challenges that confirm a risky step, and browserConfirms the paired apps
+	// that confirm in a browser (confirm.go).
+	passkeyConfirms passkeyCeremonies
+	browserConfirms browserConfirms
+	proxies         *trustedProxies
+	setupToken      string
 	// outbound sends webhooks and notifications (no redirects) and gitPoll polls Git hosts: both
 	// refuse private destinations unless the installation allows them. gitHTTP fetches what a
 	// person names (a compose file's URL) and Servera's own releases, never on a private network.
 	outbound *http.Client
 	// registry asks container registries what tags name now (ADR 0029).
 	registry *registryClient
-	gitHTTP  *http.Client
-	gitPoll  *http.Client
+	// reviewed are the extensions somebody at Servera has read; extensionUpdates the newer versions of
+	// others, by extension (foundUpdate).
+	reviewed         []catalog.Extension
+	extensionUpdates sync.Map
+	gitHTTP          *http.Client
+	gitPoll          *http.Client
 	// releases reads the release feed and its image lists: addresses the operator configured
 	// (SERVERA_RELEASES_URL), so they may be on a private network when the installation allows it.
 	releases *http.Client
@@ -266,11 +282,18 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	if s.cfg.StorageGatewayUpstream == "" {
 		s.cfg.StorageGatewayUpstream = "servera-server:8081"
 	}
+	if s.cfg.ExtensionsListen == "" {
+		s.cfg.ExtensionsListen = ":8082"
+	}
+	if s.cfg.ExtensionsUpstream == "" {
+		s.cfg.ExtensionsUpstream = "servera-server:8082"
+	}
 	s.garage = &garageClient{url: s.cfg.StorageAdminURL, token: s.cfg.StorageAdminToken, http: &http.Client{Timeout: 30 * time.Second}}
 	s.outbound = netguard.Client(10*time.Second, cfg.AllowPrivateDestinations, false)
 	// The setting reaches what it names (webhooks, notification channels, Git polling) and no more:
 	// a compose file's URL, which any member gives, or a registry, would otherwise reach the
 	// control plane's own network (ADR 0072).
+	s.reviewed = catalog.Extensions()
 	s.registry = newRegistryClient(netguard.Client(20*time.Second, false, true))
 	s.gitHTTP = netguard.Client(20*time.Second, false, true)
 	s.gitPoll = netguard.Client(20*time.Second, cfg.AllowPrivateDestinations, true)
@@ -329,6 +352,14 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.store.InterruptBackups(ctx); err != nil {
 		s.log.Warn("close interrupted backups", "err", err)
 	}
+	// What was pressed in an extension before is not handed out: its answers were in memory.
+	if err := s.store.startPresses(ctx); err != nil {
+		s.log.Warn("withdraw what was pressed in extensions", "err", err)
+	}
+	// Before the first line is written, and before an extension reads one.
+	if err := s.beginLogLife(ctx); err != nil {
+		s.log.Warn("see whether the log is of a backup that was put back", "err", err)
+	}
 	go s.finishRestores(ctx)
 	s.recoverMomentRestores(ctx)
 	go s.deployer.run(ctx)
@@ -366,12 +397,14 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	go s.serveStorageGateway(ctx)
+	go s.serveExtensions(ctx)
 	apart(ctx, loopsApart,
 		s.runAutoDeploy, s.runGitHooks, s.runCIWaiter, s.runDomainChecks, s.runDomainMoves, s.runFreeName,
 		s.runImageChecks, s.runAutoImageUpdates, s.runAutoUpgrades, s.runMonitors, s.runMetricsSampler,
 		s.rereadLogLevels, s.runPlatformMonitor, s.runNeeds, s.runApprovals, s.runPhoneSweep,
 		s.runLiveActivities, s.runImageGCLoop, s.runVolumeGCLoop, s.runPreviews, s.runPageSaver, s.runSleep,
 		s.runHomeWatch, s.runEmptying, s.runBucketJanitor, s.runBucketMirror,
+		s.tendExtensions,
 	)
 	if s.cfg.ControlPlaneDBContainer != "" {
 		go s.runControlPlaneBackups(ctx)
@@ -469,6 +502,17 @@ func (l *limiter) full(key string) bool {
 		}
 	}
 	return n >= l.max
+}
+
+// wait is how long until key may be used again.
+func (l *limiter) wait(key string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	hits := l.hits[key]
+	if len(hits) < l.max {
+		return 0
+	}
+	return time.Until(hits[len(hits)-l.max].Add(l.window))
 }
 
 // allow counts a hit for key and reports whether it is within the budget.

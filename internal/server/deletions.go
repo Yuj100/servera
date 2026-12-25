@@ -96,6 +96,7 @@ type Deleted struct {
 	DeletedAt   time.Time    `json:"deletedAt"`
 	// KeptUntil: after this its data is removed from the servers.
 	KeptUntil time.Time `json:"keptUntil"`
+	Extension bool      `json:"extension,omitempty" description:"The project of an extension: it comes back installed, with what was agreed to. For administrators."`
 	DeletedBy string    `json:"deletedBy,omitempty" description:"The person's name."`
 	// ByToken: an API token deleted it, a script or an agent, in that person's name.
 	ByToken  bool  `json:"byToken"`
@@ -114,20 +115,22 @@ const deletedSQL = `SELECT d.subject_id, d.kind, d.name, d.workspace_id, d.proje
 	CASE WHEN d.kind = 'environment' THEN (SELECT count(DISTINCT x.service_id) FROM deployments x WHERE x.id = ANY(d.live))
 		ELSE (SELECT count(*) FROM services s WHERE s.deletion_id = d.id) END,
 	(SELECT coalesce(sum(v.used_bytes), 0)::bigint FROM volumes v WHERE v.deletion_id = d.id),
-	(SELECT jsonb_build_object('kind', s.kind, 'template', s.template, 'icon', s.icon) FROM services s WHERE d.kind = 'service' AND s.id = d.subject_id)
+	(SELECT jsonb_build_object('kind', s.kind, 'template', s.template, 'icon', s.icon) FROM services s WHERE d.kind = 'service' AND s.id = d.subject_id),
+	d.extension IS NOT NULL
 	FROM deletions d JOIN projects p ON p.id = d.project_id LEFT JOIN users u ON u.id = d.deleted_by
 	WHERE d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now()`
 
 func scanDeleted(r pgx.CollectableRow) (Deleted, error) {
 	var d Deleted
-	return d, r.Scan(&d.ID, &d.Kind, &d.Name, &d.WorkspaceID, &d.ProjectID, &d.Project, &d.DeletedAt, &d.KeptUntil, &d.DeletedBy, &d.ByToken, &d.Services, &d.Bytes, &d.Mark)
+	return d, r.Scan(&d.ID, &d.Kind, &d.Name, &d.WorkspaceID, &d.ProjectID, &d.Project, &d.DeletedAt, &d.KeptUntil, &d.DeletedBy, &d.ByToken, &d.Services, &d.Bytes, &d.Mark, &d.Extension)
 }
 
 // Deleted lists what a member of its workspace can still put back, newest first. What went with a
-// deleted project is not listed on its own: the project is.
+// deleted project is not listed on its own: the project is. Administrators see the extensions'.
 func (s *Store) Deleted(ctx context.Context, userID uuid.UUID) ([]Deleted, error) {
 	rows, err := s.db.Query(ctx, deletedSQL+` AND (d.kind = 'project' OR p.deleted_at IS NULL)
-		AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = d.workspace_id AND m.user_id = $1)
+		AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = d.workspace_id AND m.user_id = $1)
+			OR d.extension IS NOT NULL AND EXISTS (SELECT 1 FROM users a WHERE a.id = $1 AND a.admin AND a.disabled_at IS NULL))
 		ORDER BY d.deleted_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -323,8 +326,10 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 		if err := taken("projects", "workspace_id"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE services SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1`, id)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE services SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1`, id); err != nil {
+			return err
+		}
+		return reviveExtension(ctx, tx, id)
 	case deletedEnvironment:
 		o.EnvironmentID = &subject
 		return taken("environments", "project_id")
@@ -424,20 +429,11 @@ func heldElsewhere(ctx context.Context, tx pgx.Tx, project uuid.UUID) (holder, e
 	return h, nil
 }
 
-// reviveRows inserts recorded domains or TCP ports again. Only the columns that still exist are
-// named, so one added by an upgrade in between takes its default. A row whose name is taken is
-// left out, with a note.
+// reviveRows inserts recorded domains or TCP ports again. A row whose name is taken is left out, with a
+// note.
 func (o *restored) reviveRows(ctx context.Context, tx pgx.Tx, table string, recorded []json.RawMessage, held holder, takenNote func(map[string]any) string) error {
 	if len(recorded) == 0 {
 		return nil
-	}
-	rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1`, table)
-	if err != nil {
-		return err
-	}
-	exist, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
 	}
 	for _, raw := range recorded {
 		var row map[string]any
@@ -456,17 +452,7 @@ func (o *restored) reviveRows(ctx context.Context, tx pgx.Tx, table string, reco
 			}
 			continue
 		}
-		var cols []string
-		for _, c := range exist {
-			if _, ok := row[c]; ok {
-				cols = append(cols, pgx.Identifier{c}.Sanitize())
-			}
-		}
-		list := strings.Join(cols, ",")
-		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			_, err := sp.Exec(ctx, `INSERT INTO `+table+` (`+list+`) SELECT `+list+` FROM jsonb_populate_record(NULL::`+table+`, $1)`, raw)
-			return err
-		})
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { return insertRecorded(ctx, sp, table, raw) })
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" { // unique_violation
 			o.Notes = append(o.Notes, takenNote(row))
@@ -477,6 +463,23 @@ func (o *restored) reviveRows(ctx context.Context, tx pgx.Tx, table string, reco
 		}
 	}
 	return nil
+}
+
+// insertRecorded inserts a row written down as JSON. Only the columns that still exist are named, so one
+// added by an upgrade in between takes its default.
+func insertRecorded(ctx context.Context, tx pgx.Tx, table string, raw json.RawMessage) error {
+	rows, err := tx.Query(ctx, `SELECT quote_ident(column_name) FROM information_schema.columns
+		WHERE table_schema=current_schema() AND table_name=$1 AND $2::jsonb ? column_name`, table, raw)
+	if err != nil {
+		return err
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	list := strings.Join(cols, ",")
+	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (`+list+`) SELECT `+list+` FROM jsonb_populate_record(NULL::`+table+`, $1)`, raw)
+	return err
 }
 
 // ---- API ------------------------------------------------------------------------------
@@ -570,6 +573,8 @@ func (s *Server) deletedFromURL(r *http.Request) (Deleted, error) {
 	switch role := s.deletedRoleOf(r, d); {
 	case role == "":
 		return d, ErrNotFound
+	case d.Extension:
+		return d, nil // only an administrator has a role there
 	case !can(role, deletedRole(d.Kind)):
 		return d, errForbidden
 	}
@@ -580,6 +585,9 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 	d, err := s.deletedFromURL(r)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if d.Extension && !s.requireSession(w, r) { // as installing does
 		return
 	}
 	back, err := s.store.Restore(r.Context(), d.ID)
@@ -597,7 +605,11 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Starting = s.startAgain(r.Context(), back.id, back.Live, &principal(r.Context()).UserID)
 	s.kickGitHooks()
-	s.audit(r, &back.ProjectID, string(back.Kind)+".restore", string(back.Kind), &d.ID, map[string]any{"name": back.Name, "notes": back.Notes})
+	if d.Extension { // nobody reads what is written down for its project
+		s.audit(r, nil, "extension.restore", "extension", nil, map[string]any{"name": back.Name, "notes": back.Notes})
+	} else {
+		s.audit(r, &back.ProjectID, string(back.Kind)+".restore", string(back.Kind), &d.ID, map[string]any{"name": back.Name, "notes": back.Notes})
+	}
 	s.hub.PushAll(r.Context())
 	writeJSON(w, http.StatusOK, out)
 }
@@ -700,7 +712,11 @@ func (s *Server) purgeDeleted(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &d.ProjectID, string(d.Kind)+".purge", string(d.Kind), &d.ID, map[string]string{"name": d.Name})
+	if d.Extension {
+		s.audit(r, nil, "extension.purge", "extension", nil, map[string]string{"name": d.Name})
+	} else {
+		s.audit(r, &d.ProjectID, string(d.Kind)+".purge", string(d.Kind), &d.ID, map[string]string{"name": d.Name})
+	}
 	go func() {
 		ctx := context.WithoutCancel(r.Context())
 		s.collectVolumes(ctx)

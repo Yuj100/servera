@@ -41,6 +41,13 @@ export const keys = {
   functionTest: (serviceId: string, environmentId: string, sentAt: number) => ['functions', 'test', serviceId, environmentId, sentAt] as const,
   deleted: ['deleted'] as const,
   needs: ['needs'] as const,
+  /** Every extension, and as a prefix all that is read about them. */
+  extensions: ['extensions'] as const,
+  extensionCatalog: ['extensions', 'catalog'] as const,
+  extension: (id: string) => ['extensions', id] as const,
+  extensionPage: (id: string, page: string) => ['extensions', id, 'pages', page] as const,
+  /** What somebody is asked to agree to: apart, so that no news changes it under their eyes. */
+  extensionPreview: (of: { source: string } | { extension: string }) => ['extension-preview', of] as const,
   templates: ['templates'] as const,
   stacks: ['stacks'] as const,
   stackMarks: ['stacks', 'marks'] as const,
@@ -195,6 +202,9 @@ export function useIsAdmin(): boolean {
 }
 /** The one state and the one list (ADR 0101): pushed when it changes, read again now and then. */
 export const useNeeds = () => useQuery({ queryKey: keys.needs, queryFn: api.needs, refetchInterval: 60_000 })
+
+/** The installation's extensions; `enabled` for administrators alone. */
+export const useExtensions = (enabled = true) => useQuery({ queryKey: keys.extensions, queryFn: api.extensions, enabled })
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects })
 

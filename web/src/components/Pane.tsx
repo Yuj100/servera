@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { BackArrow } from '@/components/ui/BackArrow'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { LeaveIcon } from '@/components/ui/acts'
 import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { cn } from '@/lib/cn'
 import { initialsOf } from '@/lib/initials'
@@ -57,6 +58,7 @@ export function Row({
   menuLabel,
   children,
   to,
+  href,
   onPress,
   open,
   whole,
@@ -76,6 +78,8 @@ export function Row({
   /** Its control: a switch, a field, a button. On a phone a wide one goes under the title. */
   children?: ReactNode
   to?: LinkProps
+  /** It leads out of the dashboard: opened beside it, and marked as such. */
+  href?: string
   onPress?: () => void
   open?: boolean
   /** It is read to its end, as what is wrong is: nothing of its title is cut, and on a phone its button goes under the words, in line with them. */
@@ -86,7 +90,7 @@ export function Row({
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
       {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three (one that is `data-whole` is never cut); on a phone the value then stands under the title, which is what is read. */}
-      <span className={cn('min-w-0 flex-1', whole && 'max-sm:basis-3/4', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
+      <span className={cn('min-w-0 flex-1', whole && !!children && 'max-sm:basis-3/4', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
         <span className={cn('min-w-0', value == null ? 'block' : 'max-w-max flex-2 max-sm:contents')}>
           <span className={cn('block max-w-full text-body font-medium', whole ? 'text-pretty [overflow-wrap:anywhere]' : 'truncate max-sm:line-clamp-2 max-sm:break-words max-sm:whitespace-normal')}>{title}</span>
           {note && (
@@ -109,13 +113,14 @@ export function Row({
       <MenuContent align="end">{menu}</MenuContent>
     </MenuRoot>
   )
-  const chevron =
-    open === undefined ? (
-      <ChevronRight className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
-    ) : (
-      <ChevronDown className={cn('-mr-1 size-4 shrink-0 text-fg-subtle transition-transform duration-surface', open && 'rotate-180')} aria-hidden />
-    )
-  if (to || onPress) {
+  const chevron = href ? (
+    <LeaveIcon className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
+  ) : open === undefined ? (
+    <ChevronRight className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
+  ) : (
+    <ChevronDown className={cn('-mr-1 size-4 shrink-0 text-fg-subtle transition-transform duration-surface', open && 'rotate-180')} aria-hidden />
+  )
+  if (to || href || onPress) {
     // The menu is not inside the link: a row has one thing to press and one beside it.
     const press = cn('flex min-w-0 flex-1 items-center gap-4 py-2.5 pl-5', menu || children ? 'pr-4' : 'pr-5')
     return (
@@ -125,6 +130,11 @@ export function Row({
             {body}
             {!menu && chevron}
           </Link>
+        ) : href ? (
+          <a href={href} target="_blank" rel="noreferrer" className={press}>
+            {body}
+            {chevron}
+          </a>
         ) : (
           // A double click is one press, also when the first half brought the row there.
           <button type="button" aria-expanded={open} onClick={(e) => e.detail < 2 && onPress?.()} className={cn(press, 'text-left')}>

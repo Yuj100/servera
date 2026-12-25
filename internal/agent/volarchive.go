@@ -32,7 +32,7 @@ type ArchiveSummary struct {
 // summaryPrefix marks the summary line among anything else on stderr.
 const summaryPrefix = "SERVERA-ARCHIVE "
 
-// VolumeArchiveMain writes dir as a gzip'd tar to out: regular files, directories and symlinks, with
+// VolumeArchiveMain writes dir as a gzip'd tar to out: itself, regular files, directories and symlinks, with
 // owners, modes and times; sockets, devices and pipes are skipped. It reports on errOut.
 func VolumeArchiveMain(dir string, out, errOut io.Writer) error {
 	sum, err := archiveDir(dir, out)
@@ -53,9 +53,6 @@ func archiveDir(dir string, out io.Writer) (*ArchiveSummary, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, p)
-		if rel == "." {
-			return nil
-		}
 		if rel == restoreDir {
 			return fs.SkipDir // a restore's own, left by one that was broken off
 		}
@@ -181,10 +178,21 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 	if err := settleRestore(dir); err != nil {
 		return err
 	}
-	if root != nil {
+	if root != nil && !wronglyRoots(dir, root) {
 		applyMeta(dir, root)
 	}
 	return nil
+}
+
+// wronglyRoots says that the archived folder is root's alone and the one here a program's: a volume that
+// moved to another server before the folder's owner was kept is so, and its program can make no file in it.
+func wronglyRoots(dir string, root *tar.Header) bool {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	is, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && is.Uid != 0 && root.Uid == 0 && root.Mode&0o022 == 0
 }
 
 // VolumeSettleMain ends a restore that was broken off (settleRestore).
@@ -295,8 +303,8 @@ func eachEntry(in io.Reader, do func(*tar.Header, io.Reader) error) error {
 	return err
 }
 
-// unpack writes an archive into dir. root is the archived folder's own entry, where there is one: an
-// archive from elsewhere has it (a volume that a move brings), a backup does not.
+// unpack writes an archive into dir. root is the archived folder's own entry, where there is one: a
+// backup of before rc.54 has none.
 func unpack(dir string, in io.Reader) (root *tar.Header, err error) {
 	type later struct {
 		hdr  *tar.Header

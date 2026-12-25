@@ -4,7 +4,7 @@
 import { parseDotenv, toDotenv, type ParsedEnv } from '@/lib/dotenv'
 import { pluralize } from '@/lib/format'
 import { alike, missing, referenceCandidates, refPath, repair, scopeService, splitReferences, type Reference } from '@/lib/references'
-import type { Deleted, References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
+import type { Deleted, ExtensionVariable, References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
 
 export interface VariableList {
   variables: Variable[]
@@ -13,6 +13,8 @@ export interface VariableList {
   /** Names whose value nobody may read: the sealed ones, and those that lead to one (ADR 0051). */
   unreadable: string[]
   provided: string[]
+  /** Those that extensions added (ADR 0129), which change them themselves. */
+  extensions?: ExtensionVariable[]
   /** The shared ones it receives too, by name; its own of the same name wins. */
   shared?: string[]
   /** Names somebody said are meant to be public: no deployment is held back for them (ADR 0105). */

@@ -102,6 +102,8 @@ const SAYS: Record<string, Says> = {
   'database.takeover.off': 'turned off automatic takeover for {t}',
   'database.update_image': (d) => `updated {t} to ${text(d.image)}`,
 
+  'extension.variables': (d) => (d.removed ? `took ${text(d.key)} of ${text(d.extension)} out of {t}` : `gave {t} ${text(d.key)} for ${text(d.extension)}`),
+
   'project.create': 'created {project}',
   'project.update': (d) => (d.name == null ? 'changed the description of {t}' : d.description == null ? `renamed a project to ${text(d.name)}` : 'changed {project}'),
   'project.delete': 'deleted {project}',
@@ -176,7 +178,7 @@ const SAYS: Record<string, Says> = {
   'auth.password.change': 'changed their password',
   'auth.password.reset': (_, e) => `gave ${e.person || 'someone'} a new password`,
   'auth.session.end': 'signed out a browser',
-  'auth.device.confirm': 'confirmed their password in the app',
+  'auth.device.confirm': (d) => (d.passkey ? 'confirmed with a passkey in the app' : 'confirmed their password in the app'),
   'auth.sso.connect': (d) => `connected ${text(d.provider)} to their account`,
   'auth.sso.refused': (d) => `turned away ${text(d.email) || 'someone'}, who came with ${text(d.provider)}`,
   'setup.complete': 'set up this installation',
@@ -192,6 +194,17 @@ const SAYS: Record<string, Says> = {
   'token.create': (d) => (text(d.via).startsWith('cli-login') ? `signed in ${text(d.name)}` : 'created {token}'),
   'token.revoke': 'revoked {token}',
   'token.update': (d) => (d.asks ? 'made {token} ask first' : 'let {token} go ahead without asking'),
+
+  'extension.development': 'connected the extension {t} in development',
+  'extension.press': (d) => `pressed ${text(d.button)}${text(d.row) ? ` on ${text(d.row)}` : ''} in {t}`,
+  'extension.install': (d) => `installed the extension {t}${text(d.version) ? ` ${text(d.version)}` : ''}`,
+  'extension.change': 'changed the extension {t}',
+  'extension.update': (d) => `updated the extension {t}${text(d.version) ? ` to ${text(d.version)}` : ''}`,
+  'extension.back': (d) => `went back to ${text(d.version) || 'the version before'} of the extension {t}`,
+  'extension.leave': 'asked the extension {t} to clean up and leave',
+  'extension.remove': 'removed the extension {t}',
+  'extension.restore': 'put back the extension {t}',
+  'extension.purge': 'deleted the extension {t} for good',
 
   'approval.ask': (d) => `asked to ${text(d.what)}`,
   'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,
@@ -388,5 +401,5 @@ export const AUDIT_KINDS: AuditKind[] = [
   { id: 'signins', label: 'Sign-ins and accounts', actions: ['auth', 'user', 'device', 'scim', 'setup'], installation: true },
   { id: 'tokens', label: 'Agents and tokens', actions: ['token', 'approval'] },
   { id: 'servers', label: 'Servers', actions: ['node'], installation: true },
-  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry'] },
+  { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry', 'extension'] },
 ]

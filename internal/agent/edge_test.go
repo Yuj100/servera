@@ -2,6 +2,9 @@ package agent
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -229,6 +232,75 @@ func TestRenderInsideRoute(t *testing.T) {
 	e.Inside = nil
 	if raw, _ := json.Marshal(e.render(routes[1:])); strings.Contains(string(raw), "store:80") {
 		t.Errorf("served to everybody:\n%s", raw)
+	}
+}
+
+// A route for single environments is matched by their networks alone, whatever others the edge is in
+// (ADR 0129): the others' containers, and visitors who send the name, find nothing there.
+func TestRenderInsideRouteOfOneNetwork(t *testing.T) {
+	e := &Edge{Inside: []string{"10.129.3.0/24", "10.129.4.0/24"}}
+	raw, _ := json.Marshal(e.render([]protocol.Route{{Host: protocol.ExtensionsPrivateHost, Upstreams: []string{"servera-server:8082"}, TLS: "none", Inside: true, InsideOf: []string{"10.129.4.0/24"}}}))
+	want := `{"host":["api.extensions.servera.internal"],"not":[{"remote_ip":{"ranges":["10.129.4.1/32"]}}],"remote_ip":{"ranges":["10.129.4.0/24"]}}`
+	if strings.Count(string(raw), want) != 1 || strings.Contains(string(raw), "10.129.3.") {
+		t.Errorf("not for that network alone:\n%s", raw)
+	}
+}
+
+// An extension calls Servera the moment its container runs, which is before the routes of the new state are
+// loaded: its own is there by then, and the others are as they were. Nothing is loaded without need.
+func TestTheWayForExtensionsIsThereFirst(t *testing.T) {
+	var loads []string
+	admin := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		loads = append(loads, string(body))
+	}))
+	defer admin.Close()
+	e := NewEdge(admin.URL, "", "")
+	app := func(host, at string) protocol.Route {
+		return protocol.Route{Host: host, Upstreams: []string{at}, TLS: "none"}
+	}
+	way := func(subnets ...string) protocol.Route {
+		return protocol.Route{Host: protocol.ExtensionsPrivateHost, Upstreams: []string{"servera-server:8082"}, TLS: "none", Inside: true, InsideOf: subnets}
+	}
+	one, two := "10.129.4.0/24", "10.129.5.0/24"
+	next := []protocol.Route{app("a.test", "10.129.3.9:80"), app("b.test", "10.129.3.8:80"), way(one)}
+	for _, step := range []struct {
+		when   string
+		do     func() error
+		has    []string
+		hasNot []string
+	}{
+		{"after a restart it is not known what is served", func() error { return e.Ahead(t.Context(), next) }, nil, nil},
+		{"before", func() error { return e.Apply(t.Context(), []protocol.Route{app("a.test", "10.129.3.2:80")}) }, []string{"10.129.3.2:80"}, []string{one}},
+		{"ahead", func() error { return e.Ahead(t.Context(), next) }, []string{one, "10.129.3.2:80"}, []string{"10.129.3.9:80", "b.test"}},
+		{"ahead again", func() error { return e.Ahead(t.Context(), next) }, nil, nil},
+		{"then the rest", func() error { return e.Apply(t.Context(), next) }, []string{one, "10.129.3.9:80", "b.test"}, []string{"10.129.3.2:80"}},
+		{"another extension", func() error { return e.Ahead(t.Context(), []protocol.Route{way(one, two)}) }, []string{one, two, "b.test"}, nil},
+		{"one that goes", func() error { return e.Ahead(t.Context(), []protocol.Route{way(two)}) }, nil, nil},
+	} {
+		loads = nil
+		if err := step.do(); err != nil {
+			t.Fatalf("%s: %v", step.when, err)
+		}
+		if step.has == nil {
+			if len(loads) > 0 {
+				t.Errorf("%s: loaded %s", step.when, loads)
+			}
+			continue
+		}
+		if len(loads) != 1 {
+			t.Fatalf("%s: %d loads", step.when, len(loads))
+		}
+		for _, s := range step.has {
+			if !strings.Contains(loads[0], s) {
+				t.Errorf("%s: no %s in %s", step.when, s, loads[0])
+			}
+		}
+		for _, s := range step.hasNot {
+			if strings.Contains(loads[0], s) {
+				t.Errorf("%s: %s in %s", step.when, s, loads[0])
+			}
+		}
 	}
 }
 

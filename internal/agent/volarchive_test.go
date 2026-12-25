@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -107,6 +108,55 @@ func TestVolumeExtractRefusesEscapes(t *testing.T) {
 	}
 }
 
+// Restored into a volume that nothing used yet, the folder is whose it was: a program that is not root
+// makes no file in root's.
+func TestVolumeArchiveKeepsWhoseItIs(t *testing.T) {
+	const uid = 1234
+	root := os.Geteuid() == 0
+	volume := func(mode os.FileMode, owner int) string {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		if root {
+			if err := os.Chown(dir, owner, owner); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	is := func(when, dir string, mode os.FileMode, owner uint32) {
+		t.Helper()
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sys := fi.Sys().(*syscall.Stat_t); fi.Mode().Perm() != mode || root && (sys.Uid != owner || sys.Gid != owner) {
+			t.Errorf("%s: %o of %d:%d", when, fi.Mode().Perm(), sys.Uid, sys.Gid)
+		}
+	}
+	restore := func(from, to string) {
+		t.Helper()
+		var buf, errOut bytes.Buffer
+		if err := VolumeArchiveMain(from, &buf, &errOut); err != nil {
+			t.Fatal(err)
+		}
+		if err := VolumeExtractMain(to, &buf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine, fresh := volume(0o700, uid), volume(0o755, 0)
+	plant(t, mine, map[string]string{"a": "a"})
+	restore(mine, fresh)
+	is("into a new volume", fresh, 0o700, uid)
+
+	// What was moved before this was kept is root's by mistake: that does not take a folder from its owner.
+	if root {
+		restore(volume(0o755, 0), mine)
+		is("root's into a program's", mine, 0o700, uid)
+	}
+}
+
 // tree is every file under dir with what it holds, and every folder.
 func tree(t *testing.T, dir string) map[string]string {
 	t.Helper()
@@ -197,7 +247,7 @@ func TestVolumeExtractKeepsWhatWasThere(t *testing.T) {
 	if err := os.WriteFile(file, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if need, err := archiveNeeds(file); err != nil || need != (8+4+300)<<10 {
+	if need, err := archiveNeeds(file); err != nil || need != (4+8+4+300)<<10 {
 		t.Errorf("needs %d (%v)", need, err)
 	}
 	if err := VolumeExtractMain(dir, &buf); err != nil {

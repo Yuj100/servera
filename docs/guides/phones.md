@@ -28,13 +28,15 @@ Each app gets a device token of its own, with your access. It is not one of your
 [API tokens](api-tokens.md): it stands with your browsers under **Where you are signed in**, with when
 it was last used.
 
-## Settings that ask for your password
+## Settings that ask who you are
 
-Your password, two-step sign-in, backups and their recovery key, sign-in providers and pairing
-another app ask for your password first, and a code when two-step sign-in is on. The app may then
-change them for ten minutes; another app, or a script's API token, may not
-([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)). An account that signs in only through
-an identity provider has no password to confirm, and makes these changes in the dashboard.
+Two-step sign-in, backups and their recovery key, sign-in providers, administrators and pairing another
+app ask for your [passkey](account-security.md#passkeys), or for your password and a code when two-step sign-in is on.
+The passkey is asked for in a sheet that shows a page of your own dashboard. The app may then change them for ten
+minutes; another app, or a script's API token, may not ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md),
+[ADR 0130](../adr/0130-a-passkey-confirms-risky-steps.md)). Changing the password and turning two-step
+sign-in off always ask for the password. An account that signs in only through an identity provider
+has nothing to confirm with, and makes these changes in the dashboard.
 
 ## Sign an app out
 

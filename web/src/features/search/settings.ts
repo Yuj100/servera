@@ -89,6 +89,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Git servers', 'gitlab gitea forgejo bitbucket'),
     e('Container registries', 'docker hub ghcr registry private images credentials'),
   ],
+  extensions: [e('Extensions', 'add-ons addons plugins integrations marketplace'), e('Install from an Address…', 'add install extension plugin github')],
   people: [
     e('People', 'users workspace', { is: 'team' }),
     e('Members', 'team users roles owner admin viewer remove leave'),

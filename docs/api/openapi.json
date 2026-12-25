@@ -179,7 +179,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasskeyConfirm"
+                "$ref": "#/components/schemas/AddPasskeyOptionsRequest"
               }
             }
           },
@@ -212,7 +212,7 @@
     },
     "/account/passkeys/{passkeyID}": {
       "delete": {
-        "description": "Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it.",
+        "description": "Requires a dashboard session or a paired app's token, and that it is confirmed. Signs out the other browsers that signed in with it.",
         "operationId": "removePasskey",
         "parameters": [
           {
@@ -462,6 +462,84 @@
           }
         },
         "x-servera-access": "signed-in"
+      }
+    },
+    "/auth/confirm": {
+      "post": {
+        "description": "For the page of POST /me/confirm/browser: takes the passkey's answer and says where the page goes, back to the app with a code.",
+        "operationId": "confirmPage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPageAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
+    "/auth/confirm/options": {
+      "post": {
+        "description": "For the page of POST /me/confirm/browser: which app asks, and a challenge for a passkey of its account. 404 when the request is too old or was used.",
+        "operationId": "confirmPageOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmPageOptions"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
       }
     },
     "/auth/login": {
@@ -2034,6 +2112,595 @@
         "x-servera-access": "admin"
       }
     },
+    "/extensions": {
+      "get": {
+        "description": "",
+        "operationId": "listExtensions",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Extension"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "post": {
+        "description": "Installs what the preview showed: everything, or nothing. 409 with the code changed and a new preview when anything on it is different now. 422 with fields when a setting does not fit. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "installExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionOfferChanged"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/catalog": {
+      "get": {
+        "description": "The extensions that Servera has reviewed.",
+        "operationId": "extensionCatalog",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogExtension"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/development": {
+      "post": {
+        "description": "Gives an extension that runs on somebody's computer an address and a token for 30 days. A development installation of the same name is replaced; 409 when an installed one has it. Requires a dashboard session or a paired app's token.",
+        "operationId": "developExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevelopExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevelopExtensionResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/preview": {
+      "post": {
+        "description": "What installing an extension, or updating one, would bring: the file and the image as they are now, and a consent that stands for all of it. Nothing is installed.",
+        "operationId": "previewExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPreview"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}": {
+      "get": {
+        "description": "",
+        "operationId": "getExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Removes it at once when it has nothing in other apps. Otherwise it is asked to clean up, and goes when it has; anyway removes it now and says what is left. Its data can be put back for as long as that of a deleted project. Requires a dashboard session or a paired app's token.",
+        "operationId": "removeExtension",
+        "parameters": [
+          {
+            "name": "anyway",
+            "in": "query",
+            "description": "Removes it now, without waiting for it to clean up.",
+            "schema": {
+              "description": "Removes it now, without waiting for it to clean up.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedExtension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "patch": {
+        "description": "Changes the projects it may see, or its settings. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "changeExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/back": {
+      "post": {
+        "description": "Runs the version before the last update again, with its permissions, on the data as it is now. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "backExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/pages/{page}": {
+      "get": {
+        "description": "A page as the extension last sent it, ready to be drawn. The extension is not asked. With an ETag: 304 when it is the page the caller has.",
+        "operationId": "getExtensionPage",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "description": "The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones.",
+            "schema": {
+              "description": "The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones.",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPage"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/presses": {
+      "post": {
+        "description": "Presses a button of a page. The same key is the same press, and is answered with it. 409 with the code changed when the button is no longer what the person saw: read the page again. 422 with fields when an answer does not fit. Requires a dashboard session or a paired app's token.",
+        "operationId": "pressExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PressExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPress"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/presses/{pressID}": {
+      "get": {
+        "description": "With wait, answers when the press has ended, or after that many seconds.",
+        "operationId": "getExtensionPress",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds, at most 30.",
+            "schema": {
+              "description": "Seconds, at most 30.",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pressID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPress"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/update": {
+      "post": {
+        "description": "Runs the version the preview for this extension showed. The present one is kept for back. 409 with the code changed and a new preview when anything on it is different now. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "updateExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionOfferChanged"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/functions/runtimes": {
       "get": {
         "description": "The runtimes a function can run on, with each one's starter files.",
@@ -3519,7 +4186,7 @@
     },
     "/me/confirm": {
       "post": {
-        "description": "A paired app confirms the account's password and second step: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079). Device tokens only.",
+        "description": "A paired app confirms that it is the account's owner, with the password and second step or with the code of POST /me/confirm/browser: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079), and send what asks for the password without it. Device tokens only.",
         "operationId": "confirmDevice",
         "requestBody": {
           "content": {
@@ -3548,6 +4215,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConfirmResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/me/confirm/browser": {
+      "post": {
+        "description": "Begins a paired app's confirmation with a passkey, on a page in the system's browser (ADR 0130). It works once, for five minutes, and a new one ends the last. 409 when the account has no passkey for an address the app can open. Device tokens only.",
+        "operationId": "beginBrowserConfirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserConfirmResponse"
                 }
               }
             }
@@ -3695,6 +4401,35 @@
           },
           "204": {
             "description": "No Content"
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/me/passkey/options": {
+      "post": {
+        "description": "Requires a dashboard session. A challenge for confirming one request with a passkey of the account: its answer goes into that request as passkey. It works once, for five minutes. 409 when the account has no passkey for this address.",
+        "operationId": "passkeyConfirmOptions",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
           }
         },
         "x-servera-access": "signed-in"
@@ -17160,14 +17895,32 @@
       "AddAdministratorRequest": {
         "properties": {
           "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
+          "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AddPasskeyOptionsRequest": {
+        "properties": {
+          "code": {
             "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
             "type": "string"
           },
           "password": {
-            "description": "The caller's own. A paired app confirms it with POST /me/confirm instead.",
             "type": "string"
           }
         },
+        "required": [
+          "password"
+        ],
         "type": "object"
       },
       "AddPasskeyRequest": {
@@ -17662,16 +18415,19 @@
       "AutoUpgradeRequest": {
         "properties": {
           "code": {
-            "description": "Authenticator or recovery code, required with a window while two-step sign-in is enabled.",
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
-            "description": "Required with a window.",
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           },
           "window": {
             "$ref": "#/components/schemas/UpdateWindow",
-            "description": "When Servera may update itself, in UTC. Leave it out to turn this off."
+            "description": "When Servera may update itself, in UTC. Leave it out to turn this off, which nothing has to confirm."
           }
         },
         "type": "object"
@@ -18112,6 +18868,35 @@
         ],
         "type": "string"
       },
+      "BrowserConfirmRequest": {
+        "properties": {
+          "challenge": {
+            "description": "The SHA-256 of a random text that the app keeps, its verifier, as base64url without padding.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge"
+        ],
+        "type": "object"
+      },
+      "BrowserConfirmResponse": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The dashboard's page that asks for the passkey, to open in the system's browser. It ends at servera://confirmed?code=…",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "BucketBackupInfo": {
         "properties": {
           "mirrorError": {
@@ -18406,6 +19191,34 @@
         ],
         "type": "object"
       },
+      "CatalogExtension": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "description": "The address to install it from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "about",
+          "source",
+          "installed"
+        ],
+        "type": "object"
+      },
       "CfChange": {
         "properties": {
           "action": {
@@ -18556,8 +19369,8 @@
           }
         },
         "required": [
-          "email",
-          "password"
+          "password",
+          "email"
         ],
         "type": "object"
       },
@@ -18571,6 +19384,26 @@
         "required": [
           "codeSent"
         ],
+        "type": "object"
+      },
+      "ChangeExtensionRequest": {
+        "properties": {
+          "projects": {
+            "description": "Those its permissions hold for from now on. Omitted: as before.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "New values by the settings' names; the others stay. A new value restarts it.",
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -19308,18 +20141,20 @@
       "CommitDomainsRequest": {
         "properties": {
           "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           },
           "signInReady": {
             "type": "boolean"
           }
         },
-        "required": [
-          "password"
-        ],
         "type": "object"
       },
       "ComposeBuild": {
@@ -19690,19 +20525,80 @@
         ],
         "type": "object"
       },
-      "ConfirmRequest": {
+      "ConfirmPageAnswer": {
         "properties": {
-          "code": {
-            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
-            "type": "string"
+          "credential": {
+            "description": "The browser's answer, as PublicKeyCredential.toJSON gives it."
           },
-          "password": {
+          "request": {
+            "description": "What stands after the # of the page's address.",
             "type": "string"
           }
         },
         "required": [
-          "password"
+          "request",
+          "credential"
         ],
+        "type": "object"
+      },
+      "ConfirmPageOptions": {
+        "properties": {
+          "device": {
+            "description": "The paired app that asks.",
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "The options for the browser, as PublicKeyCredential.parseRequestOptionsFromJSON reads them."
+          }
+        },
+        "required": [
+          "device",
+          "publicKey"
+        ],
+        "type": "object"
+      },
+      "ConfirmPageRequest": {
+        "properties": {
+          "request": {
+            "description": "What stands after the # of the page's address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      },
+      "ConfirmPageResponse": {
+        "properties": {
+          "redirect": {
+            "description": "Where the page goes now: back to the app, with a code that works once, for two minutes, and only for that app.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect"
+        ],
+        "type": "object"
+      },
+      "ConfirmRequest": {
+        "properties": {
+          "browserCode": {
+            "description": "In place of both: the code the browser's page came back with (POST /me/confirm/browser).",
+            "type": "string"
+          },
+          "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "verifier": {
+            "description": "With browserCode: the text whose SHA-256 was its challenge.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ConfirmResponse": {
@@ -21315,6 +22211,10 @@
             "description": "The person's name.",
             "type": "string"
           },
+          "extension": {
+            "description": "The project of an extension: it comes back installed, with what was agreed to. For administrators.",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -21830,6 +22730,51 @@
           "skipped"
         ],
         "type": "string"
+      },
+      "DevelopExtensionRequest": {
+        "properties": {
+          "compose": {
+            "description": "Its Compose file.",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "compose"
+        ],
+        "type": "object"
+      },
+      "DevelopExtensionResponse": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "extension": {
+            "$ref": "#/components/schemas/Extension"
+          },
+          "token": {
+            "description": "Its SERVERA_EXTENSION_TOKEN, shown only here.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its SERVERA_EXTENSION_URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "extension",
+          "url",
+          "token",
+          "expiresAt"
+        ],
+        "type": "object"
       },
       "Device": {
         "properties": {
@@ -22465,9 +23410,14 @@
       "DomainsBackRequest": {
         "properties": {
           "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           },
           "to": {
@@ -22475,7 +23425,6 @@
           }
         },
         "required": [
-          "password",
           "to"
         ],
         "type": "object"
@@ -22929,6 +23878,771 @@
           "label",
           "severity",
           "description"
+        ],
+        "type": "object"
+      },
+      "Extension": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "answers": {
+            "description": "False when it was not heard from for two minutes: its pages are still shown, its buttons are off.",
+            "type": "boolean"
+          },
+          "busy": {
+            "description": "Its dot moves.",
+            "type": "boolean"
+          },
+          "canGoBack": {
+            "type": "boolean"
+          },
+          "development": {
+            "description": "It runs on somebody's computer.",
+            "type": "boolean"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heardAt": {
+            "description": "Its last sign of life.",
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "description": "How it is, ready to be shown.",
+            "type": "string"
+          },
+          "left": {
+            "description": "What Remove Anyway would leave behind.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionGrant"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projects": {
+            "description": "Those its permissions hold for.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionProject"
+            },
+            "type": "array"
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionSetting"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "The address of its Compose file.",
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ExtensionStanding"
+          },
+          "state": {
+            "enum": [
+              "installed",
+              "leaving"
+            ],
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "success",
+              "warning",
+              "danger",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/ExtensionUpdate"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "about",
+          "version",
+          "standing",
+          "state",
+          "tone",
+          "busy",
+          "label",
+          "heardAt",
+          "answers",
+          "permissions",
+          "projects",
+          "settings",
+          "source",
+          "publicUrl",
+          "development",
+          "projectId",
+          "environmentId",
+          "serviceId",
+          "canGoBack"
+        ],
+        "type": "object"
+      },
+      "ExtensionChange": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "ExtensionGrant": {
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "projects": {
+            "description": "It holds for the projects that a person chooses.",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission",
+          "title",
+          "note",
+          "projects"
+        ],
+        "type": "object"
+      },
+      "ExtensionOfferChanged": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/ExtensionPreview"
+          }
+        },
+        "required": [
+          "error",
+          "preview"
+        ],
+        "type": "object"
+      },
+      "ExtensionPage": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageBlock"
+            },
+            "type": "array"
+          },
+          "main": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "The one main button."
+          },
+          "menu": {
+            "description": "Everything else, behind a menu; what destroys comes last.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageButton"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "string"
+          },
+          "second": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "A quieter button beside it, when there is only one other thing to do."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExtensionPageState"
+          },
+          "title": {
+            "description": "The extension's name on its first page.",
+            "type": "string"
+          },
+          "under": {
+            "description": "The page that Back leads to. Empty on the first page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "title",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageBlock": {
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "The last row of the block: it adds one."
+          },
+          "empty": {
+            "description": "Said when there are no rows. Without it there is only the button that adds one.",
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageFigure"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "rows, figures, chart or log. An app draws a kind it does not know as nothing; it is never sent one above the level it asked for.",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageRow"
+            },
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageSeries"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "Seconds between two values.",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "count",
+              "bytes",
+              "percent",
+              "seconds",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageButton": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "block": {
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Asked before it is done.",
+            "type": "string"
+          },
+          "danger": {
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageField"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "With … when a dialog opens first.",
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "Stands for what this button says and asks. A press is refused when it is no longer that.",
+            "type": "string"
+          },
+          "submit": {
+            "description": "The button of its dialog.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "seen"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageField": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "least": {
+            "type": "number"
+          },
+          "max": {
+            "type": "integer"
+          },
+          "most": {
+            "type": "number"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageOption"
+            },
+            "type": "array"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "value": {}
+        },
+        "required": [
+          "id",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageFigure": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ExtensionPageValue"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageOption": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ExtensionPagePlace": {
+        "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "url": {
+            "description": "Outside Servera: opened in the browser, and marked as such.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ExtensionPageRow": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "menu": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPageButton"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "open": {
+            "$ref": "#/components/schemas/ExtensionPagePlace",
+            "description": "Where the whole row leads."
+          },
+          "press": {
+            "$ref": "#/components/schemas/ExtensionPageButton",
+            "description": "Its own button, at its end."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExtensionPageState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ExtensionPageValue"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageSeries": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageState": {
+        "properties": {
+          "busy": {
+            "description": "Its dot moves.",
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "success",
+              "warning",
+              "danger",
+              "neutral"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "busy"
+        ],
+        "type": "object"
+      },
+      "ExtensionPageValue": {
+        "properties": {
+          "at": {
+            "description": "A moment: said as how long ago it was. text is then for programs.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "ExtensionPress": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What is wrong, by field.",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "open": {
+            "description": "The page to open now.",
+            "type": "string"
+          },
+          "say": {
+            "description": "Words for the person.",
+            "type": "string"
+          },
+          "state": {
+            "description": "not-taken: nobody took it, and nothing was done. unknown: it was taken, and nothing was heard since.",
+            "enum": [
+              "waiting",
+              "taken",
+              "done",
+              "failed",
+              "not-taken",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ExtensionPreview": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "For an update: what is different from the version that is installed.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionChange"
+            },
+            "type": "array"
+          },
+          "consent": {
+            "description": "Stands for all that is on this page. Installing and updating send it back.",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionGrant"
+            },
+            "type": "array"
+          },
+          "image": {
+            "description": "With its digest.",
+            "type": "string"
+          },
+          "links": {
+            "description": "Hosts its pages may lead to.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "What else is good to know, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "Its permissions hold for projects, which are chosen at installing.",
+            "type": "boolean"
+          },
+          "public": {
+            "description": "It gets an address that everybody reaches.",
+            "type": "boolean"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionSetting"
+            },
+            "type": "array"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ExtensionStanding"
+          },
+          "variables": {
+            "description": "The names of the variables it may add to services.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "consent",
+          "name",
+          "about",
+          "version",
+          "standing",
+          "image",
+          "grants",
+          "projects",
+          "settings",
+          "links",
+          "public",
+          "variables",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "ExtensionProject": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ExtensionSetting": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "value": {
+            "description": "Never that of a secret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "secret",
+          "required",
+          "set"
+        ],
+        "type": "object"
+      },
+      "ExtensionStanding": {
+        "properties": {
+          "from": {
+            "description": "The host and path of its file. Empty in development.",
+            "type": "string"
+          },
+          "reviewed": {
+            "description": "Servera read exactly this version.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reviewed",
+          "from"
+        ],
+        "type": "object"
+      },
+      "ExtensionUpdate": {
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
         ],
         "type": "object"
       },
@@ -24844,6 +26558,37 @@
         ],
         "type": "object"
       },
+      "InstallExtensionRequest": {
+        "properties": {
+          "consent": {
+            "description": "As the preview has it.",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Those its permissions hold for.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values by the settings' names.",
+            "type": "object"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "consent"
+        ],
+        "type": "object"
+      },
       "InstallationPerson": {
         "properties": {
           "avatar": {
@@ -26368,11 +28113,19 @@
             "format": "uuid",
             "type": "string"
           },
+          "extensionId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
           "nodeId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "page": {
+            "description": "The page of the extension.",
             "type": "string"
           },
           "place": {
@@ -26386,7 +28139,8 @@
               "server",
               "servers",
               "settings",
-              "approval"
+              "approval",
+              "extension"
             ],
             "type": "string"
           },
@@ -26511,17 +28265,17 @@
       "NewRecoveryCodesRequest": {
         "properties": {
           "code": {
-            "description": "Authenticator or unused recovery code.",
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           }
         },
-        "required": [
-          "password",
-          "code"
-        ],
         "type": "object"
       },
       "Node": {
@@ -27826,21 +29580,6 @@
         ],
         "type": "object"
       },
-      "PasskeyConfirm": {
-        "properties": {
-          "code": {
-            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
-            "type": "string"
-          },
-          "password": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "password"
-        ],
-        "type": "object"
-      },
       "PasskeyLoginRequest": {
         "properties": {
           "credential": {
@@ -28653,6 +30392,42 @@
         ],
         "type": "object"
       },
+      "PressExtensionRequest": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "block": {
+            "type": "string"
+          },
+          "input": {
+            "additionalProperties": {},
+            "description": "The answers of its dialog, by field.",
+            "type": "object"
+          },
+          "key": {
+            "description": "Made by the caller for each press.",
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "As the button has it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "page",
+          "action",
+          "seen"
+        ],
+        "type": "object"
+      },
       "Preview": {
         "properties": {
           "approvedBy": {
@@ -28778,6 +30553,24 @@
           "name",
           "engine"
         ],
+        "type": "object"
+      },
+      "PreviewExtensionRequest": {
+        "properties": {
+          "compose": {
+            "description": "The Compose file itself, to look at: it cannot be installed from here.",
+            "type": "string"
+          },
+          "extension": {
+            "description": "The installed extension that would be updated: changes says what is different. Without source, its newest version.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "description": "The https:// address of its Compose file.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PreviewGitHub": {
@@ -30543,15 +32336,36 @@
       "RemovePasskeyRequest": {
         "properties": {
           "code": {
-            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RemovedExtension": {
+        "properties": {
+          "left": {
+            "description": "What it has in other apps.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "False while it cleans up: it is asked to, and goes when it has.",
+            "type": "boolean"
+          }
+        },
         "required": [
-          "password"
+          "removed",
+          "left"
         ],
         "type": "object"
       },
@@ -30957,17 +32771,21 @@
       "RetireRequest": {
         "properties": {
           "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
           "name": {
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           }
         },
         "required": [
-          "password",
           "name"
         ],
         "type": "object"
@@ -31881,6 +33699,32 @@
         ],
         "type": "object"
       },
+      "ServiceExtensionVariable": {
+        "properties": {
+          "extension": {
+            "description": "The extension's name.",
+            "type": "string"
+          },
+          "extensionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "live": {
+            "description": "Whether the running deployment has it already.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "extension",
+          "extensionId",
+          "live"
+        ],
+        "type": "object"
+      },
       "ServiceMark": {
         "properties": {
           "icon": {
@@ -32043,6 +33887,13 @@
       },
       "ServiceVariables": {
         "properties": {
+          "extensions": {
+            "description": "Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one.",
+            "items": {
+              "$ref": "#/components/schemas/ServiceExtensionVariable"
+            },
+            "type": "array"
+          },
           "port": {
             "description": "The port the running deployment is asked on, where none is set.",
             "type": "integer"
@@ -32094,7 +33945,8 @@
           "sealed",
           "warnings",
           "provided",
-          "public"
+          "public",
+          "extensions"
         ],
         "type": "object"
       },
@@ -32731,13 +34583,18 @@
       "StartHomeMoveRequest": {
         "properties": {
           "code": {
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
           "nodeId": {
             "format": "uuid",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           }
         },
@@ -32749,25 +34606,30 @@
       "StartNodeUpgradesRequest": {
         "properties": {
           "code": {
-            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           }
         },
-        "required": [
-          "password"
-        ],
         "type": "object"
       },
       "StartUpgradeRequest": {
         "properties": {
           "code": {
-            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "description": "Authenticator or recovery code, required with the password while two-step sign-in is enabled.",
             "type": "string"
           },
+          "passkey": {
+            "description": "In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request."
+          },
           "password": {
+            "description": "The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm).",
             "type": "string"
           },
           "version": {
@@ -32775,8 +34637,7 @@
           }
         },
         "required": [
-          "version",
-          "password"
+          "version"
         ],
         "type": "object"
       },
@@ -33335,6 +35196,29 @@
         },
         "type": "object"
       },
+      "UpdateExtensionRequest": {
+        "properties": {
+          "consent": {
+            "description": "As the preview for this extension has it.",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of settings that are new, or that change.",
+            "type": "object"
+          },
+          "source": {
+            "description": "The address the preview was made with, where it was given one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consent"
+        ],
+        "type": "object"
+      },
       "UpdateMeRequest": {
         "properties": {
           "name": {
@@ -33850,6 +35734,10 @@
           },
           "avatar": {
             "type": "string"
+          },
+          "confirmsWithPasskey": {
+            "description": "Only in the caller's own account: it has a passkey that confirms a risky step for this caller now, in place of the password. For a browser at the address it is at, for a paired app at one it can open.",
+            "type": "boolean"
           },
           "createdAt": {
             "format": "date-time",

@@ -130,11 +130,13 @@ func (n domainNames) appBases() []string {
 }
 
 // reserved says whether host is the storage gateway's name, under an apps domain in play or inside the
-// private networks (ADR 0127), or a wildcard over the latter: a service that held it would be sent the
-// requests of every app that uses a bucket.
+// private networks (ADR 0127), the extensions' there (ADR 0129), or a wildcard over one inside: a service
+// that held it would be sent the requests of every app that uses a bucket, or the tokens of extensions.
 func (n domainNames) reserved(host string) bool {
-	if _, parent, _ := strings.Cut(protocol.StoragePrivateHost, "."); host == protocol.StoragePrivateHost || host == "*."+parent {
-		return true
+	for _, inside := range []string{protocol.StoragePrivateHost, protocol.ExtensionsPrivateHost} {
+		if _, parent, _ := strings.Cut(inside, "."); host == inside || host == "*."+parent {
+			return true
+		}
 	}
 	for _, b := range n.appBases() {
 		if host == "s3."+b {

@@ -82,6 +82,21 @@ export function forgetPasskey(host: string, credentialId: string) {
 /** The person closed the browser's question, or the page took it back: nothing to say. */
 export const isCancelled = (err: unknown) => err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'AbortError')
 
+/**
+ * The browser's question for a passkey; undefined when the person closed it, or the page took it back
+ * (`signal`). What the browser could not do is thrown in words.
+ */
+export async function askPasskey(options: Json, signal?: AbortSignal): Promise<PublicKeyCredential | undefined> {
+  if (signal?.aborted) return undefined
+  try {
+    const credential = (await navigator.credentials.get({ publicKey: requestOptions(options), signal })) as PublicKeyCredential | null
+    return signal?.aborted ? undefined : (credential ?? undefined)
+  } catch (err) {
+    if (isCancelled(err)) return undefined
+    throw new Error(browserTrouble(err) ?? 'The browser could not do this. Try again.', { cause: err })
+  }
+}
+
 /** What the browser itself could not do, in words; undefined when it was not the browser. */
 export function browserTrouble(err: unknown): string | undefined {
   if (!(err instanceof DOMException)) return undefined

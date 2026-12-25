@@ -5,7 +5,7 @@ When the database's server is lost, the standby becomes the database, under the 
 and variables, so apps reconnect on their own.
 
 - **With three servers** it can take over [by itself](#automatic-takeover-three-servers-or-more).
-  That is a beta: you turn it on.
+  You turn it on.
 - **With two** it asks you: [one confirmed click](#when-the-database-loses-its-server).
 - **With one** there is no standby. The protection is [backups](backups.md) and
   [disaster recovery](disaster-recovery.md).
@@ -27,6 +27,9 @@ internet, a database took constant writes under random power cuts, network cuts 
 | The slowest | 43 seconds |
 | Commits confirmed to the client | 2.7 million |
 | Of these, lost | none |
+
+Twelve hours more on 24 December, on the code with everything the tests had found: 131 rounds, 28
+takeovers (37 seconds in the median, 43 at most), 446,926 confirmed commits, none lost.
 
 Then came a frozen server that wakes, links cut one way, and links that lose 15 % of what is sent and
 take 0.6 seconds for a round trip (`scripts/takeover-faults-test.sh`): no confirmed commit was lost
@@ -163,7 +166,7 @@ counts as a voter, so two servers and a small third one are enough: join it with
 sudo bash install.sh --join https://servera.example.com --node-token srvnode_... --witness
 ```
 
-> Beta, off until you turn it on. The design: [ADR 0033](../adr/0033-automatic-takeover.md).
+Off until you turn it on. The design: [ADR 0033](../adr/0033-automatic-takeover.md).
 
 How it decides:
 

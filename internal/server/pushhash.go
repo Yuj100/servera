@@ -57,6 +57,7 @@ func hashDesiredState(ds protocol.DesiredState) ([32]byte, error) {
 		ds.Routes = slices.Clone(ds.Routes)
 		for i := range ds.Routes {
 			ds.Routes[i].Upstreams = sortedStrings(ds.Routes[i].Upstreams)
+			ds.Routes[i].InsideOf = sortedStrings(ds.Routes[i].InsideOf)
 		}
 		slices.SortFunc(ds.Routes, func(a, b protocol.Route) int {
 			if c := cmp.Compare(a.Host, b.Host); c != 0 {

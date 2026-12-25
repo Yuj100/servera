@@ -33,6 +33,7 @@ export type Glyph =
   | 'preview'
   | 'volume'
   | 'server'
+  | 'extension'
   | 'map'
   | 'health'
   | 'web'
@@ -60,6 +61,8 @@ export interface Line extends Named {
 export interface World extends Rights {
   projects: ProjectListItem[]
   servers: Array<{ id: string; name: string }>
+  /** Those that are installed; an administrator's alone. */
+  extensions: Array<{ id: string; name: string }>
   /** One of the servers builds for the others. */
   buildServer?: boolean
   workspaces: Workspace[]

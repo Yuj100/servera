@@ -30,6 +30,10 @@ to read the files while the app may be writing them.
    *Amended:* the backup is unpacked beside the files, inside the volume, and takes their place when
    it is whole: emptied first, a volume was left empty or half filled by a restore that was cut off.
    It costs the room of both for that time, which is checked before the app stops.
+   *Amended:* the archive begins with the volume's own folder (`./`), whose owner and mode come back too: in a
+   new volume it is root's, and a program that is not root could make no file. An archive without it, from before,
+   leaves the folder as it is. One that says root does not take the folder from another owner: that is a volume
+   that was moved before moves kept it.
    *Amended:* the helper container carries a label with what waits for it, so an agent that is stopped or
    killed meanwhile, or a power cut, leaves no app paused or stopped: the next agent ends the exchange of
    the files (all of the backup, or what was there), then starts the app. The app has no restart policy

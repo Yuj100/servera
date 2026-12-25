@@ -1,0 +1,135 @@
+{
+  "page": "home",
+  "title": "Status",
+  "state": {
+    "tone": "warning",
+    "busy": false,
+    "text": "1 incident open"
+  },
+  "main": {
+    "action": "announce",
+    "label": "New Incident…",
+    "seen": "2YK5jSRvwcwK",
+    "submit": "Publish",
+    "fields": [
+      {
+        "id": "title",
+        "kind": "text",
+        "label": "What Is Wrong",
+        "required": true,
+        "max": 80
+      },
+      {
+        "id": "text",
+        "kind": "lines",
+        "label": "Message",
+        "value": "We are looking into it.",
+        "max": 1000
+      },
+      {
+        "id": "minutes",
+        "kind": "number",
+        "label": "Minutes Until the Next Update",
+        "value": 30,
+        "least": 5,
+        "most": 240
+      },
+      {
+        "id": "tell",
+        "kind": "switch",
+        "label": "Tell Subscribers",
+        "value": true
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "id": "parts",
+      "kind": "rows",
+      "title": "On the Page",
+      "rows": [
+        {
+          "id": "web",
+          "title": "storefront",
+          "state": {
+            "tone": "success",
+            "busy": false
+          },
+          "value": {
+            "text": "99.98%"
+          },
+          "menu": [
+            {
+              "action": "rename",
+              "block": "parts",
+              "row": "web",
+              "label": "Rename…",
+              "seen": "2l5Dfy4Z6CsD",
+              "submit": "Save",
+              "fields": [
+                {
+                  "id": "name",
+                  "kind": "text",
+                  "label": "Name",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "action": "hide",
+              "block": "parts",
+              "row": "web",
+              "label": "Hide…",
+              "danger": true,
+              "seen": "AxHoXBbQtQo4",
+              "confirm": "Its history leaves the public page.",
+              "submit": "Hide"
+            }
+          ]
+        },
+        {
+          "id": "pay",
+          "title": "Checkout",
+          "state": {
+            "tone": "warning",
+            "busy": true
+          },
+          "note": "Answers in 2.4 s, usually 0.3 s",
+          "value": {
+            "text": "99.99%"
+          },
+          "press": {
+            "action": "check",
+            "block": "parts",
+            "row": "pay",
+            "label": "Check Now",
+            "seen": "y5sN89D51ZbF"
+          }
+        }
+      ]
+    },
+    {
+      "id": "more",
+      "kind": "rows",
+      "rows": [
+        {
+          "id": "site",
+          "title": "Public Page",
+          "open": {
+            "url": "https://status.example.com"
+          }
+        },
+        {
+          "id": "past",
+          "title": "Past Incidents",
+          "value": {
+            "text": "1,204"
+          },
+          "open": {
+            "page": "past"
+          }
+        }
+      ]
+    }
+  ]
+}

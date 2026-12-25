@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { answerOf, browserTrouble, creationOptions, forgetPasskey, isCancelled, passkeysWorkHere, requestOptions } from './passkeys'
+import { answerOf, askPasskey, browserTrouble, creationOptions, forgetPasskey, isCancelled, passkeysWorkHere, requestOptions } from './passkeys'
 
 const at = (origin: string) => vi.stubGlobal('window', { location: new URL(origin) })
 beforeEach(() => {
@@ -66,4 +66,23 @@ test('the browser is told of a removed passkey only at its own host', () => {
   expect(signalUnknownCredential).toHaveBeenCalledWith({ rpId: 'servera.example.com', credentialId: 'a' })
   vi.stubGlobal('PublicKeyCredential', {})
   expect(() => forgetPasskey('servera.example.com', 'a')).not.toThrow()
+})
+
+test('a question that was closed or taken back has no answer, and what the browser cannot do is said', async () => {
+  const get = vi.fn()
+  vi.stubGlobal('navigator', { credentials: { get } })
+  const options = { challenge: 'AQID' }
+  get.mockResolvedValueOnce({ id: 'a' })
+  expect(await askPasskey(options)).toEqual({ id: 'a' })
+  get.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+  expect(await askPasskey(options)).toBeUndefined()
+  get.mockRejectedValueOnce(new DOMException('', 'NotSupportedError'))
+  await expect(askPasskey(options)).rejects.toThrow('This device cannot check that it is you')
+  // The dialog closed while the finger was on its way, and before the browser was asked.
+  const gone = new AbortController()
+  get.mockImplementationOnce(async () => (gone.abort(), { id: 'a' }))
+  expect(await askPasskey(options, gone.signal)).toBeUndefined()
+  get.mockClear()
+  expect(await askPasskey(options, gone.signal)).toBeUndefined()
+  expect(get).not.toHaveBeenCalled()
 })

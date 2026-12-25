@@ -153,6 +153,9 @@ function things(w: World) {
   for (const n of w.servers) {
     lines.push({ id: `server:${n.id}`, name: n.name, is: 'server', words: 'server node machine host', where: 'Servers', icon: { glyph: 'server' }, href: `/servers/${n.id}`, near: PLACE + seen(w, 'server', n.id) })
   }
+  for (const x of w.extensions) {
+    lines.push({ id: `extension:${x.id}`, name: x.name, is: 'extension', words: 'extension add-on plugin', where: 'Extensions', icon: { glyph: 'extension' }, href: `/settings/extensions/${x.id}`, near: PLACE + seen(w, 'extension', x.id) })
+  }
   return { lines, services }
 }
 

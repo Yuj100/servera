@@ -46,7 +46,7 @@ const (
 // NeedAction is where a row ends, and what its button says.
 type NeedAction struct {
 	Label string `json:"label"`
-	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings,approval" description:"The screen the button opens."`
+	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings,approval,extension" description:"The screen the button opens."`
 	// Tab, Section and Target name the part of that screen: a service's tab and the item in it, or a
 	// section of Settings.
 	Tab           string     `json:"tab,omitempty"`
@@ -57,7 +57,10 @@ type NeedAction struct {
 	ServiceID     *uuid.UUID `json:"serviceId,omitempty"`
 	DeploymentID  *uuid.UUID `json:"deploymentId,omitempty"`
 	NodeID        *uuid.UUID `json:"nodeId,omitempty"`
-	URL           string     `json:"url" description:"The same place in the dashboard."`
+	// ExtensionID and Page: place extension (ADR 0129). An app that does not know it opens url.
+	ExtensionID *uuid.UUID `json:"extensionId,omitempty"`
+	Page        string     `json:"page,omitempty" description:"The page of the extension."`
+	URL         string     `json:"url" description:"The same place in the dashboard."`
 }
 
 // Need is one row: one sentence, since when, and the button that leads to where it ends.
@@ -151,26 +154,35 @@ func (s *Server) runNeeds(ctx context.Context) {
 	defer s.live.unsubscribe(changes)
 	next := time.NewTimer(5 * time.Second) // the agents connect first
 	defer next.Stop()
+	last := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case c := <-changes:
-			if c.Kind == "needs" {
+			// A page of an extension may change every second, which would put this off without end.
+			if c.Kind == "needs" || c.Kind == "extension" && c.Action == extensionPageChanged {
 				continue
 			}
 			if c.Project != nil {
 				s.needs.touch(*c.Project)
 			}
-			next.Reset(needsSettle)
+			next.Reset(needsWait(time.Since(last)))
 			continue
 		case <-next.C:
 		}
 		if err := s.collectNeeds(ctx); err != nil && ctx.Err() == nil {
 			s.log.Warn("needs", "err", err)
 		}
+		last = time.Now()
 		next.Reset(needsEvery)
 	}
+}
+
+// needsWait is how long after a change the list is worked out. What changes without a pause does not put it
+// off past its time.
+func needsWait(since time.Duration) time.Duration {
+	return min(needsSettle, max(0, needsEvery-since))
 }
 
 func (k *needsKeeper) touch(project uuid.UUID) {
@@ -530,6 +542,8 @@ func (s *Server) needURL(a NeedAction) string {
 		return base + "/settings/" + a.Section
 	case "approval":
 		return base + "/approve/" + a.Target
+	case "extension":
+		return s.extensionURL(*a.ExtensionID, a.Page)
 	}
 	if a.ProjectID == nil {
 		return base + "/"

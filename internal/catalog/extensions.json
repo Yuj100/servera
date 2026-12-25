@@ -1,0 +1,20 @@
+[
+  {
+    "id": "errors",
+    "name": "Errors",
+    "about": "Finds the errors in your logs that are new since the last deploy.",
+    "version": "0.1.0",
+    "source": "https://github.com/servera-build/extension-errors/blob/ef856c4b6a3b10bf9cf6e500dea5ba83d3ac6b06/extension.compose.yaml",
+    "sha256": "ea8bcf15a6fd267a94ae4042b023301a5f7c61a3b06c2d5e5f0e8ff723f82833",
+    "image": "ghcr.io/servera-build/extension-errors:0.1.0@sha256:a2ab5170a045e0d8fd9dbbc198de532483460696b2cf368d28fa99c88f49fe50"
+  },
+  {
+    "id": "tripwire",
+    "name": "Tripwire",
+    "about": "Puts a fake key into your services and tells you when a thief tries it.",
+    "version": "0.1.0",
+    "source": "https://github.com/servera-build/extension-tripwire/blob/6747aaed28143907bbd3e69436ec9ac29f3da24e/extension.compose.yaml",
+    "sha256": "6edf40d44d94debda290c7873ebddd394e110c92fe7128abca271f590fea20ae",
+    "image": "ghcr.io/servera-build/extension-tripwire:0.1.0@sha256:ef37827c4c578496ad211e39eb313195622f74cf5c7b965c01d4577c7a3fdd40"
+  }
+]

@@ -100,7 +100,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it. */
+        /** @description Requires a dashboard session or a paired app's token, and that it is confirmed. Signs out the other browsers that signed in with it. */
         delete: operations["removePasskey"];
         options?: never;
         head?: never;
@@ -170,6 +170,40 @@ export interface paths {
         put?: never;
         /** @description Refuses the held call, and the same call again for ten minutes. Takes back a yes that still stands, and closes what is open in the database with it. From the dashboard or a paired app, never with an API token; needs the role the action needs. */
         post: operations["refuseApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description For the page of POST /me/confirm/browser: takes the passkey's answer and says where the page goes, back to the app with a code. */
+        post: operations["confirmPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/confirm/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description For the page of POST /me/confirm/browser: which app asks, and a challenge for a passkey of its account. 404 when the request is too old or was used. */
+        post: operations["confirmPageOptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -769,6 +803,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listExtensions"];
+        put?: never;
+        /** @description Installs what the preview showed: everything, or nothing. 409 with the code changed and a new preview when anything on it is different now. 422 with fields when a setting does not fit. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["installExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The extensions that Servera has reviewed. */
+        get: operations["extensionCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/development": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Gives an extension that runs on somebody's computer an address and a token for 30 days. A development installation of the same name is replaced; 409 when an installed one has it. Requires a dashboard session or a paired app's token. */
+        post: operations["developExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What installing an extension, or updating one, would bring: the file and the image as they are now, and a consent that stands for all of it. Nothing is installed. */
+        post: operations["previewExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExtension"];
+        put?: never;
+        post?: never;
+        /** @description Removes it at once when it has nothing in other apps. Otherwise it is asked to clean up, and goes when it has; anyway removes it now and says what is left. Its data can be put back for as long as that of a deleted project. Requires a dashboard session or a paired app's token. */
+        delete: operations["removeExtension"];
+        options?: never;
+        head?: never;
+        /** @description Changes the projects it may see, or its settings. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        patch: operations["changeExtension"];
+        trace?: never;
+    };
+    "/extensions/{extensionID}/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs the version before the last update again, with its permissions, on the data as it is now. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["backExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A page as the extension last sent it, ready to be drawn. The extension is not asked. With an ETag: 304 when it is the page the caller has. */
+        get: operations["getExtensionPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/presses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Presses a button of a page. The same key is the same press, and is answered with it. 409 with the code changed when the button is no longer what the person saw: read the page again. 422 with fields when an answer does not fit. Requires a dashboard session or a paired app's token. */
+        post: operations["pressExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/presses/{pressID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description With wait, answers when the press has ended, or after that many seconds. */
+        get: operations["getExtensionPress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/{extensionID}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs the version the preview for this extension showed. The present one is kept for back. 409 with the code changed and a new preview when anything on it is different now. Requires a dashboard session, or a paired app that has just confirmed the password. */
+        post: operations["updateExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/functions/runtimes": {
         parameters: {
             query?: never;
@@ -1286,8 +1491,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A paired app confirms the account's password and second step: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079). Device tokens only. */
+        /** @description A paired app confirms that it is the account's owner, with the password and second step or with the code of POST /me/confirm/browser: for ten minutes its token may use the settings that otherwise need the dashboard (ADR 0079), and send what asks for the password without it. Device tokens only. */
         post: operations["confirmDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/confirm/browser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Begins a paired app's confirmation with a passkey, on a page in the system's browser (ADR 0130). It works once, for five minutes, and a new one ends the last. 409 when the account has no passkey for an address the app can open. Device tokens only. */
+        post: operations["beginBrowserConfirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1578,23 @@ export interface paths {
         put?: never;
         /** @description Requires a dashboard session or a paired app's token. */
         post: operations["declineMyInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session. A challenge for confirming one request with a passkey of the account: its answer goes into that request as passkey. It works once, for five minutes. 409 when the account has no passkey for this address. */
+        post: operations["passkeyConfirmOptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4835,10 +5074,17 @@ export interface components {
             entries: components["schemas"]["ActivityEntry"][];
         };
         AddAdministratorRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
+            code?: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
+        };
+        AddPasskeyOptionsRequest: {
             /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
             code?: string;
-            /** @description The caller's own. A paired app confirms it with POST /me/confirm instead. */
-            password?: string;
+            password: string;
         };
         AddPasskeyRequest: {
             /** @description The browser and system it is made with: its name, where what keeps it is not known. */
@@ -5033,11 +5279,13 @@ export interface components {
             window: components["schemas"]["UpdateWindow"];
         };
         AutoUpgradeRequest: {
-            /** @description Authenticator or recovery code, required with a window while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            /** @description Required with a window. */
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
             password?: string;
-            /** @description When Servera may update itself, in UTC. Leave it out to turn this off. */
+            /** @description When Servera may update itself, in UTC. Leave it out to turn this off, which nothing has to confirm. */
             window?: components["schemas"]["UpdateWindow"];
         };
         BackObject: {
@@ -5174,6 +5422,16 @@ export interface components {
         };
         /** @enum {string} */
         BlockKind: "cpu" | "disk" | "egress" | "errors" | "http_logs" | "ingress" | "latency" | "logs" | "memory" | "requests" | "usage";
+        BrowserConfirmRequest: {
+            /** @description The SHA-256 of a random text that the app keeps, its verifier, as base64url without padding. */
+            challenge: string;
+        };
+        BrowserConfirmResponse: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description The dashboard's page that asks for the passkey, to open in the system's browser. It ends at servera://confirmed?code=… */
+            url: string;
+        };
         BucketBackupInfo: {
             mirrorError: string;
             /** Format: date-time */
@@ -5263,6 +5521,14 @@ export interface components {
             variablesChanged: boolean;
             volumes: components["schemas"]["Volume"][];
         };
+        CatalogExtension: {
+            about: string;
+            id: string;
+            installed: boolean;
+            name: string;
+            /** @description The address to install it from. */
+            source: string;
+        };
         CfChange: {
             /** @enum {string} */
             action: "create" | "update" | "delete" | "keep";
@@ -5308,6 +5574,14 @@ export interface components {
         ChangeEmailResponse: {
             /** @description Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already. */
             codeSent: boolean;
+        };
+        ChangeExtensionRequest: {
+            /** @description Those its permissions hold for from now on. Omitted: as before. */
+            projects?: string[];
+            /** @description New values by the settings' names; the others stay. A new value restarts it. */
+            settings?: {
+                [key: string]: string;
+            };
         };
         ChangePasswordRequest: {
             current: string;
@@ -5537,8 +5811,12 @@ export interface components {
             workloads: number;
         };
         CommitDomainsRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             signInReady?: boolean;
         };
         ComposeBuild: {
@@ -5654,10 +5932,34 @@ export interface components {
             /** @description The code mailed to the new address. */
             code: string;
         };
+        ConfirmPageAnswer: {
+            /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
+            credential: unknown;
+            /** @description What stands after the # of the page's address. */
+            request: string;
+        };
+        ConfirmPageOptions: {
+            /** @description The paired app that asks. */
+            device: string;
+            /** @description The options for the browser, as PublicKeyCredential.parseRequestOptionsFromJSON reads them. */
+            publicKey: unknown;
+        };
+        ConfirmPageRequest: {
+            /** @description What stands after the # of the page's address. */
+            request: string;
+        };
+        ConfirmPageResponse: {
+            /** @description Where the page goes now: back to the app, with a code that works once, for two minutes, and only for that app. */
+            redirect: string;
+        };
         ConfirmRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description In place of both: the code the browser's page came back with (POST /me/confirm/browser). */
+            browserCode?: string;
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            password?: string;
+            /** @description With browserCode: the text whose SHA-256 was its challenge. */
+            verifier?: string;
         };
         ConfirmResponse: {
             /**
@@ -6176,6 +6478,8 @@ export interface components {
             deletedAt: string;
             /** @description The person's name. */
             deletedBy?: string;
+            /** @description The project of an extension: it comes back installed, with what was agreed to. For administrators. */
+            extension?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -6328,6 +6632,20 @@ export interface components {
         };
         /** @enum {string} */
         DeploymentStatus: "waiting" | "moving" | "queued" | "building" | "deploying" | "active" | "failed" | "crashed" | "removed" | "cancelled" | "skipped";
+        DevelopExtensionRequest: {
+            /** @description Its Compose file. */
+            compose: string;
+            projects?: string[];
+        };
+        DevelopExtensionResponse: {
+            /** Format: date-time */
+            expiresAt: string;
+            extension: components["schemas"]["Extension"];
+            /** @description Its SERVERA_EXTENSION_TOKEN, shown only here. */
+            token: string;
+            /** @description Its SERVERA_EXTENSION_URL. */
+            url: string;
+        };
         Device: {
             /** Format: date-time */
             createdAt: string;
@@ -6504,8 +6822,12 @@ export interface components {
             value: string;
         };
         DomainsBackRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             to: string;
         };
         DomainsPrev: {
@@ -6631,6 +6953,243 @@ export interface components {
             /** @enum {string} */
             severity: "critical" | "warning" | "info";
             type: string;
+        };
+        Extension: {
+            about: string;
+            /** @description False when it was not heard from for two minutes: its pages are still shown, its buttons are off. */
+            answers: boolean;
+            /** @description Its dot moves. */
+            busy: boolean;
+            canGoBack: boolean;
+            /** @description It runs on somebody's computer. */
+            development: boolean;
+            /** Format: uuid */
+            environmentId: null | string;
+            /**
+             * Format: date-time
+             * @description Its last sign of life.
+             */
+            heardAt: null | string;
+            /** Format: uuid */
+            id: string;
+            /** @description How it is, ready to be shown. */
+            label: string;
+            /** @description What Remove Anyway would leave behind. */
+            left?: string[];
+            name: string;
+            permissions: components["schemas"]["ExtensionGrant"][];
+            /** Format: uuid */
+            projectId: null | string;
+            /** @description Those its permissions hold for. */
+            projects: components["schemas"]["ExtensionProject"][];
+            publicUrl: string;
+            /** Format: uuid */
+            serviceId: null | string;
+            settings: components["schemas"]["ExtensionSetting"][];
+            /** @description The address of its Compose file. */
+            source: string;
+            standing: components["schemas"]["ExtensionStanding"];
+            /** @enum {string} */
+            state: "installed" | "leaving";
+            /** @enum {string} */
+            tone: "success" | "warning" | "danger" | "neutral";
+            update?: components["schemas"]["ExtensionUpdate"];
+            version: string;
+        };
+        ExtensionChange: {
+            from: string;
+            to: string;
+            what: string;
+        };
+        ExtensionGrant: {
+            note: string;
+            permission: string;
+            /** @description It holds for the projects that a person chooses. */
+            projects: boolean;
+            title: string;
+        };
+        ExtensionOfferChanged: {
+            code?: string;
+            error: string;
+            preview: components["schemas"]["ExtensionPreview"];
+        };
+        ExtensionPage: {
+            blocks: components["schemas"]["ExtensionPageBlock"][];
+            /** @description The one main button. */
+            main?: components["schemas"]["ExtensionPageButton"];
+            /** @description Everything else, behind a menu; what destroys comes last. */
+            menu?: components["schemas"]["ExtensionPageButton"][];
+            page: string;
+            /** @description A quieter button beside it, when there is only one other thing to do. */
+            second?: components["schemas"]["ExtensionPageButton"];
+            state?: components["schemas"]["ExtensionPageState"];
+            /** @description The extension's name on its first page. */
+            title: string;
+            /** @description The page that Back leads to. Empty on the first page. */
+            under?: string;
+        };
+        ExtensionPageBlock: {
+            /** @description The last row of the block: it adds one. */
+            add?: components["schemas"]["ExtensionPageButton"];
+            /** @description Said when there are no rows. Without it there is only the button that adds one. */
+            empty?: string;
+            /** Format: date-time */
+            from?: string;
+            id: string;
+            items?: components["schemas"]["ExtensionPageFigure"][];
+            /** @description rows, figures, chart or log. An app draws a kind it does not know as nothing; it is never sent one above the level it asked for. */
+            kind: string;
+            lines?: string[];
+            rows?: components["schemas"]["ExtensionPageRow"][];
+            series?: components["schemas"]["ExtensionPageSeries"][];
+            /** @description Seconds between two values. */
+            step?: number;
+            title?: string;
+            /** @enum {string} */
+            unit?: "count" | "bytes" | "percent" | "seconds" | "";
+        };
+        ExtensionPageButton: {
+            action: string;
+            block?: string;
+            /** @description Asked before it is done. */
+            confirm?: string;
+            danger?: boolean;
+            fields?: components["schemas"]["ExtensionPageField"][];
+            /** @description With … when a dialog opens first. */
+            label: string;
+            row?: string;
+            /** @description Stands for what this button says and asks. A press is refused when it is no longer that. */
+            seen: string;
+            /** @description The button of its dialog. */
+            submit?: string;
+        };
+        ExtensionPageField: {
+            id: string;
+            kind: string;
+            label: string;
+            least?: number;
+            max?: number;
+            most?: number;
+            options?: components["schemas"]["ExtensionPageOption"][];
+            required?: boolean;
+            value?: unknown;
+        };
+        ExtensionPageFigure: {
+            label: string;
+            value: components["schemas"]["ExtensionPageValue"];
+        };
+        ExtensionPageOption: {
+            label: string;
+            value: string;
+        };
+        ExtensionPagePlace: {
+            /** Format: uuid */
+            deploymentId?: string;
+            /** Format: uuid */
+            environmentId?: string;
+            page?: string;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: uuid */
+            serviceId?: string;
+            /** @description Outside Servera: opened in the browser, and marked as such. */
+            url?: string;
+        };
+        ExtensionPageRow: {
+            id: string;
+            menu?: components["schemas"]["ExtensionPageButton"][];
+            note?: string;
+            /** @description Where the whole row leads. */
+            open?: components["schemas"]["ExtensionPagePlace"];
+            /** @description Its own button, at its end. */
+            press?: components["schemas"]["ExtensionPageButton"];
+            state?: components["schemas"]["ExtensionPageState"];
+            title: string;
+            value?: components["schemas"]["ExtensionPageValue"];
+        };
+        ExtensionPageSeries: {
+            name: string;
+            values: (null | number)[];
+        };
+        ExtensionPageState: {
+            /** @description Its dot moves. */
+            busy: boolean;
+            note?: string;
+            text?: string;
+            /** @enum {string} */
+            tone: "success" | "warning" | "danger" | "neutral";
+        };
+        ExtensionPageValue: {
+            /**
+             * Format: date-time
+             * @description A moment: said as how long ago it was. text is then for programs.
+             */
+            at?: string;
+            text: string;
+        };
+        ExtensionPress: {
+            /** @description What is wrong, by field. */
+            fields?: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** @description The page to open now. */
+            open?: string;
+            /** @description Words for the person. */
+            say?: string;
+            /**
+             * @description not-taken: nobody took it, and nothing was done. unknown: it was taken, and nothing was heard since.
+             * @enum {string}
+             */
+            state: "waiting" | "taken" | "done" | "failed" | "not-taken" | "unknown";
+        };
+        ExtensionPreview: {
+            about: string;
+            /** @description For an update: what is different from the version that is installed. */
+            changes?: components["schemas"]["ExtensionChange"][];
+            /** @description Stands for all that is on this page. Installing and updating send it back. */
+            consent: string;
+            grants: components["schemas"]["ExtensionGrant"][];
+            /** @description With its digest. */
+            image: string;
+            /** @description Hosts its pages may lead to. */
+            links: string[];
+            name: string;
+            /** @description What else is good to know, one sentence each. */
+            notes: string[];
+            /** @description Its permissions hold for projects, which are chosen at installing. */
+            projects: boolean;
+            /** @description It gets an address that everybody reaches. */
+            public: boolean;
+            settings: components["schemas"]["ExtensionSetting"][];
+            standing: components["schemas"]["ExtensionStanding"];
+            /** @description The names of the variables it may add to services. */
+            variables: string[];
+            version: string;
+        };
+        ExtensionProject: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ExtensionSetting: {
+            label: string;
+            name: string;
+            required: boolean;
+            secret: boolean;
+            set: boolean;
+            /** @description Never that of a secret. */
+            value?: string;
+        };
+        ExtensionStanding: {
+            /** @description The host and path of its file. Empty in development. */
+            from: string;
+            /** @description Servera read exactly this version. */
+            reviewed: boolean;
+        };
+        ExtensionUpdate: {
+            version: string;
         };
         File: {
             content: string;
@@ -7179,6 +7738,17 @@ export interface components {
             volumeMount?: string;
             warnings: string[];
         };
+        InstallExtensionRequest: {
+            /** @description As the preview has it. */
+            consent: string;
+            /** @description Those its permissions hold for. */
+            projects?: string[];
+            /** @description Values by the settings' names. */
+            settings?: {
+                [key: string]: string;
+            };
+            source: string;
+        };
         InstallationPerson: {
             avatar?: string;
             /** @description Deactivated by the identity provider: they cannot sign in. */
@@ -7656,14 +8226,18 @@ export interface components {
             deploymentId?: string;
             /** Format: uuid */
             environmentId?: string;
+            /** Format: uuid */
+            extensionId?: string;
             label: string;
             /** Format: uuid */
             nodeId?: string;
+            /** @description The page of the extension. */
+            page?: string;
             /**
              * @description The screen the button opens.
              * @enum {string}
              */
-            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings" | "approval";
+            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings" | "approval" | "extension";
             /** Format: uuid */
             projectId?: string;
             section?: string;
@@ -7700,9 +8274,12 @@ export interface components {
             port?: number;
         };
         NewRecoveryCodesRequest: {
-            /** @description Authenticator or unused recovery code. */
-            code: string;
-            password: string;
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
+            code?: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         Node: {
             address: string;
@@ -8066,11 +8643,6 @@ export interface components {
             /** @description It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now. */
             usable: boolean;
         };
-        PasskeyConfirm: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
-            code?: string;
-            password: string;
-        };
         PasskeyLoginRequest: {
             /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
             credential: unknown;
@@ -8329,6 +8901,20 @@ export interface components {
             enabled: boolean;
             poolSize?: number;
         };
+        PressExtensionRequest: {
+            action: string;
+            block?: string;
+            /** @description The answers of its dialog, by field. */
+            input?: {
+                [key: string]: unknown;
+            };
+            /** @description Made by the caller for each press. */
+            key: string;
+            page: string;
+            row?: string;
+            /** @description As the button has it. */
+            seen: string;
+        };
         Preview: {
             approvedBy?: string;
             approvedSha?: string;
@@ -8364,6 +8950,17 @@ export interface components {
             id: string;
             name: string;
             seed?: components["schemas"]["PreviewSeedChoice"];
+        };
+        PreviewExtensionRequest: {
+            /** @description The Compose file itself, to look at: it cannot be installed from here. */
+            compose?: string;
+            /**
+             * Format: uuid
+             * @description The installed extension that would be updated: changes says what is different. Without source, its newest version.
+             */
+            extension?: string;
+            /** @description The https:// address of its Compose file. */
+            source?: string;
         };
         PreviewGitHub: {
             app: boolean;
@@ -8873,9 +9470,18 @@ export interface components {
             version: string;
         };
         RemovePasskeyRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
+        };
+        RemovedExtension: {
+            /** @description What it has in other apps. */
+            left: string[];
+            /** @description False while it cleans up: it is asked to, and goes when it has. */
+            removed: boolean;
         };
         RenameEnvironmentRequest: {
             name: string;
@@ -9012,9 +9618,13 @@ export interface components {
             truncated: boolean;
         };
         RetireRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
             name: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         RowChange: {
             key?: {
@@ -9267,6 +9877,15 @@ export interface components {
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
         };
+        ServiceExtensionVariable: {
+            /** @description The extension's name. */
+            extension: string;
+            /** Format: uuid */
+            extensionId: string;
+            key: string;
+            /** @description Whether the running deployment has it already. */
+            live: boolean;
+        };
         ServiceMark: {
             icon: string;
             kind: string;
@@ -9320,6 +9939,8 @@ export interface components {
             serviceId: string;
         };
         ServiceVariables: {
+            /** @description Variables that extensions added, without their values. The service gets them with its next deployment; they are no change that waits for one. */
+            extensions: components["schemas"]["ServiceExtensionVariable"][];
             /** @description The port the running deployment is asked on, where none is set. */
             port?: number;
             /** @description Names of the variables Servera provides. */
@@ -9514,20 +10135,30 @@ export interface components {
             takeover: null | components["schemas"]["TakeoverView"];
         };
         StartHomeMoveRequest: {
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
             /** Format: uuid */
             nodeId: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
             password?: string;
         };
         StartNodeUpgradesRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
         };
         StartUpgradeRequest: {
-            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
             code?: string;
-            password: string;
+            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
+            passkey?: unknown;
+            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
+            password?: string;
             version: string;
         };
         StartedBackupResponse: {
@@ -9694,6 +10325,16 @@ export interface components {
             projects?: string[];
             url?: string;
         };
+        UpdateExtensionRequest: {
+            /** @description As the preview for this extension has it. */
+            consent: string;
+            /** @description Values of settings that are new, or that change. */
+            settings?: {
+                [key: string]: string;
+            };
+            /** @description The address the preview was made with, where it was given one. */
+            source?: string;
+        };
         UpdateMeRequest: {
             name: string;
         };
@@ -9856,6 +10497,8 @@ export interface components {
         User: {
             admin: boolean;
             avatar?: string;
+            /** @description Only in the caller's own account: it has a passkey that confirms a risky step for this caller now, in place of the password. For a browser at the address it is at, for a paired app at one it can open. */
+            confirmsWithPasskey?: boolean;
             /** Format: date-time */
             createdAt: string;
             disabled?: boolean;
@@ -10192,7 +10835,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasskeyConfirm"];
+                "application/json": components["schemas"]["AddPasskeyOptionsRequest"];
             };
         };
         responses: {
@@ -10390,6 +11033,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPageAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPageResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmPageOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPageOptions"];
                 };
             };
             default: {
@@ -11636,6 +12343,439 @@ export interface operations {
             };
         };
     };
+    listExtensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    installExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionOfferChanged"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extensionCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogExtension"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    developExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevelopExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopExtensionResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPreview"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeExtension: {
+        parameters: {
+            query?: {
+                /** @description Removes it now, without waiting for it to clean up. */
+                anyway?: boolean;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedExtension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    backExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtensionPage: {
+        parameters: {
+            query?: {
+                /** @description The newest level of blocks the caller can draw; 1 when omitted. Newer blocks are said in older ones. */
+                level?: number;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPage"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pressExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PressExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPress"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExtensionPress: {
+        parameters: {
+            query?: {
+                /** @description Seconds, at most 30. */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                extensionID: string;
+                pressID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPress"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extensionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionOfferChanged"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listFunctionRuntimes: {
         parameters: {
             query?: never;
@@ -12801,6 +13941,38 @@ export interface operations {
             };
         };
     };
+    beginBrowserConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserConfirmResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     changeEmail: {
         parameters: {
             query?: never;
@@ -12910,6 +14082,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passkeyConfirmOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
             };
             default: {
                 headers: {

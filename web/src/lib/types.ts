@@ -97,6 +97,9 @@ export type ReferenceScope = Schemas['ReferenceScope']
 
 export type Variable = Schemas['Variable']
 
+/** A variable that an extension added to a service. Its value is nobody's to read. */
+export type ExtensionVariable = Schemas['ServiceExtensionVariable']
+
 export type ServiceVariables = Schemas['ServiceVariables']
 
 export type SharedVariables = Schemas['SharedVariables']

@@ -22,6 +22,7 @@ const installationKeys: Record<string, string[]> = {
   notification_channel: ['settings'],
   needs: ['needs'],
   approval: ['approvals', 'needs'],
+  extension: ['extensions', 'needs'],
 }
 
 /** What never changes while a page is open (the templates, a file that was read) is not read again. */

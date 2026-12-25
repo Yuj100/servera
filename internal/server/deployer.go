@@ -625,6 +625,15 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		d.fail(dep, errors.New("this server's agent is older than the buckets' private address (PRIVATE_ENDPOINT): update Servera on it (Settings → Updates → Update Servers), then deploy again"))
 		return
 	}
+	own, err := d.srv.store.ownExtension(ctx, dep.ServiceID)
+	if err != nil {
+		d.fail(dep, err)
+		return
+	}
+	if own != nil && !d.srv.hub.hasFeature(nodeID, protocol.FeatureExtensionName) {
+		d.fail(dep, errOldForExtensions)
+		return
+	}
 	portDefaulted := false
 	if cfg.Networking.Port == 0 && sv.Kind == "app" {
 		if _, ok := env["PORT"]; !ok {
@@ -828,13 +837,19 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		}
 		go d.srv.keepSpareImage(dep)
 	}
+	if own != nil {
+		if err := d.srv.store.introduceExtension(ctx, own.ID, dep.ID, env); err != nil {
+			d.fail(dep, err)
+			return
+		}
+	}
 	if err := d.srv.store.SetDeploymentEnv(ctx, dep.ID, env); err != nil {
 		d.fail(dep, err)
 		return
 	}
 
 	// Replicas of a stateless service go to different nodes when there are several (ADR 0031).
-	if err := d.spreadReplicas(ctx, &dep, cfg, sv, nodeID, usesStorageName(env)); err != nil {
+	if err := d.spreadReplicas(ctx, &dep, cfg, sv, nodeID, usesStorageName(env), own != nil); err != nil {
 		if d.brokeOff(ctx, dep, "deploy", tooLong) {
 			return
 		}
@@ -1422,6 +1437,10 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	need := ""
 	if inst.Config.Source.Type == model.SourceCode {
 		need = protocol.FeatureFunctions
+	} else if e, err := s.store.ownExtension(ctx, serviceID); err != nil {
+		return uuid.Nil, err
+	} else if e != nil {
+		need = protocol.FeatureExtensionName // where it reaches Servera (ADR 0129)
 	}
 	var node uuid.UUID
 	// A service moved to a server behind a router stays there (ADR 0085): it was put there for that

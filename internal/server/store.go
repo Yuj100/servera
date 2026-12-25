@@ -74,8 +74,10 @@ type User struct {
 	Disabled bool `json:"disabled,omitempty"`
 	// Avatar is the address of their picture, versioned by its upload; empty without one (ADR 0084).
 	Avatar string `json:"avatar,omitempty"`
-	hash   string
-	proven bool // see addressProven
+	// ConfirmsWithPasskey is in the caller's own account only (GET /me).
+	ConfirmsWithPasskey bool `json:"confirmsWithPasskey,omitempty" description:"Only in the caller's own account: it has a passkey that confirms a risky step for this caller now, in place of the password. For a browser at the address it is at, for a paired app at one it can open."`
+	hash                string
+	proven              bool // see addressProven
 }
 
 // addressProven reports whether the account's address is known to be its owner's: a link or a code mailed
@@ -627,12 +629,14 @@ func (s *Store) UserWorkspaces(ctx context.Context, userID uuid.UUID) ([]Workspa
 // What a person may do is decided by these three alone, so a deactivated account has no role anywhere,
 // also where no session is asked first: a protected domain, a stream already open (ADR 0073).
 
-// ProjectRole returns the user's role on the project's workspace.
+// ProjectRole returns the user's role on the project's workspace. In the system workspace, which has no
+// members, an administrator of the installation is a viewer (ADR 0129).
 func (s *Store) ProjectRole(ctx context.Context, userID, projectID uuid.UUID) (string, error) {
 	var role string
-	err := s.db.QueryRow(ctx, `SELECT m.role FROM projects p JOIN workspace_members m ON m.workspace_id=p.workspace_id
-		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
-		WHERE p.id=$1 AND p.deleted_at IS NULL AND m.user_id=$2`, projectID, userID).Scan(&role)
+	err := s.db.QueryRow(ctx, `SELECT coalesce(m.role, 'viewer') FROM projects p JOIN workspaces w ON w.id=p.workspace_id
+		JOIN users u ON u.id=$2 AND u.disabled_at IS NULL
+		LEFT JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=u.id
+		WHERE p.id=$1 AND p.deleted_at IS NULL AND (m.role IS NOT NULL OR w.system AND u.admin)`, projectID, userID).Scan(&role)
 	return role, mapErr(err)
 }
 
@@ -643,12 +647,13 @@ func (s *Store) IsAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
 	return admin, mapErr(err)
 }
 
-// WorkspaceRole returns the user's role on the workspace.
+// WorkspaceRole returns the user's role on the workspace; in the system workspace as ProjectRole does.
 func (s *Store) WorkspaceRole(ctx context.Context, userID, workspaceID uuid.UUID) (string, error) {
 	var role string
-	err := s.db.QueryRow(ctx, `SELECT m.role FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
-		JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
-		WHERE m.workspace_id=$1 AND m.user_id=$2 AND w.deleted_at IS NULL`, workspaceID, userID).Scan(&role)
+	err := s.db.QueryRow(ctx, `SELECT coalesce(m.role, 'viewer') FROM workspaces w
+		JOIN users u ON u.id=$2 AND u.disabled_at IS NULL
+		LEFT JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=u.id
+		WHERE w.id=$1 AND w.deleted_at IS NULL AND (m.role IS NOT NULL OR w.system AND u.admin)`, workspaceID, userID).Scan(&role)
 	return role, mapErr(err)
 }
 
@@ -713,7 +718,7 @@ func (s *Store) DeleteWorkspace(ctx context.Context, id uuid.UUID) error {
 		if n > 0 {
 			return conflictError{fmt.Errorf("the workspace has %d project(s): move or delete them first", n)}
 		}
-		tag, err := tx.Exec(ctx, `UPDATE workspaces SET deleted_at=now(), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id)
+		tag, err := tx.Exec(ctx, `UPDATE workspaces SET deleted_at=now(), updated_at=now() WHERE id=$1 AND deleted_at IS NULL AND NOT system`, id)
 		if err == nil && tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
@@ -721,9 +726,11 @@ func (s *Store) DeleteWorkspace(ctx context.Context, id uuid.UUID) error {
 	}))
 }
 
-// MoveProject moves a project to another workspace; nothing it runs changes (ADR 0042).
+// MoveProject moves a project to another workspace; nothing it runs changes (ADR 0042). None comes to the
+// system workspace or leaves it.
 func (s *Store) MoveProject(ctx context.Context, projectID, workspaceID uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `UPDATE projects SET workspace_id=$2, updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, projectID, workspaceID)
+	tag, err := s.db.Exec(ctx, `UPDATE projects SET workspace_id=$2, updated_at=now() WHERE id=$1 AND deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.system AND w.id IN ($2, projects.workspace_id))`, projectID, workspaceID)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -2172,6 +2179,9 @@ type VariablesSnapshot struct {
 	// Sealed names the service's own variables that were sealed (ADR 0051), so discarding a
 	// removal brings a sealed variable back sealed. Absent in snapshots made before.
 	Sealed []string `json:"sealed,omitempty"`
+	// Extensions names the variables that extensions added (ADR 0129): not the service's own, and
+	// no difference to what is deployed. What hides secrets in its lines has to know them.
+	Extensions []string `json:"extensions,omitempty"`
 }
 
 func varsSnapshotAAD(id uuid.UUID) []byte { return append(id[:], "vars"...) }
@@ -2232,18 +2242,24 @@ func (s *Store) DeploymentEnv(ctx context.Context, id uuid.UUID) (map[string]str
 	if err := s.db.QueryRow(ctx, `SELECT env_enc FROM deployments WHERE id=$1`, id).Scan(&enc); err != nil {
 		return nil, mapErr(err)
 	}
-	env := map[string]string{}
-	if enc != nil {
-		raw, err := s.box.Open(enc, id[:])
-		if err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &env); err != nil {
-			return nil, err
-		}
+	env, err := s.openEnv(id, enc)
+	if err != nil {
+		return nil, err
 	}
 	s.envCache.set(id, env)
 	return env, nil
+}
+
+func (s *Store) openEnv(deployment uuid.UUID, enc []byte) (map[string]string, error) {
+	env := map[string]string{}
+	if enc == nil {
+		return env, nil
+	}
+	raw, err := s.box.Open(enc, deployment[:])
+	if err != nil {
+		return nil, err
+	}
+	return env, json.Unmarshal(raw, &env)
 }
 
 // buildingSources are the kinds of source an image is made from; the rest is there already.

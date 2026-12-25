@@ -1,6 +1,16 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import {
+  VIEW_LEVEL,
+  type CatalogExtension,
+  type Extension,
+  type ExtensionPress,
+  type ExtensionPreview,
+  type ExtensionView,
+  type PressOrder,
+} from './extensions'
+import type { noIdentity, Proof } from './identity'
 import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
@@ -199,7 +209,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
   }
   opts.answered?.(res.headers)
   if (!isSilence(res.status)) answered()
-  if (res.status === 204) return undefined as T
+  if (res.status === 204 || res.status === 304) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
   if (text) {
@@ -228,6 +238,26 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
 
 const env = (environmentId: UUID) => ({ environment: environmentId })
 
+/** The pages of extensions as they were last read, by path: one that did not change is not sent again. */
+const pagesRead = new Map<string, { tag: string; view: ExtensionView }>()
+
+async function extensionPage(id: string, page: string): Promise<ExtensionView> {
+  const path = `/extensions/${id}/pages/${encodeURIComponent(page)}`
+  const last = pagesRead.get(path)
+  let tag: string | null = null
+  const view = await request<ExtensionView | undefined>('GET', path, {
+    query: { level: VIEW_LEVEL },
+    headers: last && { 'If-None-Match': last.tag },
+    answered: (h) => (tag = h.get('ETag')),
+  })
+  if (!view) return last!.view
+  pagesRead.delete(path)
+  if (tag) pagesRead.set(path, { tag, view })
+  // The one that was read longest ago makes room.
+  if (pagesRead.size > 50) pagesRead.delete(pagesRead.keys().next().value!)
+  return view
+}
+
 /** Names the state of a service's settings they were read in. */
 const SETTINGS_HEADER = 'X-Servera-Settings'
 
@@ -243,11 +273,15 @@ export const api = {
   // Passkeys (ADR 0111): signing in with one, and the account's own.
   passkeyOptions: () => request<Schemas['PasskeyOptions']>('POST', '/auth/passkey/options'),
   passkeyLogin: (input: Schemas['PasskeyLoginRequest']) => request<User>('POST', '/auth/passkey/login', { body: input }),
+  // Confirming with one (ADR 0130): a step of the dashboard, and a paired app on its page.
+  passkeyConfirmOptions: () => request<Schemas['PasskeyOptions']>('POST', '/me/passkey/options'),
+  confirmPageOptions: (input: Schemas['ConfirmPageRequest']) => request<Schemas['ConfirmPageOptions']>('POST', '/auth/confirm/options', { body: input }),
+  confirmPage: (input: Schemas['ConfirmPageAnswer']) => request<Schemas['ConfirmPageResponse']>('POST', '/auth/confirm', { body: input }),
   passkeys: () => request<AccountPasskeys>('GET', '/account/passkeys'),
-  passkeyAddOptions: (input: Schemas['PasskeyConfirm']) => request<Schemas['PasskeyOptions']>('POST', '/account/passkeys/options', { body: input }),
+  passkeyAddOptions: (input: Schemas['AddPasskeyOptionsRequest']) => request<Schemas['PasskeyOptions']>('POST', '/account/passkeys/options', { body: input }),
   addPasskey: (input: Schemas['AddPasskeyRequest']) => request<Passkey>('POST', '/account/passkeys', { body: input }),
   renamePasskey: (id: UUID, name: string) => request<Passkey>('PATCH', `/account/passkeys/${id}`, { body: { name } satisfies Schemas['RenamePasskeyRequest'] }),
-  removePasskey: (id: UUID, input: Schemas['RemovePasskeyRequest']) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
+  removePasskey: (id: UUID, input: Proof) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
   accountSecurity: () => request<AccountSecurity>('GET', '/me/security'),
   /** Another address to sign in with: at once, or once the code mailed to it is confirmed. */
   changeEmail: (input: Schemas['ChangeEmailRequest']) => request<Schemas['ChangeEmailResponse']>('POST', '/me/email', { body: input }),
@@ -259,8 +293,8 @@ export const api = {
       body: { code } satisfies Schemas['TwoStepCodeRequest'],
     }),
   updateMe: (input: Schemas['UpdateMeRequest']) => request<User>('PATCH', '/me', { body: input }),
-  twoStepDisable: (input: Schemas['DisableTwoStepRequest']) => request<void>('POST', '/me/two-step/disable', { body: input }),
-  twoStepRecoveryCodes: (input: Schemas['NewRecoveryCodesRequest']) =>
+  twoStepDisable: (input: typeof noIdentity) => request<void>('POST', '/me/two-step/disable', { body: input satisfies Schemas['DisableTwoStepRequest'] }),
+  twoStepRecoveryCodes: (input: Proof) =>
     request<Schemas['RecoveryCodesResponse']>('POST', '/me/two-step/recovery-codes', { body: input }),
   /** Signs out one session, or every other one ("others"). */
   endSession: (id: string) => request<void>('DELETE', `/me/sessions/${id}`),
@@ -271,7 +305,7 @@ export const api = {
   // Sign-in through an identity provider (ADR 0065).
   signInOptions: () => request<Schemas['SignInOptions']>('GET', '/auth/providers'),
   administrators: () => request<Schemas['AdministratorsResponse']>('GET', '/settings/administrators'),
-  addAdministrator: (userId: UUID, input: Schemas['AddAdministratorRequest']) => request<void>('PUT', `/settings/administrators/${userId}`, { body: input }),
+  addAdministrator: (userId: UUID, input: Proof) => request<void>('PUT', `/settings/administrators/${userId}`, { body: input }),
   removeAdministrator: (userId: UUID) => request<void>('DELETE', `/settings/administrators/${userId}`),
   signInSettings: () => request<Schemas['SignInSettings']>('GET', '/settings/sign-in'),
   putSignInPolicy: (providersOnly: boolean) =>
@@ -317,8 +351,8 @@ export const api = {
   /** The server Servera itself runs on, and its last move. */
   home: () => request<HomeInfo>('GET', '/system/home'),
   checkHome: (nodeId: UUID) => request<Schemas['HomeCheck']>('POST', '/system/home/check', { body: { nodeId } }),
-  moveHome: (nodeId: UUID, password: string, code: string) =>
-    request<HomeMove>('POST', '/system/home/move', { body: { nodeId, password, code } satisfies Schemas['StartHomeMoveRequest'] }),
+  moveHome: (nodeId: UUID, proof: Proof) =>
+    request<HomeMove>('POST', '/system/home/move', { body: { nodeId, ...proof } satisfies Schemas['StartHomeMoveRequest'] }),
   cancelHomeMove: () => request<void>('POST', '/system/home/move/cancel'),
   deleteHomeCopy: (id: UUID) => request<void>('DELETE', `/nodes/${id}/home-copy`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
@@ -326,6 +360,26 @@ export const api = {
   /** Removes at once what goes by itself in time (built images, volumes past their way back), on every server. */
   imageGC: () => request<Schemas['ImageGCOutcome'][]>('POST', '/system/image-gc'),
   volumeGC: () => request<Schemas['VolumeGCOutcome'][]>('POST', '/system/volume-gc'),
+
+  // extensions (ADR 0129)
+  extensions: () => request<Extension[]>('GET', '/extensions'),
+  extensionCatalog: () => request<CatalogExtension[]>('GET', '/extensions/catalog'),
+  extension: (id: string) => request<Extension>('GET', `/extensions/${id}`),
+  /** What installing from an address, or updating what is installed, would bring. */
+  previewExtension: (of: { source: string } | { extension: string }) => request<ExtensionPreview>('POST', '/extensions/preview', { body: of }),
+  installExtension: (input: { source: string; consent: string; projects: string[]; settings: Record<string, string> }) =>
+    request<Extension>('POST', '/extensions', { body: input }),
+  changeExtension: (id: string, input: { projects?: string[]; settings?: Record<string, string> }) =>
+    request<Extension>('PATCH', `/extensions/${id}`, { body: input }),
+  updateExtension: (id: string, input: { consent: string; settings: Record<string, string> }) =>
+    request<Extension>('POST', `/extensions/${id}/update`, { body: input }),
+  extensionBack: (id: string) => request<Extension>('POST', `/extensions/${id}/back`),
+  /** Asks it to take back what it made; `anyway` does not wait for that. */
+  removeExtension: (id: string, anyway: boolean) => request<void>('DELETE', `/extensions/${id}`, { query: { anyway: anyway || undefined } }),
+  extensionPage,
+  pressExtension: (id: string, order: PressOrder) => request<ExtensionPress>('POST', `/extensions/${id}/presses`, { body: order }),
+  /** Answered when something happened to it, or after 25 seconds. */
+  extensionPress: (id: string, press: string) => request<ExtensionPress>('GET', `/extensions/${id}/presses/${press}`, { query: { wait: 25 } }),
 
   // the one list of what needs a person (ADR 0101)
   needs: () => request<Schemas['NeedsList']>('GET', '/needs'),
@@ -554,12 +608,13 @@ export const api = {
   checkVersion: () => request<VersionInfo>('POST', '/system/version/check'),
   dismissUpdateNotice: (body: Schemas['DismissUpdateRequest']) => request<VersionInfo>('POST', '/system/version/notice', { body }),
   upgradeInfo: () => request<UpgradeInfo>('GET', '/system/upgrade'),
-  startUpgrade: (version: string, password: string, code: string) =>
-    request<void>('POST', '/system/upgrade', { body: { version, password, code } satisfies Schemas['StartUpgradeRequest'] }),
-  upgradeNodes: (password: string, code: string) =>
-    request<void>('POST', '/system/upgrade/nodes', { body: { password, code } satisfies Schemas['StartNodeUpgradesRequest'] }),
-  setAutoUpgrade: (window?: UpdateWindow, password?: string, code?: string) =>
-    request<void>('PUT', '/system/upgrade/auto', { body: { window, password, code } satisfies Schemas['AutoUpgradeRequest'] }),
+  startUpgrade: (version: string, proof: Proof) =>
+    request<void>('POST', '/system/upgrade', { body: { version, ...proof } satisfies Schemas['StartUpgradeRequest'] }),
+  upgradeNodes: (proof: Proof) =>
+    request<void>('POST', '/system/upgrade/nodes', { body: proof satisfies Schemas['StartNodeUpgradesRequest'] }),
+  /** Without a window it is turned off, which nothing has to confirm. */
+  setAutoUpgrade: (window?: UpdateWindow, proof?: Proof) =>
+    request<void>('PUT', '/system/upgrade/auto', { body: { window, ...proof } satisfies Schemas['AutoUpgradeRequest'] }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
     request<StandbyStatus>('POST', `/services/${id}/standby`, {
@@ -588,14 +643,14 @@ export const api = {
     request<DomainsState>('POST', '/settings/domains/move', { body: { panel, base } satisfies Schemas['DomainPairRequest'] }),
   cancelDomainMove: () => request<void>('DELETE', '/settings/domains/move'),
   checkDomainMove: () => request<DomainsState>('POST', '/settings/domains/move/check'),
-  commitDomainMove: (password: string, code: string, signInReady: boolean) =>
+  commitDomainMove: (proof: Proof, signInReady: boolean) =>
     request<DomainsState>('POST', '/settings/domains/move/commit', {
-      body: { password, code, signInReady } satisfies Schemas['CommitDomainsRequest'],
+      body: { ...proof, signInReady } satisfies Schemas['CommitDomainsRequest'],
     }),
-  moveDomainsBack: (password: string, code: string, to: string) =>
-    request<DomainsState>('POST', '/settings/domains/move-back', { body: { password, code, to } satisfies Schemas['DomainsBackRequest'] }),
-  retireDomains: (password: string, code: string, name: string) =>
-    request<DomainsState>('POST', '/settings/domains/retire', { body: { password, code, name } satisfies Schemas['RetireRequest'] }),
+  moveDomainsBack: (proof: Proof, to: string) =>
+    request<DomainsState>('POST', '/settings/domains/move-back', { body: { ...proof, to } satisfies Schemas['DomainsBackRequest'] }),
+  retireDomains: (proof: Proof, name: string) =>
+    request<DomainsState>('POST', '/settings/domains/retire', { body: { ...proof, name } satisfies Schemas['RetireRequest'] }),
   saveCloudflare: (token: string) =>
     request<CloudflareStatus>('PUT', '/settings/cloudflare', { body: { token } satisfies Schemas['CloudflareSettings'] }),
   disconnectCloudflare: () => request<void>('DELETE', '/settings/cloudflare'),

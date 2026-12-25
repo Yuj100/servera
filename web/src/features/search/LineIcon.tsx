@@ -1,5 +1,6 @@
 import {
   ArrowDownToLine,
+  Blocks,
   BookOpen,
   Braces,
   Building2,
@@ -41,6 +42,7 @@ const glyphs: Record<Glyph, LucideIcon> = {
   preview: GitPullRequest,
   volume: HardDrive,
   server: Server,
+  extension: Blocks,
   workspace: Building2,
   map: Network,
   health: ChartNoAxesColumn,

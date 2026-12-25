@@ -50,7 +50,7 @@ func (s *Server) setupChecklist(ctx context.Context) checklist {
 		{ID: "notifications", Done: s.exists(ctx, `SELECT 1 FROM notification_channels`)},
 		{ID: "cloudflare", Done: setting(settingCloudflare)},
 		{ID: "github", Done: setting(settingGitHubApp)},
-		{ID: "project", Done: s.exists(ctx, `SELECT 1 FROM projects WHERE deleted_at IS NULL`)},
+		{ID: "project", Done: s.exists(ctx, `SELECT 1 FROM projects p JOIN workspaces w ON w.id=p.workspace_id AND NOT w.system WHERE p.deleted_at IS NULL`)},
 	}}
 	var dismissed bool
 	if err := s.store.GetSetting(ctx, settingChecklistDismissed, &dismissed); err == nil {

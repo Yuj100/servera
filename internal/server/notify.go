@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/smtp"
@@ -45,13 +46,14 @@ const (
 	EventNodeDiskHealthy  = "node.disk_healthy"
 	EventControlPlaneBkp  = "platform.backup_failed"
 	EventAdministrators   = "platform.administrators"
+	EventExtensionNotice  = "extension.notice"
 	settingSMTP           = "smtp" // sealed smtpSettings JSON
 	telegramAPIDefault    = "https://api.telegram.org"
 	platformCheckInterval = time.Minute
 )
 
 var platformEvents = []string{EventNodeOffline, EventNodeOnline, EventNodeDiskLow, EventNodeDiskOK, EventNodeMemoryHigh, EventNodeMemoryOK,
-	EventNodeRAIDDegraded, EventNodeRAIDOK, EventNodeDiskFailing, EventNodeDiskHealthy, EventControlPlaneBkp, EventAdministrators}
+	EventNodeRAIDDegraded, EventNodeRAIDOK, EventNodeDiskFailing, EventNodeDiskHealthy, EventControlPlaneBkp, EventAdministrators, EventExtensionNotice}
 
 func channelEvents() []string { return append(append([]string(nil), platformEvents...), allEvents...) }
 
@@ -254,7 +256,7 @@ func (c NotificationChannel) wants(ev *Event) bool {
 	if ev.Type != EventTest && !slices.Contains(c.Events, ev.Type) {
 		return false
 	}
-	if ev.projectID != uuid.Nil && c.Projects != nil && !slices.Contains(c.Projects, ev.projectID) {
+	if ev.projectID != uuid.Nil && !ev.ofExtension && c.Projects != nil && !slices.Contains(c.Projects, ev.projectID) {
 		return false
 	}
 	return true
@@ -337,8 +339,9 @@ type platformMonitor struct {
 	memoryHigh  map[uuid.UUID]int // consecutive checks above 95%
 	memoryOK    map[uuid.UUID]int
 	offlineSeen map[uuid.UUID]time.Time
-	storageAway time.Time       // since when the storage of the buckets does not answer; zero while it does
-	bucketsGone map[string]bool // the buckets it no longer has, by its own ids
+	lostTold    map[uuid.UUID]bool // the servers that were lost when extensions were told last; only checkPlatform touches it
+	storageAway time.Time          // since when the storage of the buckets does not answer; zero while it does
+	bucketsGone map[string]bool    // the buckets it no longer has, by its own ids
 }
 
 func newPlatformMonitor() *platformMonitor {
@@ -473,6 +476,10 @@ func (s *Server) checkPlatform(ctx context.Context) {
 		if c.Storage != nil {
 			s.checkStorage(ctx, n, c.Storage)
 		}
+	}
+	if lost := s.lostNodes(); !maps.Equal(lost, pm.lostTold) {
+		pm.lostTold = lost
+		s.extensionsLook()
 	}
 }
 

@@ -42,6 +42,8 @@ var railwayAliases = map[string]string{
 //  2. shared variables of the environment
 //  3. the service's own variables (win over shared ones)
 //
+// and adds, where a name is free still, those of extensions (ADR 0129),
+//
 // then expands ${{Service.VAR}} and ${{shared.VAR}} references, recursively, with cycle
 // detection. References to unknown variables resolve to an empty string and are
 // reported in the returned warnings.
@@ -98,6 +100,11 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 		return nil, err
 	}
 	pooled, err := s.store.PooledInstances(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	added, err := s.store.extensionVariables(ctx, envID)
 	if err != nil {
 		return nil, err
 	}
@@ -272,6 +279,14 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 			out[k] = expand(v, self, 0, map[string]bool{own: true})
 			if tainted {
 				hidden[k] = true
+			}
+		}
+		// Those of extensions come last and take no name that is there, so that a person who sets one
+		// of the same name wins. Their values are as they are: a reference in one would read what the
+		// extension may not. For the same reason no reference reaches them.
+		for _, v := range added[serviceID] {
+			if _, taken := out[v.Key]; !taken && v.givenTo(self) {
+				out[v.Key], hidden[v.Key] = v.value, true
 			}
 		}
 		return out, warnings, hidden

@@ -193,7 +193,8 @@ func (s *Store) CreateSSOUser(ctx context.Context, p SignInProvider, subject, em
 			}
 		}
 		if p.JoinWorkspaceID != nil {
-			if _, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+			if _, err := tx.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role)
+				SELECT id,$2,$3 FROM workspaces WHERE id=$1 AND NOT system ON CONFLICT DO NOTHING`,
 				*p.JoinWorkspaceID, u.ID, p.JoinRole); err != nil {
 				return err
 			}
@@ -826,6 +827,15 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 	if err := s.store.validMappings(r.Context(), p.GroupMappings); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if p.JoinWorkspaceID != nil {
+		if ok, err := s.store.workspaceForPeople(r.Context(), *p.JoinWorkspaceID); err != nil {
+			s.fail(w, err)
+			return
+		} else if !ok {
+			s.fail(w, validationError{errors.New("the workspace to join does not exist")})
+			return
+		}
 	}
 	if p.RequireGroup && len(p.GroupMappings) == 0 {
 		s.fail(w, validationError{errors.New("requiring a group needs at least one group mapping")})

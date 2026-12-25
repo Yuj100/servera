@@ -1,0 +1,98 @@
+{
+  "page": "home",
+  "title": "Tripwire",
+  "state": {
+    "tone": "success",
+    "busy": false,
+    "text": "Nothing was touched"
+  },
+  "blocks": [
+    {
+      "id": "armed",
+      "kind": "rows",
+      "title": "Services",
+      "rows": [
+        {
+          "id": "a",
+          "title": "storefront",
+          "state": {
+            "tone": "success",
+            "busy": false
+          },
+          "value": {
+            "text": "Armed"
+          },
+          "menu": [
+            {
+              "action": "test",
+              "block": "armed",
+              "row": "a",
+              "label": "Try It",
+              "seen": "juPoVvoyf-GO"
+            },
+            {
+              "action": "remove",
+              "block": "armed",
+              "row": "a",
+              "label": "Remove…",
+              "danger": true,
+              "seen": "J4Fd9TQmhE1e",
+              "confirm": "Its variables go with the next deployment. Until then a thief who uses them is still noticed.",
+              "submit": "Remove"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "title": "Not there any more",
+          "state": {
+            "tone": "warning",
+            "busy": false
+          },
+          "value": {
+            "text": "At its next deployment"
+          },
+          "menu": [
+            {
+              "action": "remove",
+              "block": "armed",
+              "row": "b",
+              "label": "Remove…",
+              "danger": true,
+              "seen": "6pvrDUVrFr1W",
+              "confirm": "Its variables go with the next deployment. Until then a thief who uses them is still noticed.",
+              "submit": "Remove"
+            }
+          ]
+        }
+      ],
+      "add": {
+        "action": "add",
+        "block": "armed",
+        "label": "Add Service…",
+        "seen": "zD1FEu4oN8x6",
+        "submit": "Add",
+        "fields": [
+          {
+            "id": "service",
+            "kind": "choice",
+            "label": "Service",
+            "required": true,
+            "options": [
+              {
+                "value": "0198c1d2-7a10-7c3e-9b1f-2f6f0f3f1a01",
+                "label": "storefront"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "seen",
+      "kind": "rows",
+      "title": "Touched",
+      "empty": "Never"
+    }
+  ]
+}

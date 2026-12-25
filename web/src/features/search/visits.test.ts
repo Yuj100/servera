@@ -9,6 +9,8 @@ test('knows what an address opens', () => {
   expect(visitOf('/new')).toBeUndefined()
   expect(visitOf('/servers/n1')).toEqual({ kind: 'server', id: 'n1' })
   expect(visitOf('/settings/backups')).toEqual({ kind: 'pane', id: 'backups' })
+  expect(visitOf('/settings/extensions/x1/error.e1')).toEqual({ kind: 'extension', id: 'x1' })
+  expect(visitOf('/settings/extensions/install')).toEqual({ kind: 'pane', id: 'extensions' })
   expect(visitOf('/projects/p1')).toEqual({ kind: 'project', id: 'p1' })
   expect(visitOf('/projects/p1/logs', { env: 'e2' })).toEqual({ kind: 'project', id: 'p1', env: 'e2' })
   expect(visitOf('/projects/p1', { service: 's1' })).toEqual({ kind: 'service', id: 's1', project: 'p1' })

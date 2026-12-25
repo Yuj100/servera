@@ -43,7 +43,7 @@ Backups, encrypted and [copied elsewhere](backups.md#copies-elsewhere).
     at one moment. Requests wait meanwhile. Choose it for SQLite and other single-file databases.
 - **Restore…** replaces the volume's contents with a backup. What the volume holds now is backed up
   first (*Before a restore*), the app stops while the files are put back and starts again after, on
-  the same deployment. Owners, modes and times are kept; the archive's checksum is verified first,
+  the same deployment. Owners, modes and times are kept, also the volume's own folder's; the archive's checksum is verified first,
   from the server's copy or the one elsewhere. The backup is unpacked beside the files, which stay
   until all of it is there: a restore that is cut off changes nothing. The disk needs room for both
   meanwhile, and a restore that would not fit is refused before the app stops.
@@ -69,6 +69,26 @@ A volume stays on the server it was created on. With more than one server, movin
 (Settings → Scale → Server) copies the volume to the new server over the encrypted mesh, checked
 before the service starts there ([Several servers](servers.md)). A service with more than one volume
 stays where it is. Before the first deploy there is nothing to copy, and the server is only chosen.
+
+## Permission denied after a move
+
+An app that does not run as root makes files in its volume only while the volume's own folder is its user's.
+Up to rc.53 a move to another server, and a backup restored into a volume that nothing had used yet, left
+that folder to root: the app still changed its files, but could make no new one (`Permission denied`,
+`EACCES`). Moves, backups and restores keep the folder's owner since. A volume that was moved before, and a
+backup made before, do not get it by themselves, and neither a restart nor a deploy changes it. On the server that
+has the service now, with the container's name from `docker ps` and the path the volume is mounted at:
+
+```sh
+docker exec -u 0 CONTAINER chown "$(docker exec CONTAINER id -u)" /data
+```
+
+It works while the app runs, and once is enough. An image without a shell or `chown` takes it from another, with the
+number of its user (`USER` in its Dockerfile):
+
+```sh
+docker run --rm --volumes-from CONTAINER alpine chown 1000 /data
+```
 
 ## Deleting a volume
 

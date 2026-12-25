@@ -98,9 +98,8 @@ func (s *Server) emailFixed(ctx context.Context, u *User) (why string, mail *smt
 }
 
 type changeEmailRequest struct {
-	Email    string `json:"email" maxLength:"254"`
-	Password string `json:"password"`
-	Code     string `json:"code,omitempty" description:"Authenticator or recovery code, required while two-step sign-in is enabled."`
+	passwordProof        // and no passkey: the address is a way into the account (ADR 0130)
+	Email         string `json:"email" maxLength:"254"`
 }
 
 type changeEmailResponse struct {
@@ -148,7 +147,7 @@ func (s *Server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, tooManyEmails)
 		return
 	}
-	if !s.confirmIdentity(w, r, u.ID, in.Password, in.Code) {
+	if !s.confirmPassword(w, r, u, in.passwordProof) {
 		return
 	}
 	if mail == nil {

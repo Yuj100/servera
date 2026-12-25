@@ -165,6 +165,9 @@ func yamlProblem(err error) string {
 
 var secretName = regexp.MustCompile(`(?i)(password|passwd|_pass$|^pass$|secret|token|_key$|^key$|apikey|api_key|private)`)
 
+// SecretName says whether a variable of this name holds a secret.
+func SecretName(name string) bool { return secretName.MatchString(name) }
+
 // Parse plans content with values for its variables.
 func Parse(ctx context.Context, content []byte, values map[string]string, opts Options) (*Plan, error) {
 	if len(content) > MaxSize {

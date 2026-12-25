@@ -27,8 +27,10 @@ Its name is `x-servera.name`. Refused: `build`, `ports`, a second service, direc
 
 `SERVERA_EXTENSION_URL` is where, `SERVERA_EXTENSION_TOKEN` (`srvx_…`) goes along as a bearer token. Installed, the
 address is `http://api.extensions.servera.internal/v1`, which only such a container reaches. In development it is
-`https://<dashboard>/api/ext/v1`. Errors are `{"error":{"code","message"}}` as in the rest of the API, for a page
-with `path` too. Unknown keys in an answer are to be ignored.
+`https://<dashboard>/api/ext/v1`. A token works at its own address only: that of a deployment while it is live or on
+its way, one for development for 30 days. Errors are `{"error":{"code","message"}}`, with `path` where a part of what
+was sent is wrong: `token` (401), `permission` (403), `not-found` (404), `page` and `invalid` (422), `limit` (429).
+Unknown keys in an answer are to be ignored.
 
 | Route | Permission | |
 | --- | --- | --- |
@@ -50,10 +52,16 @@ is answered with every topic it may hear. Topics are `services` (a service, its 
 `variables` and `settings` (its projects or permissions changed). A press is
 `{id, page, action, block, row, input:{…}, by:{id, name}, at}`, handed out once. `by.id` is made for this
 extension and means nothing elsewhere. With `leaving: true` it cleans up what it has elsewhere, takes its own
-things back and calls `POST /left`.
+things back and calls `POST /left`; 409 `not-leaving` when nobody asked it to.
+
+**A press ends** with `done` or `failed`; `failed` says why, in `say` or by field in `errors`. `say` and each error are
+one line of at most 160 letters, `open` is one of its pages. `pages` are stored together with the end, or nothing is.
+The end is taken once (409 `ended`), and also after the ten minutes in which it was expected.
 
 **Limits:** 60 writes of pages and 300 calls a minute, 100 pages, 3 `needs` at a time and 5 notifications a day.
 Past one: 429 with `Retry-After`. More than one `/next` at a time: the older one is answered at once with nothing.
+While two deployments run during an update, only the newer one is told anything: the call of the older one waits for
+its time and is answered with nothing.
 
 ## What the dashboard and the apps call
 
@@ -88,12 +96,18 @@ ExtensionPreview { consent, name, about, version, standing, image, grants:[Grant
 ExtensionPress   { id, state, say?, open?, fields? }   state: waiting, taken, done, failed, not-taken, unknown
 ```
 
-`label`, `tone` and `busy` say how the extension is, ready to be drawn: "Running", "Starting", "Not heard from since
-…", "Leaving", "Down". `answers` is false when it has not been heard from for two minutes: its pages are still shown,
-its buttons are off, and the page says "Last heard from" with the time.
+`label`, `tone` and `busy` say how the extension is, ready to be drawn: "Running", "Starting", "Last heard from 5 min
+ago", "Not heard from yet", "Leaving", "Down". `answers` is false when it has not been heard from for two minutes: its
+pages are still shown, its buttons are off, and the page says "Last heard from" with the time.
+
+**A press** is refused in this order: it does not come from a session or a paired app, or not from an administrator
+(403); the page no longer shows this button as it was `seen` (409 `changed`); an answer does not fit (422 with
+`fields`). The same `key` of the same person is the same press, and is answered with it before the page is looked at.
+It is `not-taken` when nobody took it for 30 seconds or Servera restarted before, and `unknown` ten minutes after it was
+taken. What was answered in its dialog is kept in memory only; the activity log says what was pressed and by whom.
 
 A live change (`GET /changes`) of the kind `extension` carries its id as `target` when its pages, state or
-presses change.
+presses change. Only administrators get it.
 
 ## Who shows what
 

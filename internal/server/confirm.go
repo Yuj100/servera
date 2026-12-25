@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,8 +24,9 @@ import (
 // browser open or a phone unlocked. A passkey does it, or the password and the second step.
 //
 // Three things take the password only, because they change the ways into the account: the password itself
-// (changePassword), the email address (changeEmail) and adding a passkey (passkeyAddOptions). They use
-// passwordProof and confirmPassword; everything else identityProof and confirmIdentity.
+// (changePassword, which checks it itself), the email address (changeEmail) and adding a passkey
+// (passkeyAddOptions). The last two use passwordProof and confirmPassword; everything else identityProof and
+// confirmIdentity.
 
 // passwordProof is the password, and the code of an account with a second step.
 type passwordProof struct {
@@ -155,7 +157,7 @@ func (s *Server) passkeysAt(ctx context.Context, uid uuid.UUID, sites []passkeyS
 func (s *Server) confirmSites(r *http.Request) []passkeySite {
 	p := principal(r.Context())
 	if p.Kind == "session" {
-		return []passkeySite{s.passkeySite(r)}
+		return []passkeySite{s.passkeySiteHere(r)}
 	}
 	if !p.device() {
 		return nil
@@ -204,7 +206,7 @@ const noPasskeyToConfirm = "this account has no passkey for this address: use yo
 // askForPasskey writes the options for one of the account's passkeys at this address, and keeps the
 // challenge for what it is bound to.
 func (s *Server) askForPasskey(w http.ResponseWriter, r *http.Request, account uuid.UUID, browser []byte, answer func(passkeyOptions) any) {
-	u, site, keys, err := s.passkeysAt(r.Context(), account, []passkeySite{s.passkeySite(r)})
+	u, site, keys, err := s.passkeysAt(r.Context(), account, []passkeySite{s.passkeySiteHere(r)})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -473,6 +475,13 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 	data := map[string]string{"ip": s.clientIP(r)}
 	if in.BrowserCode != "" {
 		b, ok := s.browserConfirms.redeem(in.BrowserCode, in.Verifier, p.Scope.TokenID)
+		if ok { // a passkey removed meanwhile opens nothing
+			_, err := s.store.passkey(r.Context(), p.UserID, b.key.ID)
+			if ok = err == nil; !ok && !errors.Is(err, ErrNotFound) {
+				s.fail(w, err)
+				return
+			}
+		}
 		if !ok {
 			writeError(w, http.StatusUnprocessableEntity, "this confirmation is too old or was used: confirm again")
 			return

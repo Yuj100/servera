@@ -3,11 +3,13 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -632,4 +634,114 @@ func TestWhereAnAppConfirms(t *testing.T) {
 	at("localhost:4080", "http://localhost:4080")
 	at("panel.localhost:4080", "http://panel.localhost:4080")
 	at("192.168.1.20:4080", "")
+}
+
+// A page that still stands at another of the dashboard's addresses (the old one after a move, a bare IP) can
+// ask for no passkey: the browser gives it to the present name only.
+func TestConfirmingAtAnotherAddress(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk, key := b.signedIn(b.owner.ID), newSoftKey(t)
+	b.add(desk, key)
+	app := b.app(b.owner.ID)
+	page := b.begin(app, "v")
+	for host, works := range map[string]bool{
+		"panel.example.com": true, "panel.example.com:443": true, "PANEL.example.com": true,
+		"panel.old.example": false, "203.0.113.7": false, "panel.example.com:8443": false,
+	} {
+		b.host = host
+		if b.confirms(desk) != works {
+			t.Errorf("at %s a passkey is offered: %v, want %v", host, !works, works)
+		}
+		want := http.StatusConflict
+		if works {
+			want = http.StatusOK
+		}
+		if rec := b.call(desk, "POST", "/me/passkey/options", ""); rec.Code != want {
+			t.Errorf("options at %s: %d, want %d", host, rec.Code, want)
+		}
+		if rec := b.call(browser{}, "POST", "/auth/confirm/options", `{"request":"`+page+`"}`); rec.Code != want {
+			t.Errorf("the page of an app's request at %s: %d, want %d", host, rec.Code, want)
+		}
+		if !b.confirms(app) {
+			t.Errorf("an app at %s is not sent to the dashboard's name", host)
+		}
+	}
+}
+
+// Removing a passkey ends what it began, also a confirmation that is on its way back to the app.
+func TestAPasskeyRemovedBeforeTheAppIsBack(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk, key := b.signedIn(b.owner.ID), newSoftKey(t)
+	made := b.add(desk, key)
+	app := b.app(b.owner.ID)
+	code, rec := b.page(b.begin(app, "v"), key)
+	if code == "" {
+		t.Fatalf("the page: %d %s", rec.Code, rec.Body)
+	}
+	if rec := b.call(desk, "DELETE", "/account/passkeys/"+made.ID.String(), confirmBody); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	if rec := b.redeem(app, code, "v"); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("the code of a removed passkey: %d %s", rec.Code, rec.Body)
+	}
+	if rec := b.window(app, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("the app is confirmed by a removed passkey: %d", rec.Code)
+	}
+}
+
+// At the same time is not twice: of many that send one answer, or one code, a single one gets through.
+func TestConfirmingAtTheSameTime(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk, key := b.signedIn(b.owner.ID), newSoftKey(t)
+	key.synced = true // no counter that would catch it
+	b.add(desk, key)
+	app := b.app(b.owner.ID)
+	atOnce := func(send func() *httptest.ResponseRecorder) (passed int) {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		for range 8 {
+			wg.Go(func() {
+				rec := send()
+				mu.Lock()
+				defer mu.Unlock()
+				if rec.Code < 300 {
+					passed++
+				} else if rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusNotFound {
+					t.Errorf("refused with %d %s", rec.Code, rec.Body)
+				}
+			})
+		}
+		wg.Wait()
+		return passed
+	}
+	proof := `"passkey":` + key.proof(b.options(desk, "/me/passkey/options", ""), b.honest())
+	if n := atOnce(func() *httptest.ResponseRecorder { return b.window(maps.Clone(desk), proof) }); n != 1 {
+		t.Errorf("one answer confirmed %d requests", n)
+	}
+	// Two good answers to one request of an app give one code.
+	request := b.begin(app, "v")
+	var answers []string
+	for range 8 {
+		answers = append(answers, `{"request":"`+request+`","credential":`+key.proof(b.options(browser{}, "/auth/confirm/options", `{"request":"`+request+`"}`), b.honest())+`}`)
+	}
+	next := make(chan string, len(answers))
+	for _, a := range answers {
+		next <- a
+	}
+	var code string
+	var mu sync.Mutex
+	if n := atOnce(func() *httptest.ResponseRecorder {
+		rec := b.call(browser{}, "POST", "/auth/confirm", <-next)
+		if _, after, ok := strings.Cut(rec.Body.String(), "code="); ok {
+			mu.Lock()
+			code, _, _ = strings.Cut(after, `"`)
+			mu.Unlock()
+		}
+		return rec
+	}); n != 1 {
+		t.Errorf("one request gave %d codes", n)
+	}
+	if n := atOnce(func() *httptest.ResponseRecorder { return b.redeem(maps.Clone(app), code, "v") }); n != 1 {
+		t.Errorf("one code confirmed %d times", n)
+	}
 }

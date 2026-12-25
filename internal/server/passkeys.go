@@ -67,6 +67,17 @@ func (s *Server) passkeySiteAt(host string) passkeySite {
 	return asked
 }
 
+// passkeySiteHere is passkeySite for a browser that stands there. After a move the old name goes on answering a
+// page that was open, and there may be a bare IP: a browser gives no passkey of the dashboard's name to those.
+func (s *Server) passkeySiteHere(r *http.Request) passkeySite {
+	site := s.passkeySite(r)
+	scheme, _, _ := strings.Cut(site.Origin, "://")
+	if site.Host == "" || passkeySiteOf(scheme+"://"+r.Host) != site {
+		return passkeySite{}
+	}
+	return site
+}
+
 // passkeyHosts are the names whose passkeys work now, for what is asked without a browser there.
 func (s *Server) passkeyHosts() []string {
 	if s.localToo() {

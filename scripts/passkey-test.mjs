@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// Passkeys end to end (ADR 0111): the real server on a throwaway PostgreSQL, and the real pages in a hidden
+// Passkeys end to end (ADR 0111, ADR 0130): the real server on a throwaway PostgreSQL, and the real pages in a hidden
 // Chrome whose passkeys come from a virtual authenticator (DevTools protocol, WebAuthn domain). Nothing of
 // the person's browser or keychain is touched.
 //
 //   node scripts/passkey-test.mjs            needs Docker, Go, Node 22+, Chrome and a built web/dist
 //   CHROME=/path/to/chrome PORT=8260 SHOTS=/some/dir node scripts/passkey-test.mjs
+//   DATABASE_URL=postgres://… node scripts/passkey-test.mjs    without Docker: a database of its own on that
+//                                                              server, dropped at the end; needs psql
 import { execFileSync, spawn } from 'node:child_process'
-import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -54,9 +56,25 @@ const freePort = (from) =>
 
 const cleanups = []
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
-const container = docker('run', '--detach', '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=postgres', 'postgres:18-alpine')
-cleanups.push(() => docker('rm', '--force', '--volumes', container))
-const sql = (q) => docker('exec', container, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-Atc', q)
+/** Where the database is, and one statement in it. */
+function database() {
+  if (process.env.DATABASE_URL) {
+    const psql = (url, q) => execFileSync('psql', [String(url), '-Atqc', q], { encoding: 'utf8' }).trim()
+    const name = `passkeys_${randomBytes(6).toString('hex')}`
+    const own = new URL(process.env.DATABASE_URL)
+    own.pathname = `/${name}`
+    psql(process.env.DATABASE_URL, `CREATE DATABASE ${name}`)
+    cleanups.push(() => psql(process.env.DATABASE_URL, `DROP DATABASE ${name} WITH (FORCE)`))
+    return { databaseURL: () => String(own), sql: (q) => psql(own, q) }
+  }
+  const container = docker('run', '--detach', '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=postgres', 'postgres:18-alpine')
+  cleanups.push(() => docker('rm', '--force', '--volumes', container))
+  return {
+    databaseURL: () => `postgres://postgres:postgres@${docker('port', container, '5432/tcp')}/postgres?sslmode=disable`,
+    sql: (q) => docker('exec', container, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-Atqc', q),
+  }
+}
+const { databaseURL, sql } = database()
 
 const PORT = await freePort(Number(process.env.PORT ?? 8260))
 const HERE = `http://localhost:${PORT}`
@@ -67,7 +85,7 @@ async function startServer() {
     env: {
       PATH: process.env.PATH,
       HOME: dir,
-      SERVERA_DATABASE_URL: `postgres://postgres:postgres@${docker('port', container, '5432/tcp')}/postgres?sslmode=disable`,
+      SERVERA_DATABASE_URL: databaseURL(),
       SERVERA_SECRET_KEY: secret,
       SERVERA_SETUP_TOKEN: setupToken,
       SERVERA_LISTEN: `127.0.0.1:${PORT}`,
@@ -98,7 +116,7 @@ const stopServer = () =>
 cleanups.push(stopServer)
 const restart = () => stopServer().then(startServer)
 const secret = randomBytes(32).toString('base64')
-const GATEWAY = await freePort(PORT + 1)
+const GATEWAY = 0 // any free one: nothing here uses it
 
 // ---- the browser -------------------------------------------------------------------------------------------
 
@@ -111,6 +129,7 @@ class Page {
     const page = new Page()
     page.browserContextId = browserContextId
     page.send = (method, params) => chrome.send(method, params, sessionId)
+    page.on = (event, fn) => chrome.on(sessionId, event, fn)
     page.posts = []
     chrome.on(sessionId, 'Network.requestWillBeSent', ({ request }) => request.method === 'POST' && page.posts.push({ path: new URL(request.url).pathname, body: request.postData }))
     await page.send('Page.enable')
@@ -202,6 +221,12 @@ class Page {
     await this.go(`${await this.run('location.origin')}/login`)
     await until('the sign-in page', () => this.has('Sign In'))
   }
+  /** A look at one state of the page: light, dark and on a phone. */
+  views = async (name) => {
+    await this.shot(name)
+    await this.shot(`${name}-dark`, { dark: true })
+    await this.shot(`${name}-phone`, { width: 390, height: 844 })
+  }
   /** The clock of the page, set forward. */
   later = (minutes) => this.run(`(() => { const now = Date.now; Date.now = () => now() + ${minutes * 60_000} })()`)
   /** What the page does when it is looked at again. */
@@ -273,6 +298,7 @@ async function startChrome() {
 async function main() {
   execFileSync('go', ['build', '-o', join(dir, 'servera-server'), './cmd/servera-server'], { cwd: root, stdio: 'inherit' })
   await until('PostgreSQL', async () => sql('SELECT 1') === '1', 30_000)
+  mkdirSync(join(dir, 'data'), { recursive: true })
   await startServer()
   const chrome = await startChrome()
   const page = await Page.open(chrome)
@@ -557,6 +583,8 @@ async function main() {
   await menu('Remove…')
   await desk.says('Remove Work laptop?')
   await desk.shot('remove')
+  // This browser has none: the password is under the button.
+  await desk.press('Use Password Instead')
   await desk.fill('#identity-password', PASSWORD)
   await desk.press('Remove')
   await until('the row without one', () => desk.has('Add a Passkey')).catch(async (err) => {
@@ -613,6 +641,9 @@ async function main() {
   await desk.says('Not used yet')
   check('and going on from there adds it', (await desk.credentials()).length === 1)
 
+  await confirming(desk)
+  await appConfirms(await Page.open(chrome), (await desk.credentials())[0])
+
   // A new password ends the other browsers, and says that the passkeys are not among them.
   await desk.press('Password')
   await desk.says('Passkeys keep working')
@@ -643,9 +674,226 @@ async function main() {
   await desk.shot('activity')
 
   // The server's own command opens the account again without any passkey.
-  const env = { ...process.env, SERVERA_DATABASE_URL: `postgres://postgres:postgres@${docker('port', container, '5432/tcp')}/postgres?sslmode=disable`, SERVERA_SECRET_KEY: secret }
+  const env = { ...process.env, SERVERA_DATABASE_URL: databaseURL(), SERVERA_SECRET_KEY: secret }
   const said = execFileSync(join(dir, 'servera-server'), ['account', 'reset-two-step', MEMBER], { env, encoding: 'utf8' })
   check('the command on the server removes the passkeys and says so', said.includes('passkeys are removed') && sql(`SELECT count(*) FROM passkeys k JOIN users u ON u.id=k.user_id WHERE u.email='${MEMBER}'`) === '0' && (await other.who()) === null, said)
+}
+
+/** What confirms a risky step in the dashboard (ADR 0130). */
+async function confirming(desk) {
+  await restart()
+  const posts = (path) => desk.posts.filter((p) => p.path.endsWith(path))
+  const fields = () => desk.run(`!!document.querySelector('[role=dialog] #identity-password, [role=alertdialog] #identity-password')`)
+  const dialog = (open) => until(open ? 'the dialog' : 'the page without a dialog', async () => (await desk.run(`!!document.querySelector('[role=dialog], [role=alertdialog]')`)) === open)
+  const twoStep = (on) => sql(`UPDATE users SET totp_enabled_at=${on ? 'now()' : 'NULL'} WHERE email='${OWNER}'`)
+  const add = async () => {
+    await desk.go(`${HERE}/settings/you`)
+    await desk.answers(true)
+    await desk.press('Add a Passkey')
+    await desk.fill('#identity-password', PASSWORD)
+    await desk.press('Continue')
+    await desk.says('Not used yet')
+  }
+  sql(`DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await desk.authenticator()
+
+  // The page is told of a newer release. The server knows of none: it says so to whoever confirmed.
+  const { identifier } = await desk.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `{
+      const send = window.fetch.bind(window)
+      const release = { version: 'v0.2.0', url: 'https://example.com', notes: '', publishedAt: '2026-12-20T00:00:00Z', security: false }
+      const more = {
+        '/api/v1/system/version': { current: 'v0.1.0', checkEnabled: true, updateAvailable: true, latest: release, behind: [release] },
+        '/api/v1/system/upgrade': { available: true, reason: '' },
+      }
+      window.fetch = async (to, o) => {
+        const r = await send(to, o)
+        const add = (o?.method ?? 'GET') === 'GET' && more[new URL(to, location.href).pathname]
+        return add && r.ok ? new Response(JSON.stringify({ ...(await r.json()), ...add }), { status: 200, headers: r.headers }) : r
+      }
+    }`,
+  })
+  const update = async () => {
+    await desk.go(`${HERE}/settings/updates`)
+    await desk.press('Update')
+    await dialog(true)
+    await sleep(300)
+  }
+  await update()
+  check('without a passkey the update asks for the password', (await fields()) && !(await desk.has('Use Password Instead')))
+  await desk.shot('update-no-passkey')
+  await add()
+  await update()
+  check('with one it asks for nothing', !(await fields()) && (await desk.has('Use Password Instead')))
+  await desk.views('update')
+  await desk.press('Use Password Instead')
+  await until('the fields', fields)
+  check('the password is one press away and has the keyboard', (await desk.run('document.activeElement?.id')) === 'identity-password' && (await desk.has('Use a Passkey')))
+  await sleep(300)
+  await desk.views('update-password')
+  await desk.press('Use a Passkey')
+  await until('no fields', async () => !(await fields()))
+
+  // The person closes the browser's question, and then gives a finger.
+  await desk.run(`(() => { const ask = navigator.credentials.get; navigator.credentials.get = async () => { navigator.credentials.get = ask; window.closed1 = true; throw new DOMException('', 'NotAllowedError') } })()`)
+  await desk.press('Update')
+  await until('the question', () => desk.run('window.closed1'))
+  await sleep(400)
+  check('closing the browser’s question leaves the dialog as it was', posts('/system/upgrade').length === 0 && (await desk.run(`!document.querySelector('[role=alert]')`)) && !(await fields()))
+  await desk.press('Update')
+  await until('an answer', () => desk.run(`!!document.querySelector('[role=alert]')`))
+  const sent = JSON.parse(posts('/system/upgrade').at(-1).body)
+  const why = await desk.run(`document.querySelector('[role=alert]').innerText`)
+  check('the button asks for the passkey and goes on by itself', sent.version === 'v0.2.0' && !!sent.passkey?.response?.signature && !('password' in sent) && !('code' in sent), sent)
+  check('the server takes it: all that is left is that it has nothing to update to', !/password|passkey|too long/i.test(why), why)
+  const again = await desk.api('POST', '/system/upgrade', sent)
+  check('the same answer confirms nothing more', again.status === 422 && again.text.includes('took too long'), again)
+  await desk.press('Cancel')
+  await dialog(false)
+  await desk.press('Update automatically')
+  await dialog(true)
+  await sleep(300)
+  await desk.views('update-window')
+  await desk.press('Turn On')
+  await dialog(false)
+  check('a window for updates is kept', sql(`SELECT count(*) FROM settings WHERE value::text LIKE '%startHour%'`) === '1')
+  await desk.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+
+  // One that ends well, on an account whose password would need a code as well.
+  twoStep(true)
+  await desk.go(`${HERE}/settings/you`)
+  await desk.press('Two-step sign-in')
+  await dialog(true)
+  await sleep(300)
+  check('turning two-step sign-in off asks for no code', !(await fields()))
+  await desk.views('two-step-off')
+  await desk.press('Turn Off')
+  await dialog(false)
+  check('and is done', sql(`SELECT totp_enabled_at IS NULL FROM users WHERE email='${OWNER}'`) === 't')
+
+  // The ways into the account.
+  for (const name of ['Password', 'Email']) {
+    // The row says its value too.
+    await desk.press(await desk.run(`[...document.querySelectorAll('button')].map((b) => b.innerText.trim()).find((t) => t.startsWith('${name}'))`))
+    await dialog(true)
+    check(`${name}: the password all the same`, (await desk.run(`!!document.querySelector('[role=dialog] input[type=password]')`)) && !(await desk.has('Use Password Instead')))
+    await desk.press('Cancel')
+    await dialog(false)
+  }
+
+  // Refused: the number of its uses went backwards.
+  await desk.go(`${HERE}/settings/administrators`)
+  await desk.press('Add Administrator…')
+  await dialog(true)
+  await sleep(300)
+  await desk.views('administrator')
+  sql(`UPDATE passkeys SET sign_count=100000 WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await desk.press('Add')
+  await desk.told('copied')
+  check('one that is refused says why, with the password beside it', !(await fields()) && (await desk.has('Use Password Instead')))
+  await desk.views('confirm-refused')
+  sql(`UPDATE passkeys SET sign_count=0 WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await desk.press('Add')
+  await dialog(false)
+  check('and the next press asks again', sql(`SELECT admin FROM users WHERE email='${MEMBER}'`) === 't')
+  sql(`UPDATE users SET admin=false WHERE email='${MEMBER}'`)
+
+  // Removed elsewhere while the dialog stands here.
+  twoStep(true)
+  await desk.go(`${HERE}/settings/you`)
+  const before = posts('/me/passkey/options').length
+  await desk.press('Two-step sign-in')
+  await until('the challenge', async () => posts('/me/passkey/options').length > before)
+  await sleep(300)
+  sql(`DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await desk.press('Turn Off')
+  await until('the fields', fields)
+  check('a removed one says so, and the password is asked for', (await desk.text()).includes('This passkey was removed') && !(await desk.has('Use a Passkey')) && (await desk.run('window.forgotten.length')) === 1, await desk.text())
+  await desk.views('confirm-removed')
+  twoStep(false)
+  await desk.authenticator()
+  await add()
+}
+
+/** What a paired app does, and the page it opens. */
+async function appConfirms(page, credential) {
+  await restart()
+  const token = `srv_${randomBytes(24).toString('base64url')}`
+  sql(`INSERT INTO api_tokens (id,user_id,name,token_hash,prefix,kind) SELECT gen_random_uuid(), id, 'Ada’s iPhone', decode('${createHash('sha256').update(token).digest('hex')}','hex'), '${token.slice(0, 8)}', 'device' FROM users WHERE email='${OWNER}'`)
+  const app = async (method, path, body) => {
+    const r = await fetch(`${HERE}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+    const text = await r.text()
+    return { status: r.status, body: text ? JSON.parse(text) : undefined }
+  }
+  const step = () => app('PUT', '/system/upgrade/auto', { window: { startHour: 3, endHour: 5 } })
+  const begin = async () => {
+    const verifier = randomBytes(32).toString('base64url')
+    return { verifier, ...(await app('POST', '/me/confirm/browser', { challenge: createHash('sha256').update(verifier).digest('base64url') })).body }
+  }
+  check('an app is told that a passkey confirms', (await app('GET', '/me')).body.user.confirmsWithPasskey === true)
+  const refused = await step()
+  check('and has to confirm before a risky step', refused.status === 403 && refused.body.code === 'confirm_identity', refused)
+
+  // The page never sees the app's own address: this computer may have the app, and would open it. It is sent to one
+  // that leaves it where it is.
+  const replies = []
+  let left = 0
+  page.on('Fetch.requestPaused', async ({ requestId, request, responseStatusCode }) => {
+    if (request.url.endsWith('/back-to-the-app')) {
+      left++
+      return page.send('Fetch.fulfillRequest', { requestId, responseCode: 204 })
+    }
+    if (responseStatusCode !== 200) return page.send('Fetch.continueRequest', { requestId })
+    const { body } = await page.send('Fetch.getResponseBody', { requestId })
+    replies.push(JSON.parse(Buffer.from(body, 'base64')))
+    return page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ redirect: `${HERE}/back-to-the-app` })).toString('base64') })
+  })
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/auth/confirm', requestStage: 'Response' }, { urlPattern: '*/back-to-the-app' }] })
+  await page.send('WebAuthn.addCredential', { authenticatorId: page.auth, credential })
+
+  const first = await begin()
+  await page.go(first.url)
+  await page.says('Confirm It Is You')
+  check('the page needs no session and says which app asks', (await page.who()) === null && (await page.text()).includes('Ada’s iPhone'), await page.text())
+  check('it asks for nothing by itself', (await page.run('window.asked.length')) === 0)
+  await page.views('confirm')
+  await page.verifies(false)
+  await page.answers(true)
+  await page.press('Use a Passkey')
+  await sleep(1000)
+  check('a device that cannot verify its user confirms nothing', replies.length === 0 && (await page.has('Use a Passkey')), await page.text())
+  await page.verifies(true)
+  sql(`UPDATE passkeys SET sign_count=100000 WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await page.press('Use a Passkey')
+  await page.told('copied')
+  await page.views('confirm-trouble')
+  sql(`UPDATE passkeys SET sign_count=0 WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await page.press('Use a Passkey')
+  await page.says('Go on in the app.')
+  const back = new URL(replies[0].redirect)
+  check('it goes back to the app with a code', back.protocol === 'servera:' && back.host === 'confirmed' && !!back.searchParams.get('code') && left === 1, replies)
+  await page.press('Open Servera')
+  await until('the app again', async () => left === 2)
+  check('and once more by hand, where the browser did not', left === 2)
+  await page.views('confirmed')
+  const until10 = await app('POST', '/me/confirm', { browserCode: back.searchParams.get('code'), verifier: first.verifier })
+  check('the app takes the code, and has ten minutes', until10.status === 200 && new Date(until10.body.until) - Date.now() > 9 * 60_000, until10)
+  check('in which the step needs nothing more', (await step()).status === 204)
+
+  await page.go('about:blank').catch(() => {})
+  await page.go(first.url)
+  await page.says('This Request Is Over')
+  check('a used request says so', !(await page.has('Use a Passkey')))
+  await page.views('confirm-over')
+  // Its passkeys went while the app was on its way.
+  const second = await begin()
+  sql(`CREATE TABLE away AS SELECT * FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}'); DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
+  await page.go('about:blank').catch(() => {})
+  await page.go(second.url)
+  await page.says('No Passkey Here')
+  check('without a passkey the page leads back to the password', (await page.text()).includes('Use your password in the app.'))
+  await page.shot('confirm-none')
+  sql(`INSERT INTO passkeys SELECT * FROM away; DROP TABLE away`)
 }
 
 try {

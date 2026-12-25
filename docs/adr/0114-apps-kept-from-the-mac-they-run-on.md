@@ -36,6 +36,11 @@ stranger wrote, and must not be the way into a home.
    that is a server. It opens and closes while everything runs. It is one switch for the whole Mac.
 5. **What cannot be closed is said.** When the wall could not be put up, the setting and the row of the
    server show it, and the helper tries again every minute.
+6. **The networks that the Mac is on count as its own, whatever their addresses** (added 2026-12-25). A VPN may
+   give out addresses that are not private ones. The helper reads each minute which networks the Mac is on, and
+   the wall names them too. What a VPN only routes to, without the Mac having an address there, stays open unless
+   it is private: such a route may cover a part of the internet that Servera itself needs. Neither is
+   198.18.0.0/15 closed, from which some VPN programs answer every name; only the Mac's own address in it is.
 
 ## Alternatives considered
 

@@ -357,10 +357,10 @@ func TestExtensionHangsUp(t *testing.T) {
 func TestExtensionWaitsNoLongerThanItMay(t *testing.T) {
 	f := newExtensionFixture(t)
 	l := f.s.extensions.line(f.id)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer time.AfterFunc(500*time.Millisecond, cancel).Stop()
 	// More seconds than a duration can hold.
-	if a := serveExtension(ctx, f.mux, f.token, http.MethodPost, "/api/ext/v1/next", fmt.Sprintf(`{"after":"c_%s_0","wait":9223372036854775807}`, l.epoch)); a.body != "" {
+	if a := serveExtension(ctx, f.mux, f.token, http.MethodPost, "/api/ext/v1/next", fmt.Sprintf(`{"after":"c_%s_0","wait":9223372036854775807}`, l.epoch)); a.code != http.StatusServiceUnavailable {
 		t.Errorf("it did not wait: %s", a.body)
 	}
 }

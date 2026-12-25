@@ -134,7 +134,7 @@ func (s *Server) nodeNames(ctx context.Context) map[uuid.UUID]string {
 
 type httpLogsRequest struct {
 	serviceEnvParams
-	Limit     int    `query:"limit" json:"-" minimum:"1" maximum:"5000" default:"200" description:"A limit outside 1-5000 gives the default."`
+	Limit     int    `query:"limit" json:"-" minimum:"1" maximum:"5000" default:"200" description:"More than 5000 gives 5000, and 0 or less the default."`
 	Since     string `query:"since" json:"-" description:"An RFC 3339 timestamp or a duration ago, like 30m."`
 	Until     string `query:"until" json:"-" description:"An RFC 3339 timestamp or a duration ago, like 5m."`
 	Method    string `query:"method" json:"-"`
@@ -156,10 +156,8 @@ func (s *Server) httpLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	req := protocol.HTTPLogsRequest{ServiceID: sv.ID.String(), EnvironmentID: env.ID.String(), Method: q.Get("method"), Path: q.Get("path"), RequestID: q.Get("requestId")}
-	req.Limit, _ = strconv.Atoi(q.Get("limit"))
-	if req.Limit <= 0 || req.Limit > 5000 {
-		req.Limit = 200
-	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	req.Limit = listLimit(limit, 200, 5000)
 	if req.StatusMin, req.StatusMax, err = parseStatusFilter(q.Get("status")); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

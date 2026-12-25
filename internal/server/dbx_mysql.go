@@ -465,9 +465,7 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	if err != nil {
 		return nil, err
 	}
-	if q.Limit <= 0 || q.Limit > 200 {
-		q.Limit = 50
-	}
+	q.Limit = listLimit(q.Limit, 50, 200)
 	if q.Offset < 0 {
 		q.Offset = 0
 	}

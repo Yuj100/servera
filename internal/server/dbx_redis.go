@@ -254,9 +254,7 @@ func (s *Server) redisKeys(ctx context.Context, t *dbTarget, pattern, cursor str
 	if cursor == "" {
 		cursor = "0"
 	}
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
+	limit = listLimit(limit, 100, 500)
 	out, err := s.redisEval(ctx, t, luaScan, "", pattern, cursor, strconv.Itoa(limit))
 	if err != nil {
 		return nil, err

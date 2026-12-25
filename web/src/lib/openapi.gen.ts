@@ -15823,7 +15823,7 @@ export interface operations {
                 from?: string;
                 /** @description An RFC 3339 timestamp or a duration ago, like 5m. Exclusive; defaults to now. */
                 until?: string;
-                /** @description A limit outside 1-1000 gives the default. */
+                /** @description More than 1000 gives 1000, and 0 or less the default. */
                 limit?: number;
                 /** @description Return older lines using the oldest cursor from a previous page. */
                 before?: string;
@@ -16384,7 +16384,7 @@ export interface operations {
                 status?: string;
                 /** @description An RFC 3339 timestamp or a duration ago, like 30m. */
                 since?: string;
-                /** @description A limit outside 1-1000 gives the default. */
+                /** @description More than 1000 gives 1000, and 0 or less the default. */
                 limit?: number;
             };
             header?: never;
@@ -18336,6 +18336,7 @@ export interface operations {
                 /** @description MongoDB sort expression. */
                 sort?: string;
                 skip?: number;
+                /** @description More than 200 gives 200, and 0 or less the default. */
                 limit?: number;
             };
             header?: never;
@@ -18602,6 +18603,7 @@ export interface operations {
                 environment: string;
                 pattern?: string;
                 cursor?: string;
+                /** @description More than 500 gives 500, and 0 or less the default. */
                 limit?: number;
             };
             header?: never;
@@ -18865,6 +18867,7 @@ export interface operations {
                 /** @description Table as schema.name. */
                 table: string;
                 offset?: number;
+                /** @description More than 200 gives 200, and 0 or less the default. */
                 limit?: number;
                 /** @description Column to sort by. */
                 sort?: string;
@@ -19052,7 +19055,7 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
-                /** @description A limit outside 1-100 gives the default. */
+                /** @description More than 100 gives 100, and 0 or less the default. */
                 limit?: number;
                 /** @description Only deployments older than this one, for the next page. */
                 before?: null | string;
@@ -19242,7 +19245,7 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
-                /** @description A limit outside 1-5000 gives the default. */
+                /** @description More than 5000 gives 5000, and 0 or less the default. */
                 limit?: number;
                 /** @description An RFC 3339 timestamp or a duration ago, like 30m. */
                 since?: string;

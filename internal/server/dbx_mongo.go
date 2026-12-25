@@ -373,9 +373,7 @@ func (s *Server) mongoDocuments(ctx context.Context, t *dbTarget, q mongoQuery) 
 	if strings.TrimSpace(q.Sort) == "" {
 		q.Sort = "{ _id: 1 }"
 	}
-	if q.Limit <= 0 || q.Limit > 200 {
-		q.Limit = 20
-	}
+	q.Limit = listLimit(q.Limit, 20, 200)
 	if q.Skip < 0 {
 		q.Skip = 0
 	}

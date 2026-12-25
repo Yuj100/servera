@@ -6842,10 +6842,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-1000 gives the default.",
+            "description": "More than 1000 gives 1000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-1000 gives the default.",
+              "description": "More than 1000 gives 1000, and 0 or less the default.",
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
@@ -7808,10 +7808,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-1000 gives the default.",
+            "description": "More than 1000 gives 1000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-1000 gives the default.",
+              "description": "More than 1000 gives 1000, and 0 or less the default.",
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
@@ -10861,7 +10861,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 200 gives 200, and 0 or less the default.",
             "schema": {
+              "default": 20,
+              "description": "More than 200 gives 200, and 0 or less the default.",
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -11288,7 +11293,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 500 gives 500, and 0 or less the default.",
             "schema": {
+              "default": 100,
+              "description": "More than 500 gives 500, and 0 or less the default.",
+              "maximum": 500,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -11708,7 +11718,12 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "More than 200 gives 200, and 0 or less the default.",
             "schema": {
+              "default": 50,
+              "description": "More than 200 gives 200, and 0 or less the default.",
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -12034,10 +12049,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-100 gives the default.",
+            "description": "More than 100 gives 100, and 0 or less the default.",
             "schema": {
               "default": 30,
-              "description": "A limit outside 1-100 gives the default.",
+              "description": "More than 100 gives 100, and 0 or less the default.",
               "maximum": 100,
               "minimum": 1,
               "type": "integer"
@@ -12346,10 +12361,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "A limit outside 1-5000 gives the default.",
+            "description": "More than 5000 gives 5000, and 0 or less the default.",
             "schema": {
               "default": 200,
-              "description": "A limit outside 1-5000 gives the default.",
+              "description": "More than 5000 gives 5000, and 0 or less the default.",
               "maximum": 5000,
               "minimum": 1,
               "type": "integer"

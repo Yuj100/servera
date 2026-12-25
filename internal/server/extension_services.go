@@ -129,7 +129,7 @@ func (s *Server) servicesFor(ctx context.Context, e *extension) ([]extensionServ
 	for id := range newest {
 		ids = append(ids, id)
 	}
-	deps, err := s.store.deploymentsFor(ctx, e.ID, `d.id = ANY($2)`, ids)
+	deps, err := s.store.deploymentsFor(ctx, e.ID, `JOIN deployments d ON d.service_id = sv.id AND d.environment_id = en.id AND d.id = ANY($3)`, nil, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -144,13 +144,13 @@ func (s *Server) servicesFor(ctx context.Context, e *extension) ([]extensionServ
 	return out, nil
 }
 
-// deploymentsFor reads deployments of what an extension sees, newest first. where may use $2 and on.
-func (s *Store) deploymentsFor(ctx context.Context, extension uuid.UUID, where string, args ...any) ([]extensionDeployment, error) {
+// deploymentsFor reads deployments of what an extension sees, newest first. join says which are d, and may
+// use $3 and on; without a limit they are all.
+func (s *Store) deploymentsFor(ctx context.Context, extension uuid.UUID, join string, limit *int, args ...any) ([]extensionDeployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, d.status, coalesce(nullif(d.change_message, ''), d.source->>'message', ''), coalesce(d.source->>'commit', ''),
 			coalesce(nullif(u.name, ''), d.source->>'authorName', ''), d.created_at, d.live_at
-		FROM `+seenByExtension+` JOIN deployments d ON d.service_id = sv.id AND d.environment_id = en.id
-		LEFT JOIN users u ON u.id = d.triggered_by
-		WHERE sv.deleted_at IS NULL AND `+where+` ORDER BY d.created_at DESC, d.id DESC`, append([]any{extension}, args...)...)
+		FROM `+seenByExtension+` `+join+` LEFT JOIN users u ON u.id = d.triggered_by
+		WHERE sv.deleted_at IS NULL ORDER BY d.created_at DESC, d.id DESC LIMIT $2`, append([]any{extension, limit}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -206,11 +206,13 @@ func (s *Server) extensionDeployments(w http.ResponseWriter, r *http.Request, e 
 	if limit <= 0 {
 		limit = extensionDeploymentsUsual
 	}
-	out, err := s.store.deploymentsFor(ctx, e.ID, `($2::uuid IS NULL OR d.service_id = $2) AND ($3::uuid IS NULL OR d.environment_id = $3)`+
-		` AND d.id IN (SELECT id FROM deployments x WHERE x.service_id = sv.id AND x.environment_id = en.id ORDER BY x.created_at DESC, x.id DESC LIMIT `+strconv.Itoa(min(limit, extensionDeploymentsMost))+`)`, service, env)
+	limit = min(limit, extensionDeploymentsMost)
+	// The newest of each first: a project keeps thousands.
+	out, err := s.store.deploymentsFor(ctx, e.ID, `CROSS JOIN LATERAL (SELECT * FROM deployments x WHERE x.service_id = sv.id AND x.environment_id = en.id
+			AND ($3::uuid IS NULL OR sv.id = $3) AND ($4::uuid IS NULL OR en.id = $4) ORDER BY x.created_at DESC, x.id DESC LIMIT $2) d`, &limit, service, env)
 	if err != nil {
 		s.failExtension(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out[:min(len(out), limit, extensionDeploymentsMost)])
+	writeJSON(w, http.StatusOK, out)
 }

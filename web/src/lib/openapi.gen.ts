@@ -6839,6 +6839,8 @@ export interface components {
         ExtensionGrant: {
             note: string;
             permission: string;
+            /** @description It holds for the projects that a person chooses. */
+            projects: boolean;
             title: string;
         };
         ExtensionOfferChanged: {

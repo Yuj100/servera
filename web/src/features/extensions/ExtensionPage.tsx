@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUp as UpdateIcon, Ellipsis, History, ScrollText, Settings2, Trash2, Undo2 } from 'lucide-react'
+import { Ellipsis, History, ScrollText, Settings2, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { extensionPageRoute, extensionRoute } from '@/app/router'
@@ -25,6 +25,7 @@ import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { projectAddress } from '../search/lines'
 import { GoBackDialog, RemoveAnywayDialog, RemoveDialog } from './LifeDialogs'
+import { leavingWords } from './settings'
 import { SettingsDialog } from './SettingsDialog'
 import { Standing, StandingMark } from './Standing'
 import { UpdateDialog } from './UpdateDialog'
@@ -65,16 +66,17 @@ function Open({ id, page }: { id: string; page: string }) {
   })
   const left = q.data?.state === 'leaving' ? q.data.name : undefined
   const isGone = gone(q.error)
-  // It has left while somebody watched: there is nothing here any more.
-  const leaving = useRef<string>(undefined)
+  // It went while somebody watched: there is nothing here any more. One that made nothing is gone at once.
+  const here = q.isPlaceholderData || isGone ? undefined : q.data?.name
+  const watched = useRef<string>(undefined)
   useEffect(() => {
-    if (left) leaving.current = left
-    if (!isGone || !leaving.current) return
-    toast(`${leaving.current} was removed`)
-    leaving.current = undefined
+    if (here) watched.current = here
+    if (!isGone || !watched.current) return
+    toast(`${watched.current} was removed`)
+    watched.current = undefined
     void qc.invalidateQueries({ queryKey: keys.extensions, exact: true })
     void navigate({ ...LIST, replace: true })
-  }, [left, isGone, qc, navigate])
+  }, [here, isGone, qc, navigate])
   const failure = useFailure(q)
   if (isGone || failure || !q.data) {
     return (
@@ -157,7 +159,12 @@ function Everything({ extension: x }: { extension: Extension }) {
   const service = (tab: string) => x.projectId && x.serviceId && projectAddress(x.projectId, { env: x.environmentId ?? undefined, service: x.serviceId, tab })
   const [logs, deployments] = [service('logs'), service('deployments')]
   return (
-    <>
+    <div className="flex items-center gap-1">
+      {x.update && (
+        <Button size="sm" onClick={() => update.show()}>
+          Update…
+        </Button>
+      )}
       <MenuRoot>
         <MenuTrigger asChild>
           <IconButton label={`More for ${x.name}`} tooltip={false}>
@@ -183,12 +190,7 @@ function Everything({ extension: x }: { extension: Extension }) {
               Open Its Address
             </MenuLink>
           )}
-          {(x.update || x.canGoBack) && <MenuSeparator />}
-          {x.update && (
-            <MenuItem icon={<UpdateIcon />} onSelect={update.show}>
-              Update…
-            </MenuItem>
-          )}
+          {x.canGoBack && <MenuSeparator />}
           {x.canGoBack && (
             <MenuItem icon={<Undo2 />} onSelect={back.show}>
               Go Back…
@@ -203,20 +205,21 @@ function Everything({ extension: x }: { extension: Extension }) {
       <UpdateDialog key={`update-${update.key}`} extension={x} open={update.open} onClose={update.close} />
       <GoBackDialog extension={x} open={back.open} onClose={back.close} />
       <RemoveDialog extension={x} open={remove.open} onClose={remove.close} />
-    </>
+    </div>
   )
 }
 
 /** It was asked to take back what it made; what it has not yet is here. */
 function Leaving({ extension: x }: { extension: Extension }) {
   const anyway = useDialog()
+  const now = useNow(30_000)
   const left = x.left ?? []
   useEscapeTo(LIST)
   return (
     <>
       <BackHeader title={x.name} to={LIST} />
       <div className="mb-8 flex items-start justify-between gap-6 max-sm:flex-col max-sm:gap-5">
-        <StateLine as="h2" tone={toneOf(x.tone)} busy={x.busy} aside="taking back what it made">
+        <StateLine as="h2" tone={toneOf(x.tone)} busy={x.busy} aside={leavingWords(x, now)}>
           {x.label}
         </StateLine>
         <Button variant="destructive" className="max-sm:ml-6.5" onClick={() => anyway.show()}>

@@ -4,6 +4,9 @@ import { useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
 import type { ExtensionStanding } from '@/lib/extensions'
 
+/** One in development has no address that it is from. */
+const standingWord = ({ reviewed, from }: ExtensionStanding) => (reviewed ? 'Reviewed by Servera' : from ? 'Not reviewed' : 'In development')
+
 /** The blue seal, or the amber sign: whether Servera has read the code of this version. */
 export function StandingMark({ reviewed, label, className = 'size-[22px]' }: { reviewed: boolean; /** Where no word beside it says the same. */ label?: boolean; className?: string }) {
   const named = label ? { role: 'img', 'aria-label': reviewed ? 'Reviewed by Servera' : 'Not reviewed' } : { 'aria-hidden': true }
@@ -41,7 +44,7 @@ export function Standing({ standing: { reviewed, from }, className }: { standing
         className={cn('-mx-1 inline-flex min-h-8 items-center gap-2 rounded-full px-1 text-body font-medium', !reviewed && 'text-warning', className)}
       >
         <StandingMark reviewed={reviewed} className={reviewed ? 'size-[22px]' : 'size-5'} />
-        {reviewed ? 'Reviewed by Servera' : 'Not reviewed'}
+        {standingWord({ reviewed, from })}
         <Info className={cn('size-4', reviewed ? 'text-fg-subtle' : 'opacity-70')} aria-hidden />
       </RT.Trigger>
       <RT.Portal>
@@ -57,6 +60,8 @@ export function Standing({ standing: { reviewed, from }, className }: { standing
         >
           {reviewed ? (
             'We read the code of this version. A new version is reviewed again before you are offered it.'
+          ) : !from ? (
+            "It runs on somebody's computer, and nobody at Servera has read its code."
           ) : (
             <>
               Nobody at Servera has read this code. Install it only if you trust who made it: <span className="font-medium wrap-anywhere">{from}</span>

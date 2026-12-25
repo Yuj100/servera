@@ -524,6 +524,9 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	what := []string{}
 	for _, c := range p.Changes {
 		what = append(what, c.What)
+		if c.What == "Image" && (!strings.HasPrefix(c.From, "sha256:") || !strings.HasPrefix(c.To, "sha256:")) {
+			t.Errorf("the same image is named again: %+v", c)
+		}
 	}
 	if !slices.Equal(what, []string{"What it may do", "Version", "Image", "Public address", "Settings", "Keeps its data in", "Starts with", "Its file"}) {
 		t.Errorf("the changes are %+v", p.Changes)

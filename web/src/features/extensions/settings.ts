@@ -1,5 +1,6 @@
 import { isApiError } from '@/lib/api'
-import type { ExtensionPreview, ExtensionSetting } from '@/lib/extensions'
+import type { Extension, ExtensionPreview, ExtensionSetting } from '@/lib/extensions'
+import { relativeTime } from '@/lib/format'
 
 /** What was typed, by the setting's name; what is not in it was not touched. */
 export type SettingDraft = Record<string, string>
@@ -27,3 +28,13 @@ export function wrongSettings(err: unknown): Record<string, string> | undefined 
   const fields = body && typeof body === 'object' && 'fields' in body ? body.fields : undefined
   return fields && typeof fields === 'object' && Object.keys(fields).length > 0 ? (fields as Record<string, string>) : undefined
 }
+
+/** One that asks for nothing in a project is given none. */
+export const asksForProjects = (x: Pick<Extension, 'permissions'>) => x.permissions.some((p) => p.projects)
+
+/** In development it has no address that it is from. */
+export const versionLine = (x: Pick<Extension, 'version' | 'standing'>) => `Version ${x.version}, ${x.standing.from ? `from ${x.standing.from}` : 'in development'}`
+
+/** What one that leaves is doing. Nothing is taken back while it does not run, and nobody would know why it takes so long. */
+export const leavingWords = (x: Pick<Extension, 'answers' | 'heardAt'>, now: number) =>
+  x.answers ? 'taking back what it made' : x.heardAt ? `last heard from ${relativeTime(x.heardAt, now)}` : 'not heard from yet'

@@ -166,3 +166,13 @@ func TestLimiterSaysWhenToComeAgain(t *testing.T) {
 		t.Errorf("wait %s", w)
 	}
 }
+
+// The sentences are read where projects are chosen, in a dialog and in the apps: they cannot point at what
+// stands around them on one page.
+func TestGrantsStandAlone(t *testing.T) {
+	for _, g := range extensionGrants(permissionOrder) {
+		if strings.Contains(g.Note, "below") || strings.HasPrefix(g.Note, "And ") || g.Projects != strings.Contains(g.Note, "the projects you choose") {
+			t.Errorf("%s: %q", g.Title, g.Note)
+		}
+	}
+}

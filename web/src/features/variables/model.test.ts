@@ -291,4 +291,7 @@ test('what a service receives from its project', () => {
   const resolved = { LOG_LEVEL: 'debug', REGION: 'eu', API_URL: 'https://api', PORT: '8080' }
   // One of its own wins over a shared one of the same name, and a sealed one is named without its value.
   expect(sharedIn({ variables, resolved, sealed: ['STRIPE_KEY'], provided: ['PORT'] })).toEqual(['API_URL', 'REGION', 'STRIPE_KEY'])
+  // What an extension added is not the project's.
+  const extensions = [{ id: 'x1', name: 'Tripwire', variables: ['STRIPE_KEY'] }]
+  expect(sharedIn({ variables, resolved, sealed: ['STRIPE_KEY'], provided: ['PORT'], extensions })).toEqual(['API_URL', 'REGION'])
 })

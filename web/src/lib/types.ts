@@ -96,7 +96,14 @@ export type ReferenceScope = Schemas['ReferenceScope']
 
 export type Variable = Schemas['Variable']
 
-export type ServiceVariables = Schemas['ServiceVariables']
+/** What an extension added to a service, by name; the values are among the others. */
+export interface ExtensionVariables {
+  id: string
+  name: string
+  variables: string[]
+}
+
+export type ServiceVariables = Schemas['ServiceVariables'] & { extensions?: ExtensionVariables[] }
 
 export type SharedVariables = Schemas['SharedVariables']
 

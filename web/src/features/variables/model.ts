@@ -4,7 +4,7 @@
 import { parseDotenv, toDotenv, type ParsedEnv } from '@/lib/dotenv'
 import { pluralize } from '@/lib/format'
 import { alike, missing, referenceCandidates, refPath, repair, scopeService, splitReferences, type Reference } from '@/lib/references'
-import type { Deleted, References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
+import type { Deleted, ExtensionVariables, References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
 
 export interface VariableList {
   variables: Variable[]
@@ -13,6 +13,8 @@ export interface VariableList {
   /** Names whose value nobody may read: the sealed ones, and those that lead to one (ADR 0051). */
   unreadable: string[]
   provided: string[]
+  /** Those that extensions added (ADR 0129), which change them themselves. */
+  extensions?: ExtensionVariables[]
   /** The shared ones it receives too, by name; its own of the same name wins. */
   shared?: string[]
   /** Names somebody said are meant to be public: no deployment is held back for them (ADR 0105). */
@@ -25,9 +27,9 @@ export interface VariableList {
 
 const byName = (a: { key: string }, b: { key: string }) => a.key.localeCompare(b.key)
 
-/** The names a service receives that are neither its own nor from Servera: those its project shares. */
-export function sharedIn({ variables, resolved, sealed, provided }: { variables: Variable[]; resolved: Record<string, string>; sealed: string[]; provided: string[] }): string[] {
-  const others = new Set([...variables.map((v) => v.key), ...provided])
+/** The names a service receives that are neither its own nor from Servera or an extension: those its project shares. */
+export function sharedIn({ variables, resolved, sealed, provided, extensions = [] }: { variables: Variable[]; resolved: Record<string, string>; sealed: string[]; provided: string[]; extensions?: ExtensionVariables[] }): string[] {
+  const others = new Set([...variables.map((v) => v.key), ...provided, ...extensions.flatMap((x) => x.variables)])
   return [...new Set([...Object.keys(resolved), ...sealed])].filter((name) => !others.has(name)).sort((a, b) => a.localeCompare(b))
 }
 

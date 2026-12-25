@@ -1,9 +1,10 @@
 import { ChevronRight, Globe } from 'lucide-react'
 import { useState } from 'react'
-import { ActionRow } from '@/components/Pane'
+import { ActionRow, Group } from '@/components/Pane'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { cn } from '@/lib/cn'
 import { isFact } from '@/lib/references'
+import type { ExtensionVariables } from '@/lib/types'
 import { Line, NameText, valueButton, valueText } from './Line'
 import { named } from './model'
 import { Dots, Plain, Sealed, Word } from './Value'
@@ -44,6 +45,21 @@ export function Provided({ shared, names, values, sealed, find, shown }: Props) 
         </div>
       )}
     </>
+  )
+}
+
+/** What an extension added to the service, under its name. Only the extension changes it. */
+export function FromExtension({ from, values, sealed, find, shown }: { from: ExtensionVariables; find: string } & Pick<Props, 'values' | 'sealed' | 'shown'>) {
+  const names = find ? from.variables.filter((n) => named(n, find)) : from.variables
+  if (names.length === 0) return null
+  return (
+    <Group title={from.name} className="mt-10">
+      <div role="list" className="divide-y divide-border">
+        {names.map((name) => (
+          <ProvidedRow key={name} name={name} value={values[name] ?? ''} shown={shown} shared={false} sealed={sealed.includes(name)} />
+        ))}
+      </div>
+    </Group>
   )
 }
 

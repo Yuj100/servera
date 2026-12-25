@@ -19,7 +19,7 @@ import type { Variable, VariablesPatch } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { AddRow, type Draft } from './AddRow'
 import { asName, asText, counts, found, inverse, leftOut, named, news, problems, renamed, rowsOf, said, toCopy, type VariableList } from './model'
-import { Provided } from './Provided'
+import { FromExtension, Provided } from './Provided'
 import { fold, follow, inView, rowOf } from './rowElement'
 import { TextDialog, type TextDraft } from './TextDialog'
 import { useAfterMenu } from './useAfterMenu'
@@ -298,7 +298,8 @@ export function Variables({
   const listed = looking ? rows.filter((r) => found(r, find)) : rows
   const provided = list?.provided ?? []
   const shared = list?.shared?.filter((n) => !names.has(n)) ?? []
-  const nothing = looking && listed.length === 0 && ![...shared, ...provided].some((n) => named(n, find))
+  const added = list?.extensions ?? []
+  const nothing = looking && listed.length === 0 && ![...shared, ...provided, ...added.flatMap((x) => x.variables)].some((n) => named(n, find))
   const startAdding = () => setDraft({ name: nothing ? asName(find.trim()).toUpperCase() : '', value: '' })
   const listMenu = list && (
     <div ref={pageMenu} className="flex">
@@ -387,6 +388,7 @@ export function Variables({
           <Provided shared={shared} names={provided} values={list.resolved} sealed={list.unreadable} find={find.trim()} shown={shown} />
         </Group>
       )}
+      {ready && added.map((x) => <FromExtension key={x.id} from={x} values={list.resolved} sealed={list.unreadable} find={find.trim()} shown={shown} />)}
 
       {text && <TextDialog draft={text} refs={refs} selfId={selfId} onSave={commit} onClose={closeText} />}
       <ConfirmDialog

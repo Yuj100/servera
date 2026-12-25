@@ -47,6 +47,7 @@ cleanup() {
 trap cleanup EXIT
 
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
+NODE=$(api GET /nodes | json '[n["id"] for n in d if n["name"]=="local"][0]') # beside this script, which asks Docker
 RES=$(api POST /projects "{\"name\":\"$NAME\"}")
 P=$(echo "$RES" | json 'd["project"]["id"]')
 ENV=$(echo "$RES" | json 'd["environment"]["id"]')
@@ -54,7 +55,7 @@ ENV=$(echo "$RES" | json 'd["environment"]["id"]')
 step "${WANT[*]}: a shop with a backup, and writes that never stop"
 for v in "${WANT[@]}"; do
   version=${v#"${v%%:*}"}
-  DB[$v]=$(api POST "/projects/$P/services" "{\"name\":\"${v//[:.]/-}\",\"template\":\"${v%%:*}\",\"version\":\"${version#:}\",\"deploy\":true}" | json 'd["id"]')
+  DB[$v]=$(api POST "/projects/$P/services" "{\"name\":\"${v//[:.]/-}\",\"template\":\"${v%%:*}\",\"version\":\"${version#:}\",\"nodeId\":\"$NODE\",\"deploy\":true}" | json 'd["id"]')
 done
 for v in "${WANT[@]}"; do
   for _ in $(seq 1 150); do sql "${DB[$v]}" <<<"SELECT 1" >/dev/null 2>&1 && break; sleep 2; done

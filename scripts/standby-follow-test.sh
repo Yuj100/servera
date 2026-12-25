@@ -150,7 +150,6 @@ api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/n
 N1=$(api GET /nodes | json "[n['id'] for n in d if n['name']=='local'][0]")
 for _ in $(seq 1 60); do [ "$(api GET /nodes | json "sum(1 for n in d if n['name'] in ('local','node2') and n['online'])")" = 2 ] && break; sleep 1; done
 N2=$(api GET /nodes | json "[n['id'] for n in d if n['name']=='node2' and n['online']][0]")
-api PATCH "/nodes/$N2" '{"schedulable":false}' >/dev/null # the database goes to node 1
 docker pull -q "$OTHER_IMAGE" >/dev/null
 docker pull -q "$OLDER_IMAGE" >/dev/null
 
@@ -159,13 +158,12 @@ NAME="follow $(date +%H%M%S)"
 P=$(api POST /projects "{\"name\":\"$NAME\"}")
 PID=$(echo "$P" | json 'd["project"]["id"]'); ENV=$(echo "$P" | json 'd["environment"]["id"]')
 CREATED+=("$PID|$NAME")
-PG=$(api POST "/projects/$PID/services" '{"template":"postgres","name":"postgres","deploy":true}' | json 'd["id"]')
+PG=$(api POST "/projects/$PID/services" "{\"template\":\"postgres\",\"name\":\"postgres\",\"nodeId\":\"$N1\",\"deploy\":true}" | json 'd["id"]')
 wait_dep "$(latest "$PG" | json 'd[0]["id"]')"
-api PATCH "/nodes/$N2" '{"schedulable":true}' >/dev/null
 for _ in $(seq 1 30); do q "$PG" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 qw "$PG" "create table t (id int primary key)"
 FIRST_IMAGE=$(latest "$PG" | json 'd[0]["image"]')
-SB=$(api POST "/services/$PG/standby?environment=$ENV" '{}' | json 'd["standby"]["id"]')
+SB=$(api POST "/services/$PG/standby?environment=$ENV" "{\"nodeId\":\"$N2\"}" | json 'd["standby"]["id"]')
 wait_dep "$(sb_latest)"
 wait_streaming
 wait_follows

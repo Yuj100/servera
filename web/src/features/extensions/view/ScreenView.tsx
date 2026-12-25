@@ -56,9 +56,11 @@ function Head({ screen, extension, presses, onPress }: { screen: Screen } & Shar
   // On its first page the state speaks; on another the title does, and the state stands beside it.
   const words = under ? screen.title : state?.text || (state && extension.label)
   const aside = (under ? [state?.text, state?.note] : [state?.note]).filter(Boolean).join(' · ')
-  const buttons = (main || second || menu.length > 0) && (
-    <div className={cn('flex flex-col items-end gap-2.5 sm:max-w-1/2 sm:shrink-0 max-sm:items-start', !words && 'ml-auto max-sm:ml-0', state && 'max-sm:ml-6.5')}>
-      <span className="flex flex-wrap items-center gap-2 sm:justify-end">
+  // On a phone the buttons go below the words; a menu alone stays beside them, and only what it says goes below.
+  const alone = !main && !second
+  const buttons = (!alone || menu.length > 0) && (
+    <div className={cn('flex flex-col items-end gap-2.5 sm:max-w-1/2 sm:shrink-0 max-sm:items-start', !words && 'ml-auto max-sm:ml-0', alone ? 'max-sm:contents' : state && 'max-sm:ml-6.5')}>
+      <span className={cn('flex flex-wrap items-center gap-2 sm:justify-end', alone && 'max-sm:col-start-2', under && state && '-mt-1')}>
         {menu.length > 0 && (
           <MenuRoot>
             <MenuTrigger asChild>
@@ -72,12 +74,12 @@ function Head({ screen, extension, presses, onPress }: { screen: Screen } & Shar
         {second && <HeadButton button={second} {...{ extension, presses, onPress }} />}
         {main && <HeadButton button={main} main {...{ extension, presses, onPress }} />}
       </span>
-      <Said presses={presses} className="sm:max-w-72 sm:text-right" />
+      <Said presses={presses} className={cn('sm:max-w-72 sm:text-right', alone && 'max-sm:col-span-2')} />
     </div>
   )
   if (!words && !buttons) return null
   return (
-    <div className="mb-8 flex items-start justify-between gap-6 max-sm:flex-col max-sm:gap-5">
+    <div className={cn('mb-8 flex items-start justify-between gap-6', alone ? 'max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-3' : 'max-sm:flex-col max-sm:gap-5')}>
       {words && state ? (
         <StateLine as="h2" tone={state.tone} busy={state.busy} aside={aside || undefined} className={under ? 'text-title!' : undefined}>
           <span className="wrap-anywhere">{words}</span>

@@ -32,6 +32,7 @@ How to write an entry:
 - Deleting a project, an environment or a database with a lot of data works again from the iPhone and Mac
   apps and behind a proxy such as Cloudflare. Its last backup took longer than they wait for an answer, and
   the deletion ended there. It now goes on by itself.
+- On a phone, the "⋯" of an extension's page is beside its headline instead of alone below it.
 
 ### Upgrade notes
 

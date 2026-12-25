@@ -175,26 +175,41 @@ type iacAction struct {
 
 // iacDeploy is a service that is deployed once the actions are done.
 type iacDeploy struct {
-	service         string
-	created, source bool
+	Service    string `json:"service"`
+	FromSource bool   `json:"fromSource"`
+	created    bool
+}
+
+// iacPlan is what `config plan --json` prints.
+type iacPlan struct {
+	Project     string      `json:"project"`
+	Environment string      `json:"environment"`
+	Actions     []iacAction `json:"actions"`
+	Deploys     []iacDeploy `json:"deploys"`
 }
 
 // deploysOf is what the actions deploy, each service once and in the plan's order.
 func deploysOf(actions []iacAction) []iacDeploy {
-	var out []iacDeploy
+	out := []iacDeploy{}
 	for _, a := range actions {
 		if !a.deploy {
 			continue
 		}
-		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.service == a.Service })
+		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.Service == a.Service })
 		if i < 0 {
 			i = len(out)
-			out = append(out, iacDeploy{service: a.Service})
+			out = append(out, iacDeploy{Service: a.Service})
 		}
 		out[i].created = out[i].created || a.Kind == "create-service"
-		out[i].source = out[i].source || a.source
+		out[i].FromSource = out[i].FromSource || a.source
 	}
 	return out
+}
+
+// redeploysOf is what the actions deploy of the services that are there already. A new one is among the
+// actions, and without a source it is not deployed.
+func redeploysOf(actions []iacAction) []iacDeploy {
+	return slices.DeleteFunc(deploysOf(actions), func(d iacDeploy) bool { return d.created })
 }
 
 // needsSource says whether changed settings ask for another image or another build. A redeploy repeats the
@@ -280,7 +295,7 @@ func normalize(v any) any {
 // error here, before anything is changed.
 func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacAction, error) {
 	tg := live.tg
-	var actions []iacAction
+	actions := []iacAction{} // never nil: a script reads them
 	var never []error
 	names := make([]string, 0, len(doc.Services))
 	for n := range doc.Services {
@@ -636,15 +651,12 @@ func printPlan(actions []iacAction, live *liveEnv, doc iacDoc) {
 
 // printDeploys says how an apply deploys the services that are there already.
 func printDeploys(actions []iacAction) {
-	for _, d := range deploysOf(actions) {
-		if d.created {
-			continue
-		}
+	for _, d := range redeploysOf(actions) {
 		how := "redeployed with its current code"
-		if d.source {
+		if d.FromSource {
 			how = "deployed from its source"
 		}
-		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.service, dim(how))
+		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.Service, dim(how))
 	}
 }
 
@@ -744,7 +756,7 @@ func configCmd() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return printJSON(actions)
+			return printJSON(iacPlan{Project: tg.project.Name, Environment: tg.env.Name, Actions: actions, Deploys: redeploysOf(actions)})
 		}
 		fmt.Printf("Plan for %s/%s from %s:\n", bold(tg.project.Name), tg.env.Name, file)
 		printPlan(actions, live, doc)
@@ -793,11 +805,11 @@ func configCmd() *cobra.Command {
 			return nil
 		}
 		for _, deploy := range deploysOf(actions) {
-			name := deploy.service
+			name := deploy.Service
 			ls := live.services[strings.ToLower(name)]
 			st := &target{cfg: tg.cfg, client: tg.client, project: tg.project, env: tg.env, service: &CanvasService{Service: Service{ID: ls.id, Name: ls.name}}}
 			var d *Deployment
-			if !deploy.source {
+			if !deploy.FromSource {
 				if d, err = redeployLatest(ctx, st); err != nil {
 					return fmt.Errorf("redeploy %s: %w", name, err)
 				}

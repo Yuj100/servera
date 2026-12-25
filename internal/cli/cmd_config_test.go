@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -134,6 +135,25 @@ func TestConfigRefusesUnknownKeys(t *testing.T) {
 		_, err := readDoc(configFile(t, text), targetFlags{})
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), "servera.json: "+want)) {
 			t.Errorf("%s: %v", text, err)
+		}
+	}
+}
+
+func TestConfigPlanAsJSON(t *testing.T) {
+	configured(t, `{"service":{"id":"s1","name":"web"},"config":{"source":{"type":"image","image":"nginx:1.27"}}},{"service":{"id":"s2","name":"api"},"config":{}}`, map[string]string{})
+	for text, want := range map[string]string{
+		`{}`: `{"project":"shop","environment":"production","actions":[],"deploys":[]}`,
+		`{"web":{"config":{"source":{"image":"nginx:1.28"}}},"api":{"variables":{"K":"v"}},"new":{}}`: `{"project":"shop","environment":"production","actions":[` +
+			`{"service":"api","kind":"set-variables","detail":"K"},{"service":"new","kind":"create-service","detail":"empty service"},` +
+			`{"service":"web","kind":"update-config","detail":"source.image"}],"deploys":[{"service":"api","fromSource":false},{"service":"web","fromSource":true}]}`,
+	} {
+		out, err := said(t, "config", "plan", "--json", "-f", configFile(t, `{"project":"shop","services":`+text+`}`))
+		var plan iacPlan
+		if err := json.Unmarshal([]byte(out), &plan); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got, _ := json.Marshal(plan); err != nil || string(got) != want || strings.Contains(out, "null") {
+			t.Errorf("%s: %v\n got %s\nwant %s", text, err, got, want)
 		}
 	}
 }

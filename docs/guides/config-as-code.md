@@ -203,6 +203,24 @@ What is inside `config` in `servera.json`, and inside `build`, `deploy`, `networ
 
   A newly created service without a source is left for `servera up`.
 
+### The plan as JSON
+
+`servera config plan --json` prints the plan for a script, for example to notice when an environment no
+longer matches its file (`actions` is then not empty):
+
+```json
+{
+  "project": "shop",
+  "environment": "production",
+  "actions": [{ "service": "api", "kind": "update-config", "detail": "deploy.replicas" }],
+  "deploys": [{ "service": "api", "fromSource": false }]
+}
+```
+
+`deploys` are the services already there that `apply` would deploy, and whether from their source. Both
+lists are empty when nothing would change. New keys and new kinds of action may appear in later versions:
+let a script pass over what it does not know.
+
 ### In CI
 
 ```yaml

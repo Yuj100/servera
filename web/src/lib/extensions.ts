@@ -10,6 +10,8 @@ export type Extension = Schemas['Extension']
 export type ExtensionStanding = Schemas['ExtensionStanding']
 /** Something it may do, in Servera's words. */
 export type ExtensionGrant = Schemas['ExtensionGrant']
+/** How many build servers one may add. */
+export type ExtensionBuildServers = Schemas['ExtensionBuildServers']
 export type ExtensionSetting = Schemas['ExtensionSetting']
 export type CatalogExtension = Schemas['CatalogExtension']
 /** What somebody agrees to; `consent` stands for all of it. */

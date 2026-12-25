@@ -39,17 +39,20 @@ type extension struct {
 	HeardAt       *time.Time
 	LeavingAt     *time.Time
 	Projects      []uuid.UUID
+	BuildServers  ExtensionBuildServers
 }
 
 const extensionColumns = `e.id, e.name, e.about, e.version, e.contract, e.level, e.permissions, e.links, e.variable_names, e.public_port,
 	e.development, e.state, e.source, e.reviewed, e.compose, e.image, e.consent, e.project_id, e.environment_id, e.service_id,
-	e.installed_at, e.heard_at, e.leaving_at, ARRAY(SELECT ep.project_id FROM extension_projects ep WHERE ep.extension_id = e.id ORDER BY 1)`
+	e.installed_at, e.heard_at, e.leaving_at, ARRAY(SELECT ep.project_id FROM extension_projects ep WHERE ep.extension_id = e.id ORDER BY 1),
+	e.build_servers, e.build_servers_hourly`
 
 func scanExtension(r pgx.CollectableRow) (extension, error) {
 	var e extension
 	err := r.Scan(&e.ID, &e.Name, &e.About, &e.Version, &e.Contract, &e.Level, &e.Permissions, &e.Links, &e.VariableNames, &e.PublicPort,
 		&e.Development, &e.State, &e.Source, &e.Reviewed, &e.Compose, &e.Image, &e.Consent, &e.ProjectID, &e.EnvironmentID, &e.ServiceID,
-		&e.InstalledAt, &e.HeardAt, &e.LeavingAt, &e.Projects)
+		&e.InstalledAt, &e.HeardAt, &e.LeavingAt, &e.Projects,
+		&e.BuildServers.Most, &e.BuildServers.Hourly)
 	return e, err
 }
 
@@ -81,6 +84,7 @@ const (
 	mayLogs         = "logs"
 	mayNeeds        = "needs"
 	mayOwnVariables = "own-variables"
+	mayBuildServers = "build-servers"
 )
 
 // extensionPermission is what the rest reads about a permission. Its sentences are Servera's: an extension
@@ -96,14 +100,16 @@ var extensionPermissions = map[string]extensionPermission{
 	mayLogs:         {Title: "Read logs", Note: "In the projects you choose. Values of secrets are left out; what your apps print about people is not.", Projects: true},
 	mayNeeds:        {Title: "Notify you", Note: "Up to 3 lines in What Needs You, and 5 notifications a day."},
 	mayOwnVariables: {Title: "Add variables of its own", Note: "In the projects you choose. It cannot read or change yours.", Projects: true},
+	mayBuildServers: {Title: "Add build servers", Note: "They build the services of the projects you choose that are set to build on a build server, and get the source and the variables of what they build. Whoever runs them can read both.", Projects: true},
 }
 
 // permissionOrder is the order in which people read them.
-var permissionOrder = []string{mayServices, mayLogs, mayOwnVariables, mayNeeds}
+var permissionOrder = []string{mayServices, mayLogs, mayOwnVariables, mayBuildServers, mayNeeds}
 
 // What /next can say has changed. An event says "look again" and carries nothing.
 const (
 	topicServices  = "services"
 	topicVariables = "variables"
 	topicSettings  = "settings"
+	topicBuilds    = "builds"
 )

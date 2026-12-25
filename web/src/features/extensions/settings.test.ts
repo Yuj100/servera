@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ApiError } from '@/lib/api'
 import type { ExtensionSetting } from '@/lib/extensions'
-import { asksForProjects, changedPreview, changesOf, leavingWords, wants, wrongSettings, versionLine } from './settings'
+import { asksForProjects, changedPreview, changesOf, filledGroups, groupsOf, leavingWords, settingsIn, wants, wrongSettings, versionLine } from './settings'
 
 const setting = (name: string, more: Partial<ExtensionSetting> = {}): ExtensionSetting => ({ name, label: name, secret: false, required: true, set: false, ...more })
 const token = setting('TOKEN', { secret: true, set: true })
@@ -18,6 +18,14 @@ test('sends only what was changed', () => {
   expect(changesOf([token, region], {})).toEqual({})
   expect(changesOf([token, region], { TOKEN: '', REGION: 'fsn1' })).toEqual({})
   expect(changesOf([token, region], { TOKEN: 'new', REGION: '' })).toEqual({ TOKEN: 'new', REGION: '' })
+})
+
+test('sends the settings of the groups that are there, and empties one that was taken out', () => {
+  const had = [setting('A_KEY', { group: 'A', secret: true, set: true, required: false }), setting('B_ID', { group: 'B', required: false }), setting('B_KEY', { group: 'B', secret: true, required: false })]
+  expect([groupsOf(had), filledGroups(had)]).toEqual([['A', 'B'], ['A']])
+  expect(settingsIn(had, 'B').map((s) => wants(s, { B_ID: 'x' }))).toEqual([false, 'Required'])
+  expect(changesOf(had, { B_ID: 'x' }, ['A'])).toEqual({})
+  expect(changesOf(had, { B_ID: 'x', B_KEY: 'y' }, ['B'])).toEqual({ A_KEY: '', B_ID: 'x', B_KEY: 'y' })
 })
 
 test('reads what a refusal brings along', () => {

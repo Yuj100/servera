@@ -213,7 +213,11 @@ func (s *Server) nodeFromURL(r *http.Request) (Node, error) {
 	if err != nil {
 		return Node{}, err
 	}
-	return s.store.GetNode(r.Context(), id)
+	n, err := s.store.GetNode(r.Context(), id)
+	if err == nil && n.Extension != nil { // it is changed on its extension's page
+		return Node{}, ErrNotFound
+	}
+	return n, err
 }
 
 func (s *Server) updateNode(w http.ResponseWriter, r *http.Request) {

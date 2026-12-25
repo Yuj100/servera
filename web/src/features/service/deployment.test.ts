@@ -114,6 +114,9 @@ describe('why it failed', () => {
 
   test('every way a build on a build server fails', () => {
     expect(says('there is no build server: turn off Build on a build server, or make a server one in Servers')).toEqual(['There is no build server', undefined, 'ownServer'])
+    expect(says('Temporary Build Servers adds no build server: no cx33 is free in nbg1')).toEqual(['Temporary Build Servers adds no build server', 'No cx33 is free in nbg1.', 'ownServer'])
+    expect(says('Temporary Build Servers did not add a build server within 5 minutes')).toEqual(['Temporary Build Servers did not add a build server', undefined, 'ownServer'])
+    expect(says('the build server of Temporary Build Servers did not connect within 10 minutes')).toEqual(['The build server of Temporary Build Servers did not connect', undefined, 'ownServer'])
     expect(says('no build server is online: deploy again when one is back')).toEqual(['No build server is online', 'Deploy again when one is back.', 'source'])
     // A directory that was sent has that row too; over an image it has none.
     const away = (type: '' | 'image') => says('no build server is online: deploy again when one is back', { config: config({ source: { type, autoDeploy: false } }) })[2]

@@ -8,9 +8,10 @@ import { PickList, Tick } from '@/components/ui/PickList'
 import { api } from '@/lib/api'
 import type { Extension } from '@/lib/extensions'
 import { keys } from '@/lib/queries'
+import { BuildServerFields } from './BuildServers'
 import { useProjectChoices } from './projects'
-import { SettingFields } from './SettingFields'
-import { asksForProjects, changesOf, versionLine, wrongSettings, type SettingDraft } from './settings'
+import { SettingFields, SettingGroupFields } from './SettingFields'
+import { asksForProjects, changesOf, draftOf, filledGroups, serversOf, versionLine, wrongSettings, type SettingDraft } from './settings'
 
 /** Which projects an extension has, and what it was told at installing. */
 export function SettingsDialog({ extension: x, open, onClose }: { extension: Extension; open: boolean; onClose: () => void }) {
@@ -29,11 +30,15 @@ function Settings({ extension: x, onClose }: { extension: Extension; onClose: ()
   const [had] = useState(x)
   const [chosen, setChosen] = useState(() => had.projects.map((p) => p.id))
   const [draft, setDraft] = useState<SettingDraft>({})
+  const [groups, setGroups] = useState(() => filledGroups(had.settings))
+  const [servers, setServers] = useState(() => draftOf(had.buildServers))
+  const limits = serversOf(servers)
+  const limited = !!limits && (limits.most !== had.buildServers?.most || limits.hourly !== had.buildServers.hourly)
   const { all } = useProjectChoices(had.projects)
-  const settings = changesOf(had.settings, draft)
+  const settings = changesOf(had.settings, draft, groups)
   const moved = chosen.length !== had.projects.length || had.projects.some((p) => !chosen.includes(p.id))
   const save = useMutation({
-    mutationFn: () => api.changeExtension(x.id, { ...(moved && { projects: chosen }), ...(Object.keys(settings).length > 0 && { settings }) }),
+    mutationFn: () => api.changeExtension(x.id, { ...(moved && { projects: chosen }), ...(Object.keys(settings).length > 0 && { settings }), ...(limited && { buildServers: limits }) }),
     meta: { silent: true }, // shown in the dialog
     onSuccess: (now) => {
       qc.setQueryData(keys.extension(x.id), now)
@@ -42,8 +47,12 @@ function Settings({ extension: x, onClose }: { extension: Extension; onClose: ()
     },
   })
   const wrong = wrongSettings(save.error)
+  const fill = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }))
+    if (save.error) save.reset()
+  }
   return (
-    <Form className="flex flex-col gap-5" onSend={() => (moved || Object.keys(settings).length > 0 ? save.mutate() : onClose())}>
+    <Form className="flex flex-col gap-5" onSend={() => (moved || limited || Object.keys(settings).length > 0 ? save.mutate() : onClose())}>
       {asksForProjects(had) && (
         <PickList label="Projects" heading>
           {all.map((p) => (
@@ -51,15 +60,19 @@ function Settings({ extension: x, onClose }: { extension: Extension; onClose: ()
           ))}
         </PickList>
       )}
+      {servers && (
+        <fieldset>
+          <legend className="mb-2 text-body font-medium">Build Servers</legend>
+          <BuildServerFields draft={servers} onChange={setServers} />
+        </fieldset>
+      )}
       <SettingFields
-        settings={had.settings}
+        settings={had.settings.filter((s) => !s.group)}
         draft={draft}
         errors={wrong}
-        onChange={(name, value) => {
-          setDraft((d) => ({ ...d, [name]: value }))
-          if (save.error) save.reset()
-        }}
+        onChange={fill}
       />
+      <SettingGroupFields settings={had.settings} draft={draft} errors={wrong} onChange={fill} groups={groups} onGroups={setGroups} />
       {save.error && !wrong && <FormError error={save.error} />}
       <DialogFooter>
         <DialogCancel onClick={onClose} />

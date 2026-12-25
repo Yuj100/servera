@@ -108,14 +108,15 @@ func (d *deployer) kick() {
 // waitingFor begins a status detail that names what a deployment waits for; the dashboard and the apps
 // read the names after it.
 const (
-	waitingFor            = "Waiting for "
-	waitingForServer      = waitingFor + "a server to come online"
-	waitingForBuildServer = waitingFor + "a build server" // its places are taken (ADR 0120)
+	waitingFor              = "Waiting for "
+	waitingForServer        = waitingFor + "a server to come online"
+	waitingForBuildServer   = waitingFor + "a build server"    // its places are taken (ADR 0120)
+	waitingForBuildServerOf = waitingForBuildServer + " from " // and the extension that may add one (ADR 0133)
 )
 
 // waitsForServers is what a deployment says while it is in the middle of nothing: a restart of Servera
 // breaks nothing off.
-var waitsForServers = []string{waitingForServer, waitingForBuildServer}
+var waitsForServers = []string{waitingForServer, waitingForBuildServer + "%"} // patterns of LIKE: it may name whose
 
 // sayWhyQueued tells what queued deployments wait for: the builds under way, when there are as many as
 // may be. One that builds nothing waits for none of them, and with room for one more nothing has to be said.
@@ -583,7 +584,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	// built, and before its variables and its token are read: they are those of when the build begins.
 	var builder *Node
 	takeBuilder := func() bool {
-		n, err := d.buildServer(ctx, dep, nodeID)
+		n, err := d.buildServer(ctx, dep, sv.ProjectID, nodeID)
 		if err != nil {
 			if !d.brokeOff(ctx, dep, "build", tooLong) {
 				d.fail(dep, err)
@@ -595,7 +596,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	}
 	defer func() {
 		if builder != nil {
-			d.srv.builders.release(builder.ID, dep.ID)
+			d.srv.leaveBuilder(*builder, dep.ID)
 		}
 	}()
 	if dep.buildsElsewhere() && dep.Source.ReuseOf == "" && !takeBuilder() {

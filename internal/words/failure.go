@@ -89,6 +89,18 @@ var failures = []failureRule{
 		return Failure{Title: "The disk of " + m[1] + " is full", Detail: "Make room on it, then deploy again."}
 	}),
 	// Build servers (internal/server/buildserver.go).
+	said(`^the disk of the build server (\S+) is full`, func(m []string) Failure {
+		return Failure{Title: "The disk of " + m[1] + " is full", Detail: "Choose a larger kind on the page of its extension, then deploy again."}
+	}),
+	said(`^(.+?) adds no build server: ((?s:.*))$`, func(m []string) Failure {
+		return Failure{Title: m[1] + " adds no build server", Detail: full(m[2])}
+	}),
+	said(`^(.+) did not add a build server within`, func(m []string) Failure {
+		return Failure{Title: m[1] + " did not add a build server"}
+	}),
+	said(`^the build server of (.+) did not connect within`, func(m []string) Failure {
+		return Failure{Title: "The build server of " + m[1] + " did not connect"}
+	}),
 	said(`^there is no build server`, always("There is no build server", "")),
 	said(`^no build server is online`, always("No build server is online", "Deploy again when one is back.")),
 	said(`^no build server has the processor of (\S+) \((\w+)\)`, func(m []string) Failure {

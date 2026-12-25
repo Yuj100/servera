@@ -67,7 +67,7 @@ pages contain; Servera draws them.**
    | `logs` | Read their logs. The values of their secrets are replaced by the names, as for the first visitor |
    | `needs` | Put lines into "What needs you" and notify administrators: 3 at a time, 5 notifications a day |
    | `own-variables` | Add variables of its own to services, and read, change or remove no others |
-   | `build-servers` | Add build servers. Planned, see point 15 |
+   | `build-servers` | Add build servers for those projects, see point 15 and [ADR 0133](0133-extensions-add-build-servers.md) |
 
 10. **`own-variables` can do no more than it says.** The names stand in the Compose file and on the install page.
     Refused are a name the service has already or one that a program loads code or settings from by itself, and any
@@ -90,7 +90,8 @@ pages contain; Servera draws them.**
 ### Later, and why
 
 15. **`build-servers` waits for a narrower network.** Today every server of an installation reaches every port of
-    every other. A server that an extension ordered must reach only what a build needs.
+    every other. A server that an extension ordered must reach only what a build needs. What the permission does is in
+    [ADR 0133](0133-extensions-add-build-servers.md).
 16. **The API for extensions is outside the promise of 1.0** until extensions by two authors have used it. The routes
     from which the apps read pages are inside it, since phones are updated when their owners like.
 

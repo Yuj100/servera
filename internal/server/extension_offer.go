@@ -43,7 +43,9 @@ type ExtensionPreview struct {
 	Public    bool               `json:"public" description:"It gets an address that everybody reaches."`
 	Variables []string           `json:"variables" nullable:"false" description:"The names of the variables it may add to services."`
 	Notes     []string           `json:"notes" nullable:"false" description:"What else is good to know, one sentence each."`
-	Changes   []ExtensionChange  `json:"changes,omitempty" description:"For an update: what is different from the version that is installed."`
+	// BuildServers is what a new installation begins with, or what an installed one has.
+	BuildServers *ExtensionBuildServers `json:"buildServers,omitempty" description:"Only where it adds build servers: how many, which a person may change at installing and later."`
+	Changes      []ExtensionChange      `json:"changes,omitempty" description:"For an update: what is different from the version that is installed."`
 }
 
 // ExtensionChange is one difference; an empty side is nothing.
@@ -192,6 +194,9 @@ func (s *Server) offerExtension(ctx context.Context, source string, now *extensi
 	if err != nil {
 		return nil, err
 	}
+	if err := s.takesBuildServers(o.version.Permissions); err != nil {
+		return nil, err
+	}
 	o.address, o.version.Source = a, a.url
 	if err := s.findImage(ctx, o); err != nil {
 		return nil, err
@@ -298,8 +303,13 @@ func (s *Server) describeOffer(o *extensionOffer, now *extension) {
 	o.preview = ExtensionPreview{Name: v.Name, About: v.About, Version: v.Version, Standing: ExtensionStanding{Reviewed: v.Reviewed, From: o.address.from},
 		Image: v.Image, Grants: extensionGrants(v.Permissions), Projects: holdsForProjects(v.Permissions), Settings: []ExtensionSetting{},
 		Links: v.Links, Public: v.PublicPort != nil, Variables: v.VariableNames, Notes: slices.Clone(f.Notes)}
+	limits := ExtensionBuildServers{Most: 2, Hourly: 2} // as the columns begin
+	if now != nil {
+		limits = now.BuildServers
+	}
+	o.preview.BuildServers = buildServersOf(v.Permissions, limits)
 	for _, st := range f.Settings {
-		o.preview.Settings = append(o.preview.Settings, ExtensionSetting{Name: st.Name, Label: st.Label, Value: st.Default, Secret: st.Secret, Required: st.Required})
+		o.preview.Settings = append(o.preview.Settings, ExtensionSetting{Name: st.Name, Label: st.Label, Value: st.Default, Secret: st.Secret, Required: st.Required, Group: st.Group})
 	}
 	if now == nil {
 		// With these a known image can do anything, so its name says little.

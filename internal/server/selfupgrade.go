@@ -652,6 +652,6 @@ func (s *Server) releaseByVersion(ctx context.Context, version string) (*Release
 func (s *Store) DeploysInProgress(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM deployments WHERE status `+sqlIn(inProgressStatuses())+`
-		AND status_detail <> ALL($1) AND created_at > now() - interval '1 day'`, waitsForServers).Scan(&n)
+		AND NOT status_detail LIKE ANY($1) AND created_at > now() - interval '1 day'`, waitsForServers).Scan(&n)
 	return n, err
 }

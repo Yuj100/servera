@@ -35,29 +35,30 @@ type extensionParams struct {
 
 // Extension is an extension as the dashboard and the apps show it.
 type Extension struct {
-	ID            uuid.UUID          `json:"id"`
-	Name          string             `json:"name"`
-	About         string             `json:"about"`
-	Version       string             `json:"version"`
-	Standing      ExtensionStanding  `json:"standing"`
-	State         string             `json:"state" enum:"installed,leaving"`
-	Tone          string             `json:"tone" enum:"success,warning,danger,neutral"`
-	Busy          bool               `json:"busy" description:"Its dot moves."`
-	Label         string             `json:"label" description:"How it is, ready to be shown."`
-	HeardAt       *time.Time         `json:"heardAt" description:"Its last sign of life."`
-	Answers       bool               `json:"answers" description:"False when it was not heard from for two minutes: its pages are still shown, its buttons are off."`
-	Permissions   []ExtensionGrant   `json:"permissions" nullable:"false"`
-	Projects      []extensionProject `json:"projects" nullable:"false" description:"Those its permissions hold for."`
-	Settings      []ExtensionSetting `json:"settings" nullable:"false"`
-	Source        string             `json:"source" description:"The address of its Compose file."`
-	PublicURL     string             `json:"publicUrl"`
-	Development   bool               `json:"development" description:"It runs on somebody's computer."`
-	ProjectID     *uuid.UUID         `json:"projectId"`
-	EnvironmentID *uuid.UUID         `json:"environmentId"`
-	ServiceID     *uuid.UUID         `json:"serviceId"`
-	Update        *ExtensionUpdate   `json:"update,omitempty"`
-	CanGoBack     bool               `json:"canGoBack"`
-	Left          []string           `json:"left,omitempty" description:"What Remove Anyway would leave behind."`
+	ID            uuid.UUID              `json:"id"`
+	Name          string                 `json:"name"`
+	About         string                 `json:"about"`
+	Version       string                 `json:"version"`
+	Standing      ExtensionStanding      `json:"standing"`
+	State         string                 `json:"state" enum:"installed,leaving"`
+	Tone          string                 `json:"tone" enum:"success,warning,danger,neutral"`
+	Busy          bool                   `json:"busy" description:"Its dot moves."`
+	Label         string                 `json:"label" description:"How it is, ready to be shown."`
+	HeardAt       *time.Time             `json:"heardAt" description:"Its last sign of life."`
+	Answers       bool                   `json:"answers" description:"False when it was not heard from for two minutes: its pages are still shown, its buttons are off."`
+	Permissions   []ExtensionGrant       `json:"permissions" nullable:"false"`
+	Projects      []extensionProject     `json:"projects" nullable:"false" description:"Those its permissions hold for."`
+	Settings      []ExtensionSetting     `json:"settings" nullable:"false"`
+	BuildServers  *ExtensionBuildServers `json:"buildServers,omitempty" description:"Only where it adds build servers: how many it may have."`
+	Source        string                 `json:"source" description:"The address of its Compose file."`
+	PublicURL     string                 `json:"publicUrl"`
+	Development   bool                   `json:"development" description:"It runs on somebody's computer."`
+	ProjectID     *uuid.UUID             `json:"projectId"`
+	EnvironmentID *uuid.UUID             `json:"environmentId"`
+	ServiceID     *uuid.UUID             `json:"serviceId"`
+	Update        *ExtensionUpdate       `json:"update,omitempty"`
+	CanGoBack     bool                   `json:"canGoBack"`
+	Left          []string               `json:"left,omitempty" description:"What Remove Anyway would leave behind."`
 }
 
 type ExtensionStanding struct {
@@ -79,6 +80,7 @@ type ExtensionSetting struct {
 	Secret   bool   `json:"secret"`
 	Required bool   `json:"required"`
 	Set      bool   `json:"set"`
+	Group    string `json:"group,omitempty" description:"Those of one group are all filled in, or none is."`
 }
 
 type extensionPageRequest struct {

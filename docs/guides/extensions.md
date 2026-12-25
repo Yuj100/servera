@@ -27,6 +27,8 @@ Before anything is installed you see what it asks for:
 - **What it runs**: a command or a user of its own that its file gives an image, and the variables that the file
   sets to a value of its own. Either can make a known image do something else.
 - **Its settings**, such as a key of another service.
+- **How many build servers it may add**, at a time and in an hour, when it adds any. You pay the provider for them, and
+  Servera adds no more than you say.
 
 Servera cannot limit what an extension does on the internet. What you let it see, it can send elsewhere.
 
@@ -54,7 +56,7 @@ name. Only the extension changes them.
 
 | | |
 |---|---|
-| **Settings…** | Its projects and settings. A secret is not shown again; leave it empty to keep it |
+| **Settings…** | Its projects and settings, and how many build servers it may add. A secret is not shown again; leave it empty to keep it. Where it has several to choose from, **Add** and **Remove** them here |
 | **Logs**, **Deployments** | Those of its container |
 | **Go Back…** | To the version before the last update, with what you had filled in for it. Its data stays as it is now, and the newer version is offered again |
 | **Remove…** | It takes back what it made first, then it goes. For a week it can be put back from [Recently Deleted](deleted.md), with its data |
@@ -63,7 +65,8 @@ name. Only the extension changes them.
 anything runs.
 
 If it does not finish leaving, its page lists what is still there. **Remove Anyway…** removes it at once, and
-what it made elsewhere stays there until you take it away.
+what it made elsewhere stays there until you take it away. A build server that is still there costs money until you
+delete it at its provider.
 
 Its volume is [backed up](volumes.md#backups) every day, like any app's. A project that moves to another
 workspace stays with the extensions that have it.
@@ -100,10 +103,14 @@ services:
       LAMP_NAME: ${LAMP_NAME:-Night lamp}
 ```
 
-- **Permissions** are `services`, `logs`, `needs` and `own-variables`. Ask for what you use: each is a line that a
-  person reads before installing.
+- **Permissions** are `services`, `logs`, `needs`, `own-variables` and `build-servers`. Ask for what you use: each is a line that a
+  person reads before installing. With `build-servers` an extension
+  [adds a server when a build waits](../architecture/extensions.md#what-an-extension-calls).
 - **Settings** are the file's `${VARIABLES}`. One without a default has to be filled in, and one whose name says
   so, such as `LAMP_TOKEN`, is a secret. A form of a page never asks for a secret.
+- **Where a person chooses what to use**, such as one of several providers, put the settings of each into
+  `x-servera.extension.groups`, as in `groups: { Hetzner: [HETZNER_TOKEN] }`. Each is a line **Add Hetzner** then, and
+  only what was added is asked for. Write such a setting `${HETZNER_TOKEN:-}`.
 - **A variable with a value of its own**, such as `MODE: quiet`, is named on the install page, and in an update
   that changes it.
 - **Data** goes into one volume. Give the folder to the image's user in the Dockerfile

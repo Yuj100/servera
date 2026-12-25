@@ -137,6 +137,7 @@ record supersedes an earlier one.
 | [0130](0130-a-passkey-confirms-risky-steps.md) | A passkey confirms risky steps | Accepted |
 | [0131](0131-what-stays-the-same.md) | What stays the same from 1.0 on | Accepted |
 | [0132](0132-a-command-written-as-a-list.md) | A command written as a list runs without a shell | Accepted |
+| [0133](0133-extensions-add-build-servers.md) | An extension can add build servers | Proposed |
 
 ## Template
 

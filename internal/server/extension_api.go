@@ -45,7 +45,7 @@ type extensionRoute struct {
 
 // extensionRoutes are all of them: a permission has its own in a slice beside its code.
 var extensionRoutes = slices.Concat(coreExtensionRoutes, extensionServicesRoutes, extensionLogsRoutes, extensionNeedsRoutes,
-	extensionVariablesRoutes)
+	extensionVariablesRoutes, extensionBuildsRoutes)
 
 const (
 	aboutItself = "it is about the extension itself"
@@ -252,6 +252,7 @@ type extensionProject struct {
 }
 
 type extensionSelfAnswer struct {
+	ID          uuid.UUID          `json:"id"` // its installation here, the same after an update
 	Servera     string             `json:"servera"`
 	Contract    int                `json:"contract"`
 	Level       int                `json:"level"`
@@ -268,7 +269,7 @@ func (s *Server) extensionSelf(w http.ResponseWriter, r *http.Request, e *extens
 		s.failExtension(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, extensionSelfAnswer{Servera: s.cfg.Version, Contract: extensionContract, Level: extui.Level, Name: e.Name,
+	writeJSON(w, http.StatusOK, extensionSelfAnswer{ID: e.ID, Servera: s.cfg.Version, Contract: extensionContract, Level: extui.Level, Name: e.Name,
 		Permissions: e.Permissions, Projects: projects, PublicURL: s.extensionPublicURL(r.Context(), e),
 		Limits: map[string]int{"callsPerMinute": extensionCalls, "callsAtOnce": extensionAtOnce, "pageWritesPerMinute": extensionWrites, "pages": extensionPages,
 			"pageBytes": extui.MaxPage, "needs": extensionNeeds, "notificationsPerDay": extensionNotifies}})

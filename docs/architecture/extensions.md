@@ -13,11 +13,12 @@ What an extension, Servera and the apps say to each other. The reasons are in
 | `level` | The newest level of blocks it sends: 1 |
 | `version` | Shown to people; the image's digest is what counts |
 | `about` | One sentence, at most 120 letters |
-| `permissions` | `services`, `logs`, `needs`, `own-variables` |
+| `permissions` | `services`, `logs`, `needs`, `own-variables`, `build-servers` |
 | `links` | Hosts its pages may lead to, beside its own public address |
 | `public` | The port that wants a public address |
 | `variables` | With `own-variables`: the names it may add, at most 8 |
 | `labels` | What its settings, the file's `${VARIABLES}`, are called |
+| `groups` | Settings that are added together: `{Hetzner: [HETZNER_TOKEN]}`. Each is written `${NAME:-}`, and is in one group |
 
 Its name is `x-servera.name`. Refused: `build`, `ports`, a second service, directories of the host,
 `privileged` and other rights on the host, variables named `SERVERA_*`, an image without a digest to be found, more
@@ -27,7 +28,8 @@ carried over, and the page says so. `variables` are in capitals, and none that a
 `NODE_OPTIONS`, `DATABASE_URL`, `PORT` or `AWS_…`: an extension that set one could turn a service around.
 
 A setting is secret when its name says so (`…_TOKEN`, `…_KEY`, `…_PASSWORD`), required when the file has no default
-for it, and called by `labels` or by its name.
+for it, and called by `labels` or by its name. Settings in `groups` are not asked for until a person presses
+**Add Hetzner**. Then all of that group are required; taken out, all of them are empty.
 
 ## What an extension calls
 
@@ -40,7 +42,7 @@ was sent is wrong: `token` (401), `permission` (403), `not-found` (404), `page` 
 
 | Route | Permission | |
 | --- | --- | --- |
-| `GET /` | | `{servera, contract, level, name, permissions, projects:[{id,name}], publicUrl, limits}` |
+| `GET /` | | `{id, servera, contract, level, name, permissions, projects:[{id,name}], publicUrl, limits}` |
 | `POST /next` | | `{after, wait}` → `{cursor, changed:[topic], leaving, presses:[…]}` |
 | `PUT /pages/{page}` | | The page. 204. The same page again changes nothing |
 | `DELETE /pages/{page}` | | 204, also where there is none |
@@ -52,10 +54,16 @@ was sent is wrong: `token` (401), `permission` (403), `not-found` (404), `page` 
 | `GET /variables` | `own-variables` | `[{service, environment, name, live}]`: its own, and whether the running deployment has it |
 | `PUT /variables/{service}/{environment}/{name}` | `own-variables` | `{value}`. 409 with the reason: `taken`, `database`, `not-yours` |
 | `DELETE /variables/{service}/{environment}/{name}` | `own-variables` | 204 |
+| `GET /builds` | `build-servers` | `[{id, service, name, project:{id,name}, environment:{id,name,production}, arch, createdAt}]`: what waits for a build server, the oldest first |
+| `PUT /builds/{build}/refusal` | `build-servers` | `{why}`: it adds no server for this build. 404 when that waits no more |
+| `GET /build-servers` | `build-servers` | `[{key, name, state, arch, building, places, createdAt}]`: its own |
+| `PUT /build-servers/{key}` | `build-servers` | `{arch:"amd64"\|"arm64"}` → one of the list, with `joinCommand` until it has joined. 201 when it is new. 409 `full` |
+| `POST /build-servers/{key}/retire` | `build-servers` | It gets no build any more. 204, or 409 `building` |
+| `DELETE /build-servers/{key}` | `build-servers` | 204, also where there is none. 409 `building` |
 
 **Projects.** Everything of a project it was not given is answered like what never was: 404. One that moves to
 another workspace stays given, and nothing about it changes. Once the extension is
-being removed, new `needs` and variables are refused with 409 `leaving`.
+being removed, new `needs`, variables and build servers are refused with 409 `leaving`.
 
 **Services.** `state` is `none`, `online`, `scheduled`, `idle`, `asleep`, `down`, `stopped` or `unknown`. `message` is
 the first line; addresses of people are taken out of it and of `by`. 50 deployments come without a `limit`, at
@@ -77,11 +85,22 @@ most 80 letters and `detail` 160. The same key again changes the line and is not
 manifest, or one that no extension sets: `PORT`, `SERVERA_*`, `RAILWAY_*`, and those a shell or a runtime takes code
 from, such as `NODE_OPTIONS`. A service gets a variable with its next deployment.
 
+**Build servers.** `id` of a build is that of its deployment, and `arch` is empty while Servera does not know it. `GET /builds`
+has those that have no place on any build server, so also those for which one of the installation's own is too busy.
+The `key` is the extension's name for a server and is written like the id of a page; `name` is what Servera calls it.
+`state` is `starting`, `ready`, `away` (it joined and is not connected) or `retired`; `places` is how many builds it takes at once.
+`joinCommand` is run as root on a new Ubuntu 24.04 or 26.04, with `--yes` behind it where nobody answers questions. It holds a secret of
+that server alone, and with each `PUT` it is a new one. It is best to close the provider's metadata address to the server first: a build
+runs other people's code, and could read the command there. To let one go: retire it, delete it at the provider, then
+`DELETE`. A build waits 5 minutes for a server to be added and 10 for it to join, then it fails. `why` has at most 160
+letters and is shown on the deployment; it fails at once when no other extension could still add one. An
+installation that has no public address refuses the permission ([ADR 0133](../adr/0133-extensions-add-build-servers.md)).
+
 **`/next`** answers at once when something waits, and otherwise after `wait` seconds, at most 50. An unknown `after`
 is answered with every topic it may hear: so it is after Servera started again, and it may then be a backup that was
 put back, with older pages, `needs` and variables. Look at everything again then, and send the pages and `needs` again,
 those that did not change too. What changes within a third of a second is told together. Topics are `services` (a service, its state or a deployment changed),
-`variables` and `settings` (its projects or permissions changed). A press is
+`variables`, `builds` (one waits or waits no more, or one of its build servers changed) and `settings` (its projects or permissions changed). A press is
 `{id, page, action, block, row, input:{…}, by:{id, name}, at}`, handed out once. `by.id` is made for this
 extension and means nothing elsewhere. With `leaving: true` it cleans up what it has elsewhere, takes its own
 things back and calls `POST /left`; 409 `not-leaving` when nobody asked it to.
@@ -91,7 +110,8 @@ one line of at most 160 letters, `open` is one of its pages. `pages` are stored 
 The end is taken once (409 `ended`), and also after the ten minutes in which it was expected.
 
 **Limits:** 60 writes of pages and 300 calls a minute, 10 calls at a time with those that wait, 100 pages, 3 `needs` at
-a time, 5 notifications a day, and 20 changes of the value of one variable an hour. Past one: 429 with `Retry-After`.
+a time, 5 notifications a day, and 20 changes of the value of one variable an hour. How many build servers it may have at a time and add in an hour is a
+person's choice, 2 and 2 to begin with and at most 20: 409 `full` for the one, 429 for the other. Past a limit: 429 with `Retry-After`.
 More than one `/next` at a time: the older one is answered at once with nothing. While two deployments run during an
 update, only the newer one is told anything: the call of the older one waits for its time and is answered with
 nothing. When the newer one fails, the older one is told again, by the same call.
@@ -150,10 +170,10 @@ Under `/api/v1`, for administrators. These are inside the promise of 1.0.
 | `GET /extensions` | `Extension[]` |
 | `GET /extensions/catalog` | `[{id, name, about, source, installed}]`: the reviewed ones |
 | `POST /extensions/preview` | `{source}` or `{compose}` → `ExtensionPreview`. `{extension}`, with a `source` when it moved, is for its update |
-| `POST /extensions` | `{source, consent, projects:[id], settings:{NAME:value}}` → `Extension`. 409 `changed` with a new `preview` when anything differs. 422 with `fields:{NAME:text}` for settings |
+| `POST /extensions` | `{source, consent, projects:[id], settings:{NAME:value}, buildServers?:{most, hourly}}` → `Extension`. 409 `changed` with a new `preview` when anything differs. 422 with `fields:{NAME:text}` for settings |
 | `POST /extensions/development` | `{compose, projects}` → `{extension, url, token, expiresAt}` |
 | `GET /extensions/{id}` | `Extension` |
-| `PATCH /extensions/{id}` | `{projects, settings}`, each only when it changes → `Extension`. 422 as above |
+| `PATCH /extensions/{id}` | `{projects, settings, buildServers}`, each only when it changes → `Extension`. 422 as above |
 | `POST /extensions/{id}/update` | `{consent, settings, source?}` → `Extension`; the preview with `{extension:id}` says what changes. 409 and 422 as above |
 | `POST /extensions/{id}/back` | To the version before the last update → `Extension` |
 | `DELETE /extensions/{id}?anyway=` | `{removed, left:[text]}`. Asks it to clean up when something is left; `anyway=true` removes it now |
@@ -164,15 +184,16 @@ Under `/api/v1`, for administrators. These are inside the promise of 1.0.
 ```
 Extension        { id, name, about, version, standing, state, tone, busy, label, heardAt, answers,
                    permissions:[Grant], projects:[{id,name}], settings:[Setting], source, publicUrl,
-                   development, projectId, environmentId, serviceId, update?, canGoBack, left?:[text] }
+                   development, projectId, environmentId, serviceId, update?, canGoBack, left?:[text],
+                   buildServers?:{most, hourly} }
                    update: {version}
 Standing         { reviewed, from }           from: the host and path of its file, "github.com/someone/night-lamp"
 Grant            { permission, title, note, projects }  the sentences are Servera's; projects: it holds for
                  those a person chooses
-Setting          { name, label, value?, secret, required, set }
+Setting          { name, label, value?, secret, required, set, group? }
 ExtensionPreview { consent, name, about, version, standing, image, grants:[Grant], projects:bool,
                    settings:[Setting], links:[host], public:bool, variables:[name], notes:[text],
-                   changes?:[{what, from, to}] }
+                   changes?:[{what, from, to}], buildServers?:{most, hourly} }
 ExtensionPress   { id, state, say?, open?, fields? }   state: waiting, taken, done, failed, not-taken, unknown
 ```
 

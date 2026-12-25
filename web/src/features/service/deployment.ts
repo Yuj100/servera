@@ -190,6 +190,10 @@ type Rule = [RegExp, (m: RegExpExecArray) => Problem]
 const rules: Rule[] = [
   [/^the server's disk is full/, () => ({ title: "The server's disk is full", detail: 'Make room on it, then deploy again.', fix: { label: 'Servers', servers: true } })],
   [/^the disk of (\S+) is full/, ([, server]) => ({ title: `The disk of ${server} is full`, detail: 'Make room on it, then deploy again.', fix: { label: 'Servers', servers: true } })],
+  [/^the disk of the build server (\S+) is full/, ([, server]) => ({ title: `The disk of ${server} is full`, detail: 'Choose a larger kind on the page of its extension, then deploy again.' })],
+  [/^(.+?) adds no build server: ([\s\S]*)$/, ([, extension, why]) => ({ title: `${extension} adds no build server`, detail: sentence(why), fix: OWN_SERVER })],
+  [/^(.+) did not add a build server within/, ([, extension]) => ({ title: `${extension} did not add a build server`, fix: OWN_SERVER })],
+  [/^the build server of (.+) did not connect within/, ([, extension]) => ({ title: `The build server of ${extension} did not connect`, fix: OWN_SERVER })],
   [/^there is no build server/, () => ({ title: 'There is no build server', fix: OWN_SERVER })],
   [/^no build server is online/, () => ({ title: 'No build server is online', detail: 'Deploy again when one is back.', fix: settings('Build Settings', 'source', 'build.buildServer') })],
   [/^no build server has the processor of (\S+) \((\w+)\)/, ([, server, arch]) => ({ title: `No build server fits ${server}`, detail: `${server} is ${arch}.`, fix: OWN_SERVER })],

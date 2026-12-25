@@ -202,6 +202,8 @@ const SAYS: Record<string, Says> = {
   'extension.update': (d) => `updated the extension {t}${text(d.version) ? ` to ${text(d.version)}` : ''}`,
   'extension.back': (d) => `went back to ${text(d.version) || 'the version before'} of the extension {t}`,
   'extension.leave': 'asked the extension {t} to clean up and leave',
+  'extension.server.add': (d) => `added the build server ${text(d.server)} for {t}`,
+  'extension.server.remove': (d) => `removed the build server ${text(d.server)} of {t}`,
   'extension.remove': 'removed the extension {t}',
   'extension.restore': 'put back the extension {t}',
   'extension.purge': 'deleted the extension {t} for good',

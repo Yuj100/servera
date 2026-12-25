@@ -19394,6 +19394,10 @@
       },
       "ChangeExtensionRequest": {
         "properties": {
+          "buildServers": {
+            "$ref": "#/components/schemas/ExtensionBuildServers",
+            "description": "How many build servers it may add from now on. Those it has stay. Omitted: as before."
+          },
           "projects": {
             "description": "Those its permissions hold for from now on. Omitted: as before.",
             "items": {
@@ -23909,6 +23913,10 @@
             "description": "False when it was not heard from for two minutes: its pages are still shown, its buttons are off.",
             "type": "boolean"
           },
+          "buildServers": {
+            "$ref": "#/components/schemas/ExtensionBuildServers",
+            "description": "Only where it adds build servers: how many it may have."
+          },
           "busy": {
             "description": "Its dot moves.",
             "type": "boolean"
@@ -24041,6 +24049,23 @@
           "environmentId",
           "serviceId",
           "canGoBack"
+        ],
+        "type": "object"
+      },
+      "ExtensionBuildServers": {
+        "properties": {
+          "hourly": {
+            "description": "New ones an hour. 1 to 20.",
+            "type": "integer"
+          },
+          "most": {
+            "description": "At any time, those that are starting included. 1 to 20.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "most",
+          "hourly"
         ],
         "type": "object"
       },
@@ -24507,6 +24532,10 @@
           "about": {
             "type": "string"
           },
+          "buildServers": {
+            "$ref": "#/components/schemas/ExtensionBuildServers",
+            "description": "Only where it adds build servers: how many, which a person may change at installing and later."
+          },
           "changes": {
             "description": "For an update: what is different from the version that is installed.",
             "items": {
@@ -24608,6 +24637,10 @@
       },
       "ExtensionSetting": {
         "properties": {
+          "group": {
+            "description": "Those of one group are all filled in, or none is.",
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -26579,6 +26612,10 @@
       },
       "InstallExtensionRequest": {
         "properties": {
+          "buildServers": {
+            "$ref": "#/components/schemas/ExtensionBuildServers",
+            "description": "How many build servers it may add. Omitted: as the preview says."
+          },
           "consent": {
             "description": "As the preview has it.",
             "type": "string"
@@ -30804,6 +30841,9 @@
       },
       "ProjectDetail": {
         "properties": {
+          "addsBuildServers": {
+            "type": "boolean"
+          },
           "environments": {
             "items": {
               "$ref": "#/components/schemas/Environment"

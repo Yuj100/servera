@@ -5576,6 +5576,8 @@ export interface components {
             codeSent: boolean;
         };
         ChangeExtensionRequest: {
+            /** @description How many build servers it may add from now on. Those it has stay. Omitted: as before. */
+            buildServers?: components["schemas"]["ExtensionBuildServers"];
             /** @description Those its permissions hold for from now on. Omitted: as before. */
             projects?: string[];
             /** @description New values by the settings' names; the others stay. A new value restarts it. */
@@ -6961,6 +6963,8 @@ export interface components {
             about: string;
             /** @description False when it was not heard from for two minutes: its pages are still shown, its buttons are off. */
             answers: boolean;
+            /** @description Only where it adds build servers: how many it may have. */
+            buildServers?: components["schemas"]["ExtensionBuildServers"];
             /** @description Its dot moves. */
             busy: boolean;
             canGoBack: boolean;
@@ -6998,6 +7002,12 @@ export interface components {
             tone: "success" | "warning" | "danger" | "neutral";
             update?: components["schemas"]["ExtensionUpdate"];
             version: string;
+        };
+        ExtensionBuildServers: {
+            /** @description New ones an hour. 1 to 20. */
+            hourly: number;
+            /** @description At any time, those that are starting included. 1 to 20. */
+            most: number;
         };
         ExtensionChange: {
             from: string;
@@ -7149,6 +7159,8 @@ export interface components {
         };
         ExtensionPreview: {
             about: string;
+            /** @description Only where it adds build servers: how many, which a person may change at installing and later. */
+            buildServers?: components["schemas"]["ExtensionBuildServers"];
             /** @description For an update: what is different from the version that is installed. */
             changes?: components["schemas"]["ExtensionChange"][];
             /** @description Stands for all that is on this page. Installing and updating send it back. */
@@ -7177,6 +7189,8 @@ export interface components {
             name: string;
         };
         ExtensionSetting: {
+            /** @description Those of one group are all filled in, or none is. */
+            group?: string;
             label: string;
             name: string;
             required: boolean;
@@ -7742,6 +7756,8 @@ export interface components {
             warnings: string[];
         };
         InstallExtensionRequest: {
+            /** @description How many build servers it may add. Omitted: as the preview says. */
+            buildServers?: components["schemas"]["ExtensionBuildServers"];
             /** @description As the preview has it. */
             consent: string;
             /** @description Those its permissions hold for. */
@@ -9027,6 +9043,7 @@ export interface components {
             workspaceId: string;
         };
         ProjectDetail: {
+            addsBuildServers?: boolean;
             environments: components["schemas"]["Environment"][];
             project: components["schemas"]["Project"];
         };

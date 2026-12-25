@@ -82,18 +82,38 @@ func (s *Store) extensionVariablesWhere(ctx context.Context, where string, args 
 	})
 }
 
-// extensionVariableLive says whether the running deployment has a variable with this value.
-func (s *Server) extensionVariableLive(ctx context.Context, v extensionVariable) (bool, error) {
-	dep, err := s.store.ActiveDeployment(ctx, v.Service, v.Environment)
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
+// extensionVariablesNow says for each variable whether the running deployment has it with this value, with
+// one query for all of them.
+func (s *Store) extensionVariablesNow(ctx context.Context, of []extensionVariable) ([]bool, error) {
+	type place struct{ service, env uuid.UUID }
+	at := map[place][]int{}
+	services, envs := []uuid.UUID{}, []uuid.UUID{}
+	for i, v := range of {
+		p := place{v.Service, v.Environment}
+		if at[p] == nil {
+			services, envs = append(services, v.Service), append(envs, v.Environment)
+		}
+		at[p] = append(at[p], i)
 	}
+	rows, err := s.db.Query(ctx, `SELECT p.service, p.env, d.id, d.env_enc FROM unnest($1::uuid[], $2::uuid[]) p(service, env)
+		CROSS JOIN LATERAL (SELECT id, env_enc FROM deployments WHERE service_id = p.service AND environment_id = p.env AND status = ANY($3)
+			ORDER BY created_at DESC LIMIT 1) d`, services, envs, currentStatuses())
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	env, err := s.store.DeploymentEnv(ctx, dep.ID)
-	have, ok := env[v.Key]
-	return ok && have == v.value, err
+	live := make([]bool, len(of))
+	var p place
+	var dep uuid.UUID
+	var enc []byte
+	_, err = pgx.ForEachRow(rows, []any{&p.service, &p.env, &dep, &enc}, func() error {
+		env, err := s.openEnv(dep, enc)
+		for _, i := range at[p] {
+			have, ok := env[of[i].Key]
+			live[i] = ok && have == of[i].value
+		}
+		return err
+	})
+	return live, err
 }
 
 // ---- what people see -----------------------------------------------------------------
@@ -110,13 +130,13 @@ func (s *Server) extensionVariablesOf(ctx context.Context, sv Service, env uuid.
 	if err != nil {
 		return nil, err
 	}
+	live, err := s.store.extensionVariablesNow(ctx, added[sv.ID])
+	if err != nil {
+		return nil, err
+	}
 	out := []serviceExtensionVariable{}
-	for _, v := range added[sv.ID] {
-		live, err := s.extensionVariableLive(ctx, v)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, serviceExtensionVariable{Key: v.Key, Extension: v.ExtensionName, ExtensionID: v.Extension, Live: live})
+	for i, v := range added[sv.ID] {
+		out = append(out, serviceExtensionVariable{Key: v.Key, Extension: v.ExtensionName, ExtensionID: v.Extension, Live: live[i]})
 	}
 	return out, nil
 }
@@ -139,14 +159,14 @@ func (s *Server) extensionVariablesList(w http.ResponseWriter, r *http.Request, 
 		s.failExtension(w, err)
 		return
 	}
+	live, err := s.store.extensionVariablesNow(ctx, own)
+	if err != nil {
+		s.failExtension(w, err)
+		return
+	}
 	out := []extensionVariableRow{}
-	for _, v := range own {
-		live, err := s.extensionVariableLive(ctx, v)
-		if err != nil {
-			s.failExtension(w, err)
-			return
-		}
-		out = append(out, extensionVariableRow{Service: v.Service, Environment: v.Environment, Name: v.Key, Live: live})
+	for i, v := range own {
+		out = append(out, extensionVariableRow{Service: v.Service, Environment: v.Environment, Name: v.Key, Live: live[i]})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

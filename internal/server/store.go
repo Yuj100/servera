@@ -2240,18 +2240,24 @@ func (s *Store) DeploymentEnv(ctx context.Context, id uuid.UUID) (map[string]str
 	if err := s.db.QueryRow(ctx, `SELECT env_enc FROM deployments WHERE id=$1`, id).Scan(&enc); err != nil {
 		return nil, mapErr(err)
 	}
-	env := map[string]string{}
-	if enc != nil {
-		raw, err := s.box.Open(enc, id[:])
-		if err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &env); err != nil {
-			return nil, err
-		}
+	env, err := s.openEnv(id, enc)
+	if err != nil {
+		return nil, err
 	}
 	s.envCache.set(id, env)
 	return env, nil
+}
+
+func (s *Store) openEnv(deployment uuid.UUID, enc []byte) (map[string]string, error) {
+	env := map[string]string{}
+	if enc == nil {
+		return env, nil
+	}
+	raw, err := s.box.Open(enc, deployment[:])
+	if err != nil {
+		return nil, err
+	}
+	return env, json.Unmarshal(raw, &env)
 }
 
 // buildingSources are the kinds of source an image is made from; the rest is there already.

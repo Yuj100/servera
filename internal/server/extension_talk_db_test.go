@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -77,4 +79,58 @@ func TestExtensionLogsOfADeletedService(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Service != f.service.ID {
 		t.Errorf("%+v %v", got, err)
 	}
+}
+
+// What a call costs does not grow by a dozen queries for each service.
+func TestExtensionCallsAreCheap(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx, st := t.Context(), f.s.store
+	const services = 30
+	for i := range services {
+		sv, err := st.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: fmt.Sprintf("s%d", i), Kind: "app", Config: f.old.Config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual", Config: f.old.Config}
+		if err := st.CreateDeployment(ctx, &d); err != nil {
+			t.Fatal(err)
+		}
+		value, runs := "v", i%2 == 0
+		if err := st.SetDeploymentEnv(ctx, d.ID, map[string]string{"SENTRY_DSN": map[bool]string{true: value, false: "old"}[runs]}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetDeploymentStatus(ctx, d.ID, StatusActive, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.saveExtensionVariable(ctx, f.ext, sv, f.env.ID, "SENTRY_DSN", value, func(bool) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		f.logLines(t, sv.ID, f.env.ID, i+1, 1, "hello")
+	}
+	queries := func(what string, most int64, path string, into any) {
+		t.Helper()
+		before := st.db.Stat().AcquireCount()
+		f.as(t, f.ext, http.MethodGet, path, nil, into)
+		if n := st.db.Stat().AcquireCount() - before; n > most {
+			t.Errorf("%s: %d queries, not %d at most", what, n, most)
+		}
+	}
+	var vars []extensionVariableRow
+	queries("variables", 5, "/variables", &vars)
+	live := 0
+	for _, v := range vars {
+		if v.Live {
+			live++
+		}
+	}
+	if len(vars) != services || live != services/2 {
+		t.Errorf("%d variables, %d live", len(vars), live)
+	}
+	var page extensionLogPage
+	queries("logs", 20+2*services, "/logs?after=start", &page)
+	if len(page.Lines) != services {
+		t.Errorf("%d lines", len(page.Lines))
+	}
+	queries("the same logs again", 10, "/logs?after=start", &page)
 }

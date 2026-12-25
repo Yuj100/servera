@@ -18,6 +18,8 @@ How to write an entry:
 ### Added
 
 - **Where the apps are:** the dialog that connects an iPhone or a Mac links the App Store and the Mac app.
+- **Servera on a Windows PC:** a guide for WSL2, checked on Windows 11 Home. The PC becomes a whole Servera of its
+  own, or one more server of an installation ([guide](docs/guides/your-own-computer.md#a-windows-pc-with-wsl2)).
 
 ## v0.1.0-rc.53 (2026-12-24)
 

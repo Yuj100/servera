@@ -494,6 +494,36 @@ func TestChangeAnExtension(t *testing.T) {
 	}
 }
 
+// A project that it has was moved to a workspace its administrator is not in. They still see that it has it,
+// can change the rest and take it away; to give it again takes somebody who is in there.
+func TestAnExtensionsProjectMovedAway(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	e := f.install(t)
+	ws, err := f.store.CreateWorkspace(t.Context(), f.owner.ID, "Customers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.do(t, http.MethodPost, "/projects/"+f.project.ID.String()+"/move", map[string]any{"workspaceId": ws.ID}, http.StatusNoContent, nil)
+	f.exec(t, `DELETE FROM workspace_members WHERE workspace_id=$1`, ws.ID)
+	f.do(t, http.MethodGet, "/projects/"+f.project.ID.String(), nil, http.StatusNotFound, nil)
+
+	path := "/extensions/" + e.ID.String()
+	f.do(t, http.MethodGet, path, nil, http.StatusOK, &e)
+	if len(e.Projects) != 1 || e.Projects[0].ID != f.project.ID {
+		t.Errorf("it has %+v", e.Projects)
+	}
+	f.do(t, http.MethodPatch, path, map[string]any{"projects": []uuid.UUID{f.project.ID}, "settings": map[string]string{"ZONE": "Europe/Istanbul"}}, http.StatusOK, &e)
+	if len(e.Projects) != 1 || e.Settings[1].Value != "Europe/Istanbul" {
+		t.Errorf("after a change it has %+v, %+v", e.Projects, e.Settings)
+	}
+	f.do(t, http.MethodPatch, path, map[string]any{"projects": []uuid.UUID{}}, http.StatusOK, &e)
+	if len(e.Projects) != 0 {
+		t.Errorf("taken away: %+v", e.Projects)
+	}
+	f.do(t, http.MethodPatch, path, map[string]any{"projects": []uuid.UUID{f.project.ID}}, http.StatusNotFound, nil)
+}
+
 func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	t.Parallel()
 	f := newLifeFixture(t)

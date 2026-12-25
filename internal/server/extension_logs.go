@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,7 +116,7 @@ func (s *Server) extensionLogs(w http.ResponseWriter, r *http.Request, e *extens
 				s.failExtension(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, extensionLogPage{Cursor: strconv.FormatInt(after, 10), Lines: lines, More: more})
+			writeJSON(w, http.StatusOK, extensionLogPage{Cursor: s.logCursor(after), Lines: lines, More: more})
 			return
 		}
 		select {
@@ -126,6 +127,51 @@ func (s *Server) extensionLogs(w http.ResponseWriter, r *http.Request, e *extens
 		case <-fallback.C:
 		}
 	}
+}
+
+// logLife is one life of the table of lines. A backup of the installation that is put back begins another one:
+// its lines end earlier, and new ones take the numbers of those that are gone. A cursor names its life, so
+// that it goes on where the two part.
+type logLife struct {
+	Life string `json:"life"`
+	Base int64  `json:"base"` // the last number that was given out before
+}
+
+const (
+	settingLogLives = "log_lives"
+	logLivesKept    = 20
+)
+
+// beginLogLife finds out whether the table is still the one it was, before anything is written into it. No two
+// have the same three numbers: a restore makes the table again, in this database or another.
+func (s *Server) beginLogLife(ctx context.Context) error {
+	now := logLife{}
+	if err := s.store.db.QueryRow(ctx, `SELECT left(md5(concat_ws('/', (SELECT system_identifier FROM pg_control_system()),
+			(SELECT oid FROM pg_database WHERE datname = current_database()), 'service_logs'::regclass::oid)), 8),
+			CASE WHEN is_called THEN last_value ELSE 0 END FROM service_logs_id_seq`).Scan(&now.Life, &now.Base); err != nil {
+		return err
+	}
+	var lives []logLife
+	if err := s.store.GetSetting(ctx, settingLogLives, &lives); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if len(lives) == 0 || lives[len(lives)-1].Life != now.Life {
+		lives = append(lives, now)
+		lives = lives[max(0, len(lives)-logLivesKept):]
+		if err := s.store.SetSetting(ctx, settingLogLives, lives); err != nil {
+			return err
+		}
+	}
+	s.logLives = lives
+	return nil
+}
+
+func (s *Server) logCursor(at int64) string {
+	c := strconv.FormatInt(at, 10)
+	if n := len(s.logLives); n > 0 {
+		c += "-" + s.logLives[n-1].Life
+	}
+	return c
 }
 
 // logPlace is the id after which a cursor goes on.
@@ -143,12 +189,16 @@ func (s *Server) logPlace(ctx context.Context, cursor string) (int64, error) {
 		err := s.store.db.QueryRow(ctx, `SELECT coalesce(max(id), 0) FROM service_logs`).Scan(&newest)
 		return newest, err
 	}
-	at, err := strconv.ParseInt(cursor, 10, 64)
-	if err != nil || at < 0 {
+	id, life, named := strings.Cut(cursor, "-")
+	at, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || at < 0 || named && life == "" {
 		return 0, validationError{errors.New("This is no cursor: take the one of the last answer, or start")}
 	}
+	for i := len(s.logLives) - 1; i >= 0 && s.logLives[i].Life != life; i-- {
+		at = min(at, s.logLives[i].Base)
+	}
 	if at > last || !used {
-		return 0, nil // of before a backup was put back: the lines count from the beginning again
+		return 0, nil // of no life that is known
 	}
 	return at, nil
 }

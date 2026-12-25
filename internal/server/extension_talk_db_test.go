@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -201,6 +202,55 @@ func TestExtensionLosesAProject(t *testing.T) {
 		if v, n := count("extension_variables"), count("extension_needs"); v+n != 0 {
 			t.Errorf("a file without the %s: %d variables and %d lines are left", what, v, n)
 		}
+	}
+}
+
+// Moving a project to another workspace changes nothing for what an extension has in it: it is given
+// projects, not workspaces.
+func TestExtensionAndAMovedProject(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ship := f.write(t)
+	if a := f.as(t, f.ext, "PUT", "/needs/a", map[string]any{"rank": "broken", "title": "Checkout fails", "project": f.project.ID}, nil); a.Code != 204 {
+		t.Fatalf("a line: %d", a.Code)
+	}
+	variable := "/variables/" + f.service.ID.String() + "/" + f.env.ID.String() + "/SENTRY_DSN"
+	if a := f.as(t, f.ext, "PUT", variable, map[string]any{"value": "one"}, nil); a.Code != 204 {
+		t.Fatalf("a variable: %d %s", a.Code, a.Body)
+	}
+	ship(f.line(f.service.ID, f.env.ID, f.old.ID, time.Now(), "before"))
+	var page extensionLogPage
+	waitFor(t, func() bool { f.as(t, f.ext, "GET", "/logs?after=start", nil, &page); return len(page.Lines) == 1 })
+	var before, after []extensionService
+	f.as(t, f.ext, "GET", "/services", nil, &before)
+
+	ws, err := f.s.store.CreateWorkspace(t.Context(), f.owner.ID, "Customers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.store.MoveProject(t.Context(), f.project.ID, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.as(t, f.ext, "GET", "/services", nil, &after); len(before) == 0 || !reflect.DeepEqual(before, after) {
+		t.Errorf("its services were %+v and are %+v", before, after)
+	}
+	ship(f.line(f.service.ID, f.env.ID, f.old.ID, time.Now(), "after"))
+	waitFor(t, func() bool {
+		f.as(t, f.ext, "GET", "/logs?after="+page.Cursor, nil, &page)
+		return len(page.Lines) == 1
+	})
+	if page.Lines[0].Text != "after" {
+		t.Errorf("the next line is %+v", page.Lines)
+	}
+	if rows := f.needs(t, true); len(rows) != 1 {
+		t.Errorf("its line in What Needs You: %+v", rows)
+	}
+	var has []extensionVariableRow
+	if f.as(t, f.ext, "GET", "/variables", nil, &has); len(has) != 1 {
+		t.Errorf("its variables: %+v", has)
+	}
+	if a := f.as(t, f.ext, "PUT", variable, map[string]any{"value": "two"}, nil); a.Code != 204 {
+		t.Errorf("a new value: %d %s", a.Code, a.Body)
 	}
 }
 

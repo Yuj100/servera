@@ -147,6 +147,7 @@ type Server struct {
 	telling        sync.Map     // people whose phones are being told of a question (approvals.go)
 	logFeed        logFeed
 	logCovers      logCovers     // what hides secrets in the lines extensions read (extension_logs.go)
+	logLives       []logLife     // set once, at the start
 	logNotify      logNotifier   // optional override (e.g. Postgres LISTEN/NOTIFY); defaults to &s.logFeed
 	logFallback    time.Duration // optional fallback interval for runtimeLogs; defaults to runtimeLogFallbackInterval
 	logFlush       time.Duration // optional flush interval for runLogWriter; defaults to runtimeLogFlushInterval
@@ -354,6 +355,10 @@ func (s *Server) Run(ctx context.Context) error {
 	// What was pressed in an extension before is not handed out: its answers were in memory.
 	if err := s.store.startPresses(ctx); err != nil {
 		s.log.Warn("withdraw what was pressed in extensions", "err", err)
+	}
+	// Before the first line is written, and before an extension reads one.
+	if err := s.beginLogLife(ctx); err != nil {
+		s.log.Warn("see whether the log is of a backup that was put back", "err", err)
 	}
 	go s.finishRestores(ctx)
 	s.recoverMomentRestores(ctx)

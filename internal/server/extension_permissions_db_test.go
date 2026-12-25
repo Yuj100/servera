@@ -236,6 +236,86 @@ func TestExtensionLogsLoseNothing(t *testing.T) {
 	}
 }
 
+// A backup of the installation that is put back has older lines, and what is printed since takes the numbers of
+// those it does not have. A cursor from before goes on there: nothing is skipped, and nothing comes twice.
+func TestExtensionLogsAfterABackupWasPutBack(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	start := func() {
+		t.Helper()
+		if err := f.s.beginLogLife(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start()
+	ship := f.write(t)
+	stored := func(n int) {
+		t.Helper()
+		waitFor(t, func() (all bool) {
+			if err := f.s.store.db.QueryRow(t.Context(), `SELECT count(*) = $1 FROM service_logs`, n).Scan(&all); err != nil {
+				t.Fatal(err)
+			}
+			return all
+		})
+	}
+	say := func(texts ...string) {
+		for _, text := range texts {
+			ship(f.line(f.service.ID, f.env.ID, f.old.ID, time.Now(), text))
+		}
+	}
+	read := func(cursor string) (string, []string) {
+		t.Helper()
+		var page extensionLogPage
+		f.as(t, f.ext, "GET", "/logs?after="+cursor, nil, &page)
+		out := []string{}
+		for _, l := range page.Lines {
+			out = append(out, l.Text)
+		}
+		return page.Cursor, out
+	}
+	// What pg_restore --clean leaves: the table made again, and the lines and the counter of the dump.
+	putBack := func(upTo int64) {
+		t.Helper()
+		f.exec(t, `ALTER TABLE service_logs RENAME TO before`)
+		f.exec(t, `ALTER SEQUENCE service_logs_id_seq RENAME TO before_id_seq`)
+		f.exec(t, `CREATE TABLE service_logs (LIKE before INCLUDING ALL)`)
+		f.exec(t, `INSERT INTO service_logs OVERRIDING SYSTEM VALUE SELECT * FROM before WHERE id <= $1`, upTo)
+		f.exec(t, `SELECT setval('service_logs_id_seq', $1)`, upTo)
+		f.exec(t, `DROP TABLE before`)
+	}
+
+	say("one", "two", "three", "four")
+	stored(4)
+	early, _ := read("start&limit=1")
+	cursor, got := read("start")
+	if len(got) != 4 {
+		t.Fatalf("read %v", got)
+	}
+	start() // the same database: a restart changes nothing
+	if _, got := read(cursor); len(got) != 0 {
+		t.Errorf("after a restart it reads %v again", got)
+	}
+
+	putBack(2)
+	start()
+	say("after 1", "after 2", "after 3")
+	stored(5)
+	if _, got := read(cursor); !slices.Equal(got, []string{"after 1", "after 2", "after 3"}) {
+		t.Errorf("a cursor of the lines that are gone goes on with %v", got)
+	}
+	if _, got := read(early); !slices.Equal(got, []string{"two", "after 1", "after 2", "after 3"}) {
+		t.Errorf("a cursor of a line that is still there goes on with %v", got)
+	}
+	// Away through two of them.
+	putBack(4)
+	start()
+	say("later")
+	stored(5)
+	if _, got := read(cursor); !slices.Equal(got, []string{"after 1", "after 2", "later"}) {
+		t.Errorf("a cursor from two backups ago goes on with %v", got)
+	}
+}
+
 func TestExtensionLogsWait(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
@@ -280,7 +360,7 @@ func TestExtensionLogsWait(t *testing.T) {
 	if len(quiet.Lines) != 0 {
 		t.Errorf("twice: %+v", quiet)
 	}
-	for _, q := range []string{"after=x", "after=-1", "limit=x", "wait=-2"} {
+	for _, q := range []string{"after=x", "after=-1", "after=5-", "after=-a", "limit=x", "wait=-2"} {
 		if got := refusal(t, f.as(t, f.ext, "GET", "/logs?"+q, nil, nil)); got != "422 invalid" {
 			t.Errorf("%s: %s", q, got)
 		}

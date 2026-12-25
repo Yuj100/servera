@@ -54,7 +54,8 @@ Unknown keys in an answer are to be ignored.
 | `PUT /variables/{service}/{environment}/{name}` | `own-variables` | `{value}`. 409 with the reason: `taken`, `database`, `not-yours` |
 | `DELETE /variables/{service}/{environment}/{name}` | `own-variables` | 204 |
 
-**Projects.** Everything of a project it was not given is answered like what never was: 404. Once the extension is
+**Projects.** Everything of a project it was not given is answered like what never was: 404. One that moves to
+another workspace stays given, and nothing about it changes. Once the extension is
 being removed, new `needs` and variables are refused with 409 `leaving`.
 
 **Services.** `state` is `none`, `online`, `scheduled`, `idle`, `asleep`, `down`, `stopped` or `unknown`. `message` is
@@ -65,8 +66,10 @@ most 200.
 be older than a line of the page before. Within a page lines are by time. 500 come without a `limit`, at most 1000 or
 4 MB, and `wait` is at most 50. `more` says that there is more to read at once, `false` that the reader has caught up:
 nothing it may see had arrived behind the cursor. An answer may have no lines, a new cursor and `more`, when the
-lines of other projects take long to look through: always go on with the newest cursor. Values of secrets read `${NAME}`, by the name of the variable; those shorter than 6 letters are not replaced. Where a secret
-could be put together from the text and a field, `fields` is `null` and the text has all of the line.
+lines of other projects take long to look through: always go on with the newest cursor. It is text to be sent back
+as it came, and stays good when Servera moves or a backup of it is put back: the lines since then follow, none twice.
+Values of secrets read `${NAME}`, by the name of the variable; those shorter than 6 letters are not replaced. Where a
+secret could be put together from the text and a field, `fields` is `null` and the text has all of the line.
 
 **Needs.** The key and `page` are written like the id of a page; `page` is `home` when it is left out, `title` has at
 most 80 letters and `detail` 160. The same key again changes the line and is not announced.
@@ -76,7 +79,9 @@ manifest, or one that no extension sets: `PORT`, `SERVERA_*`, `RAILWAY_*`, and t
 from, such as `NODE_OPTIONS`. A service gets a variable with its next deployment.
 
 **`/next`** answers at once when something waits, and otherwise after `wait` seconds, at most 50. An unknown `after`
-is answered with every topic it may hear. What changes within a third of a second is told together. Topics are `services` (a service, its state or a deployment changed),
+is answered with every topic it may hear: so it is after Servera started again, and it may then be a backup that was
+put back, with older pages, `needs` and variables. Look at everything again then, and send the pages and `needs` again,
+those that did not change too. What changes within a third of a second is told together. Topics are `services` (a service, its state or a deployment changed),
 `variables` and `settings` (its projects or permissions changed). A press is
 `{id, page, action, block, row, input:{…}, by:{id, name}, at}`, handed out once. `by.id` is made for this
 extension and means nothing elsewhere. With `leaving: true` it cleans up what it has elsewhere, takes its own

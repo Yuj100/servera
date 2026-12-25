@@ -178,7 +178,7 @@ func TestInstallAnExtension(t *testing.T) {
 	if body := f.do(t, http.MethodPost, "/extensions", in, http.StatusCreated, &e); strings.Contains(body, "hush-hush") {
 		t.Error("a secret setting is told")
 	}
-	if e.State != "installed" || len(e.Projects) != 1 || e.Projects[0].ID != f.project.ID || e.CanGoBack || e.ServiceID == nil || !strings.HasPrefix(e.PublicURL, "https://clock") {
+	if e.State != "installed" || len(e.Projects) != 1 || e.Projects[0].ID != f.project.ID || e.CanGoBack || e.ServiceID == nil || !strings.HasSuffix(e.PublicURL, ".apps.example.com") || strings.Contains(e.PublicURL, "clock") {
 		t.Errorf("installed as %+v", e)
 	}
 	if want := []ExtensionSetting{{Name: "CLOCK_TOKEN", Label: "Clock token", Secret: true, Required: true, Set: true}, {Name: "ZONE", Label: "ZONE", Value: "UTC", Set: true}}; !slices.Equal(e.Settings, want) {

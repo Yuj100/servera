@@ -50,7 +50,7 @@ function Install({ source }: { source: string }) {
       return (
         <>
           {heading}
-          <PageError title="This extension could not be read" error={failure} onRetry={() => q.refetch()} />
+          <PageError title="This extension cannot be installed" error={failure} onRetry={() => q.refetch()} />
         </>
       )
     return (

@@ -318,6 +318,9 @@ func (s *Server) compareOffer(ctx context.Context, o *extensionOffer, now *exten
 	change("Version", now.Version, to.Version)
 	image := func(ref string) string {
 		name, digest := splitImage(ref)
+		if imageRepo(now.Image) == imageRepo(to.Image) { // its tag is the version's business
+			return shortDigest(digest)
+		}
 		return name + " " + shortDigest(digest)
 	}
 	change("Image", image(now.Image), image(to.Image))

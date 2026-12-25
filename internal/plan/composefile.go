@@ -170,6 +170,11 @@ func (p *Plan) fromCompose(c *compose.Plan, t *Tree, root string) {
 			}
 		}
 	}
+	for _, n := range c.Notes {
+		if lost.MatchString(n) {
+			p.note(n)
+		}
+	}
 	for _, v := range c.Variables {
 		if given.MatchString(v.Name) {
 			continue

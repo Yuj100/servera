@@ -248,7 +248,10 @@ the copied log when the original is not running, is refused with the window that
 not when the data is there: it can take hours, and a proxy in between gives up on a request long before.
 `restore` in `GET /services/{serviceID}/recovery?environment=…` says how it goes. It has ended when
 `finishedAt` is there: with `error` it failed, and without it `serviceId` is the new database of a restore
-to a moment. With `wait=true` the request is held until the end instead.
+to a moment. When `restore` is no longer there, Servera restarted before the end: restore it again. With
+`wait=true` the request is held until the end instead.
+
+A moment that the database cannot go back to is refused at once with `422` and the reason.
 
 ## The apps that use a restored database
 

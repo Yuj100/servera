@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ApiError } from '@/lib/api'
 import type { ExtensionSetting } from '@/lib/extensions'
-import { asksForProjects, changedPreview, changesOf, wants, wrongSettings, versionLine } from './settings'
+import { asksForProjects, changedPreview, changesOf, leavingWords, wants, wrongSettings, versionLine } from './settings'
 
 const setting = (name: string, more: Partial<ExtensionSetting> = {}): ExtensionSetting => ({ name, label: name, secret: false, required: true, set: false, ...more })
 const token = setting('TOKEN', { secret: true, set: true })
@@ -38,4 +38,10 @@ test('chooses projects only for one that asks for something in them', () => {
 test('says where a version is from', () => {
   expect(versionLine({ version: '1.4.0', standing: { reviewed: false, from: 'github.com/someone/lamp' } })).toBe('Version 1.4.0, from github.com/someone/lamp')
   expect(versionLine({ version: '1.4.0', standing: { reviewed: false, from: '' } })).toBe('Version 1.4.0, in development')
+})
+
+test('says of one that leaves and does not run when it was heard from', () => {
+  const now = Date.parse('2026-12-25T12:05:00Z')
+  expect(leavingWords({ answers: true, heardAt: '2026-12-25T12:04:50Z' }, now)).toBe('taking back what it made')
+  expect(leavingWords({ answers: false, heardAt: '2026-12-25T12:02:00Z' }, now)).toBe('last heard from 3 min ago')
 })

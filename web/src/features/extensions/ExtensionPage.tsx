@@ -25,6 +25,7 @@ import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { projectAddress } from '../search/lines'
 import { GoBackDialog, RemoveAnywayDialog, RemoveDialog } from './LifeDialogs'
+import { leavingWords } from './settings'
 import { SettingsDialog } from './SettingsDialog'
 import { Standing, StandingMark } from './Standing'
 import { UpdateDialog } from './UpdateDialog'
@@ -210,13 +211,14 @@ function Everything({ extension: x }: { extension: Extension }) {
 /** It was asked to take back what it made; what it has not yet is here. */
 function Leaving({ extension: x }: { extension: Extension }) {
   const anyway = useDialog()
+  const now = useNow(30_000)
   const left = x.left ?? []
   useEscapeTo(LIST)
   return (
     <>
       <BackHeader title={x.name} to={LIST} />
       <div className="mb-8 flex items-start justify-between gap-6 max-sm:flex-col max-sm:gap-5">
-        <StateLine as="h2" tone={toneOf(x.tone)} busy={x.busy} aside="taking back what it made">
+        <StateLine as="h2" tone={toneOf(x.tone)} busy={x.busy} aside={leavingWords(x, now)}>
           {x.label}
         </StateLine>
         <Button variant="destructive" className="max-sm:ml-6.5" onClick={() => anyway.show()}>

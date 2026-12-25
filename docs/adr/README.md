@@ -136,6 +136,7 @@ record supersedes an earlier one.
 | [0129](0129-extensions.md) | Extensions: apps with few rights, and screens that Servera draws | Accepted |
 | [0130](0130-a-passkey-confirms-risky-steps.md) | A passkey confirms risky steps | Accepted |
 | [0131](0131-what-stays-the-same.md) | What stays the same from 1.0 on | Accepted |
+| [0133](0133-extensions-add-build-servers.md) | An extension can add build servers | Proposed |
 
 ## Template
 

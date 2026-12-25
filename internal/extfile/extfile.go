@@ -40,7 +40,7 @@ const (
 )
 
 // permissions are those a file may ask for; the server has the sentences (extensionPermissions).
-var permissions = []string{"services", "logs", "needs", "own-variables"}
+var permissions = []string{"services", "logs", "needs", "own-variables", "build-servers"}
 
 // Permissions are the names a file may ask for.
 func Permissions() []string { return slices.Clone(permissions) }
@@ -70,6 +70,7 @@ type Setting struct {
 	Default  string
 	Required bool
 	Secret   bool
+	Group    string // filled in together with the others of its group, or not at all
 }
 
 var (
@@ -94,7 +95,7 @@ func Parse(ctx context.Context, content []byte) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := f.environment(service, labelsOf(doc)); err != nil {
+	if err := f.environment(service, wordsOf(doc, "labels"), wordsOf(doc, "groups")); err != nil {
 		return nil, err
 	}
 	if err := outside(doc, service); err != nil {
@@ -164,7 +165,7 @@ func plain(n *yaml.Node) error {
 
 // ---- x-servera -------------------------------------------------------------------------------
 
-var headKeys = []string{"contract", "level", "version", "about", "permissions", "links", "public", "variables", "labels"}
+var headKeys = []string{"contract", "level", "version", "about", "permissions", "links", "public", "variables", "labels", "groups"}
 
 // head reads x-servera, which says what the extension is and wants.
 func (f *File) head(doc map[string]any) error {
@@ -489,17 +490,18 @@ func volumes(doc, sv map[string]any) error {
 
 // ---- Settings --------------------------------------------------------------------------------
 
-func labelsOf(doc map[string]any) any {
+// wordsOf is what x-servera.extension says about the settings under a key.
+func wordsOf(doc map[string]any, key string) any {
 	x, _ := doc["x-servera"].(map[string]any)
 	e, _ := x["extension"].(map[string]any)
-	return e["labels"]
+	return e[key]
 }
 
 // part is a dollar sign in a value: one that is meant, a setting, or anything else.
 var part = regexp.MustCompile(`\$(?:(\$)|\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?])([^${}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))?`)
 
 // environment reads the service's variables: the ${NAMES} in them are the extension's settings.
-func (f *File) environment(sv map[string]any, labels any) error {
+func (f *File) environment(sv map[string]any, labels, groups any) error {
 	values := map[string]string{}
 	add := func(name, value string) error {
 		switch {
@@ -596,6 +598,9 @@ func (f *File) environment(sv map[string]any, labels any) error {
 		}
 		settings[name].Label = label
 	}
+	if err := grouped(settings, groups); err != nil {
+		return err
+	}
 	f.Settings = []Setting{}
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
 		st := *settings[name]
@@ -606,6 +611,37 @@ func (f *File) environment(sv map[string]any, labels any) error {
 			st.Label = name
 		}
 		f.Settings = append(f.Settings, st)
+	}
+	return nil
+}
+
+// grouped puts settings into the groups that a person adds one by one, such as one for each provider.
+func grouped(settings map[string]*Setting, groups any) error {
+	const at = "x-servera.extension.groups"
+	names, ok := groups.(map[string]any)
+	if !ok && groups != nil {
+		return errors.New(at + " must be names, each with a list of settings")
+	}
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		if _, err := said(at, name, maxLabel); err != nil {
+			return err
+		}
+		of, err := texts(names, name)
+		if err != nil || len(of) == 0 {
+			return fmt.Errorf("%s: %s must be a list of settings", at, name)
+		}
+		for _, s := range of {
+			switch st := settings[s]; {
+			case st == nil:
+				return fmt.Errorf("%s: %s names %s, which is no setting: no variable of the service has ${%s}", at, name, s, s)
+			case st.Group != "":
+				return fmt.Errorf("%s: %s is there twice", at, s)
+			case st.Required || st.Default != "":
+				return fmt.Errorf("%s: %s must be written ${%s:-}, since nobody has to add its group", at, s, s)
+			default:
+				st.Group = name
+			}
+		}
 	}
 	return nil
 }

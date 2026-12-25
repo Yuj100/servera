@@ -1,10 +1,10 @@
-import { Bell, Blocks, Boxes, Braces, Globe, Link2, ScrollText, type LucideIcon } from 'lucide-react'
+import { Bell, Blocks, Boxes, Braces, Globe, Link2, ScrollText, Server, type LucideIcon } from 'lucide-react'
 import { Group, Row } from '@/components/Pane'
 import { cn } from '@/lib/cn'
 import type { ExtensionPreview } from '@/lib/extensions'
 import { listed } from '@/lib/format'
 
-const ICONS: Record<string, LucideIcon> = { services: Boxes, logs: ScrollText, needs: Bell, 'own-variables': Braces }
+const ICONS: Record<string, LucideIcon> = { services: Boxes, logs: ScrollText, needs: Bell, 'own-variables': Braces, 'build-servers': Server }
 
 /** Everything an extension may do once it is installed. The sentences are Servera's, never its own. */
 export function ItCan({ preview: p }: { preview: Pick<ExtensionPreview, 'grants' | 'links' | 'public' | 'variables' | 'notes'> }) {

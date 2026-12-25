@@ -17,7 +17,8 @@ import (
 )
 
 // Build servers (ADR 0120): a service that asks for one is built on a server an administrator made one,
-// and the image is copied to the server the service runs on.
+// or on one that an extension added (extension_builds.go), and the image is copied to the server the service
+// runs on.
 
 // buildServerPoll is how often a build that waits for a build server looks again.
 var buildServerPoll = 3 * time.Second
@@ -27,6 +28,9 @@ type buildServers struct {
 	mu     sync.Mutex
 	builds map[uuid.UUID]map[uuid.UUID]time.Time // since when, by server and deployment
 	waits  map[uuid.UUID]buildWait               // by deployment
+	// Of extensions (ADR 0133): the servers that get no more builds, and why one adds none, by deployment.
+	retired map[uuid.UUID]bool
+	refused map[uuid.UUID]map[uuid.UUID]string
 }
 
 type buildWait struct {
@@ -46,6 +50,9 @@ func (b *buildServers) take(dep Deployment, servers []uuid.UUID, places int) (uu
 	var best uuid.UUID
 	found := false
 	for _, id := range servers {
+		if b.retired[id] {
+			continue
+		}
 		busy := len(b.builds[id])
 		older := 0
 		for _, w := range b.waits {
@@ -58,10 +65,7 @@ func (b *buildServers) take(dep Deployment, servers []uuid.UUID, places int) (uu
 		}
 	}
 	if !found {
-		if b.waits == nil {
-			b.waits = map[uuid.UUID]buildWait{}
-		}
-		b.waits[dep.ID] = me
+		b.waitLocked(dep.ID, me)
 		return best, false
 	}
 	if b.builds == nil {
@@ -74,11 +78,19 @@ func (b *buildServers) take(dep Deployment, servers []uuid.UUID, places int) (uu
 	return best, true
 }
 
+func (b *buildServers) waitLocked(deployment uuid.UUID, w buildWait) {
+	if b.waits == nil {
+		b.waits = map[uuid.UUID]buildWait{}
+	}
+	b.waits[deployment] = w
+}
+
 // leave ends a deployment's wait.
 func (b *buildServers) leave(deployment uuid.UUID) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.waits, deployment)
+	delete(b.refused, deployment)
 }
 
 // release gives a place back; once it is given back this does nothing.
@@ -127,6 +139,9 @@ func (d *deployer) build(ctx context.Context, dep Deployment, home uuid.UUID, bu
 		if on != home && noRoom(err) {
 			d.logf(dep.ID, "build", "%s", err)
 			err = fmt.Errorf("the disk of %s is full. Make room on it, then deploy again", builder.Name)
+			if builder.Extension != nil {
+				err = fmt.Errorf("the disk of the build server %s is full: choose a larger kind on the page of its extension, then deploy again", builder.Name)
+			}
 		} else if on != home && cutOff(err) && ctx.Err() == nil {
 			err = fmt.Errorf("%s: %w", builder.Name, err)
 		}
@@ -141,7 +156,11 @@ func (d *deployer) build(ctx context.Context, dep Deployment, home uuid.UUID, bu
 	if on == home {
 		return res, nil
 	}
-	d.srv.builders.release(on, dep.ID)
+	if builder.Extension == nil {
+		d.srv.builders.release(on, dep.ID)
+	} else {
+		defer d.srv.leaveBuilder(*builder, dep.ID) // not before the copy: it may be deleted once nothing builds on it
+	}
 	if err := d.srv.store.RecordImage(ctx, dep.ID, on, 0); err != nil {
 		return res, err
 	}
@@ -188,29 +207,66 @@ func (d *deployer) bringImage(ctx context.Context, dep Deployment, builder Node,
 
 // buildServer gives a deployment a place on a build server for home, the oldest first, and starts the clock
 // of its build. The caller releases the place. A build server that is away is waited for as the service's
-// own server is (placeWaiting).
-func (d *deployer) buildServer(ctx context.Context, dep Deployment, home uuid.UUID) (Node, error) {
+// own server is (placeWaiting), and so is an extension that may add one.
+func (d *deployer) buildServer(ctx context.Context, dep Deployment, project, home uuid.UUID) (Node, error) {
 	s := d.srv
-	defer s.builders.leave(dep.ID)
 	says := d.saysWhile(ctx, dep)
+	waits := false // and the extensions were told
+	defer func() {
+		s.builders.leave(dep.ID)
+		if waits {
+			s.extensionsSeeing(context.WithoutCancel(ctx), project, topicBuilds)
+		}
+	}()
+	wait := func(detail string) {
+		says(detail)
+		if !waits {
+			waits = true
+			s.extensionsSeeing(ctx, project, topicBuilds)
+		}
+	}
 	deadline := time.Now().Add(placementWait)
+	came := false // an extension added a server meanwhile
 	for {
-		servers, away, why, err := s.buildServersFor(ctx, home, dep.Config.Build.Builder == model.BuilderStatic)
+		p, err := s.buildServersFor(ctx, project, home, dep.Config.Build.Builder == model.BuilderStatic)
+		over := time.Now().After(deadline) && !bringsBack(dep)
+		came = came || p.starting != ""
+		late := came && p.late != ""
 		switch {
 		case err != nil:
 			return Node{}, err
-		case len(servers) == 0 && (!away || time.Now().After(deadline) && !bringsBack(dep)):
-			return Node{}, errors.New(why)
-		case len(servers) == 0:
+		case len(p.servers) == 0 && len(p.helpers) > 0:
+			why, refused := s.builders.refusedBy(dep.ID, p.helpers)
+			switch {
+			case p.starting != "":
+				deadline = time.Now().Add(placementWait) // it has a time of its own (extensionServerStarts)
+				s.builders.wait(dep)
+				wait(waitingForBuildServerOf + p.starting)
+			case bringsBack(dep) || !over && !refused && !late:
+				s.builders.wait(dep)
+				wait(waitingForBuildServerOf + p.helpers[0].Name)
+			case p.away && !over: // one of their own may come back
+				s.builders.wait(dep)
+				wait(waitingForServer)
+			case refused:
+				return Node{}, errors.New(why)
+			case late:
+				return Node{}, fmt.Errorf("the build server of %s did not connect within %d minutes", p.late, int(extensionServerStarts.Minutes()))
+			default:
+				return Node{}, fmt.Errorf("%s did not add a build server within %d minutes", p.helpers[0].Name, int(placementWait.Minutes()))
+			}
+		case len(p.servers) == 0 && (!p.away || over):
+			return Node{}, errors.New(p.why)
+		case len(p.servers) == 0:
 			s.builders.leave(dep.ID)
 			says(waitingForServer)
 		case s.held(): // the home is about to move: it waits on there
 			says(waitingForBuildServer)
 		default:
 			deadline = time.Now().Add(placementWait)
-			id, ok := s.builders.take(dep, servers, maxConcurrentBuilds)
+			id, ok := s.builders.take(dep, p.servers, maxConcurrentBuilds)
 			if !ok {
-				says(waitingForBuildServer)
+				wait(waitingForBuildServer)
 				break
 			}
 			n, err := s.store.GetNode(ctx, id)
@@ -223,6 +279,9 @@ func (d *deployer) buildServer(ctx context.Context, dep Deployment, home uuid.UU
 			}
 			if err != nil {
 				s.builders.release(id, dep.ID)
+				if errors.Is(err, ErrNotFound) {
+					continue // removed just now
+				}
 				return Node{}, err
 			}
 			d.logf(dep.ID, "build", "Building on %s", n.Name)
@@ -263,27 +322,51 @@ func (d *deployer) pauseBuild(ctx context.Context, dep Deployment) error {
 	return nil
 }
 
-// buildServersFor are the build servers that can build for home now. Without one, why says what is wrong,
-// and away whether waiting may mend it.
-func (s *Server) buildServersFor(ctx context.Context, home uuid.UUID, static bool) (servers []uuid.UUID, away bool, why string, err error) {
+// buildPlaces is where a build for a server can go.
+type buildPlaces struct {
+	servers []uuid.UUID // that can build now
+	why     string      // what is wrong, when there is none
+	away    bool        // whether waiting may mend it
+	// Of extensions (ADR 0133): those that may add one for this project, the name of the one whose server is
+	// starting, and of the one whose server never came.
+	helpers        []extensionHelper
+	starting, late string
+}
+
+// buildServersFor are the build servers that can build for home now, what a project builds.
+func (s *Server) buildServersFor(ctx context.Context, project, home uuid.UUID, static bool) (p buildPlaces, err error) {
 	nodes, err := s.store.ListNodes(ctx)
 	if err != nil {
-		return nil, false, "", err
+		return p, err
 	}
 	i := slices.IndexFunc(nodes, func(n Node) bool { return n.ID == home })
 	if i < 0 {
-		return nil, false, "the server this service ran on was removed: deploy again", nil
+		return buildPlaces{why: "the server this service ran on was removed: deploy again"}, nil
 	}
 	to := nodes[i]
 	if to.BuildServer { // the service is still on it: nothing to copy
-		return []uuid.UUID{home}, false, "", nil
+		return buildPlaces{servers: []uuid.UUID{home}}, nil
 	}
+	helpers, added, err := s.extensionBuilders(ctx, project)
+	if err != nil {
+		return p, err
+	}
+	nodes = append(nodes, added...)
+	var servers []uuid.UUID
+	var why string
+	away := false
 	others := false // of another processor
 	for _, n := range nodes {
 		switch {
 		case !n.BuildServer || s.hub.witness(n.ID):
 		case !sameArch(n, to): // an image runs on the processor it was built for (ADR 0089)
 			others = true
+		case n.Extension != nil && !s.canBuildFor(n, to, static): // the extension's business, and no reason to give a person
+			if i := slices.IndexFunc(helpers, func(h extensionHelper) bool { return h.ID == *n.Extension }); time.Since(n.CreatedAt) < extensionServerStarts {
+				p.starting = helpers[i].Name
+			} else if n.LastSeenAt == nil {
+				p.late = helpers[i].Name
+			}
 		case !s.hub.Online(n.ID):
 			away = true
 		case !s.hub.hasFeature(n.ID, protocol.FeatureImageCopy) || static && !s.hub.hasFeature(n.ID, protocol.FeatureStaticBuild):
@@ -300,11 +383,11 @@ func (s *Server) buildServersFor(ctx context.Context, home uuid.UUID, static boo
 	}
 	switch {
 	case !s.hub.Online(home):
-		return nil, true, "server offline: " + to.Name + ", the server this service runs on, is offline", nil
-	case (len(servers) > 0 || away || why != "") && !s.hub.hasFeature(home, protocol.FeatureImageNames):
-		return nil, false, "this server's agent is older than build servers: update Servera on it (Settings → Updates → Update Servers), then deploy again", nil
+		return buildPlaces{away: true, why: "server offline: " + to.Name + ", the server this service runs on, is offline"}, nil
+	case (len(servers) > 0 || away || why != "" || len(helpers) > 0) && !s.hub.hasFeature(home, protocol.FeatureImageNames):
+		return buildPlaces{why: "this server's agent is older than build servers: update Servera on it (Settings → Updates → Update Servers), then deploy again"}, nil
 	case len(servers) > 0:
-		return servers, false, "", nil
+		return buildPlaces{servers: servers}, nil
 	case why != "":
 	case away:
 		why = "no build server is online: deploy again when one is back"
@@ -313,7 +396,20 @@ func (s *Server) buildServersFor(ctx context.Context, home uuid.UUID, static boo
 	default:
 		why = "there is no build server: turn off Build on a build server, or make a server one in Servers"
 	}
-	return nil, away, why, nil
+	p.away, p.why = away, why
+	if to.MeshIndex != nil { // or no server that is added could send it the image
+		p.helpers = helpers
+	}
+	return p, nil
+}
+
+// canBuildFor says whether an extension's server is ready to build for another now.
+func (s *Server) canBuildFor(n, to Node, static bool) bool {
+	if !s.hub.Online(n.ID) || n.MeshIndex == nil || !s.hub.hasFeature(n.ID, protocol.FeatureImageCopy) || static && !s.hub.hasFeature(n.ID, protocol.FeatureStaticBuild) {
+		return false
+	}
+	ok, _ := s.meshWay(n, to, time.Now())
+	return ok
 }
 
 // cannotBuild says why a server cannot be made a build server, or "" when it can.

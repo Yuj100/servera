@@ -13,7 +13,7 @@ import { useFailure } from '@/lib/useFailure'
 import { previewQuery } from './preview'
 import { Notes } from './ItCan'
 import { SettingFields } from './SettingFields'
-import { changedPreview, changesOf, wrongSettings, type SettingDraft } from './settings'
+import { changedPreview, changesOf, filledGroups, settingsIn, wrongSettings, type SettingDraft } from './settings'
 import { Standing } from './Standing'
 
 /** A newer version of an extension: only what is different from the one that runs, and what it asks for the first time. */
@@ -62,7 +62,7 @@ function Changes({ extension: x, preview: p, onClose }: { extension: Extension; 
   })
   const wrong = wrongSettings(update.error)
   // What it was told before stays.
-  const asked = p.settings.filter((s) => s.required && !s.set && !s.value)
+  const asked = [...p.settings, ...filledGroups(p.settings).flatMap((g) => settingsIn(p.settings, g))].filter((s) => s.required && !s.set && !s.value)
   return (
     <Form className="flex flex-col gap-5" onSend={() => update.mutate()}>
       <div className="flex flex-col items-start gap-4">

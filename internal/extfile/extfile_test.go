@@ -37,6 +37,37 @@ volumes:
   data:
 `
 
+func TestGroups(t *testing.T) {
+	file := func(groups, env string) string {
+		return strings.NewReplacer("    labels:\n", "    groups: "+groups+"\n    labels:\n", "      MODE: soft\n", env).Replace(lamp)
+	}
+	const env = "      A_KEY: ${A_KEY:-}\n      A_USER: ${A_USER:-}\n      B_KEY: ${B_KEY:-}\n"
+	f, err := Parse(t.Context(), []byte(file("{Lamp Cloud: [A_KEY, A_USER], Other: [B_KEY]}", env)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, st := range f.Settings {
+		got[st.Name] = st.Group
+	}
+	if got["A_KEY"] != "Lamp Cloud" || got["A_USER"] != "Lamp Cloud" || got["B_KEY"] != "Other" || got["ZONE"] != "" {
+		t.Errorf("%v", got)
+	}
+	for groups, want := range map[string]string{
+		"[A_KEY]":                      "must be names",
+		"{One: A_KEY}":                 "must be a list",
+		"{One: []}":                    "must be a list",
+		"{One: [NONE]}":                "is no setting",
+		"{One: [A_KEY], Two: [A_KEY]}": "there twice",
+		"{One: [ZONE]}":                "${ZONE:-}",
+		"{One: [WAKE_AT]}":             "${WAKE_AT:-}",
+	} {
+		if _, err := Parse(t.Context(), []byte(file(groups, env))); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", groups, err)
+		}
+	}
+}
+
 func TestParse(t *testing.T) {
 	f, err := Parse(t.Context(), []byte(lamp))
 	if err != nil {

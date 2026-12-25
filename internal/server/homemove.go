@@ -660,7 +660,7 @@ func (s *Server) wouldBreak(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT DISTINCT 'the deployment of ' || sv.name FROM deployments d JOIN services sv ON sv.id = d.service_id
-		WHERE d.status IN ('building', 'deploying') AND d.status_detail <> ALL($1) ORDER BY 1`, waitsForServers)
+		WHERE d.status IN ('building', 'deploying') AND NOT d.status_detail LIKE ANY($1) ORDER BY 1`, waitsForServers)
 	if err != nil {
 		return nil, err
 	}

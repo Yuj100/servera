@@ -13,6 +13,14 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Added
+
+- **Build servers that are there only while you build.** An extension can add a build server when a build waits and let it
+  go afterwards. You choose for which projects, how many at a time and how many an hour
+  ([guide](docs/guides/builds.md#one-that-is-there-only-while-you-build)).
+
 ## v0.1.0-rc.55 (2026-12-25)
 
 ### Security

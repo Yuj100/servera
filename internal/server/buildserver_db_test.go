@@ -292,11 +292,11 @@ func TestWhyABuildServerCannotBuild(t *testing.T) {
 	builder := f.builder(t, "builder")
 	why := func(static bool) string {
 		t.Helper()
-		servers, away, why, err := f.s.buildServersFor(t.Context(), f.home, static)
-		if err != nil || away || (len(servers) > 0) != (why == "") {
-			t.Errorf("%v, away %v, %q, %v", servers, away, why, err)
+		p, err := f.s.buildServersFor(t.Context(), f.project.ID, f.home, static)
+		if err != nil || p.away || (len(p.servers) > 0) != (p.why == "") {
+			t.Errorf("%+v, %v", p, err)
 		}
-		return why
+		return p.why
 	}
 	if w := why(true); w != "" {
 		t.Errorf("a good one: %s", w)
@@ -309,8 +309,8 @@ func TestWhyABuildServerCannotBuild(t *testing.T) {
 		t.Errorf("one from before the static builder: %s", w)
 	}
 	second := f.builder(t, "second")
-	if servers, _, _, _ := f.s.buildServersFor(t.Context(), f.home, true); !slices.Equal(servers, []uuid.UUID{second}) {
-		t.Errorf("the other one can: %v", servers)
+	if p, _ := f.s.buildServersFor(t.Context(), f.project.ID, f.home, true); !slices.Equal(p.servers, []uuid.UUID{second}) {
+		t.Errorf("the other one can: %v", p.servers)
 	}
 	// The two have no private network: that is known before the build, not after it.
 	var key string

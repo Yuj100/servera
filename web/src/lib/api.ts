@@ -5,6 +5,7 @@ import {
   VIEW_LEVEL,
   type CatalogExtension,
   type Extension,
+  type ExtensionBuildServers,
   type ExtensionPress,
   type ExtensionPreview,
   type ExtensionView,
@@ -367,9 +368,9 @@ export const api = {
   extension: (id: string) => request<Extension>('GET', `/extensions/${id}`),
   /** What installing from an address, or updating what is installed, would bring. */
   previewExtension: (of: { source: string } | { extension: string }) => request<ExtensionPreview>('POST', '/extensions/preview', { body: of }),
-  installExtension: (input: { source: string; consent: string; projects: string[]; settings: Record<string, string> }) =>
+  installExtension: (input: { source: string; consent: string; projects: string[]; settings: Record<string, string>; buildServers?: ExtensionBuildServers }) =>
     request<Extension>('POST', '/extensions', { body: input }),
-  changeExtension: (id: string, input: { projects?: string[]; settings?: Record<string, string> }) =>
+  changeExtension: (id: string, input: { projects?: string[]; settings?: Record<string, string>; buildServers?: ExtensionBuildServers }) =>
     request<Extension>('PATCH', `/extensions/${id}`, { body: input }),
   updateExtension: (id: string, input: { consent: string; settings: Record<string, string> }) =>
     request<Extension>('POST', `/extensions/${id}/update`, { body: input }),

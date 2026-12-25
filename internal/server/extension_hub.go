@@ -274,11 +274,13 @@ func (e *extension) hears(topic string) bool {
 		return e.may(mayServices) || e.may(mayLogs)
 	case topicVariables:
 		return e.may(mayOwnVariables)
+	case topicBuilds:
+		return e.may(mayBuildServers)
 	}
 	return topic == topicSettings
 }
 
-var extensionTopics = []string{topicServices, topicVariables, topicSettings}
+var extensionTopics = []string{topicServices, topicVariables, topicSettings, topicBuilds}
 
 // extensionChanged tells an extension to look again at a topic. Whether it may hear it is decided when it
 // is told.

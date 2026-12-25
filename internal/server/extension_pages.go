@@ -69,7 +69,7 @@ func (s *Server) getExtension(w http.ResponseWriter, r *http.Request) {
 func (s *Server) extensionView(ctx context.Context, e *extension) (Extension, error) {
 	v := Extension{ID: e.ID, Name: e.Name, About: e.About, Version: e.Version, State: e.State, HeardAt: e.HeardAt, Permissions: extensionGrants(e.Permissions),
 		Standing: ExtensionStanding{Reviewed: e.Reviewed, From: extensionFrom(e.Source)}, Source: e.Source, Development: e.Development,
-		ProjectID: e.ProjectID, EnvironmentID: e.EnvironmentID, ServiceID: e.ServiceID, PublicURL: s.extensionPublicURL(ctx, e)}
+		ProjectID: e.ProjectID, EnvironmentID: e.EnvironmentID, ServiceID: e.ServiceID, BuildServers: buildServersOf(e.Permissions, e.BuildServers), PublicURL: s.extensionPublicURL(ctx, e)}
 	if l := s.extensions.known(e.ID); l != nil { // newer than what was written down
 		if at := l.lastHeard(); !at.IsZero() {
 			v.HeardAt = &at
@@ -631,7 +631,10 @@ func (s *Server) developExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("this extension needs a newer Servera")})
 		return
 	}
-	if e.Projects, err = s.projectsToGive(r, e.Permissions, in.Projects); err != nil {
+	if err = s.takesBuildServers(e.Permissions); err == nil {
+		e.Projects, err = s.projectsToGive(r, e.Permissions, in.Projects)
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

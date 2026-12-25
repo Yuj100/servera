@@ -12,6 +12,7 @@ Run the test scripts named here against a dev stack to check a control still hol
 | Build code (Dockerfile, Railpack steps, repository content) | its own source and its service's build cache | node files, other services' caches, the database, the agent, Git credentials for other hosts |
 | Worker nodes (agent with a node token) | the workloads placed on them | other nodes' secrets, the control plane database |
 | Build servers ([ADR 0120](../adr/0120-build-servers.md)) | the source, the variables and the Git token of what they build, while they build it; the image it becomes | uploads and variables of anything else, images of other services |
+| Build servers that an extension adds ([ADR 0133](../adr/0133-extensions-add-build-servers.md)) | the same, for services of the projects a person chose for the extension; the provider and the extension's author can read it too | builds of other projects, services, volumes |
 | The internet | the public edge (dashboards, apps, TCP proxies) | everything else |
 
 ## Builds

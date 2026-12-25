@@ -1,9 +1,11 @@
+import { Plus } from 'lucide-react'
 import { useId } from 'react'
-import { Row } from '@/components/Pane'
+import { ActionRow, Group, Row } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Input'
 import { useWants } from '@/components/ui/wants'
 import type { ExtensionSetting } from '@/lib/extensions'
-import { wants, type SettingDraft } from './settings'
+import { groupsOf, settingsIn, wants, type SettingDraft } from './settings'
 
 interface Props {
   settings: ExtensionSetting[]
@@ -54,4 +56,68 @@ export function SettingFields({ settings, draft, errors, onChange }: Props) {
       <Input id={`setting-${s.name}`} {...fieldOf(s, draft)} aria-required={s.required || undefined} onChange={(e) => onChange(s.name, e.target.value)} />
     </Field>
   ))
+}
+
+interface GroupProps extends Props {
+  /** The groups that are there. */
+  groups: string[]
+  onGroups: (groups: string[]) => void
+}
+
+/** Settings that are added group by group, as panes: only what was added is asked for. */
+export function SettingGroupRows({ groups, onGroups, ...props }: GroupProps) {
+  const left = groupsOf(props.settings).filter((g) => !groups.includes(g))
+  return (
+    <>
+      {groups.map((g) => (
+        <Group key={g} title={g} action={<RemoveGroup group={g} groups={groups} onGroups={onGroups} />}>
+          <SettingRows {...props} settings={settingsIn(props.settings, g)} />
+        </Group>
+      ))}
+      {left.length > 0 && (
+        <Group>
+          {left.map((g) => (
+            <ActionRow key={g} icon={<Plus />} onPress={() => onGroups([...groups, g])}>
+              Add {g}
+            </ActionRow>
+          ))}
+        </Group>
+      )}
+    </>
+  )
+}
+
+/** The same in a dialog. */
+export function SettingGroupFields({ groups, onGroups, ...props }: GroupProps) {
+  const left = groupsOf(props.settings).filter((g) => !groups.includes(g))
+  return (
+    <>
+      {groups.map((g) => (
+        <fieldset key={g} aria-label={g} className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-body font-medium">{g}</span>
+            <RemoveGroup group={g} groups={groups} onGroups={onGroups} />
+          </div>
+          <SettingFields {...props} settings={settingsIn(props.settings, g)} />
+        </fieldset>
+      ))}
+      {left.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {left.map((g) => (
+            <Button key={g} size="sm" onClick={() => onGroups([...groups, g])}>
+              <Plus /> Add {g}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function RemoveGroup({ group, groups, onGroups }: { group: string } & Pick<GroupProps, 'groups' | 'onGroups'>) {
+  return (
+    <Button size="sm" className="ml-auto" aria-label={`Remove ${group}`} onClick={() => onGroups(groups.filter((g) => g !== group))}>
+      Remove
+    </Button>
+  )
 }

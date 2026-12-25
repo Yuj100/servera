@@ -430,6 +430,10 @@ type Node struct {
 	// BuildServer: services that ask for a build server are built on it (ADR 0120). It takes no new
 	// ones, so Schedulable is false.
 	BuildServer bool `json:"buildServer"`
+	// Extension is whose build server it is (ADR 0133), and ExtensionKey what that calls it. Such a server is
+	// on the private network and in no list.
+	Extension    *uuid.UUID `json:"-"`
+	ExtensionKey string     `json:"-"`
 }
 
 type Backup struct {
@@ -2588,12 +2592,12 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 
 // ---- nodes ----------------------------------------------------------------------------
 
-const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host,build_server`
+const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host,build_server,extension_id,coalesce(extension_key,'')`
 
 func scanNode(r pgx.Row) (Node, error) {
 	var n Node
 	err := r.Scan(&n.ID, &n.Name, &n.Status, &n.Address, &n.Version, &n.Capacity, &n.LastSeenAt, &n.CreatedAt,
-		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost, &n.BuildServer)
+		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost, &n.BuildServer, &n.Extension, &n.ExtensionKey)
 	return n, mapErr(err)
 }
 
@@ -2740,8 +2744,18 @@ func (s *Store) EnvironmentSubnets(ctx context.Context, envID uuid.UUID) (map[uu
 	return out, rows.Err()
 }
 
+// ListNodes are the installation's servers, without the build servers of extensions (ADR 0133).
 func (s *Store) ListNodes(ctx context.Context) ([]Node, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+nodeCols+` FROM nodes ORDER BY created_at`)
+	return s.nodesWhere(ctx, `extension_id IS NULL`)
+}
+
+// ListMeshNodes is everything on the private network.
+func (s *Store) ListMeshNodes(ctx context.Context) ([]Node, error) {
+	return s.nodesWhere(ctx, `true`)
+}
+
+func (s *Store) nodesWhere(ctx context.Context, where string, args ...any) ([]Node, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+nodeCols+` FROM nodes WHERE `+where+` ORDER BY created_at`, args...)
 	if err != nil {
 		return nil, err
 	}

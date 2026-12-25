@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -154,6 +155,7 @@ type agentConn struct {
 	features  []string
 	witness   bool            // it only votes (ADR 0033)
 	boot      string          // the agent process (protocol.Hello.Boot)
+	ordered   bool            // a build server of an extension (ADR 0133)
 	knows     map[string]bool // the finite jobs it had when it connected (protocol.Hello.Jobs); nil: it does not say
 	conn      *wire.Conn
 	mu        sync.Mutex
@@ -515,7 +517,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, witness: hello.Witness, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
+	ac := &agentConn{nodeID: node.ID, ordered: node.Extension != nil, connected: time.Now(), features: hello.Features, witness: hello.Witness, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
 	if slices.Contains(hello.Features, protocol.FeatureJobs) {
 		ac.knows = map[string]bool{}
 		for _, id := range hello.Jobs {
@@ -549,6 +551,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = h.srv.store.NodeSeen(context.Background(), node.ID, "offline", "", "", nil)
 		h.srv.log.Warn("agent disconnected", "node", node.Name)
+		h.srv.extensionServerChanged(node)
 		// Servers behind routers reach each other through the hub, the online public server with
 		// the lowest mesh index (ADR 0085): when it goes, they are told the next one.
 		if node.Public && h.srv.anyPrivateNode(context.Background()) {
@@ -557,6 +560,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	ac.resend(ctx)
+	h.srv.extensionServerChanged(node)
 
 	// A new or reconnected node changes every node's mesh peers.
 	h.PushAll(ctx)
@@ -674,13 +678,16 @@ func (h *Hub) Online(nodeID uuid.UUID) bool {
 	return ok
 }
 
-// OnlineNodes returns the ids of nodes with a live agent.
+// OnlineNodes returns the ids of nodes with a live agent, without the build servers of extensions
+// (ADR 0133): nothing is placed on those, measured there or asked of them but their build.
 func (h *Hub) OnlineNodes() []uuid.UUID {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	out := make([]uuid.UUID, 0, len(h.agents))
-	for id := range h.agents {
-		out = append(out, id)
+	for id, ac := range h.agents {
+		if !ac.ordered {
+			out = append(out, id)
+		}
 	}
 	return out
 }
@@ -924,7 +931,9 @@ func (h *Hub) serves(serviceID, envID uuid.UUID) bool {
 // shared cluster snapshot once.
 func (h *Hub) PushAll(ctx context.Context) {
 	h.srv.kickTunnel() // a domain may have come or gone (ADR 0086)
-	nodes := h.OnlineNodes()
+	h.mu.RLock()
+	nodes := slices.Collect(maps.Keys(h.agents))
+	h.mu.RUnlock()
 	if len(nodes) == 0 {
 		return
 	}

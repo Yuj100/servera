@@ -240,7 +240,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       projects: projects.data ?? [],
       servers: (admin && servers.data) || [],
       extensions: (admin && extensions.data) || [],
-      buildServer: servers.data?.some((n) => n.buildServer),
+      buildServer: project.data?.addsBuildServers || servers.data?.some((n) => n.buildServer),
       workspaces,
       workspaceId: current?.id,
       theme: preference,
@@ -256,7 +256,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       services: canvas.data?.services ?? [],
       doings,
     }),
-    [admin, current, projects.data, servers.data, extensions.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings, me.data, passkeys],
+    [admin, current, projects.data, project.data, servers.data, extensions.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings, me.data, passkeys],
   )
   const failed = !projects.data && projects.failureCount > 0
   return { world, loading: !projects.data && !failed, failed }

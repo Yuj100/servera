@@ -17,11 +17,12 @@ import type { ExtensionPreview } from '@/lib/extensions'
 import { still } from '@/lib/motion'
 import { keys, useIsAdmin } from '@/lib/queries'
 import { useFailure } from '@/lib/useFailure'
+import { BuildServerFields } from './BuildServers'
 import { ItCan } from './ItCan'
 import { previewQuery } from './preview'
 import { useProjectChoices, type Choice } from './projects'
-import { SettingRows } from './SettingFields'
-import { changedPreview, changesOf, wrongSettings, type SettingDraft } from './settings'
+import { SettingGroupRows, SettingRows } from './SettingFields'
+import { changedPreview, changesOf, draftOf, serversOf, wrongSettings, type SettingDraft } from './settings'
 import { Standing } from './Standing'
 import { pageLink } from './view/ways'
 
@@ -70,11 +71,13 @@ function Agree({ source, preview: p }: { source: string; preview: ExtensionPrevi
   const projects = useProjectChoices()
   const [chosen, setChosen] = useState<string[]>([])
   const [draft, setDraft] = useState<SettingDraft>({})
+  const [groups, setGroups] = useState<string[]>([])
+  const [servers, setServers] = useState(() => draftOf(p.buildServers))
   const [changed, setChanged] = useState(false)
   const top = useRef<HTMLDivElement>(null)
   const { queryKey } = previewQuery({ source })
   const install = useMutation({
-    mutationFn: () => api.installExtension({ source, consent: p.consent, projects: p.projects ? chosen : [], settings: changesOf(p.settings, draft) }),
+    mutationFn: () => api.installExtension({ source, consent: p.consent, projects: p.projects ? chosen : [], settings: changesOf(p.settings, draft, groups), buildServers: p.buildServers && serversOf(servers) }),
     meta: { silent: true }, // shown on the page
     onSuccess: async (x) => {
       qc.setQueryData(keys.extension(x.id), x)
@@ -88,11 +91,17 @@ function Agree({ source, preview: p }: { source: string; preview: ExtensionPrevi
       // Nothing was installed: what it asks for now is read, and agreed to, anew.
       if (now === true) await qc.refetchQueries({ queryKey })
       else qc.setQueryData(queryKey, now)
+      setServers((s) => s ?? draftOf(qc.getQueryData<ExtensionPreview>(queryKey)?.buildServers))
       setChanged(true)
       top.current?.scrollIntoView({ block: 'end', behavior: still() ? 'auto' : 'smooth' })
     },
   })
   const wrong = wrongSettings(install.error)
+  const fill = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }))
+    if (install.error) install.reset()
+  }
+  const alone = p.settings.filter((s) => !s.group)
   const error = install.error && !wrong && !changedPreview(install.error) ? install.error : null
   const none = p.projects && chosen.length === 0 && projects.all.length > 0
   return (
@@ -114,19 +123,19 @@ function Agree({ source, preview: p }: { source: string; preview: ExtensionPrevi
             <Projects {...projects} chosen={chosen} onChange={setChosen} />
           </Wanted>
         )}
-        {p.settings.length > 0 && (
-          <Group title="Settings">
-            <SettingRows
-              settings={p.settings}
-              draft={draft}
-              errors={wrong}
-              onChange={(name, value) => {
-                setDraft((d) => ({ ...d, [name]: value }))
-                if (install.error) install.reset()
-              }}
-            />
+        {p.buildServers && servers && (
+          <Group title="Build Servers">
+            <div className="px-5 py-4">
+              <BuildServerFields draft={servers} onChange={setServers} />
+            </div>
           </Group>
         )}
+        {alone.length > 0 && (
+          <Group title="Settings">
+            <SettingRows settings={alone} draft={draft} errors={wrong} onChange={fill} />
+          </Group>
+        )}
+        <SettingGroupRows settings={p.settings} draft={draft} errors={wrong} onChange={fill} groups={groups} onGroups={setGroups} />
       </Groups>
       <div className="mt-8 flex flex-col gap-4">
         <FormError error={error} />

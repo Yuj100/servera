@@ -688,6 +688,8 @@ func (s *Server) projectFromURL(r *http.Request, min string) (Project, error) {
 type projectDetail struct {
 	Project      Project       `json:"project"`
 	Environments []Environment `json:"environments" nullable:"false"`
+	// AddsBuildServers says that an extension adds build servers for it when a build waits (ADR 0133).
+	AddsBuildServers bool `json:"addsBuildServers,omitempty"`
 }
 
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
@@ -701,7 +703,12 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, projectDetail{Project: p, Environments: envs})
+	helpers, _, err := s.extensionBuilders(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, projectDetail{Project: p, Environments: envs, AddsBuildServers: len(helpers) > 0})
 }
 
 func (s *Server) favoriteProject(w http.ResponseWriter, r *http.Request) {

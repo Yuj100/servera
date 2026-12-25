@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -52,7 +53,7 @@ func (s *Server) extensionLife(ctx context.Context, e *extension, v *Extension) 
 			return err
 		}
 		for _, st := range s.agreedFile(ctx, e).Settings {
-			setting := ExtensionSetting{Name: st.Name, Label: st.Label, Secret: st.Secret, Required: st.Required}
+			setting := ExtensionSetting{Name: st.Name, Label: st.Label, Secret: st.Secret, Required: st.Required, Group: st.Group}
 			setting.fill(have)
 			v.Settings = append(v.Settings, setting)
 		}
@@ -183,6 +184,11 @@ func settingValues(f *extfile.File, have, given map[string]string) (map[string]s
 			wrong[st.Name] = "At most 64 KiB"
 		}
 		out[st.Name] = v
+	}
+	for _, st := range f.Settings { // a group is there with all of its settings
+		if st.Group != "" && out[st.Name] == "" && slices.ContainsFunc(f.Settings, func(o extfile.Setting) bool { return o.Group == st.Group && out[o.Name] != "" }) {
+			wrong[st.Name] = "Required"
+		}
 	}
 	if len(wrong) > 0 {
 		names := slices.Sorted(maps.Keys(wrong))
@@ -330,10 +336,11 @@ func (s *Store) extensionNameFree(ctx context.Context, name string, but uuid.UUI
 }
 
 type installExtensionRequest struct {
-	Source   string            `json:"source"`
-	Consent  string            `json:"consent" description:"As the preview has it."`
-	Projects []uuid.UUID       `json:"projects,omitempty" description:"Those its permissions hold for."`
-	Settings map[string]string `json:"settings,omitempty" description:"Values by the settings' names."`
+	Source       string                 `json:"source"`
+	Consent      string                 `json:"consent" description:"As the preview has it."`
+	Projects     []uuid.UUID            `json:"projects,omitempty" description:"Those its permissions hold for."`
+	Settings     map[string]string      `json:"settings,omitempty" description:"Values by the settings' names."`
+	BuildServers *ExtensionBuildServers `json:"buildServers,omitempty" description:"How many build servers it may add. Omitted: as the preview says."`
 }
 
 func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
@@ -359,6 +366,10 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if err := in.BuildServers.check(o.version.Permissions); err != nil {
+		s.fail(w, err)
+		return
+	}
 	values, err := settingValues(o.file, nil, in.Settings)
 	if err != nil {
 		s.failSettings(w, err)
@@ -370,19 +381,19 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	// Agreed to: it is done even if the browser goes away meanwhile.
 	r = r.WithContext(context.WithoutCancel(r.Context()))
-	id, err := s.makeExtension(r.Context(), o, projects, values, principal(r.Context()).UserID)
+	id, err := s.makeExtension(r.Context(), o, projects, values, in.BuildServers, principal(r.Context()).UserID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, nil, "extension.install", "extension", &id, map[string]any{"name": o.version.Name, "version": o.version.Version, "source": o.version.Source,
-		"image": o.version.Image, "reviewed": o.version.Reviewed, "permissions": o.version.Permissions, "projects": projects})
+		"image": o.version.Image, "reviewed": o.version.Reviewed, "permissions": o.version.Permissions, "projects": projects, "buildServers": buildServersOf(o.version.Permissions, *cmp.Or(in.BuildServers, o.preview.BuildServers, &ExtensionBuildServers{}))})
 	s.extensionGoes(r.Context(), id, "extension.install")
 	s.answerExtension(w, r, id, http.StatusCreated)
 }
 
 // makeExtension writes everything an installation is made of, or nothing.
-func (s *Server) makeExtension(ctx context.Context, o *extensionOffer, projects []uuid.UUID, values map[string]string, by uuid.UUID) (id uuid.UUID, err error) {
+func (s *Server) makeExtension(ctx context.Context, o *extensionOffer, projects []uuid.UUID, values map[string]string, servers *ExtensionBuildServers, by uuid.UUID) (id uuid.UUID, err error) {
 	v := o.version
 	v.Consent = o.preview.Consent
 	err = s.store.atomically(ctx, func(ctx context.Context) error {
@@ -425,6 +436,11 @@ func (s *Server) makeExtension(ctx context.Context, o *extensionOffer, projects 
 		}
 		if err := s.store.setExtensionProjects(ctx, id, projects); err != nil {
 			return err
+		}
+		if servers != nil {
+			if err := s.store.setExtensionBuildServers(ctx, id, *servers); err != nil {
+				return err
+			}
 		}
 		return s.deployExtension(ctx, sv.ID, env.ID, "create", &by)
 	})
@@ -513,6 +529,13 @@ func (s *Store) setVersion(ctx context.Context, id uuid.UUID, v extensionVersion
 
 // dropUnasked removes the variables and lines of an extension that its file does not ask for any more.
 func (s *Store) dropUnasked(ctx context.Context, id uuid.UUID, variables, permissions []string) error {
+	if !slices.Contains(permissions, mayBuildServers) { // it could not remove them any more, and they may cost money
+		if left, err := s.extensionServersLeft(ctx, id); err != nil {
+			return err
+		} else if len(left) > 0 {
+			return conflictError{errors.New("it still has build servers, and this version may have none: change to it when they are gone")}
+		}
+	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM extension_variables WHERE extension_id=$1 AND key <> ALL($2)`, id, append([]string{}, variables...)); err != nil {
 		return err
 	}
@@ -537,7 +560,7 @@ func (s *Store) setExtensionProjects(ctx context.Context, id uuid.UUID, projects
 	return nil
 }
 
-// extensionLeaves says what an extension has in other apps, a sentence for each name.
+// extensionLeaves says what an extension has in other apps and in the private network, a sentence for each name.
 func (s *Store) extensionLeaves(ctx context.Context, id uuid.UUID) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT x.key, count(DISTINCT sv.id), min(sv.name) FROM extension_variables x
 		JOIN services sv ON sv.id=x.service_id AND sv.deleted_at IS NULL JOIN environments en ON en.id=x.environment_id AND en.deleted_at IS NULL
@@ -545,7 +568,7 @@ func (s *Store) extensionLeaves(ctx context.Context, id uuid.UUID) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (string, error) {
+	left, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (string, error) {
 		var key, service string
 		var n int
 		if err := r.Scan(&key, &n, &service); err != nil {
@@ -556,6 +579,11 @@ func (s *Store) extensionLeaves(ctx context.Context, id uuid.UUID) ([]string, er
 		}
 		return fmt.Sprintf("%s in %s, until it is deployed again", key, service), nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	servers, err := s.extensionServersLeft(ctx, id)
+	return append(left, servers...), err
 }
 
 // changeableExtension is an installed extension that is not on its way out.
@@ -586,8 +614,9 @@ func (s *Store) holdExtension(ctx context.Context, e *extension) error {
 
 type changeExtensionRequest struct {
 	extensionParams
-	Projects *[]uuid.UUID      `json:"projects,omitempty" description:"Those its permissions hold for from now on. Omitted: as before."`
-	Settings map[string]string `json:"settings,omitempty" description:"New values by the settings' names; the others stay. A new value restarts it."`
+	Projects     *[]uuid.UUID           `json:"projects,omitempty" description:"Those its permissions hold for from now on. Omitted: as before."`
+	Settings     map[string]string      `json:"settings,omitempty" description:"New values by the settings' names; the others stay. A new value restarts it."`
+	BuildServers *ExtensionBuildServers `json:"buildServers,omitempty" description:"How many build servers it may add from now on. Those it has stay. Omitted: as before."`
 }
 
 func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
@@ -622,6 +651,13 @@ func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
 		projects = append(kept, added...)
 		said["projects"] = projects
 	}
+	if err := in.BuildServers.check(e.Permissions); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if in.BuildServers != nil {
+		said["buildServers"] = in.BuildServers
+	}
 	set, seal, err := s.newSettings(r.Context(), &e, in.Settings)
 	if err != nil {
 		s.failSettings(w, err)
@@ -641,6 +677,11 @@ func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if in.BuildServers != nil {
+			if err := s.store.setExtensionBuildServers(ctx, e.ID, *in.BuildServers); err != nil {
+				return err
+			}
+		}
 		if len(set) == 0 {
 			return nil
 		}
@@ -652,7 +693,7 @@ func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if in.Projects != nil || len(set) > 0 {
+	if len(said) > 1 {
 		s.audit(r, nil, "extension.change", "extension", &e.ID, said)
 	}
 	s.extensionChanged(r.Context(), e.ID, topicSettings)
@@ -1094,11 +1135,16 @@ func (s *Server) removeExtension(w http.ResponseWriter, r *http.Request) {
 	if e.ProjectID != nil {
 		d = s.newDeletion(r, deletedProject, *e.ProjectID, e.Name, *e.ProjectID)
 	}
-	if err := s.store.removeExtension(r.Context(), &e, d); err != nil {
+	servers, err := s.store.nodesWhere(r.Context(), `extension_id=$1`, e.ID)
+	if err == nil {
+		err = s.store.removeExtension(r.Context(), &e, d)
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, nil, "extension.remove", "extension", &e.ID, map[string]any{"name": e.Name, "left": left})
+	s.extensionServersGone(context.WithoutCancel(r.Context()), servers)
 	s.extensionGone(context.WithoutCancel(r.Context()), &e)
 	writeJSON(w, http.StatusOK, removedExtension{Removed: true, Left: left})
 }

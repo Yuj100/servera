@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -157,6 +158,10 @@ func (s *Server) setWorkspaceGitHub(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, `accounts are GitHub logins, "@token" or "*"`)
 		return
 	}
+	if ok, err := s.store.workspaceForPeople(r.Context(), id); err != nil || !ok {
+		s.fail(w, cmp.Or(err, ErrNotFound))
+		return
+	}
 	if err := s.store.SetGitHubAccess(r.Context(), id, accounts); err != nil {
 		s.fail(w, err)
 		return
@@ -178,7 +183,7 @@ func (s *Server) githubAccessList(ctx context.Context) ([]workspaceGitHub, error
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT id, name FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at`)
+	rows, err := s.store.db.Query(ctx, `SELECT id, name FROM workspaces WHERE deleted_at IS NULL AND NOT system ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}

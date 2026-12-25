@@ -72,6 +72,7 @@ async function startServer() {
       SERVERA_SETUP_TOKEN: setupToken,
       SERVERA_LISTEN: `127.0.0.1:${PORT}`,
       SERVERA_STORAGE_GATEWAY_LISTEN: `127.0.0.1:${GATEWAY}`,
+      SERVERA_EXTENSIONS_LISTEN: `127.0.0.1:${EXTENSIONS}`,
       SERVERA_DATA_DIR: join(dir, 'data'),
       SERVERA_DOOR: 'none',
       SERVERA_PANEL_DOMAIN: 'servera.k7f3q.example.test',
@@ -99,6 +100,7 @@ cleanups.push(stopServer)
 const restart = () => stopServer().then(startServer)
 const secret = randomBytes(32).toString('base64')
 const GATEWAY = await freePort(PORT + 1)
+const EXTENSIONS = await freePort(GATEWAY + 1)
 
 // ---- the browser -------------------------------------------------------------------------------------------
 

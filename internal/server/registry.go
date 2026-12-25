@@ -121,6 +121,7 @@ type imageConfig struct {
 	Entrypoint   []string            `json:"Entrypoint"`
 	Cmd          []string            `json:"Cmd"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts"`
+	Volumes      map[string]struct{} `json:"Volumes"`
 }
 
 // Version is the release an image of ref at digest says it is, from its configuration: an

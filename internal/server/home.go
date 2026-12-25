@@ -376,11 +376,15 @@ func (s *Server) serveHomeDoor(ctx context.Context, api http.Handler) {
 		s.log.Error("the home's door on the mesh", "err", err)
 		return
 	}
-	storage := s.storageGateway()
+	storage, extensions := s.storageGateway(), s.extensionInside()
 	srv := &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.storageEnabled() && s.isStorageHost(r.Host) {
 				storage.ServeHTTP(w, r)
+				return
+			}
+			if isExtensionsHost(r.Host) {
+				extensions.ServeHTTP(w, r)
 				return
 			}
 			api.ServeHTTP(w, r)

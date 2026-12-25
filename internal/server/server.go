@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/netguard"
 	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/secretbox"
@@ -47,6 +48,10 @@ type Config struct {
 	// StorageGatewayUpstream is how the edge reaches it.
 	StorageGatewayListen   string
 	StorageGatewayUpstream string
+	// ExtensionsListen serves what extensions call (extension_door.go), and ExtensionsUpstream is how the
+	// edge reaches it. It is a door of its own, so that no request that comes in from outside gets there.
+	ExtensionsListen   string
+	ExtensionsUpstream string
 	// SetupToken must accompany the owner account's creation on a fresh installation, so the
 	// first visitor of a new server cannot claim it. Empty: one is generated at start and
 	// written to DataDir/setup-token while no user exists.
@@ -206,8 +211,12 @@ type Server struct {
 	outbound *http.Client
 	// registry asks container registries what tags name now (ADR 0029).
 	registry *registryClient
-	gitHTTP  *http.Client
-	gitPoll  *http.Client
+	// reviewed are the extensions somebody at Servera has read; extensionUpdates the newer versions of
+	// others, by extension (foundUpdate).
+	reviewed         []catalog.Extension
+	extensionUpdates sync.Map
+	gitHTTP          *http.Client
+	gitPoll          *http.Client
 	// releases reads the release feed and its image lists: addresses the operator configured
 	// (SERVERA_RELEASES_URL), so they may be on a private network when the installation allows it.
 	releases *http.Client
@@ -267,11 +276,18 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	if s.cfg.StorageGatewayUpstream == "" {
 		s.cfg.StorageGatewayUpstream = "servera-server:8081"
 	}
+	if s.cfg.ExtensionsListen == "" {
+		s.cfg.ExtensionsListen = ":8082"
+	}
+	if s.cfg.ExtensionsUpstream == "" {
+		s.cfg.ExtensionsUpstream = "servera-server:8082"
+	}
 	s.garage = &garageClient{url: s.cfg.StorageAdminURL, token: s.cfg.StorageAdminToken, http: &http.Client{Timeout: 30 * time.Second}}
 	s.outbound = netguard.Client(10*time.Second, cfg.AllowPrivateDestinations, false)
 	// The setting reaches what it names (webhooks, notification channels, Git polling) and no more:
 	// a compose file's URL, which any member gives, or a registry, would otherwise reach the
 	// control plane's own network (ADR 0072).
+	s.reviewed = catalog.Extensions()
 	s.registry = newRegistryClient(netguard.Client(20*time.Second, false, true))
 	s.gitHTTP = netguard.Client(20*time.Second, false, true)
 	s.gitPoll = netguard.Client(20*time.Second, cfg.AllowPrivateDestinations, true)
@@ -371,12 +387,14 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	go s.serveStorageGateway(ctx)
+	go s.serveExtensions(ctx)
 	apart(ctx, loopsApart,
 		s.runAutoDeploy, s.runGitHooks, s.runCIWaiter, s.runDomainChecks, s.runDomainMoves, s.runFreeName,
 		s.runImageChecks, s.runAutoImageUpdates, s.runAutoUpgrades, s.runMonitors, s.runMetricsSampler,
 		s.rereadLogLevels, s.runPlatformMonitor, s.runNeeds, s.runApprovals, s.runPhoneSweep,
 		s.runLiveActivities, s.runImageGCLoop, s.runVolumeGCLoop, s.runPreviews, s.runPageSaver, s.runSleep,
 		s.runHomeWatch, s.runEmptying, s.runBucketJanitor, s.runBucketMirror,
+		s.tendExtensions,
 	)
 	if s.cfg.ControlPlaneDBContainer != "" {
 		go s.runControlPlaneBackups(ctx)

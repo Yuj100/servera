@@ -232,6 +232,17 @@ func TestRenderInsideRoute(t *testing.T) {
 	}
 }
 
+// A route for single environments is matched by their networks alone, whatever others the edge is in
+// (ADR 0129): the others' containers, and visitors who send the name, find nothing there.
+func TestRenderInsideRouteOfOneNetwork(t *testing.T) {
+	e := &Edge{Inside: []string{"10.129.3.0/24", "10.129.4.0/24"}}
+	raw, _ := json.Marshal(e.render([]protocol.Route{{Host: protocol.ExtensionsPrivateHost, Upstreams: []string{"servera-server:8082"}, TLS: "none", Inside: true, InsideOf: []string{"10.129.4.0/24"}}}))
+	want := `{"host":["api.extensions.servera.internal"],"not":[{"remote_ip":{"ranges":["10.129.4.1/32"]}}],"remote_ip":{"ranges":["10.129.4.0/24"]}}`
+	if strings.Count(string(raw), want) != 1 || strings.Contains(string(raw), "10.129.3.") {
+		t.Errorf("not for that network alone:\n%s", raw)
+	}
+}
+
 // Names still lead to a server that was the home once: it passes the certificate checks for them on, so
 // that the new home has its certificates before they lead there (ADR 0115).
 func TestAFormerHomePassesCertificateChecksOn(t *testing.T) {

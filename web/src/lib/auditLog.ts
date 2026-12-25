@@ -195,6 +195,14 @@ const SAYS: Record<string, Says> = {
 
   'extension.development': 'connected the extension {t} in development',
   'extension.press': (d) => `pressed ${text(d.button)}${text(d.row) ? ` on ${text(d.row)}` : ''} in {t}`,
+  'extension.install': (d) => `installed the extension {t}${text(d.version) ? ` ${text(d.version)}` : ''}`,
+  'extension.change': 'changed the extension {t}',
+  'extension.update': (d) => `updated the extension {t}${text(d.version) ? ` to ${text(d.version)}` : ''}`,
+  'extension.back': (d) => `went back to ${text(d.version) || 'the version before'} of the extension {t}`,
+  'extension.leave': 'asked the extension {t} to clean up and leave',
+  'extension.remove': 'removed the extension {t}',
+  'extension.restore': 'put back the extension {t}',
+  'extension.purge': 'deleted the extension {t} for good',
 
   'approval.ask': (d) => `asked to ${text(d.what)}`,
   'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,

@@ -415,15 +415,17 @@ func (r *Runtime) ensureVolume(ctx context.Context, name string) error {
 func (r *Runtime) joinSystem(ctx context.Context, ds protocol.DesiredState, containers []string) error {
 	var errs []error
 	for _, sc := range containers {
-		var aliases []string
 		var joined map[string]*network.EndpointSettings
 		if sc == edgeContainer {
-			aliases = ds.EdgeAliases
 			if res, err := r.docker.ContainerInspect(ctx, sc, client.ContainerInspectOptions{}); err == nil && res.Container.NetworkSettings != nil {
 				joined = res.Container.NetworkSettings.Networks
 			}
 		}
 		for _, n := range ds.Networks {
+			var aliases []string
+			if sc == edgeContainer {
+				aliases = slices.Concat(ds.EdgeAliases, n.EdgeAliases)
+			}
 			// Docker keeps the names a container joined with, so the edge joins again when they are others:
 			// a private installation's buckets are at it, a published one's at Cloudflare (ADR 0113).
 			// It keeps its address there: an app may hold on to the one it looked up (nginx, the JVM, Bun).

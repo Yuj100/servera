@@ -2064,6 +2064,85 @@
           }
         },
         "x-servera-access": "instance-admin"
+      },
+      "post": {
+        "description": "Installs what the preview showed: everything, or nothing. 409 with the code changed and a new preview when anything on it is different now. 422 with fields when a setting does not fit. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "installExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionOfferChanged"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/catalog": {
+      "get": {
+        "description": "The extensions that Servera has reviewed.",
+        "operationId": "extensionCatalog",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogExtension"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
       }
     },
     "/extensions/development": {
@@ -2105,10 +2184,184 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/extensions/preview": {
+      "post": {
+        "description": "What installing an extension, or updating one, would bring: the file and the image as they are now, and a consent that stands for all of it. Nothing is installed.",
+        "operationId": "previewExtension",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPreview"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/extensions/{extensionID}": {
       "get": {
         "description": "",
         "operationId": "getExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Removes it at once when it has nothing in other apps. Otherwise it is asked to clean up, and goes when it has; anyway removes it now and says what is left. Its data can be put back for as long as that of a deleted project. Requires a dashboard session or a paired app's token.",
+        "operationId": "removeExtension",
+        "parameters": [
+          {
+            "name": "anyway",
+            "in": "query",
+            "description": "Removes it now, without waiting for it to clean up.",
+            "schema": {
+              "description": "Removes it now, without waiting for it to clean up.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedExtension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "patch": {
+        "description": "Changes the projects it may see, or its settings. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "changeExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/back": {
+      "post": {
+        "description": "Runs the version before the last update again, with its permissions, on the data as it is now. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "backExtension",
         "parameters": [
           {
             "name": "extensionID",
@@ -2302,6 +2555,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExtensionPress"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/extensions/{extensionID}/update": {
+      "post": {
+        "description": "Runs the version the preview for this extension showed. The present one is kept for back. 409 with the code changed and a new preview when anything on it is different now. Requires a dashboard session, or a paired app that has just confirmed the password.",
+        "operationId": "updateExtension",
+        "parameters": [
+          {
+            "name": "extensionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extension"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionOfferChanged"
                 }
               }
             }
@@ -18544,6 +18857,34 @@
         ],
         "type": "object"
       },
+      "CatalogExtension": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "description": "The address to install it from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "about",
+          "source",
+          "installed"
+        ],
+        "type": "object"
+      },
       "CfChange": {
         "properties": {
           "action": {
@@ -18709,6 +19050,26 @@
         "required": [
           "codeSent"
         ],
+        "type": "object"
+      },
+      "ChangeExtensionRequest": {
+        "properties": {
+          "projects": {
+            "description": "Those its permissions hold for from now on. Omitted: as before.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "New values by the settings' names; the others stay. A new value restarts it.",
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -21453,6 +21814,10 @@
             "description": "The person's name.",
             "type": "string"
           },
+          "extension": {
+            "description": "The project of an extension: it comes back installed, with what was agreed to. For administrators.",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -23259,6 +23624,25 @@
         ],
         "type": "object"
       },
+      "ExtensionChange": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "ExtensionGrant": {
         "properties": {
           "note": {
@@ -23275,6 +23659,24 @@
           "permission",
           "title",
           "note"
+        ],
+        "type": "object"
+      },
+      "ExtensionOfferChanged": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/ExtensionPreview"
+          }
+        },
+        "required": [
+          "error",
+          "preview"
         ],
         "type": "object"
       },
@@ -23675,6 +24077,94 @@
         "required": [
           "id",
           "state"
+        ],
+        "type": "object"
+      },
+      "ExtensionPreview": {
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "For an update: what is different from the version that is installed.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionChange"
+            },
+            "type": "array"
+          },
+          "consent": {
+            "description": "Stands for all that is on this page. Installing and updating send it back.",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionGrant"
+            },
+            "type": "array"
+          },
+          "image": {
+            "description": "With its digest.",
+            "type": "string"
+          },
+          "links": {
+            "description": "Hosts its pages may lead to.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "What else is good to know, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "Its permissions hold for projects, which are chosen at installing.",
+            "type": "boolean"
+          },
+          "public": {
+            "description": "It gets an address that everybody reaches.",
+            "type": "boolean"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionSetting"
+            },
+            "type": "array"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ExtensionStanding"
+          },
+          "variables": {
+            "description": "The names of the variables it may add to services.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "consent",
+          "name",
+          "about",
+          "version",
+          "standing",
+          "image",
+          "grants",
+          "projects",
+          "settings",
+          "links",
+          "public",
+          "variables",
+          "notes"
         ],
         "type": "object"
       },
@@ -25662,6 +26152,37 @@
           "generateDomain",
           "dataCopy",
           "warnings"
+        ],
+        "type": "object"
+      },
+      "InstallExtensionRequest": {
+        "properties": {
+          "consent": {
+            "description": "As the preview has it.",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Those its permissions hold for.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values by the settings' names.",
+            "type": "object"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "consent"
         ],
         "type": "object"
       },
@@ -29606,6 +30127,24 @@
         ],
         "type": "object"
       },
+      "PreviewExtensionRequest": {
+        "properties": {
+          "compose": {
+            "description": "The Compose file itself, to look at: it cannot be installed from here.",
+            "type": "string"
+          },
+          "extension": {
+            "description": "The installed extension that would be updated: changes says what is different. Without source, its newest version.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "description": "The https:// address of its Compose file.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PreviewGitHub": {
         "properties": {
           "app": {
@@ -31378,6 +31917,26 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "RemovedExtension": {
+        "properties": {
+          "left": {
+            "description": "What it has in other apps.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "False while it cleans up: it is asked to, and goes when it has.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "left"
         ],
         "type": "object"
       },
@@ -34159,6 +34718,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateExtensionRequest": {
+        "properties": {
+          "consent": {
+            "description": "As the preview for this extension has it.",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of settings that are new, or that change.",
+            "type": "object"
+          },
+          "source": {
+            "description": "The address the preview was made with, where it was given one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consent"
+        ],
         "type": "object"
       },
       "UpdateMeRequest": {

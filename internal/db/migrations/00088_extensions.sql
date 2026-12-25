@@ -66,6 +66,10 @@ CREATE TABLE extension_tokens (
 );
 CREATE INDEX extension_tokens_extension ON extension_tokens (extension_id);
 
+-- A removed extension waits with its project, whose data is kept for a while: what puts one back puts back
+-- the other, with the projects it was given.
+ALTER TABLE deletions ADD COLUMN extension jsonb;
+
 CREATE TABLE extension_pages (
     extension_id uuid NOT NULL REFERENCES extensions (id) ON DELETE CASCADE,
     place        text NOT NULL DEFAULT 'extension', -- where it is shown; "service:<id>" may come later
@@ -137,6 +141,7 @@ DROP TABLE extension_notified;
 DROP TABLE extension_needs;
 DROP TABLE extension_presses;
 DROP TABLE extension_pages;
+ALTER TABLE deletions DROP COLUMN extension;
 DROP TABLE extension_tokens;
 DROP TABLE extension_projects;
 DROP TABLE extensions;

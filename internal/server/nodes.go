@@ -509,6 +509,12 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	// Its data would go there first, and it would not start.
+	if e, err := s.store.ownExtension(ctx, sv.ID); err != nil {
+		return nil, err
+	} else if e != nil && s.hub.Online(target.ID) && !s.hub.hasFeature(target.ID, protocol.FeatureExtensionName) {
+		return nil, errOldForExtensions
+	}
 	if len(vols) == 0 {
 		// It keeps running where it is until the new deployment is live, so a target that cannot run
 		// it costs nothing: that deployment fails and says why.

@@ -841,7 +841,7 @@ func (s *Server) secretNames(ctx context.Context, sv Service, envID uuid.UUID, e
 	_, _, sealed := resolve(sv.ID, nil)
 	out := []string{}
 	for name, value := range env {
-		if sealed[name] || slices.ContainsFunc(passwords, func(p string) bool { return strings.Contains(value, p) }) {
+		if sealed[name] || name == extensionTokenVariable || slices.ContainsFunc(passwords, func(p string) bool { return strings.Contains(value, p) }) {
 			out = append(out, name)
 		}
 	}

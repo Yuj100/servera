@@ -351,7 +351,7 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.JoinWorkspaceID != nil {
 			_, _ = s.store.db.Exec(ctx, `INSERT INTO workspace_members (workspace_id,user_id,role) SELECT id,$2,$3 FROM workspaces
-				WHERE id=$1 AND deleted_at IS NULL ON CONFLICT DO NOTHING`, *p.JoinWorkspaceID, uid, p.JoinRole)
+				WHERE id=$1 AND deleted_at IS NULL AND NOT system ON CONFLICT DO NOTHING`, *p.JoinWorkspaceID, uid, p.JoinRole)
 		}
 	default:
 		scimFail(w, http.StatusInternalServerError, "", "the account could not be read")

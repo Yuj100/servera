@@ -21,7 +21,12 @@ What an extension, Servera and the apps say to each other. The reasons are in
 | `labels` | What its settings, the file's `${VARIABLES}`, are called |
 
 Its name is `x-servera.name`. Refused: `build`, `ports`, a second service, directories of the host,
-`privileged` and other rights on the host, variables named `SERVERA_*`, an image without a digest to be found.
+`privileged` and other rights on the host, variables named `SERVERA_*`, an image without a digest to be found, more
+than one volume. `variables` are in capitals, and none that a runtime or a common library reads by itself, such as
+`NODE_OPTIONS`, `DATABASE_URL`, `PORT` or `AWS_…`: an extension that set one could turn a service around.
+
+A setting is secret when its name says so (`…_TOKEN`, `…_KEY`, `…_PASSWORD`), required when the file has no default
+for it, and called by `labels` or by its name.
 
 ## What an extension calls
 
@@ -71,14 +76,14 @@ Under `/api/v1`, for administrators. These are inside the promise of 1.0.
 | --- | --- |
 | `GET /extensions` | `Extension[]` |
 | `GET /extensions/catalog` | `[{id, name, about, source, installed}]`: the reviewed ones |
-| `POST /extensions/preview` | `{source}` or `{compose}` → `ExtensionPreview` |
-| `POST /extensions` | `{source, consent, projects:[id], settings:{NAME:value}}` → `Extension`. 409 `changed` with a new preview when anything differs |
+| `POST /extensions/preview` | `{source}` or `{compose}` → `ExtensionPreview`. `{extension}`, with a `source` when it moved, is for its update |
+| `POST /extensions` | `{source, consent, projects:[id], settings:{NAME:value}}` → `Extension`. 409 `changed` with a new `preview` when anything differs. 422 with `fields:{NAME:text}` for settings |
 | `POST /extensions/development` | `{compose, projects}` → `{extension, url, token, expiresAt}` |
 | `GET /extensions/{id}` | `Extension` |
-| `PATCH /extensions/{id}` | `{projects, settings}` |
-| `POST /extensions/{id}/update` | `{consent, settings}`; the preview with `{extension:id}` says what changes |
-| `POST /extensions/{id}/back` | To the version before the last update |
-| `DELETE /extensions/{id}?anyway=` | Asks it to clean up; `anyway=true` removes it now |
+| `PATCH /extensions/{id}` | `{projects, settings}`, each only when it changes → `Extension`. 422 as above |
+| `POST /extensions/{id}/update` | `{consent, settings, source?}` → `Extension`; the preview with `{extension:id}` says what changes. 409 and 422 as above |
+| `POST /extensions/{id}/back` | To the version before the last update → `Extension` |
+| `DELETE /extensions/{id}?anyway=` | `{removed, left:[text]}`. Asks it to clean up when something is left; `anyway=true` removes it now |
 | `GET /extensions/{id}/pages/{page}?level=1` | `extui.View`, with an `ETag` |
 | `POST /extensions/{id}/presses` | `{key, page, action, block, row, seen, input}` → `ExtensionPress`. 409 `changed`: read the page again. 422 with `fields:{id:text}` |
 | `GET /extensions/{id}/presses/{press}?wait=25` | `ExtensionPress` |
@@ -87,6 +92,7 @@ Under `/api/v1`, for administrators. These are inside the promise of 1.0.
 Extension        { id, name, about, version, standing, state, tone, busy, label, heardAt, answers,
                    permissions:[Grant], projects:[{id,name}], settings:[Setting], source, publicUrl,
                    development, projectId, environmentId, serviceId, update?, canGoBack, left?:[text] }
+                   update: {version}
 Standing         { reviewed, from }           from: the host and path of its file, "github.com/someone/night-lamp"
 Grant            { permission, title, note }  the sentences are Servera's
 Setting          { name, label, value?, secret, required, set }
@@ -108,6 +114,40 @@ taken. What was answered in its dialog is kept in memory only; the activity log 
 
 A live change (`GET /changes`) of the kind `extension` carries its id as `target` when its pages, state or
 presses change. Only administrators get it.
+
+## Installing, updating and removing
+
+**The address** of a file is `https://`, without a user, a `?` or a `#`: it is kept and shown. A page of a file on
+GitHub (`/blob/`) is read raw, and is from `github.com/owner/repository`.
+
+**Reviewed** is what [`internal/catalog/extensions.json`](../../internal/catalog/extensions.json) names: the file at a
+commit, the SHA-256 of its bytes and the image with its digest. All three match, or it is not reviewed. The list comes
+with Servera, so a newer reviewed version is offered after an upgrade of Servera. Others are looked for at their own
+address every six hours. None is ever updated by itself.
+
+**Consent** is a hash over the page, the file's bytes, the image's digest and the command it starts with; for an update
+also over what is installed. Nobody can have agreed to anything else: installing reads file and image again.
+
+**Its project** is in a workspace that nobody is a member of. Administrators read it as viewers, for logs and
+deployments, and no list has it. What is changed there, deleted or moved is refused, for administrators too: that is
+what the extension's page is for. Emptying a server moves it as any other app.
+
+**Each deployment** gets the address and a new token in its environment. They are in none of its variables, and the
+environment is stored encrypted. A redeploy, a rollback or a move is a deployment, and so has a new one; the token of
+one that ended ends with it.
+
+**`api.extensions.servera.internal`** is a name of the edge in the networks of extensions and in no other. There it
+leads to a listener of its own in the control plane (`SERVERA_EXTENSIONS_LISTEN`, `:8082`, not published), and from
+another server to the home's door on the mesh, as the buckets' name does
+([ADR 0127](../adr/0127-a-private-address-for-buckets.md)). Whoever sends that name from elsewhere finds nothing. A server
+whose agent does not know the name yet is given no extension.
+
+**An update** keeps the version before with all that was agreed to, and Go Back runs it again, on the data as it is
+then. Lines and variables that the version that runs may not have are taken back.
+
+**Removing**: with nothing left in other apps it goes at once. Otherwise `/next` says `leaving`, and it goes with
+`POST /left`, or a minute later when nothing is left. Its project waits in Recently Deleted for administrators, and
+comes back installed, with what was agreed to and the projects that are still there.
 
 ## Who shows what
 

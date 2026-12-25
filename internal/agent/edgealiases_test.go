@@ -17,8 +17,9 @@ import (
 
 // The edge answers to the names it is told to in every environment network, and to no others once they
 // are gone: a bucket's name leads out when the installation is published (ADR 0113). Its address stays.
+// A name for one network is known there alone, and giving it leaves the edge in the others (ADR 0129).
 func TestEdgeNamesInNetworks(t *testing.T) {
-	const s3 = "s3.k7f3q.servera.run"
+	const s3, api = "s3.k7f3q.servera.run", protocol.ExtensionsPrivateHost
 	joined := map[string][]string{} // the edge's names by network
 	addrs, taken := map[string]string{"env-1": "10.129.1.7", "env-2": "10.129.2.7"}, ""
 	var log []string
@@ -71,20 +72,24 @@ func TestEdgeNamesInNetworks(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewRuntime(c, slog.New(slog.DiscardHandler), nil)
-	nets := []protocol.Network{{Name: "env-1"}, {Name: "env-2"}}
 	for _, step := range []struct {
 		when string
 		want []string
 		log  string
-		gone string // an address that somebody else has by then
+		gone string   // an address that somebody else has by then
+		own  []string // the names in env-2 alone
 	}{
-		{"private", []string{s3}, "connect env-1 connect env-2", ""},
-		{"private still", []string{s3}, "", ""},
-		{"published", nil, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2@10.129.2.7", ""},
-		{"published still", nil, "", ""},
-		{"private again", []string{s3}, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2", "10.129.2.7"},
+		{"private", []string{s3}, "connect env-1 connect env-2", "", nil},
+		{"private still", []string{s3}, "", "", nil},
+		{"published", nil, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2@10.129.2.7", "", nil},
+		{"published still", nil, "", "", nil},
+		{"private again", []string{s3}, "disconnect env-1 connect env-1@10.129.1.7 disconnect env-2 connect env-2", "10.129.2.7", nil},
+		{"an extension in env-2", []string{s3}, "disconnect env-2 connect env-2@10.129.2.7", "", []string{api}},
+		{"an extension still", []string{s3}, "", "", []string{api}},
+		{"no extension any more", []string{s3}, "disconnect env-2 connect env-2@10.129.2.7", "", nil},
 	} {
 		log, taken = nil, step.gone
+		nets := []protocol.Network{{Name: "env-1"}, {Name: "env-2", EdgeAliases: step.own}}
 		if err := r.joinSystem(t.Context(), protocol.DesiredState{Networks: nets, EdgeAliases: step.want}, []string{edgeContainer}); err != nil {
 			t.Errorf("%s: %v", step.when, err)
 		}
@@ -92,7 +97,11 @@ func TestEdgeNamesInNetworks(t *testing.T) {
 			t.Errorf("%s: %s, want %s", step.when, got, step.log)
 		}
 		for n, names := range joined {
-			if !slices.Equal(names, step.want) {
+			want := step.want
+			if n == "env-2" {
+				want = slices.Concat(want, step.own)
+			}
+			if !slices.Equal(names, want) {
 				t.Errorf("%s: %s has %v", step.when, n, names)
 			}
 		}

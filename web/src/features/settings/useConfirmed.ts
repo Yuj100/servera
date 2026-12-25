@@ -14,16 +14,16 @@ class Left extends Error {}
  * A step that has to be confirmed (ADR 0130): `go` asks the browser for a passkey where the account has one
  * that works here, and goes on by itself; else, or when the person wants it, the password and code go with
  * the request. `run` sends it with what confirms it. Its dialog draws Confirm over its buttons and OtherWay
- * under them.
+ * under them. `password`: the step changes a way into the account, and takes nothing else.
  */
-export function useConfirmed<T, V = void>({ run, onSuccess }: { run: (proof: Proof, what: V) => Promise<T>; onSuccess?: (done: T) => unknown }) {
+export function useConfirmed<T, V = void>({ password, run, onSuccess }: { password?: boolean; run: (proof: Proof, what: V) => Promise<T>; onSuccess?: (done: T) => unknown }) {
   const me = useQuery(meQuery)
   const qc = useQueryClient()
   const [identity, setIdentity] = useState(noIdentity)
   const [byPassword, setByPassword] = useState(false)
   const [challenge] = useState(() => challengeFrom(api.passkeyConfirmOptions))
   const question = useRef<AbortController>(undefined)
-  const possible = !!me.data?.user.confirmsWithPasskey && passkeysWorkHere(window.location.origin)
+  const possible = !password && !!me.data?.user.confirmsWithPasskey && passkeysWorkHere(window.location.origin)
   const passkey = possible && !byPassword
 
   /** The challenge, there before it is needed. Where the account has no passkey here any more, the password is asked for. */

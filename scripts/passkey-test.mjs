@@ -811,17 +811,16 @@ async function confirming(desk) {
   check('a window for updates is kept', sql(`SELECT count(*) FROM settings WHERE value::text LIKE '%startHour%'`) === '1')
   await desk.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
 
-  // One that ends well, on an account whose password would need a code as well.
+  // From here on the password would need a code as well.
   twoStep(true)
   await desk.go(`${HERE}/settings/you`)
   await desk.press('Two-step sign-in')
   await dialog(true)
   await sleep(300)
-  check('turning two-step sign-in off asks for no code', !(await fields()))
+  check('turning two-step sign-in off takes the password all the same', (await fields()) && !(await desk.has('Use Password Instead')) && !(await desk.has('Use a Passkey')))
   await desk.views('two-step-off')
-  await desk.press('Turn Off')
+  await desk.press('Cancel')
   await dialog(false)
-  check('and is done', sql(`SELECT totp_enabled_at IS NULL FROM users WHERE email='${OWNER}'`) === 't')
 
   // The ways into the account.
   for (const name of ['Password', 'Email']) {
@@ -851,14 +850,13 @@ async function confirming(desk) {
   sql(`UPDATE users SET admin=false WHERE email='${MEMBER}'`)
 
   // Removed elsewhere while the dialog stands here.
-  twoStep(true)
-  await desk.go(`${HERE}/settings/you`)
+  await desk.go(`${HERE}/settings/administrators`)
   const before = posts('/me/passkey/options').length
-  await desk.press('Two-step sign-in')
+  await desk.press('Add Administrator…')
   await until('the challenge', async () => posts('/me/passkey/options').length > before)
   await sleep(300)
   sql(`DELETE FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`)
-  await desk.press('Turn Off')
+  await desk.press('Add')
   await until('the fields', fields)
   check('a removed one says so, and the password is asked for', (await desk.text()).includes('This passkey was removed') && !(await desk.has('Use a Passkey')) && (await desk.run('window.forgotten.length')) === 1, await desk.text())
   await desk.views('confirm-removed')

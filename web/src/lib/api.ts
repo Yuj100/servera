@@ -1,7 +1,7 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
-import type { Proof } from './identity'
+import type { noIdentity, Proof } from './identity'
 import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
@@ -264,7 +264,7 @@ export const api = {
       body: { code } satisfies Schemas['TwoStepCodeRequest'],
     }),
   updateMe: (input: Schemas['UpdateMeRequest']) => request<User>('PATCH', '/me', { body: input }),
-  twoStepDisable: (input: Proof) => request<void>('POST', '/me/two-step/disable', { body: input satisfies Schemas['DisableTwoStepRequest'] }),
+  twoStepDisable: (input: typeof noIdentity) => request<void>('POST', '/me/two-step/disable', { body: input satisfies Schemas['DisableTwoStepRequest'] }),
   twoStepRecoveryCodes: (input: Proof) =>
     request<Schemas['RecoveryCodesResponse']>('POST', '/me/two-step/recovery-codes', { body: input }),
   /** Signs out one session, or every other one ("others"). */

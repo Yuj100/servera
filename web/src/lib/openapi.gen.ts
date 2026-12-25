@@ -6465,12 +6465,9 @@ export interface components {
             qr: string;
         };
         DisableTwoStepRequest: {
-            /** @description Authenticator or recovery code, required with the password while two-step sign-in is enabled. */
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
             code?: string;
-            /** @description In place of the password and the code, from a dashboard session: the browser's answer to POST /me/passkey/options, as PublicKeyCredential.toJSON gives it. It confirms this one request. */
-            passkey?: unknown;
-            /** @description The account's password. Not needed with a passkey, nor from a paired app that confirmed within ten minutes (POST /me/confirm). */
-            password?: string;
+            password: string;
         };
         DiscardServiceChangesRequest: {
             /** @description Only these variables of the service. */

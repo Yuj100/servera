@@ -55,8 +55,9 @@ A code works once, and wrong codes count toward the account's sign-in limit (20 
 15 minutes) like wrong passwords.
 
 **Recovery codes** makes ten new ones (the old ones stop working), and says so when three or fewer are
-left. Turning two-step sign-in off goes back to a password alone. Both ask for the password and a
-current code or a recovery code, or for a [passkey](#passkeys), and are in the Activity Log.
+left. They ask for the password and a current code or a recovery code, or for a [passkey](#passkeys).
+Turning two-step sign-in off goes back to a password alone, and always asks for the password and a code. Both
+are in the Activity Log.
 
 What it covers: signing in to the dashboard, and so `servera login`, which is approved in a signed-in
 browser or on a paired phone. **API tokens are not asked for a code**: a token is a secret you created while signed in,
@@ -85,10 +86,10 @@ To close that too, turn on two-step sign-in beside it. Changing the password or 
 leaves the passkeys as they are; if somebody else knew the password, remove those that are not yours.
 
 **It also confirms.** Steps that a stolen browser must not be able to do ask who you are: updating Servera, moving
-its address or its home, adding an administrator, turning two-step sign-in off, removing a passkey. Where you have a
+its address or its home, adding an administrator, making new recovery codes, removing a passkey. Where you have a
 passkey for the address you are at, the button of the step asks for it, and nothing is typed. **Use Password Instead**
-is below it. Three steps always ask for the password: changing it, changing your email address and adding a passkey
-([ADR 0130](../adr/0130-a-passkey-confirms-risky-steps.md)).
+is below it. Four steps always ask for the password: changing it, changing your email address, adding a passkey and turning
+two-step sign-in off ([ADR 0130](../adr/0130-a-passkey-confirms-risky-steps.md)).
 
 **A passkey belongs to one address**, the dashboard's name on the day it was made:
 

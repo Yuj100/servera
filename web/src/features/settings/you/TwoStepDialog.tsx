@@ -167,7 +167,8 @@ function Key({ secret, uri }: { secret: string; uri?: string }) {
 /** Off, or new codes: what a stolen browser must not be able to do. */
 function Confirmed({ ask, onClose, onCodes, onOff }: { ask: 'off' | 'codes'; onClose: () => void; onCodes: (codes: string[]) => void; onOff: () => void }) {
   const step = useConfirmed({
-    run: async (proof) => (ask === 'codes' ? (await api.twoStepRecoveryCodes(proof)).recoveryCodes : void (await api.twoStepDisable(proof))),
+    password: ask === 'off',
+    run: async (proof) => (ask === 'off' && 'password' in proof ? void (await api.twoStepDisable(proof)) : (await api.twoStepRecoveryCodes(proof)).recoveryCodes),
     onSuccess: (codes) => (codes ? onCodes(codes) : onOff()),
   })
   return (

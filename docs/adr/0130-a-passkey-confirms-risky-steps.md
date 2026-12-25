@@ -12,7 +12,7 @@ able to do still asked for both: updating Servera, moving its address or its hom
 turning two-step sign-in off. So whoever signs in with a finger still had to know a password, and typed
 it into a page, which is what a passkey is there to end. ADR 0111 left this for later, if people ask. They did.
 
-Its worry was that a passkey that may add another passkey is hard to take back. That is about three steps,
+Its worry was that a passkey that may add another passkey is hard to take back. That is about four steps,
 not about all of them.
 
 ## Decision
@@ -20,8 +20,9 @@ not about all of them.
 1. **A passkey confirms whatever the password and the code confirm.** It is both steps when it signs in, so
    it is both here. `confirmIdentity` takes one value with the password, the code and the passkey: a new
    step that asks who it is takes all three without doing anything for it.
-2. **Three steps keep asking for the password**: changing the password, changing the email address and adding
-   a passkey (the last two for a code as well). They change the ways into the account. Somebody who holds an unlocked
+2. **Four steps keep asking for the password**: changing the password, changing the email address, adding
+   a passkey and turning two-step sign-in off (the last three for a code as well). They change the ways into the
+   account; two-step sign-in that is off can be set up again by an open session, with another person's app. Somebody who holds an unlocked
    device, or a passkey that its owner is about to remove, must not make the account theirs for good. Their
    requests have no room for a passkey, and a test holds the list of both kinds.
 3. **One answer confirms one request.** It is sent with it and spent by it. Nothing is open afterwards, as
@@ -51,7 +52,7 @@ not about all of them.
    was open, and is worth nothing there. An app has one such request at a time; a new one ends the last. They are in
    memory: a restart forgets them, and the app begins again.
 7. **Ten minutes are ten minutes for every step of the app.** Requests that carry the password themselves
-   (updating, turning two-step sign-in off, …) take none from an app that confirmed, except the three above.
+   (updating, making new recovery codes, …) take none from an app that confirmed, except the four above.
    Without either they answer `403` with `confirm_identity`, as the other settings do. A password that is
    sent is always checked, so the apps of today work as they did. An open confirmation does not open the next one.
 
@@ -70,9 +71,7 @@ not about all of them.
 - No migration.
 - Somebody with an open session and an unlocked passkey can now update Servera or add an administrator
   without knowing the password. They could already sign in with that passkey. They cannot change its
-  password or email address, or add another passkey. They can turn two-step sign-in off and set it up again as their
-  own, since setting it up asks an open session for nothing (ADR 0034). That shuts the owner out until recovery on
-  the server, which also removes the passkeys.
+  password or email address, add another passkey or turn two-step sign-in off.
 - Under `localhost` another program's page can pass on a challenge (ADR 0111, item 3), and so have a step
   confirmed by whoever gives it a passkey there, as it could ask for the password. The guide says to confirm only
   on a page one opened oneself.

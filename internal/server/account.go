@@ -514,7 +514,7 @@ func (s *Server) enableTwoStep(w http.ResponseWriter, r *http.Request) {
 }
 
 type disableTwoStepRequest struct {
-	identityProof
+	passwordProof
 }
 
 func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
@@ -527,10 +527,15 @@ func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.confirmIdentity(w, r, in.identityProof) {
+	ctx := r.Context()
+	u, err := s.store.UserByID(ctx, p.UserID)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
-	ctx := r.Context()
+	if !s.confirmPassword(w, r, u, in.passwordProof) {
+		return
+	}
 	if err := s.store.tx(ctx, func(tx pgx.Tx) error { return disableTwoStepFor(ctx, tx, p.UserID) }); err != nil {
 		s.fail(w, err)
 		return

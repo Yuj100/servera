@@ -56,14 +56,14 @@ func TestWhatAPasskeyConfirms(t *testing.T) {
 	}
 	slices.Sort(with)
 	slices.Sort(without)
-	if want := []string{"delete /account/passkeys/{passkeyID}", "post /me/two-step/disable", "post /me/two-step/recovery-codes",
+	if want := []string{"delete /account/passkeys/{passkeyID}", "post /me/two-step/recovery-codes",
 		"post /settings/domains/move-back", "post /settings/domains/move/commit", "post /settings/domains/retire",
 		"post /system/home/move", "post /system/upgrade", "post /system/upgrade/nodes",
 		"put /settings/administrators/{userID}", "put /system/upgrade/auto"}; !slices.Equal(with, want) {
 		t.Errorf("a passkey confirms\n%q, want\n%q", with, want)
 	}
 	// POST /me/password asks for the password as "current". A paired app's own confirmation has its passkey in the browser.
-	if want := []string{"post /account/passkeys/options", "post /me/confirm", "post /me/email"}; !slices.Equal(without, want) {
+	if want := []string{"post /account/passkeys/options", "post /me/confirm", "post /me/email", "post /me/two-step/disable"}; !slices.Equal(without, want) {
 		t.Errorf("only the password confirms\n%q, want\n%q", without, want)
 	}
 }

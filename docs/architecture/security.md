@@ -53,10 +53,10 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   request header (under `localhost` the request says the port, which the installation cannot know). The
   user's verification is required, a challenge works once, for five minutes and in the browser that asked
   for it, and removing a passkey ends the sessions it began.
-- Risky steps (updating Servera, moving its address or home, administrators, turning two-step sign-in off, …)
+- Risky steps (updating Servera, moving its address or home, administrators, new recovery codes, …)
   ask who it is, also in a signed-in browser: for the password and the code, or for a passkey that could sign in
   ([ADR 0130](../adr/0130-a-passkey-confirms-risky-steps.md)). One answer confirms one request. Changing the
-  password or the email address and adding a passkey take the password only. A paired app confirms for ten
+  password or the email address, adding a passkey and turning two-step sign-in off take the password only. A paired app confirms for ten
   minutes; with a passkey it does so on the dashboard's page `/confirm`, whose code works once, and only with the
   secret and the token of the app that asked.
 - CLI logins (device flow) require typing the code shown in the terminal; the approval page shows

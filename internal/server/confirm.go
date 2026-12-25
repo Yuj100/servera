@@ -23,10 +23,11 @@ import (
 // Confirming a risky step (ADR 0130): that it is the account's owner who asks, and not whoever found a
 // browser open or a phone unlocked. A passkey does it, or the password and the second step.
 //
-// Three things take the password only, because they change the ways into the account: the password itself
-// (changePassword, which checks it itself), the email address (changeEmail) and adding a passkey
-// (passkeyAddOptions). The last two use passwordProof and confirmPassword; everything else identityProof and
-// confirmIdentity.
+// Four things take the password only, because they change the ways into the account: the password itself
+// (changePassword, which checks it itself), the email address (changeEmail), adding a passkey
+// (passkeyAddOptions) and turning two-step sign-in off (disableTwoStep): an open session may turn it on again
+// with an app of its own, and would shut the owner out. The last three use passwordProof and confirmPassword;
+// everything else identityProof and confirmIdentity.
 
 // passwordProof is the password, and the code of an account with a second step.
 type passwordProof struct {

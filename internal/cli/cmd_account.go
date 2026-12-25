@@ -23,7 +23,7 @@ func loginCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "login [URL]",
 		Short: "Sign in to a Servera installation",
-		Long:  "Opens the dashboard to approve this CLI and stores an API token in ~/.config/servera/config.json.\nUse --token for CI (or set SERVERA_URL and SERVERA_TOKEN).",
+		Long:  "Opens the dashboard to approve this CLI and stores an API token in\n" + configPath() + ".\nUse --token for CI (or set SERVERA_URL and SERVERA_TOKEN).",
 		Args:  takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := LoadConfig()

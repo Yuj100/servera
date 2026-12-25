@@ -58,7 +58,7 @@ servera login https://servera.example.com
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
 CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
-an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+an API token named "CLI on <hostname>" and stores it in its [config file](#the-config-file).
 In a folder that is linked to a project the page also asks what the sign-in is for: an agent on that
 project only, for 30 days, or you, everywhere ([Ask first](ask-first.md#which-tokens-ask)).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
@@ -81,7 +81,20 @@ export SERVERA_TOKEN=srv_...
 
 `servera whoami` shows who you are (and the token's scope); `servera logout` revokes and removes the
 stored token, never the one in `SERVERA_TOKEN`.
-`SERVERA_CONFIG` points the CLI at another config file.
+
+### The config file
+
+The sign-in and the [links](#link-a-directory) are in one file that only you can read (mode 0600):
+
+| System | Path |
+|---|---|
+| Linux | `~/.config/servera/config.json`, or under `$XDG_CONFIG_HOME` when that is set |
+| macOS | `~/Library/Application Support/servera/config.json` |
+| Windows | `%AppData%\servera\config.json` |
+
+`servera login --help` prints the path on this machine, and `SERVERA_CONFIG` points the CLI at another
+file. The CLI keeps what it does not know in there, so an older one beside it leaves a newer one's settings
+alone.
 
 ## Link a directory
 

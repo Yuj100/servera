@@ -5,7 +5,7 @@ One field finds everything you can open, and does what you can do.
 
 | Type | You get |
 |---|---|
-| `storefront`, `postgres` | the project, service, volume or server of that name |
+| `storefront`, `postgres` | the project, service, volume, server or extension of that name |
 | `api logs`, `postgres password` | one place or setting of one thing: name both |
 | `2fa`, `dockerfile`, `memory`, `webhook` | the setting, by the word you know it by |
 | `restart`, `stop api`, `deploy` | what can be done; what takes something away asks first |

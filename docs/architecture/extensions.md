@@ -88,6 +88,17 @@ ExtensionPreview { consent, name, about, version, standing, image, grants:[Grant
 ExtensionPress   { id, state, say?, open?, fields? }   state: waiting, taken, done, failed, not-taken, unknown
 ```
 
+`update` is the version it can be updated to, and is absent when there is none. `open` is a `ViewPlace` of
+`internal/extui`, as a row's.
+
+Refusals look as in the rest of `/api/v1`, `{error, code?}`. A 409 `changed` of an install or an update carries
+`preview`, what it asks for now; one of a press carries nothing more. A 422 may carry `fields:{name:text}`: a
+setting's name, or a field's id.
+
+`GET /services/{id}/variables` names the variables that extensions added, `extensions:[{id, name, variables:[name]}]`,
+with their values among the others. A row of `GET /needs` that an extension wrote has the action
+`{place:"extension", url}`, with `url` leading to `/settings/extensions/{id}` or `/settings/extensions/{id}/{page}`.
+
 `label`, `tone` and `busy` say how the extension is, ready to be drawn: "Running", "Starting", "Not heard from since
 …", "Leaving", "Down". `answers` is false when it has not been heard from for two minutes: its pages are still shown,
 its buttons are off, and the page says "Last heard from" with the time.

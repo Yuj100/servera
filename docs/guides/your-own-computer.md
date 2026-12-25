@@ -314,7 +314,9 @@ What it set up in the network that WSL's distributions share goes away with the 
 What to know:
 
 - **It runs while you are signed in and the PC is awake.** After a restart of Windows it starts when you
-  sign in, not before.
+  sign in, not before. After sleep it goes on by itself.
+- **Stop it before you restart Windows,** with the command above. Windows does not wait until Servera's
+  databases are closed. In our test they recovered by themselves and no row was missing.
 - **`wsl --shutdown` stops it too.** Start it again with the command above.
 - **Only this PC opens it.** Other devices in your network do not reach the dashboard or the apps. For
   that, see [Reaching it from the internet](#reaching-it-from-the-internet).
@@ -331,8 +333,10 @@ What to know:
 Measured on a laptop with Windows 11 Home and 16 GB of memory, with Docker Desktop beside it (WSL 2.7.3,
 v0.1.0-rc.53): Ubuntu was there in 27 seconds and the installer took 72; the Excalidraw template was live 10
 seconds after it was added; with it and a PostgreSQL, 4.7 GB of disk and 1.3 GB of memory were in use;
-stopped and started again, its app answered after 5 to 7 seconds. Not checked yet: Windows 10, a PC that
-had no WSL before, a restart of the whole PC, and what the apps do after it slept.
+stopped and started again, its app answered after 5 to 7 seconds. After a restart of the whole PC it was
+back about 20 seconds after signing in, and after almost 6 minutes of sleep it answered at once. Not checked
+yet: Windows 10, a PC that had no WSL before, hibernation, the older kind of sleep (S3), and sleep for a
+whole night or on battery.
 
 ### The PC as a server of an installation
 

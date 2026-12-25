@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -794,7 +795,9 @@ func TestAnExtensionInTrouble(t *testing.T) {
 		if a := f.call(t, session, http.MethodGet, "/needs", ""); json.Unmarshal([]byte(a.body), &list) != nil {
 			t.Fatalf("%d %s", a.code, a.body)
 		}
-		return slices.DeleteFunc(list.Rows, func(n Need) bool { return !strings.Contains(n.Title, "Clock") && !strings.Contains(n.ID, e.ServiceID.String()) })
+		return slices.DeleteFunc(list.Rows, func(n Need) bool {
+			return !strings.Contains(n.Title, "Clock") && !strings.Contains(n.ID, e.ServiceID.String())
+		})
 	}
 	member := f.signIn(t, f.person(t, "member@example.com", "owner"))
 	f.s.startedAt = time.Now().Add(-time.Hour)
@@ -841,5 +844,81 @@ func TestAnExtensionInTrouble(t *testing.T) {
 	}
 	if some.Projects = []uuid.UUID{uuid.New()}; some.wants(ev) {
 		t.Error("a channel tells of a project that was not chosen")
+	}
+}
+
+// Two administrators at once: one installation, and nothing that one of them took away comes back.
+func TestTwoAdministratorsAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	p := f.preview(t, map[string]any{"source": clockSource})
+	body, _ := json.Marshal(map[string]any{"source": clockSource, "consent": p.Consent, "projects": []uuid.UUID{f.project.ID}, "settings": map[string]string{"CLOCK_TOKEN": "x"}})
+	answers := make(chan answer, 4)
+	for range cap(answers) {
+		go func() { answers <- f.call(t, f.session, http.MethodPost, "/extensions", string(body)) }()
+	}
+	var e Extension
+	for range cap(answers) {
+		switch a := <-answers; {
+		case a.code == http.StatusCreated && e.ID == uuid.Nil:
+			_ = json.Unmarshal([]byte(a.body), &e)
+		case a.code != http.StatusConflict || !strings.Contains(a.body, "Clock is installed already"):
+			t.Errorf("%d %s", a.code, a.body)
+		}
+	}
+	if f.count(t, `extensions`) != 1 || f.count(t, `workspaces WHERE system`) != 1 || f.count(t, `services WHERE name='Clock'`) != 1 {
+		t.Error("it is there more than once")
+	}
+	if p, _, err := f.store.CreateProject(t.Context(), f.project.WorkspaceID, "Clock", ""); err != nil || p.Slug != "clock" {
+		t.Errorf("the name of somebody's project is taken: %s (%v)", p.Slug, err)
+	}
+
+	// While one saves a setting, the other takes the project away.
+	path := "/extensions/" + e.ID.String()
+	tx, err := f.store.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM extensions FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		answers <- f.call(t, f.session, http.MethodPatch, path, `{"settings":{"ZONE":"Europe/Istanbul"}}`)
+	}()
+	soon(t, "the setting waits", func() bool {
+		return f.count(t, `pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`) > 0
+	})
+	if _, err := tx.Exec(t.Context(), `DELETE FROM extension_projects`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-answers; a.code != http.StatusOK {
+		t.Errorf("the setting: %d %s", a.code, a.body)
+	}
+	if f.count(t, `extension_projects`) != 0 {
+		t.Error("the project that was taken away is back")
+	}
+}
+
+// A name is whatever people write: it is installed, updated and found under it.
+func TestExtensionsWithOddNames(t *testing.T) {
+	t.Parallel()
+	f := newLifeFixture(t)
+	for i, name := range []string{"夜灯", "Lamp 💡", "Ünïcödé & <b>Söhne</b>", "Extension", "'; DROP TABLE extensions; --", "100 %s"} {
+		at := fmt.Sprintf("https://example.com/%d.yaml", i)
+		quoted, _ := json.Marshal(name)
+		f.shelf.put(at, strings.Replace(clockFile, "name: Clock", "name: "+string(quoted), 1))
+		p := f.preview(t, map[string]any{"source": at})
+		var e Extension
+		f.do(t, http.MethodPost, "/extensions", map[string]any{"source": at, "consent": p.Consent, "settings": map[string]string{"CLOCK_TOKEN": "x"}}, http.StatusCreated, &e)
+		if e.Name != name || e.ServiceID == nil {
+			t.Errorf("%q is installed as %+v", name, e)
+		}
+	}
+	if n := f.count(t, `extensions`); n != 6 {
+		t.Errorf("%d are installed", n)
 	}
 }

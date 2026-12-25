@@ -363,6 +363,10 @@ func (s *Server) makeExtension(ctx context.Context, o *extensionOffer, projects 
 	v := o.version
 	v.Consent = o.preview.Consent
 	err = s.store.atomically(ctx, func(ctx context.Context) error {
+		// One after the other: the second to install the same one is told so.
+		if _, err := s.store.db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('extensions'))`); err != nil {
+			return err
+		}
 		if err := s.store.extensionNameFree(ctx, v.Name, uuid.Nil); err != nil {
 			return err
 		}
@@ -370,8 +374,12 @@ func (s *Server) makeExtension(ctx context.Context, o *extensionOffer, projects 
 		if err != nil {
 			return err
 		}
-		p, env, err := s.store.CreateProject(ctx, ws, v.Name, v.About)
+		// Slugs are one list for the whole installation: "shop" stays free for somebody's project.
+		p, env, err := s.store.CreateProject(ctx, ws, "Extension "+v.Name, v.About)
 		if err != nil {
+			return err
+		}
+		if err := s.store.UpdateProject(ctx, p.ID, v.Name, v.About); err != nil {
 			return err
 		}
 		ns, err := s.extensionService(p.ID, o.file, v)
@@ -565,7 +573,7 @@ func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	said := map[string]any{"name": e.Name}
-	projects := e.Projects
+	var projects []uuid.UUID
 	if in.Projects != nil {
 		// One it has already may stay, whoever is asked now.
 		added := slices.DeleteFunc(slices.Clone(*in.Projects), e.sees)
@@ -590,8 +598,11 @@ func (s *Server) changeExtension(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.holdExtension(ctx, &e); err != nil {
 			return err
 		}
-		if err := s.store.setExtensionProjects(ctx, e.ID, projects); err != nil {
-			return err
+		// Only when asked: what was read above may be older than what another administrator took away.
+		if in.Projects != nil {
+			if err := s.store.setExtensionProjects(ctx, e.ID, projects); err != nil {
+				return err
+			}
 		}
 		if len(set) == 0 {
 			return nil

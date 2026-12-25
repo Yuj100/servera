@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -51,7 +52,7 @@ func packFolder(dir string) (*folder, error) {
 	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
-	w := &folderWriter{f: &folder{name: filepath.Base(abs), env: map[string]map[string]string{}}, tar: tar.NewWriter(gz),
+	w := &folderWriter{f: &folder{name: filepath.Base(abs), env: map[string]map[string]string{}}, tar: tar.NewWriter(gz), ignore: planner.Ignore{AnyCase: runtime.GOOS != "linux"},
 		weight: map[string]int64{}, count: map[string]int{}, rank: map[string]int{}}
 	if err := w.walk(abs, "", 0); err != nil {
 		return nil, err

@@ -70,9 +70,20 @@ export const holdsKey = (text: string) => keyMarks.some((re) => re.test(text))
 
 const isEnv = (path: string) => /^\.env(?:$|\.)/i.test(base(path)) && !open(base(path))
 
-/** The .gitignore files of a folder (and .serveraignore, which is written the same), read as git reads them. */
+/** Git on these takes upper and lower case for the same, so it never showed such a file to whoever counts on it staying. */
+const anyCase = /^(?:Mac|Win)/.test(globalThis.navigator?.platform ?? '')
+
+/**
+ * The .gitignore files of a folder (and .serveraignore, which is written the same), read as git reads them. In
+ * `anyCase` a line keeps a file back in either; the server tells them apart, so "!" takes back only what is written the same.
+ */
 export class Ignore {
-  private rules: Array<{ base: string; re: RegExp; back: boolean; dirOnly: boolean }> = []
+  private rules: Array<{ base: string; re: RegExp; loose?: RegExp; back: boolean; dirOnly: boolean }> = []
+  private readonly anyCase: boolean
+
+  constructor(anyCase = false) {
+    this.anyCase = anyCase
+  }
 
   /** Adds one file; `at` is its folder. The outer ones come first. */
   add(at: string, content: string) {
@@ -85,7 +96,8 @@ export class Ignore {
       const dirOnly = line.endsWith('/')
       if (dirOnly) line = line.replace(/\/+$/, '')
       const re = line && pattern(line)
-      if (re) this.rules.push({ base: at, re, back, dirOnly })
+      // Both are asked: "[!a]" fits "A" only where case counts.
+      if (re) this.rules.push({ base: at, re, loose: this.anyCase && !back ? new RegExp(re, 'i') : undefined, back, dirOnly })
     }
   }
 
@@ -94,7 +106,8 @@ export class Ignore {
     for (let i = this.rules.length - 1; i >= 0; i--) {
       const r = this.rules[i]
       if (r.base && !path.startsWith(r.base + '/')) continue
-      if ((!r.dirOnly || dir) && r.re.test(r.base ? path.slice(r.base.length + 1) : path)) return !r.back
+      const own = r.base ? path.slice(r.base.length + 1) : path
+      if ((!r.dirOnly || dir) && (r.re.test(own) || r.loose?.test(own))) return !r.back
     }
     return false
   }
@@ -220,7 +233,7 @@ async function read(root: Entry, tell: (files: number) => void, stop?: AbortSign
   const files: Found[] = []
   const left: Packed['left'] = []
   const env: Packed['env'] = {}
-  const ignore = new Ignore()
+  const ignore = new Ignore(anyCase)
   const parts = new Map<string, { files: number; bytes: number }>() // the folders right inside it
   let bytes = 0
 

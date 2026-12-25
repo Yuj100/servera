@@ -46,6 +46,9 @@ How to write an entry:
   days of measurements, looks at whether the disk still filled over the last day, and counts the slower pace. You
   can put it aside with **Not Now**; that a disk is almost full still shows
   ([guide](docs/guides/needs.md#what-is-watched)).
+- **A `.gitignore` line counts in upper and in lower case on a Mac and on Windows,** as for Git there. Before, a
+  folder you dropped or sent with `servera up` could take `secrets.json` along where the line says `Secrets.json`,
+  although Git never showed you that file ([guide](docs/guides/drop-a-folder.md#what-stays-on-your-computer)).
 
 ### Upgrade notes
 

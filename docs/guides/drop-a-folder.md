@@ -77,7 +77,8 @@ connect a repository in the service's settings.
   names go along, so that Servera knows what is needed, and of its values only switches (`true`), ports,
   addresses of your own computer, paths of database files and what kind of database an address is for.
 - **What is installed or built again there**: `node_modules`, `.venv`, `.next`, `target` and others.
-- **`.git`**, and everything the folder's `.gitignore` or `.serveraignore` leaves out.
+- **`.git`**, and everything the folder's `.gitignore` or `.serveraignore` leaves out. On a Mac and on Windows
+  a line counts in upper and in lower case, as for Git there; `!` takes back only what is written the same.
 - **Links that lead out of the folder.**
 
 A `.zip` or `.tar.gz` that you packed yourself is sent as it is. The server leaves the same things out

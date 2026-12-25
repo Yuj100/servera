@@ -364,8 +364,15 @@ Codex, Cursor, Gemini CLI and what sets `AI_AGENT`), or what you put in `SERVERA
 
 ## Exit codes
 
-`0` success, `1` error (message on stderr) or failed deployment, or the remote command's exit code
-for `ssh -- …`.
+`0` is success. `1` is an error, or a job that did not end well: a deployment that failed, a test
+restore that did not pass (`backup drill`), lost tables that could not be opened again or brought back
+(`db`), DNS that is still yours to set up (`domain dns`), a webhook that was not delivered
+(`webhook test`), a list of what needs you that could not be read (`status`). `ssh -- …` ends with the
+remote command's exit code.
+
+`--json` does not change the exit code: the JSON is printed first, so a script gets both. One command
+is different: `servera functions invoke --json` ends with `0` whatever the function answered, because
+the answer's HTTP status is in the JSON. Without `--json`, a status of 400 or more ends with `1`.
 
 ## Testing
 

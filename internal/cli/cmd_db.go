@@ -192,12 +192,19 @@ func dbMissingCmd() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return printJSON(all)
+			if err := printJSON(all); err != nil {
+				return err
+			}
 		}
 		if len(all) == 0 {
 			if why := tg.unwatched(cmd.Context()); why != "" {
 				return errors.New(why)
 			}
+		}
+		if asJSON {
+			return nil
+		}
+		if len(all) == 0 {
 			fmt.Println("No tables are missing")
 			return nil
 		}
@@ -246,7 +253,9 @@ func dbReopenCmd() *cobra.Command {
 				}
 			}
 			if asJSON {
-				return printJSON(l)
+				if err := printJSON(l); err != nil {
+					return err
+				}
 			}
 			switch {
 			case l.Copy == nil || l.Copy.State == "failed":
@@ -255,6 +264,8 @@ func dbReopenCmd() *cobra.Command {
 					detail = l.Copy.Detail
 				}
 				return errors.New("the copy could not be made: " + detail)
+			case asJSON:
+				return nil
 			case l.Copy.State == "preparing":
 				fmt.Println("The copy is being made. See: servera db missing")
 				return nil
@@ -295,7 +306,9 @@ func dbBringBackCmd() *cobra.Command {
 				return err
 			}
 			if dry && asJSON {
-				return printJSON(plan)
+				if err := printJSON(plan); err != nil {
+					return err
+				}
 			}
 			if !asJSON {
 				printBackPlan(l, plan)
@@ -316,7 +329,9 @@ func dbBringBackCmd() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return printJSON(l)
+				if err := printJSON(l); err != nil {
+					return err
+				}
 			}
 			if l.BringBack == nil || l.BringBack.State == "failed" {
 				detail := "it was cut off"
@@ -324,6 +339,9 @@ func dbBringBackCmd() *cobra.Command {
 					detail = l.BringBack.Detail
 				}
 				return errors.New("they could not be brought back: " + detail)
+			}
+			if asJSON {
+				return nil
 			}
 			fmt.Println("They are back in " + bold(l.Service))
 			if l.BringBack.Detail != "" {

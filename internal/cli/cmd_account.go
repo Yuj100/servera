@@ -534,7 +534,10 @@ func statusCmd() *cobra.Command {
 			if unread != nil {
 				out["needsError"] = unread.Error()
 			}
-			return printJSON(out)
+			if err := printJSON(out); err != nil {
+				return err
+			}
+			return unread
 		}
 		// The services are read; the list is not. It is said, and the command fails.
 		defer func() {

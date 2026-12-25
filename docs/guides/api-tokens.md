@@ -114,7 +114,7 @@ a client tells apart by more than the status, and it does not change; branch on 
 | `approval_refused` | 403 | A person refused it a moment ago. |
 | `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |
 | `confirm_identity` | 403 | A paired app has to confirm its account first. An API token never gets this one. |
-| `passkey_removed` | 401 or 403 | The passkey that was used is no longer on the account. |
+| `passkey_removed` | 401, 422 | The passkey that was used is no longer on the account: 401 at sign-in, 422 when it was to confirm a step. |
 | `row_changed` | 409 | A row in the data browser is not what it was when it was read. Nothing was written. |
 | `missing` | 422 | A plan needs values that were not given. `missing` names them. |
 | `changed` | 409 | An extension's page or update is not the one that was shown. |

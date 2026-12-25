@@ -15,13 +15,23 @@ declare module "servera/config" {
     rootDir?: string;
     /** Only deploy when files matching these globs change. */
     watchPaths?: string[];
-    /** Deploy on every push (default true). */
+    /** Deploy on every push: on for a service that gets its repository; left out later, it stays as it is. */
     autoDeploy?: boolean;
+    /** Deploy a push only once its commit's CI has passed. */
+    waitForCI?: boolean;
   }
 
   interface ImageSource {
     /** A Docker image, e.g. "nginx:1.27". */
     image: string;
+    /** Take a newer image of the tag by itself, within these hours (UTC). null turns it off; left out, it stays as it is. */
+    autoUpdate?: {
+      /** 0 is Sunday, 6 Saturday (default: every day). */
+      days?: number[];
+      /** 0–23. */
+      startHour: number;
+      endHour: number;
+    } | null;
   }
 
   /** An HTTP request sent on deploy.cronSchedule, instead of code that runs. */

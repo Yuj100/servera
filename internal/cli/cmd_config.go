@@ -175,26 +175,41 @@ type iacAction struct {
 
 // iacDeploy is a service that is deployed once the actions are done.
 type iacDeploy struct {
-	service         string
-	created, source bool
+	Service    string `json:"service"`
+	FromSource bool   `json:"fromSource"`
+	created    bool
+}
+
+// iacPlan is what `config plan --json` prints.
+type iacPlan struct {
+	Project     string      `json:"project"`
+	Environment string      `json:"environment"`
+	Actions     []iacAction `json:"actions"`
+	Deploys     []iacDeploy `json:"deploys"`
 }
 
 // deploysOf is what the actions deploy, each service once and in the plan's order.
 func deploysOf(actions []iacAction) []iacDeploy {
-	var out []iacDeploy
+	out := []iacDeploy{}
 	for _, a := range actions {
 		if !a.deploy {
 			continue
 		}
-		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.service == a.Service })
+		i := slices.IndexFunc(out, func(d iacDeploy) bool { return d.Service == a.Service })
 		if i < 0 {
 			i = len(out)
-			out = append(out, iacDeploy{service: a.Service})
+			out = append(out, iacDeploy{Service: a.Service})
 		}
 		out[i].created = out[i].created || a.Kind == "create-service"
-		out[i].source = out[i].source || a.source
+		out[i].FromSource = out[i].FromSource || a.source
 	}
 	return out
+}
+
+// redeploysOf is what the actions deploy of the services that are there already. A new one is among the
+// actions, and without a source it is not deployed.
+func redeploysOf(actions []iacAction) []iacDeploy {
+	return slices.DeleteFunc(deploysOf(actions), func(d iacDeploy) bool { return d.created })
 }
 
 // needsSource says whether changed settings ask for another image or another build. A redeploy repeats the
@@ -280,7 +295,7 @@ func normalize(v any) any {
 // error here, before anything is changed.
 func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacAction, error) {
 	tg := live.tg
-	var actions []iacAction
+	actions := []iacAction{} // never nil: a script reads them
 	var never []error
 	names := make([]string, 0, len(doc.Services))
 	for n := range doc.Services {
@@ -350,11 +365,11 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 
 		// Configuration: the file is a merge patch over the live configuration.
 		if len(want.Config) > 0 {
-			merged := normalize(mergePatch(normalize(cur.config), normalize(want.Config)))
+			patch := startsDeploying(cur.config, want.Config)
+			merged := normalize(mergePatch(normalize(cur.config), normalize(patch)))
 			var changed []string
 			diffKeys("", normalize(cur.config), merged, &changed)
 			if !exists || len(changed) > 0 {
-				patch := want.Config
 				detail := strings.Join(changed, ", ")
 				if !exists {
 					detail = "initial settings"
@@ -473,6 +488,27 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) ([]iacActi
 	return actions, errors.Join(never...)
 }
 
+// startsDeploying is the file's settings, with automatic deploys on where they give a service its repository
+// and do not say. The server turns them on only for a service it creates with one.
+func startsDeploying(live, file map[string]any) any {
+	src, ok := file["source"].(map[string]any)
+	if _, said := src["autoDeploy"]; !ok || said {
+		return file
+	}
+	was, _ := live["source"].(map[string]any)
+	is, _ := mergePatch(normalize(was), normalize(src)).(map[string]any)
+	if fromRepo(was) || !fromRepo(is) {
+		return file
+	}
+	return mergePatch(normalize(file), normalize(map[string]any{"source": map[string]any{"autoDeploy": true}}))
+}
+
+// fromRepo says whether a source follows a repository, as a function's can too (model.SourceConfig.FromRepo).
+func fromRepo(src map[string]any) bool {
+	repo, _ := src["repo"].(string)
+	return src["type"] == "repo" || src["type"] == "code" && repo != ""
+}
+
 // sourceDetail is what a plan says a new service comes from.
 func sourceDetail(src map[string]any) string {
 	from, _ := src["repo"].(string)
@@ -556,6 +592,11 @@ func readDoc(file string, t targetFlags) (iacDoc, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return doc, fmt.Errorf("%s: %w", file, err)
 	}
+	var all any
+	_ = json.Unmarshal(raw, &all)
+	if unknown := unknownIn(all, reflect.TypeFor[iacDoc](), ""); unknown != "" {
+		return doc, fmt.Errorf("%s: %s", file, unknown)
+	}
 	if doc.Services == nil {
 		doc.Services = map[string]iacService{}
 	}
@@ -610,15 +651,12 @@ func printPlan(actions []iacAction, live *liveEnv, doc iacDoc) {
 
 // printDeploys says how an apply deploys the services that are there already.
 func printDeploys(actions []iacAction) {
-	for _, d := range deploysOf(actions) {
-		if d.created {
-			continue
-		}
+	for _, d := range redeploysOf(actions) {
 		how := "redeployed with its current code"
-		if d.source {
+		if d.FromSource {
 			how = "deployed from its source"
 		}
-		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.service, dim(how))
+		fmt.Printf("%s %-14s %s\n", cyan("↻"), d.Service, dim(how))
 	}
 }
 
@@ -646,9 +684,16 @@ func configCmd() *cobra.Command {
 		if format == "" && strings.HasSuffix(file, ".ts") {
 			format = "ts"
 		}
-		raw, _ := json.MarshalIndent(live.toDoc(withVars), "", "  ")
+		doc := live.toDoc(withVars)
+		written := len(doc.Services)
+		raw, _ := json.MarshalIndent(doc, "", "  ")
 		if format == "ts" {
-			raw = []byte(strings.TrimSuffix(generateServeraTS(live.toDoc(withVars)), "\n"))
+			raw = []byte(strings.TrimSuffix(generateServeraTS(doc), "\n"))
+			for _, s := range doc.Services {
+				if notInTS(s) != "" {
+					written--
+				}
+			}
 		}
 		if file == "-" {
 			fmt.Println(string(raw))
@@ -657,7 +702,7 @@ func configCmd() *cobra.Command {
 		if err := os.WriteFile(file, append(raw, '\n'), 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("Wrote %s (%d services)\n", file, len(live.services))
+		fmt.Printf("Wrote %s (%d services)\n", file, written)
 		if withVars {
 			fmt.Fprintln(os.Stderr, yell("The file contains variable values; do not commit secrets."))
 		}
@@ -711,7 +756,7 @@ func configCmd() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return printJSON(actions)
+			return printJSON(iacPlan{Project: tg.project.Name, Environment: tg.env.Name, Actions: actions, Deploys: redeploysOf(actions)})
 		}
 		fmt.Printf("Plan for %s/%s from %s:\n", bold(tg.project.Name), tg.env.Name, file)
 		printPlan(actions, live, doc)
@@ -760,11 +805,11 @@ func configCmd() *cobra.Command {
 			return nil
 		}
 		for _, deploy := range deploysOf(actions) {
-			name := deploy.service
+			name := deploy.Service
 			ls := live.services[strings.ToLower(name)]
 			st := &target{cfg: tg.cfg, client: tg.client, project: tg.project, env: tg.env, service: &CanvasService{Service: Service{ID: ls.id, Name: ls.name}}}
 			var d *Deployment
-			if !deploy.source {
+			if !deploy.FromSource {
 				if d, err = redeployLatest(ctx, st); err != nil {
 					return fmt.Errorf("redeploy %s: %w", name, err)
 				}

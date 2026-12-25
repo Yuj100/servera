@@ -54,7 +54,7 @@ export default defineConfig(({ environment }) => {
 | SDK | Meaning |
 |---|---|
 | `defineConfig(config)` or `defineConfig(({ environment }) => config)` | the default export; the function form gets the environment being planned/applied |
-| `service(name, options)` | an app: `source` (`{ repo, branch?, rootDir?, watchPaths?, autoDeploy? }`, `{ image }` or, for a cron job that only calls a URL, `{ request: { url, method?, headers?, body?, retries?, timeoutSeconds? } }`, with `deploy.cronSchedule`, see [cron jobs](cron-jobs.md#requests)), `build` (`{ builder?: "railpack" \| "dockerfile" \| "static", buildCommand?, dockerfilePath?, staticDir?, spaFallback?, buildServer? }`, see [builds](builds.md)), `deploy`, `networking`, `variables`, `domains`, `volumes`, `tcpProxies` |
+| `service(name, options)` | an app: `source` (`{ repo, branch?, rootDir?, watchPaths?, autoDeploy?, waitForCI? }`, `{ image, autoUpdate?: { days?, startHour, endHour } }` with the hours in UTC, or, for a cron job that only calls a URL, `{ request: { url, method?, headers?, body?, retries?, timeoutSeconds? } }`, with `deploy.cronSchedule`, see [cron jobs](cron-jobs.md#requests)), `build` (`{ builder?: "railpack" \| "dockerfile" \| "static", buildCommand?, dockerfilePath?, staticDir?, spaFallback?, buildServer? }`, see [builds](builds.md)), `deploy`, `networking`, `variables`, `domains`, `volumes`, `tcpProxies` |
 | `postgres()`, `mysql()`, `mariadb()`, `redis()`, `mongo()` (optional name and options) | databases from templates; options `deploy`, `backup`, `variables`, `volumes`, `tcpProxy: true`; Postgres also `version` (`"16"`, `"17"`, `"18"`, for a new database) and `extensions` (`["vector", "postgis", "pg_cron"]`, see [databases](databases.md#extensions)); Redis also `version` (`"9"`, `"8"`); MySQL `version` (`"9.7"`, `"8.4"`); `mariadb()` with `version` (`"12.3"`, `"11.8"`, `"11.4"`, `"10.11"`); `mongo()` with `version` (`"9.0"`, `"8.3"`, `"8.0"`, `"7.0"`) |
 | `svc.ref("VAR")`, `svc.privateDomain` | references resolved by Servera at deploy time |
 | `shared("VAR")` | a shared variable of the environment |
@@ -65,7 +65,9 @@ result in an embedded JavaScript engine: no Node.js needed, no file system or ne
 most 5 seconds. Only local imports and `servera/config` are allowed. Keep `servera-env.d.ts` next
 to the file for completion and type checking (`servera config init --types-only` refreshes it).
 `servera config pull --format ts -f current.ts` renders the live environment as TypeScript, useful
-to compare with your file.
+to compare with your file. [Functions](functions.md) and [buckets](buckets.md) cannot be described in
+`servera.ts` yet: `pull` and `init` leave them out, with a comment for each, and `apply` keeps them as
+they are. `servera.json` has them.
 
 Everything below about plans, safety rules and CI applies to `servera.ts` too: it compiles to the
 same document as `servera.json`.
@@ -161,11 +163,26 @@ The file looks like this:
 - **`config`** is a merge patch of the service settings (`servera variable`/dashboard fields: `source`,
   `build`, `deploy`, `networking`, `backup`); keys you leave out keep their current value.
   An empty value (`""` or `[]`) clears a setting, and changes nothing where none is set.
+  A service that gets its repository deploys on every push unless `autoDeploy` is `false`; afterwards
+  `autoDeploy` follows the same rule, so what was switched off in the dashboard stays off until the file says
+  `true`.
 - **`template`** creates a database from a template when the service does not exist yet.
 - **`variables`**, **`domains`**, **`tcpProxies`** are created or updated as listed.
 - **`volumes`** gives a service without a volume the one listed. A database from a template comes with its
   own, so listing that changes nothing. `apply` neither adds a second volume nor moves one to another
   path: when the file asks for that, `plan` and `apply` say so and change nothing.
+
+### Keys the CLI does not know
+
+A key that this CLI does not know is refused, in `servera.ts` too, and nothing is changed: it is a typing
+mistake, or the file was written for a newer version. The message names the place:
+
+```
+servera.json: services.web.variabels is not a key this CLI knows. Did you mean variables? A newer one may know it: run servera upgrade
+```
+
+What is inside `config` in `servera.json`, and inside `build`, `deploy`, `networking` and `backup` in
+`servera.ts`, is checked by the server when the file is applied.
 
 ### Safety rules
 
@@ -185,6 +202,24 @@ The file looks like this:
     builds and updates (`autoDeploy`, `waitForCI`, `watchPaths`, `autoUpdate`, `build.buildServer`).
 
   A newly created service without a source is left for `servera up`.
+
+### The plan as JSON
+
+`servera config plan --json` prints the plan for a script, for example to notice when an environment no
+longer matches its file (`actions` is then not empty):
+
+```json
+{
+  "project": "shop",
+  "environment": "production",
+  "actions": [{ "service": "api", "kind": "update-config", "detail": "deploy.replicas" }],
+  "deploys": [{ "service": "api", "fromSource": false }]
+}
+```
+
+`deploys` are the services already there that `apply` would deploy, and whether from their source. Both
+lists are empty when nothing would change. New keys and new kinds of action may appear in later versions:
+let a script pass over what it does not know.
 
 ### In CI
 

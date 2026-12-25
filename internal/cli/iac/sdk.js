@@ -84,19 +84,33 @@ function clean(obj) {
 
 const DEFAULT_PORTS = { postgres: 5432, mysql: 3306, mariadb: 3306, valkey: 6379, redis: 6379, mongo: 27017 };
 
+const CONFIG_KEYS = ["project", "sharedVariables", "services"];
+const SERVICE_KEYS = ["source", "build", "deploy", "networking", "backup", "variables", "domains", "volumes", "tcpProxies", "tcpProxy", "version", "extensions", "engine"];
+// One list for every kind of source: files written by older versions have autoDeploy beside an image.
+const SOURCE_KEYS = ["repo", "branch", "rootDir", "watchPaths", "autoDeploy", "waitForCI", "image", "autoUpdate", "request"];
+const FUNCTION_KEYS = ["runtime", "runtimeVersion", "bundle", "mode"];
+const DOMAIN_KEYS = ["hostname", "generated", "port"];
+
+// What is not read must not be passed over: the plan would say that the environment matches the file.
+function onlyKnown(where, obj, known) {
+  for (const k of Object.keys(obj)) {
+    if (obj[k] !== undefined && !known.includes(k)) throw new Error(__servera.unknownKey(where, k, known));
+  }
+}
+
 function toDocService(s) {
   const o = s.options;
-  const known = ["source", "build", "deploy", "networking", "backup", "variables", "domains", "volumes", "tcpProxies", "tcpProxy", "version", "extensions", "engine"];
-  for (const k of Object.keys(o)) {
-    if (!known.includes(k)) throw new Error(`${s.name}: unknown option "${k}" (one of ${known.join(", ")})`);
-  }
+  onlyKnown(s.name, o, SERVICE_KEYS);
   const config = {};
   if (o.source) {
     if (s.template) throw new Error(`${s.name}: databases get their image from the template; remove "source"`);
+    const ofFunction = FUNCTION_KEYS.find((k) => o.source[k] !== undefined);
+    if (ofFunction) throw new Error(`${s.name}.source.${ofFunction} is a function's, and servera.ts does not describe functions yet: leave the service out (apply keeps it as it is), or use servera.json. A newer CLI may describe them: run servera upgrade`);
+    onlyKnown(`${s.name}.source`, o.source, SOURCE_KEYS);
     if (o.source.request && (o.source.image || o.source.repo)) throw new Error(`${s.name}: source has "request" beside ${o.source.image ? '"image"' : '"repo"'}; keep one`);
-    if (o.source.image) config.source = { type: "image", image: o.source.image };
+    if (o.source.image) config.source = { type: "image", image: o.source.image, autoUpdate: o.source.autoUpdate };
     else if (o.source.repo) {
-      config.source = { type: "repo", repo: o.source.repo, branch: o.source.branch, rootDir: o.source.rootDir, watchPaths: o.source.watchPaths, autoDeploy: o.source.autoDeploy !== false };
+      config.source = { type: "repo", repo: o.source.repo, branch: o.source.branch, rootDir: o.source.rootDir, watchPaths: o.source.watchPaths, autoDeploy: o.source.autoDeploy, waitForCI: o.source.waitForCI };
     } else if (o.source.request) config.source = { type: "http", request: o.source.request };
     else throw new Error(`${s.name}: source needs "repo", "image" or "request"`);
   }
@@ -111,8 +125,9 @@ function toDocService(s) {
     if (!offered.includes(String(o.version))) throw new Error(`${s.name}: version ${o.version} is not offered; choose ${offered.join(", ")}`);
   }
 
-  const domains = (o.domains || []).map((d) => {
+  const domains = (o.domains || []).map((d, i) => {
     if (typeof d === "string") return d === "generated" ? { generated: true } : { hostname: d };
+    onlyKnown(`${s.name}.domains[${i}]`, d, DOMAIN_KEYS);
     return { hostname: d.hostname, generated: d.generated, port: d.port };
   });
   let tcpProxies = o.tcpProxies ? [...o.tcpProxies] : undefined;
@@ -137,6 +152,7 @@ export function __toDocument(exported, environment) {
   if (typeof config === "function") config = config({ environment });
   if (!config || typeof config !== "object") throw new Error("servera.ts must `export default defineConfig({...})`");
   if (typeof config.project !== "string" || !config.project) throw new Error('the config needs a "project" name');
+  onlyKnown("", config, CONFIG_KEYS);
   const services = {};
   for (const s of config.services || []) {
     if (!s || !s[SERVICE]) throw new Error("services must be created with service(), postgres(), mysql(), mariadb(), redis() or mongo()");

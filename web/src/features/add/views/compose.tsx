@@ -45,4 +45,8 @@ export function composeItems(file: ComposeFile & { image?: string }, w: World): 
 const ANSWERED = /^(?:[A-Z_]+ |container_name|label_file|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* \/(?:etc|usr|docker-entrypoint)))/
 
 /** Whether a person should see the plan first: a value only they know is missing, or something would not come along. */
-export const needsALook = ({ variables, services }: ComposePlan) => unanswered(variables, {}).length > 0 || services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`)))
+export const needsALook = ({ variables, services, notes }: ComposePlan) =>
+  unanswered(variables, {}).length > 0 ||
+  services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`))) ||
+  // Of the file as a whole, only its networks have their answer here.
+  !!notes?.some((n) => !n.startsWith('Networks: '))

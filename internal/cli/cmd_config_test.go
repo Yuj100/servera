@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -117,6 +118,86 @@ func TestConfigVolumes(t *testing.T) {
 		out, err = said(t, "config", "apply", "-y", "-f", file)
 		if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused) || len(*sent) != 0) {
 			t.Errorf("%s: apply: %v, sent %q\n%s", name, err, *sent, out)
+		}
+	}
+}
+
+// Passed over in silence, a key would be missing from the environment while the plan says that it matches.
+func TestConfigRefusesUnknownKeys(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"project":"shop","services":{"web":{"variabels":{"K":"v"}}}}`:                                         "services.web.variabels is not a key this CLI knows. Did you mean variables? A newer one may know it: run servera upgrade",
+		`{"project":"shop","services":{"web":{"domains":[{"generated":true},{"hostname":"a","protected":1}]}}}`: "services.web.domains[1].protected is not a key this CLI knows. There are hostname, generated, port.",
+		// How a later release can keep an older CLI from reading its files.
+		`{"format":2,"project":"shop","services":{}}`: "format is not a key this CLI knows. There are project, environment,",
+		// Known: what editors use, any case, as before, and the settings, which the server checks.
+		`{"$schema":"x","Project":"shop","environment":"production","sharedVariables":{"any":"v"},"services":{"web":{"tcpproxies":[1],"config":{"deploy":{"newer":1}},"variables":{"any":"v"}}}}`: "",
+	} {
+		_, err := readDoc(configFile(t, text), targetFlags{})
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), "servera.json: "+want)) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}
+
+func TestConfigPlanAsJSON(t *testing.T) {
+	configured(t, `{"service":{"id":"s1","name":"web"},"config":{"source":{"type":"image","image":"nginx:1.27"}}},{"service":{"id":"s2","name":"api"},"config":{}}`, map[string]string{})
+	for text, want := range map[string]string{
+		`{}`: `{"project":"shop","environment":"production","actions":[],"deploys":[]}`,
+		`{"web":{"config":{"source":{"image":"nginx:1.28"}}},"api":{"variables":{"K":"v"}},"new":{}}`: `{"project":"shop","environment":"production","actions":[` +
+			`{"service":"api","kind":"set-variables","detail":"K"},{"service":"new","kind":"create-service","detail":"empty service"},` +
+			`{"service":"web","kind":"update-config","detail":"source.image"}],"deploys":[{"service":"api","fromSource":false},{"service":"web","fromSource":true}]}`,
+	} {
+		out, err := said(t, "config", "plan", "--json", "-f", configFile(t, `{"project":"shop","services":`+text+`}`))
+		var plan iacPlan
+		if err := json.Unmarshal([]byte(out), &plan); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got, _ := json.Marshal(plan); err != nil || string(got) != want || strings.Contains(out, "null") {
+			t.Errorf("%s: %v\n got %s\nwant %s", text, err, got, want)
+		}
+	}
+}
+
+// Left out, automatic deploys are on where a service gets its repository, and stay as they are afterwards.
+func TestConfigLeavesAutomaticDeploysAsTheyAre(t *testing.T) {
+	const off, on = `"repo":"acme/web","autoDeploy":false`, `"repo":"acme/web","autoDeploy":true`
+	live := func(source string) string {
+		return `{"service":{"id":"s1","name":"web"},"config":{"source":{` + source + `}}}`
+	}
+	for name, tc := range map[string]struct {
+		live, source string
+		sent         any // autoDeploy in the settings sent; "" when none are
+	}{
+		"a new service":              {"", `repo: "acme/web"`, true},
+		"a new service, off":         {"", `repo: "acme/web", autoDeploy: false`, false},
+		"switched off since":         {live(`"type":"repo",` + off), `repo: "acme/web"`, ""},
+		"switched off, a new branch": {live(`"type":"repo",` + off), `repo: "acme/web", branch: "next"`, nil},
+		"switched on by the file":    {live(`"type":"repo",` + off), `repo: "acme/web", autoDeploy: true`, true},
+		"on already":                 {live(`"type":"repo",` + on), `repo: "acme/web"`, ""},
+		"an image before":            {live(`"type":"image","image":"nginx:1.27","autoDeploy":false`), `repo: "acme/web"`, true},
+		"an upload before":           {live(`"type":"","autoDeploy":false`), `repo: "acme/web"`, true},
+		"an image before, off":       {live(`"type":"image","image":"nginx:1.27","autoDeploy":false`), `repo: "acme/web", autoDeploy: false`, false},
+		"an image":                   {live(`"type":"","autoDeploy":false`), `image: "nginx:1.27"`, nil},
+	} {
+		var got any = ""
+		installation(t, func(method, path string, body map[string]any) (int, string) {
+			switch {
+			case strings.HasSuffix(path, "/canvas"):
+				return http.StatusOK, `{"services":[` + tc.live + `]}`
+			case strings.HasSuffix(path, "/tcp-proxies"):
+				return http.StatusOK, `[]`
+			case path == "/projects/p1/services":
+				return http.StatusCreated, `{"id":"s1","name":"web"}`
+			case strings.HasSuffix(path, "/config") && method != http.MethodGet:
+				src, _ := body["source"].(map[string]any)
+				got = src["autoDeploy"]
+			}
+			return shop(method, path, body)
+		})
+		file := writeTS(t, map[string]string{"servera.ts": `import { defineConfig, service } from "servera/config";
+export default defineConfig({ project: "shop", services: [service("web", { source: { ` + tc.source + ` } })] });`})
+		if out, err := said(t, "config", "apply", "-y", "--no-deploy", "-f", file); err != nil || got != tc.sent {
+			t.Errorf("%s: sent %v, not %v, %v\n%s", name, got, tc.sent, err, out)
 		}
 	}
 }

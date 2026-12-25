@@ -468,6 +468,34 @@ services:
 	}
 }
 
+func TestUnknownServeraKeysAreNoted(t *testing.T) {
+	plan, err := Parse(context.Background(), []byte(`
+x-servera: {name: Shop, description: d, category: c, website: w, license: l, icon: {full: true}, signIn: {user: a}, retired: r, region: eu, extension: {contract: 1}}
+networks: {front: {}}
+services:
+  admin:
+    image: example/admin:1
+    x-servera: {protected: true, name: Admin, asks: [a]}
+  web:
+    image: example/web:1
+    x-servera: {name: Web}
+`), nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, web := plan.Services[0], plan.Services[1]
+	if want := []Note{{What: "x-servera.asks", Why: notKnown}, {What: "x-servera.protected", Why: notKnown}}; admin.Title != "Admin" || !slices.Equal(admin.NotCarried, want) {
+		t.Errorf("admin: %q, %v", admin.Title, admin.NotCarried)
+	}
+	if web.Title != "Web" || len(web.NotCarried) != 0 {
+		t.Errorf("web: %q, %v", web.Title, web.NotCarried)
+	}
+	if len(plan.Notes) != 3 || !strings.HasPrefix(plan.Notes[0], "Networks: ") || !strings.HasPrefix(plan.Notes[1], "x-servera.extension: this file is an extension's") ||
+		plan.Notes[2] != "x-servera.region: "+notKnown+"." {
+		t.Errorf("the file: %q", plan.Notes)
+	}
+}
+
 func TestOwnVariablesTitlesAndSettings(t *testing.T) {
 	plan, err := Parse(context.Background(), []byte(`
 services:

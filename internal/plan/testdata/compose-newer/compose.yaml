@@ -1,0 +1,11 @@
+# Written for a later Servera: what this one does not know is said, for a service and for the file.
+x-servera:
+  name: Shop
+  region: eu
+services:
+  admin:
+    image: example/admin:1
+    ports: ["8080:80"]
+    x-servera:
+      name: Admin
+      protected: true

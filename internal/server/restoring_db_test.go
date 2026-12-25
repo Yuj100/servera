@@ -53,10 +53,35 @@ func TestFailedRestoreLeavesNoDatabase(t *testing.T) {
 		s.routes().ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := restore(time.Now().Add(time.Hour), ""); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("a moment still to come is not refused at once: %d %s", rec.Code, rec.Body)
+	refused := func(to time.Time, why string) {
+		t.Helper()
+		if rec := restore(to, ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), why) {
+			t.Errorf("not refused at once with %q: %d %s", why, rec.Code, rec.Body)
+		}
 	}
-	rec := restore(time.Now().Add(-time.Hour), "&wait=true")
+	refused(time.Now().Add(time.Hour), "in the future")
+	refused(time.Now().Add(-3*24*time.Hour), "before the first moment")
+	exec := func(q string) {
+		t.Helper()
+		if _, err := store.db.Exec(ctx, q, svc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hourAgo := time.Now().Add(-time.Hour)
+	exec(`UPDATE service_instances SET config=jsonb_set(config, '{backup}', '{"pitr":false}') WHERE service_id=$1`)
+	refused(hourAgo, "is off")
+	exec(`UPDATE service_instances SET config=config - 'backup' WHERE service_id=$1`)
+	exec(`UPDATE backups SET status='failed' WHERE service_id=$1`)
+	refused(hourAgo, "no backup to start from")
+	exec(`UPDATE services SET template='mysql' WHERE id=$1`)
+	exec(`INSERT INTO binlog_shipping (service_id, environment_id, enabled) SELECT service_id, environment_id, true FROM service_instances WHERE service_id=$1`)
+	refused(hourAgo, "no backup to start from")
+	exec(`UPDATE services SET template='postgres' WHERE id=$1`)
+	exec(`UPDATE backups SET status='succeeded' WHERE service_id=$1`)
+	if st := s.restores.of(svc, env); st != nil {
+		t.Errorf("a restore that was refused is told of: %+v", st)
+	}
+	rec := restore(hourAgo, "&wait=true")
 	var e struct{ Error string }
 	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || rec.Code != http.StatusConflict {
 		t.Fatalf("answered %d: %s", rec.Code, rec.Body)

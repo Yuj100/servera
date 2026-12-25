@@ -711,41 +711,53 @@ type recoverTo struct {
 	made   func(Service) error // called when the new service exists, before it has data
 }
 
-// canRecover refuses a service that has no log to go back in.
-func canRecover(src Service) error {
+// canRecover is the moment a database is recovered to, or why it cannot go back there, as far as that is
+// known without asking its server.
+func (s *Server) canRecover(ctx context.Context, src Service, envID uuid.UUID, target time.Time) (time.Time, error) {
 	if src.StandbyOf != nil {
-		return validationError{errors.New("this is a standby, a copy of its database: restore the database")}
+		return target, validationError{errors.New("this is a standby, a copy of its database: restore the database")}
 	}
 	if src.Database == nil || !src.Database.PointInTimeRecovery {
-		return validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
+		return target, validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
 	}
-	return nil
+	target, err := pastMoment(target, time.Now())
+	if err != nil {
+		return target, err
+	}
+	if src.Database.Engine == dbengine.MySQL {
+		// While its log is off, or was never copied, that is the reason to give, and its server knows it.
+		if s.mysqlRecovery(ctx, src.ID, envID).Enabled {
+			if _, _, _, err := s.mysqlBase(ctx, src.ID, envID, target); errors.Is(err, pgx.ErrNoRows) {
+				return target, validationError{errNoBase}
+			}
+		}
+		return target, nil
+	}
+	if inst, err := s.store.GetInstance(ctx, src.ID, envID); err == nil {
+		if !pitrOn(src, inst.Config) {
+			return target, validationError{errors.New("point-in-time recovery is off for this database: turn it on under Backups")}
+		}
+		if earliest := s.pitrEarliest(ctx, src.ID, envID, inst.Config.Defaults().Backup.PITRDays); earliest != nil && target.Before(*earliest) {
+			return target, validationError{fmt.Errorf("the target time is before the first moment it can go back to, %s UTC", earliest.UTC().Format("2006-01-02 15:04:05"))}
+		}
+	}
+	if _, err := s.baseFor(ctx, src.ID, envID, target); errors.Is(err, errNoBase) {
+		return target, validationError{err}
+	}
+	return target, nil
 }
 
 func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID, to recoverTo) (Service, error) {
-	target, name, by := to.target, to.name, to.by
-	if err := canRecover(src); err != nil {
+	name, by := to.name, to.by
+	target, err := s.canRecover(ctx, src, envID, to.target)
+	if err != nil {
 		return Service{}, err
 	}
 	if src.Database.Engine == dbengine.MySQL {
 		return s.mysqlPointInTimeRestore(ctx, src, envID, to)
 	}
-	target, err := pastMoment(target, time.Now())
-	if err != nil {
-		return Service{}, err
-	}
-	if inst, err := s.store.GetInstance(ctx, src.ID, envID); err == nil {
-		if !pitrOn(src, inst.Config) {
-			return Service{}, validationError{errors.New("point-in-time recovery is off for this database: turn it on under Backups")}
-		}
-		if earliest := s.pitrEarliest(ctx, src.ID, envID, inst.Config.Defaults().Backup.PITRDays); earliest != nil && target.Before(*earliest) {
-			return Service{}, validationError{fmt.Errorf("the target time is before the first moment it can go back to, %s UTC", earliest.UTC().Format("2006-01-02 15:04:05"))}
-		}
-	}
 	base, err := s.baseFor(ctx, src.ID, envID, target)
-	if errors.Is(err, errNoBase) {
-		return Service{}, validationError{err}
-	} else if err != nil {
+	if err != nil {
 		return Service{}, err
 	}
 	offTarget, _ := s.backupTarget(ctx)
@@ -1148,12 +1160,8 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// What can never begin is refused here: after a 202 only the recovery says why it failed.
-	err = canRecover(sv)
-	if err == nil {
-		_, err = pastMoment(in.TargetTime, time.Now())
-	}
-	if err != nil {
+	// What cannot work is refused here: after a 202 only the recovery says why it failed.
+	if _, err := s.canRecover(r.Context(), sv, env.ID, in.TargetTime); err != nil {
 		s.fail(w, err)
 		return
 	}

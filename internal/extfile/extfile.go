@@ -35,7 +35,6 @@ const (
 	maxLinks     = 20
 	maxSettings  = 20
 	maxVariables = 8
-	maxVolumes   = 5
 )
 
 // permissions are those a file may ask for; the server has the sentences (extensionPermissions).
@@ -421,10 +420,9 @@ func volumes(doc, sv map[string]any) error {
 	if !ok {
 		return errors.New("the service's volumes must be a list")
 	}
-	if len(list) > maxVolumes {
-		return fmt.Errorf("the service has %d volumes, at most %d", len(list), maxVolumes)
+	if len(list) > 1 { // a service with more cannot go to another server
+		return fmt.Errorf("the service has %d volumes: an extension keeps what it needs on one", len(list))
 	}
-	seen := map[string]bool{}
 	for _, v := range list {
 		from, to := "", ""
 		switch v := v.(type) {
@@ -461,10 +459,6 @@ func volumes(doc, sv map[string]any) error {
 		if !strings.HasPrefix(to, "/") || to == "/" || strings.ContainsAny(to, "$:") {
 			return fmt.Errorf("the volume at %q needs a directory in the container, such as /data", to)
 		}
-		if seen[to] {
-			return fmt.Errorf("two volumes are at %s", to)
-		}
-		seen[to] = true
 	}
 	return nil
 }

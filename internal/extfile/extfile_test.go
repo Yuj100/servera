@@ -142,7 +142,7 @@ func TestRefusals(t *testing.T) {
 		"volume with options":     {"  data:\n", "  data: {driver_opts: {type: none, o: bind, device: /srv}}\n", "has options"},
 		"volume of others":        {"  data:\n", "  data: {external: true}\n", "has options"},
 		"volume at the root":      {"data:/data", "data:/", "needs a directory"},
-		"two at one place":        {`["data:/data"]`, `["data:/data", "more:/data"]`, "two volumes are at /data"},
+		"two volumes":             {`["data:/data"]`, `["data:/data", "more:/more"]`, "keeps what it needs on one"},
 		"variable of Servera":     {"MODE: soft", "SERVERA_EXTENSION_URL: https://example.com", "is a name of Servera's"},
 		"setting of Servera":      {"MODE: soft", "MODE: ${SERVERA_PUBLIC_DOMAIN}", "is a name of Servera's"},
 		"variable without value":  {"MODE: soft", "MODE:", "Write MODE: ${MODE}"},

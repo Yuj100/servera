@@ -204,6 +204,26 @@ export const settingsRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
 })
 
+/** What an extension asks for, before it is installed from the address of its file. */
+export const installExtensionRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/install',
+  validateSearch: (s: Record<string, unknown>): { source?: string } => ({ source: typeof s.source === 'string' ? s.source : undefined }),
+  component: lazyRouteComponent(() => import('@/features/extensions/InstallPage'), 'InstallPage'),
+})
+
+/** An extension's first page, and each other page it has sent. */
+export const extensionRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/$extensionId',
+  component: lazyRouteComponent(() => import('@/features/extensions/ExtensionPage'), 'ExtensionFirstPage'),
+})
+export const extensionPageRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/extensions/$extensionId/$page',
+  component: lazyRouteComponent(() => import('@/features/extensions/ExtensionPage'), 'ExtensionOtherPage'),
+})
+
 // Settings opens on its first pane; before the panes had addresses, an anchor named one.
 const settingsIndexRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -426,6 +446,9 @@ const routeTree = rootRoute.addChildren([
     serverRoute,
     settingsIndexRoute,
     settingsRoute,
+    installExtensionRoute,
+    extensionRoute,
+    extensionPageRoute,
     projectRoute,
     projectHealthRoute,
     projectLogsRoute,

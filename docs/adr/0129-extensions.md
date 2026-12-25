@@ -116,4 +116,5 @@ pages contain; Servera draws them.**
   withdrawn. Its place in the logs is a line's number, which is safe because one writer stores them in order. A second
   control plane at the same time would need all of this in the database.
 - The first two are ours and test different parts: **Errors** reads a lot and changes nothing; **Tripwire** reads
-  almost nothing, adds something of its own and is called from outside.
+  almost nothing, adds something of its own and is called from outside. The third, **Neighbours**, talks to another
+  installation, without anything of the Servera project in between.

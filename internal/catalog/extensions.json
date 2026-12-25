@@ -3,18 +3,27 @@
     "id": "errors",
     "name": "Errors",
     "about": "Finds the errors in your logs that are new since the last deploy.",
-    "version": "0.1.0",
-    "source": "https://github.com/servera-build/extension-errors/blob/ef856c4b6a3b10bf9cf6e500dea5ba83d3ac6b06/extension.compose.yaml",
-    "sha256": "ea8bcf15a6fd267a94ae4042b023301a5f7c61a3b06c2d5e5f0e8ff723f82833",
-    "image": "ghcr.io/servera-build/extension-errors:0.1.0@sha256:a2ab5170a045e0d8fd9dbbc198de532483460696b2cf368d28fa99c88f49fe50"
+    "version": "0.1.1",
+    "source": "https://github.com/servera-build/extension-errors/blob/e4035d9c9f6229c19862867e5a336758915b7403/extension.compose.yaml",
+    "sha256": "7a05da48ff5f16bde1979fdfcbe3d863dc0137cfe0128d85a22527244149b7ae",
+    "image": "ghcr.io/servera-build/extension-errors:0.1.1@sha256:861ba1d2a09d7fad6bf925a06b8d9366cfa67ae0a8edce7f26b676ef9c896f14"
   },
   {
     "id": "tripwire",
     "name": "Tripwire",
     "about": "Puts a fake key into your services and tells you when a thief tries it.",
+    "version": "0.1.1",
+    "source": "https://github.com/servera-build/extension-tripwire/blob/614804d9ce64d4caba662a3a802f7cff0650f784/extension.compose.yaml",
+    "sha256": "d250e5a421daf564324ed3cc4699d5e36fb7c68d3927363a3f6c18c030778bb7",
+    "image": "ghcr.io/servera-build/extension-tripwire:0.1.1@sha256:6b77d3207975b281984df7a314b8a836f753b1b4c0b577545e8a8889fde4811b"
+  },
+  {
+    "id": "neighbours",
+    "name": "Neighbours",
+    "about": "Two Serveras watch each other and tell you when one is down.",
     "version": "0.1.0",
-    "source": "https://github.com/servera-build/extension-tripwire/blob/6747aaed28143907bbd3e69436ec9ac29f3da24e/extension.compose.yaml",
-    "sha256": "6edf40d44d94debda290c7873ebddd394e110c92fe7128abca271f590fea20ae",
-    "image": "ghcr.io/servera-build/extension-tripwire:0.1.0@sha256:ef37827c4c578496ad211e39eb313195622f74cf5c7b965c01d4577c7a3fdd40"
+    "source": "https://github.com/servera-build/extension-neighbours/blob/d350ec69dd4c38d123076fbaca730496b7a8a758/extension.compose.yaml",
+    "sha256": "9c31b79bb95181f009cee51969d2384d1ad36cf46082052bcd5c0863ab1b08fe",
+    "image": "ghcr.io/servera-build/extension-neighbours:0.1.0@sha256:33be623a43204e2c5994b9f2b473aa9b4ddb1d7909c54e8ccac00e8ed8d43860"
   }
 ]

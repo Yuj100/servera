@@ -195,6 +195,22 @@ class Page {
     const at = await this.run(`(() => { const b = ${this.button(name)}; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
     for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
   }
+  async key(key) {
+    const codes = { Tab: 9, Enter: 13, Escape: 27, ' ': 32 }
+    const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined
+    for (const type of ['keyDown', 'keyUp']) await this.send('Input.dispatchKeyEvent', { type, key, code: key === ' ' ? 'Space' : key, windowsVirtualKeyCode: codes[key], ...(type === 'keyDown' && { text }) })
+    await sleep(60)
+  }
+  /** Goes there with Tab alone. */
+  async tabTo(name) {
+    for (let i = 0; i < 30; i++) {
+      if ((await this.at()) === name) return
+      await this.key('Tab')
+    }
+    throw new Error(`Tab does not lead to "${name}"`)
+  }
+  /** What has the keyboard. */
+  at = () => this.run(`document.activeElement?.innerText?.trim() || document.activeElement?.id || document.activeElement?.tagName`)
   async fill(selector, value) {
     await until(selector, () => this.run(`!!document.querySelector(${JSON.stringify(selector)})`))
     await this.run(`(() => { const i = document.querySelector(${JSON.stringify(selector)}); i.focus(); i.select() })()`)
@@ -750,6 +766,42 @@ async function confirming(desk) {
   check('the same answer confirms nothing more', again.status === 422 && again.text.includes('took too long'), again)
   await desk.press('Cancel')
   await dialog(false)
+
+  // With the keyboard alone, and with a question that waits when the person changes their mind.
+  await update()
+  await desk.hold('get')
+  const waits = () => until('the question', () => desk.run('!!window.touch'))
+  const touch = () => desk.run('(() => { const t = window.touch; window.touch = undefined; t() })()')
+  const n = posts('/system/upgrade').length
+  await desk.tabTo('Update')
+  await desk.key('Enter')
+  await waits()
+  await desk.run(`(() => { const ask = navigator.credentials.get; navigator.credentials.get = async () => { navigator.credentials.get = ask; await new Promise((r) => setTimeout(r, 400)); throw new DOMException('', 'NotAllowedError') } })()`)
+  await desk.tabTo('Use Password Instead')
+  await desk.key('Enter')
+  await until('the fields', fields)
+  check('changing over while the question waits', (await desk.at()) === 'identity-password' && posts('/system/upgrade').length === n, await desk.at())
+  await touch()
+  await sleep(300)
+  check('an answer that comes after it does nothing', posts('/system/upgrade').length === n && (await fields()))
+  await desk.key('Tab')
+  await desk.tabTo('Use a Passkey')
+  await desk.key('Enter')
+  await until('no fields', async () => !(await fields()))
+  check('and back, with the keyboard where it was', (await desk.at()) === 'Use Password Instead', await desk.at())
+  await desk.tabTo('Update')
+  await desk.key('Enter')
+  await sleep(900)
+  check('after the question was closed the button still has the keyboard', (await desk.at()) === 'Update', await desk.at())
+  await desk.tabTo('Update')
+  await desk.key('Enter')
+  await waits()
+  await desk.key('Escape')
+  await dialog(false)
+  await touch()
+  await sleep(300)
+  check('closing the dialog takes the question back', posts('/system/upgrade').length === n)
+  await desk.go(`${HERE}/settings/updates`)
   await desk.press('Update automatically')
   await dialog(true)
   await sleep(300)
@@ -810,9 +862,106 @@ async function confirming(desk) {
   await until('the fields', fields)
   check('a removed one says so, and the password is asked for', (await desk.text()).includes('This passkey was removed') && !(await desk.has('Use a Passkey')) && (await desk.run('window.forgotten.length')) === 1, await desk.text())
   await desk.views('confirm-removed')
+  await desk.press('Cancel')
+  await dialog(false)
   twoStep(false)
   await desk.authenticator()
   await add()
+
+  // It confirms its own end.
+  await desk.run(`document.querySelector('.animate-expand button[aria-label^="More for"]').focus()`)
+  await desk.key('Enter')
+  await desk.press('Remove…')
+  await dialog(true)
+  await sleep(300)
+  check('removing a passkey asks for one', !(await fields()) && (await desk.has('Use Password Instead')))
+  await desk.views('remove-passkey')
+  await desk.press('Remove')
+  await dialog(false)
+  check('and it can be itself', sql(`SELECT count(*) FROM passkeys WHERE user_id=(SELECT id FROM users WHERE email='${OWNER}')`) === '0')
+  await desk.go(`${HERE}/settings/administrators`)
+  await desk.press('Add Administrator…')
+  await dialog(true)
+  check('then the password is asked for again', (await fields()) && !(await desk.has('Use a Passkey')))
+  await desk.authenticator()
+  await add()
+  await addresses(desk)
+}
+
+/**
+ * The dialogs of the addresses. The page is told of a move and of old addresses that are not there. What it sends
+ * goes to the server as a window for updates, which is confirmed the same way: so the passkey is really checked.
+ */
+async function addresses(desk) {
+  const { identifier } = await desk.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `{
+      const send = window.fetch.bind(window)
+      const now = '2026-12-25T00:00:00Z'
+      const state = { panel: 'servera.example.com', base: 'apps.example.com', panelUrl: 'https://servera.example.com', free: false, fixed: false, tunnel: false, signInProviders: 0, passkeys: 1, todo: [] }
+      const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      window.confirmedWith = []
+      window.fetch = async (to, o) => {
+        const path = new URL(to, location.href).pathname
+        if (path === '/api/v1/settings/domains') return json({ ...state, ...(location.search.includes('old') || sessionStorage.old ? { previous: { panel: 'servera.example.com', base: 'old.example.com', movedAt: now } }
+          : { move: { id: 'a', origin: 'dashboard', panel: 'servera.example.com', base: 'new.example.com', startedAt: now, proven: true, provenAt: now, checks: [], records: [], renames: 3 } }) })
+        if (/domains[/](move[/]commit|move-back|retire)$/.test(path)) {
+          const { passkey, password, code } = JSON.parse(o.body)
+          const r = await send('/api/v1/system/upgrade/auto', { ...o, method: 'PUT', body: JSON.stringify({ window: { startHour: 1, endHour: 4 }, passkey, password, code }) })
+          window.confirmedWith.push([path.split('/').pop(), !!passkey, r.status])
+          return r.ok ? json(state) : r
+        }
+        const r = await send(to, o)
+        return path === '/api/v1/me' && r.ok ? json({ ...(await r.json()), door: 'open' }) : r
+      }
+    }`,
+  })
+  const dialog = (open) => until(open ? 'the dialog' : 'the page without a dialog', async () => (await desk.run(`!!document.querySelector('[role=dialog]')`)) === open)
+  /** A row by what it begins with: it says its value too. */
+  const row = async (name) => {
+    let whole
+    await until(`the row "${name}"`, async () => (whole = await desk.run(`[...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.innerText.trim()).find((t) => t.startsWith('${name}'))`)))
+    await desk.press(whole)
+  }
+  const done = (what) => until(what, async () => (await desk.run('window.confirmedWith')).some(([step, passkey, status]) => step === what && passkey && status === 204))
+  const plain = () => desk.run(`!document.querySelector('[role=dialog] #identity-password')`)
+  await desk.answers(true)
+  await desk.go(`${HERE}/settings/domains`)
+  await row('New services')
+  await dialog(true)
+  await sleep(300)
+  check('moving an address asks for no password', (await plain()) && (await desk.has('Use Password Instead')))
+  await desk.views('move-address')
+  await desk.press('Move')
+  await done('commit')
+  await dialog(false)
+  await desk.run(`sessionStorage.old = '1'`)
+  await desk.go(`${HERE}/settings/domains`)
+  await row('Old addresses')
+  await desk.press('Move Back…')
+  await desk.says('Move Back to')
+  await sleep(400)
+  await desk.views('move-back')
+  await desk.press('Move Back')
+  await done('move-back')
+  await dialog(false)
+  await desk.go(`${HERE}/settings/domains`)
+  await row('Old addresses')
+  await desk.press('Retire…')
+  await until('the name', () => desk.run(`!!document.querySelector('#domains-typed')`))
+  await sleep(400)
+  const asked = await desk.run('window.asked.length')
+  await desk.press('Retire')
+  await desk.says('Type the name')
+  check('nor does the browser ask before the name is typed', (await desk.run('window.asked.length')) === asked)
+  await desk.fill('#domains-typed', 'servera.example.com')
+  await desk.views('retire')
+  await desk.press('Retire')
+  await done('retire')
+  await dialog(false)
+  check('a passkey moves the addresses, moves them back and retires them', true)
+  await desk.run('delete sessionStorage.old')
+  await desk.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+  await desk.go(`${HERE}/settings/you`)
 }
 
 /** What a paired app does, and the page it opens. */

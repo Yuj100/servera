@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, isApiError } from '@/lib/api'
 import { challengeFrom } from '@/lib/challenge'
+import { giveFocusBack } from '@/lib/focus'
 import { noIdentity, type Proof } from '@/lib/identity'
 import { answerOf, askPasskey, forgetPasskey, passkeysWorkHere } from '@/lib/passkeys'
 import { keys, meQuery } from '@/lib/queries'
@@ -66,6 +67,18 @@ export function useConfirmed<T, V = void>({ run, onSuccess }: { run: (proof: Pro
     onSuccess,
   })
 
+  // The button is off while the browser asks, and loses the keyboard with that: whoever pressed it with a key,
+  // and closed the question, goes on from there.
+  const pressed = useRef<Element>(null)
+  const go = (what: V) => {
+    pressed.current = document.activeElement
+    mutate(what)
+  }
+  useEffect(() => {
+    const at = pressed.current
+    if (step.isError && at instanceof HTMLElement && at.isConnected && document.activeElement === document.body) giveFocusBack(at)
+  }, [step.isError])
+
   /** Its dialog closed: nothing typed stays, and the browser's question goes with it. */
   const leave = useCallback(() => {
     question.current?.abort()
@@ -75,7 +88,7 @@ export function useConfirmed<T, V = void>({ run, onSuccess }: { run: (proof: Pro
   }, [reset])
 
   return {
-    go: mutate,
+    go,
     reset,
     isPending: step.isPending,
     isSuccess: step.isSuccess,

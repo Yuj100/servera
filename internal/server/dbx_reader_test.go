@@ -120,7 +120,8 @@ func TestReaderLogin(t *testing.T) {
 	db := &dbTarget{sv: Service{ID: uuid.New()}, env: Environment{ID: uuid.New()}}
 	l := logins.at(db)
 	made := 0
-	create := func() error { made++; return nil }
+	// It takes a moment, as in a database: a clock that counts microseconds may say the same twice.
+	create := func() error { made++; time.Sleep(time.Millisecond); return nil }
 	never := time.Time{}
 	for range 2 {
 		if _, err := logins.at(db).renew(never, never, create); err != nil || made != 1 {

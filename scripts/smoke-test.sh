@@ -122,7 +122,7 @@ B=$(api POST "/services/$DB/backups?environment=$ENV&wait=true")
 [ "$(echo "$B" | json 'd["status"]')" = "succeeded" ] && ok "backup $(echo "$B" | json 'd["location"]') ($(echo "$B" | json 'd["sizeBytes"]') bytes)"
 psql "delete from smoke" >/dev/null
 [ "$(psql 'select count(*) from smoke')" = "0" ] && ok "row deleted" || fail "row deleted"
-api POST "/backups/$(echo "$B" | json 'd["id"]')/restore" >/dev/null
+api POST "/backups/$(echo "$B" | json 'd["id"]')/restore?wait=true" >/dev/null
 [ "$(psql 'select v from smoke')" = "kept" ] && ok "row restored from backup" || fail "row restored from backup"
 
 step "3. Build $REPO/$ROOT_DIR with Railpack"

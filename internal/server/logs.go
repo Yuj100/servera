@@ -393,7 +393,7 @@ type logFilterParams struct {
 
 type listLogsRequest struct {
 	logFilterParams
-	Limit  int    `query:"limit" json:"-" minimum:"1" maximum:"1000" default:"200" description:"A limit outside 1-1000 gives the default."`
+	Limit  int    `query:"limit" json:"-" minimum:"1" maximum:"1000" default:"200" description:"More than 1000 gives 1000, and 0 or less the default."`
 	Before string `query:"before" json:"-" description:"Return older lines using the oldest cursor from a previous page."`
 	After  string `query:"after" json:"-" description:"Return newer lines using the newest cursor from a previous page. Takes precedence over before."`
 }
@@ -416,9 +416,7 @@ func (s *Server) listLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 1000 {
-		limit = 200
-	}
+	limit = listLimit(limit, 200, 1000)
 	args := sc.args
 	where := sc.where
 	order := "ts DESC, id DESC"

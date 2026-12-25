@@ -121,7 +121,8 @@ func openAPIDocument() ([]byte, error) {
 	r.SpecEns().Info.
 		WithTitle("Servera API").
 		WithVersion("v1").
-		WithDescription("The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access.")
+		WithDescription("The HTTP API excluding streams and the terminal WebSocket (ADR 0046). Each operation's x-servera-access identifies public, signed-in, instance-admin or role-based access. " +
+			"New fields and new values can appear in any release: a client must accept those it does not know. docs/guides/api-tokens.md says what stays stable.")
 	r.SpecEns().WithServers(openapi31.Server{URL: "/api/v1"})
 	// UUIDs: a string with format uuid, written in place.
 	r.JSONSchemaReflector().AddTypeMapping(uuid.UUID{}, uuidSchema(""))

@@ -513,7 +513,7 @@ func NewMCPServer() *mcp.Server {
 
 	type listDepsIn struct {
 		serviceIn
-		Limit int `json:"limit,omitempty" jsonschema:"How many (default 20)"`
+		Limit int `json:"limit,omitempty" jsonschema:"How many (default 20, at most 100)"`
 	}
 	tool(s, "list-deployments", "Recent deployments of a service.", func(ctx context.Context, in listDepsIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)

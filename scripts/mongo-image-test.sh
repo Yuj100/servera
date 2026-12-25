@@ -74,7 +74,7 @@ expect "a backup succeeds" "$(echo "$B" | json 'd["status"]')" "succeeded"
 D=$(api POST "/services/$M/backups/drills?environment=$ENV&wait=true")
 expect "the restore drill succeeds" "$(echo "$D" | json 'd["status"]')" "succeeded"
 mongoq '[db.orders.deleteMany({}), db.updateRole("shop", {roles: []}), db.updateUser("app", {pwd: "now", roles: ["dbOwner"]}), db.createUser({user: "later", pwd: "x", roles: ["read"]})]' >/dev/null
-api POST "/backups/$(echo "$B" | json 'd["id"]')/restore" >/dev/null
+api POST "/backups/$(echo "$B" | json 'd["id"]')/restore?wait=true" >/dev/null
 expect "a restore brings the documents back" "$(rows)" "3"
 expect "an account has the roles of the backup" "$(mongoq '[db.getUser("app").roles[0].role, db.getRole("shop").roles[0].role].join()')" '"shop,read"'
 expect "and its password" "$(mongoq 'db.auth("app", "then").ok')" "1"
@@ -107,7 +107,7 @@ set_image "$M" "mongo:7.0"
 contains "it cannot go back to 7.0" "$(deploy "$M")" "cannot open"
 set_image "$M" "mongo:8.0"
 mongoq 'db.orders.deleteMany({})' >/dev/null
-api POST "/backups/$(echo "$B" | json 'd["id"]')/restore" >/dev/null
+api POST "/backups/$(echo "$B" | json 'd["id"]')/restore?wait=true" >/dev/null
 expect "a backup of 7.0 restores into 8.0" "$(rows)" "3"
 api POST "/services/$M/database/update-image?environment=$ENV" '{"version":"9.0"}' >/dev/null
 contains "on to 9.0" "$(deploy "$M")" "active|"

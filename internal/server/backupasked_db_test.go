@@ -92,7 +92,7 @@ func TestBackupsAndRestoresOutliveTheirRequest(t *testing.T) {
 		}
 		return r.Restore
 	}
-	path := "/backups/" + made.ID.String() + "/restore?wait=false"
+	path := "/backups/" + made.ID.String() + "/restore"
 	w = ask(ctx, http.MethodPost, path, "")
 	var started restoreStarted
 	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || w.Code != http.StatusAccepted || started.ServiceID != f.service.ID || started.EnvironmentID != f.env.ID {
@@ -121,7 +121,7 @@ func TestBackupsAndRestoresOutliveTheirRequest(t *testing.T) {
 	}
 
 	// So is an import, and what it copied is told where it is followed.
-	w = ask(ctx, http.MethodPost, of+"/import-data"+in+"&wait=false", `{"sourceUrl":"postgres://u:p@db.example.com/shop"}`)
+	w = ask(ctx, http.MethodPost, of+"/import-data"+in, `{"sourceUrl":"postgres://u:p@db.example.com/shop"}`)
 	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || w.Code != http.StatusAccepted || started.ServiceID != f.service.ID {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}

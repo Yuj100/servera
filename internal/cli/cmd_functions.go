@@ -101,6 +101,14 @@ func writeFunctionDir(dir string, files []codebundle.File) error {
 
 func isFunction(s CanvasService) bool { return s.Config.Source.Type == "code" }
 
+// besideJSON is where the words of a command go that streams its log: with --json, stdout has only JSON.
+func besideJSON(asJSON bool) *os.File {
+	if asJSON {
+		return os.Stderr
+	}
+	return os.Stdout
+}
+
 func functionsCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, watch bool
@@ -182,7 +190,7 @@ func functionsCmd() *cobra.Command {
 			if err := writeFunctionDir(target, code.Files); err != nil {
 				return err
 			}
-			fmt.Printf("%s %s (%s), its files in %s\n", green("✔ Created function"), bold(sv.Name), runtime, target)
+			fmt.Fprintf(besideJSON(asJSON), "%s %s (%s), its files in %s\n", green("✔ Created function"), bold(sv.Name), runtime, target)
 			var d Deployment
 			if err := tg.client.Do(ctx, http.MethodPost, "/services/"+sv.ID+"/deployments"+tg.envQ(), nil, &d); err != nil {
 				return err
@@ -191,7 +199,7 @@ func functionsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Println(dim("Change the files, then: servera functions push --service " + sv.Name + " --dir " + target))
+			fmt.Fprintln(besideJSON(asJSON), dim("Change the files, then: servera functions push --service "+sv.Name+" --dir "+target))
 			return deployOutcome(last)
 		}}
 	newCmd.Flags().StringVar(&runtime, "runtime", "bun", "bun, node, python, deno, go or php")
@@ -234,7 +242,7 @@ func functionsCmd() *cobra.Command {
 			if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d); err != nil {
 				return err
 			}
-			fmt.Printf("%s %d file(s) to %s\n", green("↑ Pushed"), len(files), bold(tg.service.Service.Name))
+			fmt.Fprintf(besideJSON(asJSON), "%s %d file(s) to %s\n", green("↑ Pushed"), len(files), bold(tg.service.Service.Name))
 			last, err := followBuild(ctx, tg.client, d.ID, asJSON)
 			if err != nil {
 				return err
@@ -257,7 +265,7 @@ func functionsCmd() *cobra.Command {
 				if err := once(ctx); err != nil && ctx.Err() == nil {
 					fmt.Fprintln(os.Stderr, red("✖ "+err.Error()))
 				}
-				fmt.Println(dim("Watching " + src + " for changes (Ctrl+C to stop)"))
+				fmt.Fprintln(besideJSON(asJSON), dim("Watching "+src+" for changes (Ctrl+C to stop)"))
 			}
 			select {
 			case <-ctx.Done():

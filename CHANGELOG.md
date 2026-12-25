@@ -28,15 +28,63 @@ How to write an entry:
   right before, and **Bring Them Back…** copies them into the live database. It works by itself where
   point-in-time recovery is on, in the dashboard, with `servera db` and for agents.
   [Guide](docs/guides/lost-tables.md). Thanks to @omersrnone.
+- **What stays the same from 1.0 on:** a page says what you can build on (the API, webhooks, the CLI and your
+  configuration files), what may be added at any time, and what is not promised
+  ([guide](docs/guides/what-stays-the-same.md)). A few things that could not be changed later change now, below.
+- `servera.ts` takes `waitForCI` beside a repository and `autoUpdate` beside an image. Both were passed over
+  before, although `servera config pull` wrote them.
+
+### Changed
+
+- **API: restoring a backup, restoring to a moment and importing a database answer at once,** with `202`, as
+  backups already did, so a proxy no longer gives up on a restore that takes hours. `wait=true` holds the
+  request to the end ([guide](docs/guides/backups.md#restoring-over-the-api)).
+- **API: a `limit` above the maximum gives the maximum.** It gave the small default, so
+  `servera deployment list --limit 200` showed 30 deployments, and now shows 100.
+- **`servera config plan` and `apply` refuse a key they do not know** in `servera.json` or `servera.ts` instead of
+  passing over it, and say where it stands and which key may be meant
+  ([guide](docs/guides/config-as-code.md#keys-the-cli-does-not-know)).
+- Leaving `autoDeploy` out of `servera.ts` leaves automatic deploys as they are, as in `servera.json`. The next
+  `servera config apply` used to switch them on again after somebody had switched them off in the dashboard. A
+  service that gets its repository from the file still starts with them on.
+- `servera config plan --json` prints an object with `project`, `environment`, `actions` and `deploys`, where it
+  printed a bare list, or `null` when nothing would change
+  ([guide](docs/guides/config-as-code.md#the-plan-as-json)).
+- With `--json`, the CLI ends with 1 where it does without it: a test restore that failed, DNS that is still yours
+  to set up, a webhook that was not delivered. A nightly job never heard that a backup does not restore
+  ([guide](docs/guides/cli.md#exit-codes)).
+- `servera upgrade` and `servera version` offer a pre-release only to a CLI that is one itself, as the dashboard does.
+- The CLI tells your installation its version and system, and keeps settings in its file that a newer CLI wrote.
 
 ### Fixed
 
+- `servera config init` and `pull --format ts` wrote a function from a repository as an ordinary build of it, and
+  a bucket as an empty app. They leave both out now, with a comment for each, and `apply` keeps them as they are.
+- Importing a Compose file says which `x-servera` keys this Servera does not know, and shows the preview first
+  instead of importing at once.
+- `servera functions new` and `functions push` with `--json` print only JSON; their messages go to stderr.
 - Restoring a MySQL or MariaDB database to a moment could fail with "file exists" when it began in the second in
   which the minute's copy of the binary log was made. The two wait for each other now.
 - A server that lost power while it copied a MySQL or MariaDB database's binary log copied no more of it, and
   point-in-time recovery stopped there. The file is copied again now.
 - Turning on point-in-time recovery for a MariaDB older than 10.6 kept it from starting, because it does not know
   one of the options. It gets one that every version knows.
+
+### Upgrade notes
+
+Nothing to do for the installation itself. For scripts and files of your own:
+
+- **Restores and imports over the API** answer before they are done. Add `wait=true` to wait as before, or follow
+  `restore` in `GET /services/{id}/recovery` until it has `finishedAt`; if `restore` is gone, Servera restarted
+  before the end, and the restore has to be asked for again. A CLI older than rc.42 and a Mac app older than 1.5
+  would call a restore done when it has only begun: update them.
+- **`servera.json` and `servera.ts`** with a stray or misspelled key are refused: run `servera config plan` once with
+  the new CLI. In `servera.ts`, remove `type` from a `source`, and take a function out of the file. If
+  you want automatic deploys switched on by the file, write `autoDeploy: true`.
+- **`servera config plan --json`** has its list under `actions`.
+- **Scripts with `--json`** that stop on an error: `backup drill`, `domain dns`, `webhook test`, `status`,
+  `db missing`, `db reopen` and `db bring-back` end with 1 when what they were asked for failed. The JSON is still
+  printed.
 
 ## v0.1.0-rc.54 (2026-12-25)
 

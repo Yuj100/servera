@@ -71,7 +71,7 @@ The MCP server and every CLI command read these variables.
 An agent that finds these files knows how the project is deployed, and so does the next one:
 
 - **`servera.ts`**: the services, databases, variables and domains ([config as code](config-as-code.md)).
-  `servera config generate` writes it from what runs now; `servera config apply` applies changes.
+  `servera config init` writes it from what runs now; `servera config apply` applies changes.
 - **`AGENTS.md`**: a note for agents, for example:
 
   ```markdown

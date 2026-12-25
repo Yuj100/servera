@@ -15901,7 +15901,7 @@ export interface operations {
                 from?: string;
                 /** @description An RFC 3339 timestamp or a duration ago, like 5m. Exclusive; defaults to now. */
                 until?: string;
-                /** @description About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default. */
+                /** @description About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240. */
                 steps?: number;
             };
             header?: never;
@@ -15935,7 +15935,7 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
-                /** @description Lines to return on either side of the selected line. A value outside 1-200 gives the default. */
+                /** @description Lines to return on either side of the selected line. A value above 200 gives 200. */
                 n?: number;
             };
             header?: never;

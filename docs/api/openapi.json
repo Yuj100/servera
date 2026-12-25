@@ -7007,10 +7007,10 @@
           {
             "name": "steps",
             "in": "query",
-            "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+            "description": "About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240.",
             "schema": {
               "default": 60,
-              "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+              "description": "About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240.",
               "maximum": 240,
               "minimum": 10,
               "type": "integer"
@@ -7068,10 +7068,10 @@
           {
             "name": "n",
             "in": "query",
-            "description": "Lines to return on either side of the selected line. A value outside 1-200 gives the default.",
+            "description": "Lines to return on either side of the selected line. A value above 200 gives 200.",
             "schema": {
               "default": 50,
-              "description": "Lines to return on either side of the selected line. A value outside 1-200 gives the default.",
+              "description": "Lines to return on either side of the selected line. A value above 200 gives 200.",
               "maximum": 200,
               "minimum": 1,
               "type": "integer"

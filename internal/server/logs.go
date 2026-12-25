@@ -458,7 +458,7 @@ func (s *Server) listLogs(w http.ResponseWriter, r *http.Request) {
 
 type logHistogramRequest struct {
 	logFilterParams
-	Steps int `query:"steps" json:"-" minimum:"10" maximum:"240" default:"60" description:"About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default."`
+	Steps int `query:"steps" json:"-" minimum:"10" maximum:"240" default:"60" description:"About how many steps the range is cut into; each has a round length. A value below 10 gives the default, one above 240 gives 240."`
 }
 
 type logHistogramBucket struct {
@@ -485,7 +485,7 @@ func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	steps, _ := strconv.Atoi(r.URL.Query().Get("steps"))
-	if steps < 10 || steps > 240 {
+	if steps = listLimit(steps, 60, 240); steps < 10 {
 		steps = 60
 	}
 	step := sc.until.Sub(sc.from) / time.Duration(steps)
@@ -575,7 +575,7 @@ func (s *Server) logAttributes(w http.ResponseWriter, r *http.Request) {
 type logContextRequest struct {
 	projectEnvParams
 	LogID int64 `path:"logID" json:"-"`
-	N     int   `query:"n" json:"-" minimum:"1" maximum:"200" default:"50" description:"Lines to return on either side of the selected line. A value outside 1-200 gives the default."`
+	N     int   `query:"n" json:"-" minimum:"1" maximum:"200" default:"50" description:"Lines to return on either side of the selected line. A value above 200 gives 200."`
 }
 
 type logContextResponse struct {
@@ -597,9 +597,7 @@ func (s *Server) logContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
-	if n <= 0 || n > 200 {
-		n = 50
-	}
+	n = listLimit(n, 50, 200)
 	var svc uuid.UUID
 	var ts time.Time
 	if err := s.store.db.QueryRow(r.Context(), `SELECT service_id, ts FROM service_logs WHERE id=$1 AND environment_id=$2`, id, envID).Scan(&svc, &ts); err != nil {
